@@ -7,11 +7,11 @@ export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
 CMAKE_DIR=build/coverage
 export VECU_BUILD_DIR="$PWD/$CMAKE_DIR"
 
+# 毎回、空から作る。前の計測の数や、名前を変えたファイルの記録が残ると、割合がずれる
+rm -rf "$CMAKE_DIR"
 cmake -S . -B "$CMAKE_DIR" -G Ninja -DPython3_EXECUTABLE=/opt/venv/bin/python \
   -DVECU_COVERAGE=ON -DVECU_SANITIZE=OFF
 cmake --build "$CMAKE_DIR"
-# 前に流したときの数が足されないように消す
-find "$CMAKE_DIR" -name '*.gcda' -delete
 
 ctest --test-dir "$CMAKE_DIR" --output-on-failure
 python -m pytest tests/integration -p no:cacheprovider
