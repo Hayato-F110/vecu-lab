@@ -1,0 +1,21 @@
+flowchart TB
+    subgraph L1["SWC：機能だけ。CAN も暗号も OS も知らない"]
+        kr["KeyReceiver<br/>ecu_a"]:::main
+        su["SmartUnlock<br/>ecu_b"]:::main
+    end
+    rte["RTE：生成したつなぎ<br/>口と、値の範囲<br/>の確かめ"]:::ok
+    subgraph L3["BSW：基本ソフト"]
+        sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
+        sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
+        sec --> nvm["NvM<br/>カウンターの保存"]
+        other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
+    end
+    linux["土台<br/>Linux・vcan"]:::base
+    kr & su <-->|"Rte.h だけ"| rte
+    rte <--> sec
+    rte <--> other
+    can <--> linux
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

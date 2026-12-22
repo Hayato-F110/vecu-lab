@@ -1,0 +1,10 @@
+flowchart LR
+    key["キーの模擬"] -->|標準入力| a["ecu_a"]:::main
+    a ==>|暗号化した CAN FD| bus{{"CAN バス<br/>信頼の境界"}}:::warn
+    bus ==> b["ecu_b"]:::main
+    b -->|標準出力| lock["錠の模擬"]
+    door["ドアの模擬"] -->|標準入力| b
+    atk["攻撃者の口<br/>Python"]:::ng <-.-> bus
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

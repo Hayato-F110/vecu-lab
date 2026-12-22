@@ -1,0 +1,10 @@
+flowchart LR
+    y["config/system.yaml<br/>ただ1つの正本"]:::warn --> s{"形の確かめ<br/>JSON Schema"}:::main
+    s -->|正しい| m{"つじつまの確かめ<br/>model.py"}:::main
+    s & m -->|誤り| ng["誤りを全部出して<br/>止まる"]:::ng
+    m -->|正しい| a["ecu_a 用<br/>Rte.h・Rte.c・Bsw_Cfg.c"]:::ok
+    m -->|正しい| b["ecu_b 用<br/>Rte.h・Rte.c・Bsw_Cfg.c"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

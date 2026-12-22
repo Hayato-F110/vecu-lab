@@ -1,0 +1,7 @@
+flowchart LR
+    b1["1 記録"]:::base --> b2["2 影響を決める"]:::warn --> b3["3 再現するテスト<br/>落ちる"]:::ng --> b4["4 直す<br/>通る"]:::ok --> b5["5 原因を2つ<br/>なぜ起きた<br/>なぜ見逃した"]:::main --> b6["6 仕組みで防ぐ"]:::main
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
