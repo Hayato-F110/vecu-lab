@@ -14,7 +14,7 @@
 // 差分が取れないとき（origin/main がないなど）は止めずに通し、通したことを Claude に知らせる（Hook の故障で PR を止めない）。
 // 場所の比べ方：レビューもコミットも「PR の場所と同じか、その下のフォルダ」を
 // その場所のものとみなす（backend/ で呼んだレビュー・cd frontend && git commit も数える）。名前の先頭が同じ別の
-// フォルダ（SC3-17 と SC3-17b）と、PR の場所の下の作業場所（.claude/worktrees/ の中）と tmp/ の中（確かめ用の
+// フォルダ（DTE-17 と DTE-17b）と、PR の場所の下の作業場所（.claude/worktrees/ の中）と tmp/ の中（確かめ用の
 // 別のリポジトリを置く所）は数えない。PR の場所は git のいちばん上（rev-parse --show-toplevel）にそろえる。
 // 限界（止める側に倒れる）：junction・subst などで開いて、git の場所と記録の場所の書き方が違うと、
 // レビューを数えずに止める。tmp/ の中のただのフォルダで呼んだレビューも数えない（作業場所の中で呼び直す）。
@@ -83,7 +83,7 @@ const norm = (p) => resolveIn(".", p).toLowerCase();
 
 /**
  * here（そろえた場所）が place と同じか、その下のフォルダか。名前の先頭が同じ別のフォルダ
- * （SC3-17 と SC3-17b）は、区切りの / まで比べて外す。place の下でも、作業場所（.claude/worktrees/）の中は
+ * （DTE-17 と DTE-17b）は、区切りの / まで比べて外す。place の下でも、作業場所（.claude/worktrees/）の中は
  * 別の作業場所なので外す（リポジトリのいちばん上の PR に、作業場所のレビュー・コミットを数えない）
  */
 const within = (here, place) => {

@@ -2,9 +2,28 @@
 
 [config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードと試験は、ここから値を取る。
 
-```text
-config/system.yaml ─┬→ 形の確かめ（JSON Schema）→ つじつまの確かめ（model.py）
-                    └→ ECU ごとに抜き出す → Rte.h・Rte.c・Bsw_Cfg.c（build/ の下）
+```mermaid
+flowchart LR
+    y["config/system.yaml<br/>ただ1つの正本"]:::warn --> s{"形の確かめ<br/>JSON Schema"}:::main
+    s -->|正しい| m{"つじつまの確かめ<br/>model.py"}:::main
+    s & m -->|誤り| ng["誤りを全部出して<br/>止まる"]:::ng
+    m -->|正しい| a["ecu_a 用<br/>Rte.h・Rte.c・Bsw_Cfg.c"]:::ok
+    m -->|正しい| b["ecu_b 用<br/>Rte.h・Rte.c・Bsw_Cfg.c"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+```
+
+1つの値が C のコードに届くまで：
+
+```mermaid
+flowchart LR
+    y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_RELOCK_TIMEOUT_MS"]:::ok -->|使う| c["SmartUnlock.c<br/>周期の数に<br/>直して数える"]:::main
+    y -->|読む| t["テスト<br/>同じ値で確かめる"]:::warn
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
 ```
 
 | 命令 | すること |
@@ -25,10 +44,41 @@ config/system.yaml ─┬→ 形の確かめ（JSON Schema）→ つじつまの
 
 口の種類は2つ。`event` は1回読むと消える（解錠の要求）。`state` は最後の値が残る（ドアの開閉）。
 
+```mermaid
+sequenceDiagram
+    participant I as 入力
+    participant R as RTE
+    participant S as SWC（10 ms ごとに読む）
+    rect rgba(253, 232, 215, 0.4)
+        Note over I,S: event（解錠の要求）
+        I->>R: UNLOCK
+        S->>R: 読む
+        R-->>S: UNLOCK
+        S->>R: 次の周期に読む
+        R-->>S: NONE（もう消えている）
+    end
+    rect rgba(217, 232, 247, 0.4)
+        Note over I,S: state（ドアの開閉）
+        I->>R: CLOSED
+        S->>R: 読む
+        R-->>S: CLOSED
+        S->>R: 次の周期に読む
+        R-->>S: CLOSED（残っている）
+    end
+```
+
 - `event` の値 `NONE` は「出来事なし」で、まだ読まれていない出来事を消さない。読む前に別の出来事が来たら、最後のものだけが残る
 - `state` の型に `UNKNOWN` があれば、読めない値が届いたとき `UNKNOWN` になる（前の値を信じ続けない）
 
 ## SWC を1つ足す手順
+
+```mermaid
+flowchart LR
+    s1["1 要求を足す"]:::warn --> s2["2 YAML に<br/>口と周期"]:::warn --> s3["3 Rte.h を生成"]:::ok --> s4["4 テストを書く<br/>落ちる"]:::ng --> s5["5 SWC を書く<br/>通る"]:::ok
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+```
 
 1. [02-requirements.md](02-requirements.md) に要求を足す
 2. `config/system.yaml` の `swcs` に、口と Runnable を足し、`uv run vecugen check` を通す

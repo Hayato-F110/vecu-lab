@@ -1,4 +1,4 @@
-// SC3-82 のテスト：汎用の書き込み（executeWrite）で課題を作るときも、3つの欄を確かめる。
+// 汎用の書き込み（executeWrite）で課題を作るときも、3つの欄を確かめる。
 // 元の場所（Hook が動く場所）が origin/main より古い版のときに、警告を出す
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -30,7 +30,7 @@ const viaExecute = (inputs, name = "createJiraIssue") => ({
   tool_input: { name, cloudId: "x", inputs },
 });
 
-describe("guard-jira-fields：executeWrite で課題を作る（SC3-82）", () => {
+describe("guard-jira-fields：executeWrite で課題を作る", () => {
   test("作る操作の入力を取り出す：createJiraIssue はそのまま、executeWrite は inputs", () => {
     const input = { projectKey: JIRA_KEY, issueType: "Task", fields: FULL };
     assert.deepEqual(createInputOf("mcp__x__createJiraIssue", input), input);
@@ -92,7 +92,7 @@ describe("guard-jira-fields：executeWrite で課題を作る（SC3-82）", () =
   });
 });
 
-describe("main-checkout-stale：元の場所が古い版なら警告する（SC3-82）", () => {
+describe("main-checkout-stale：元の場所が古い版なら警告する", () => {
   const work = fileURLToPath(new URL(`../../tmp/hook-tests-stale-${process.pid}/`, import.meta.url));
   after(() => rmSync(work, { recursive: true, force: true }));
   const git = (...args) => {
