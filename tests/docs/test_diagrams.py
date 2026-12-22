@@ -1,0 +1,216 @@
+"""文書の図のテスト（DTE-26）：図の写しどうし、図と状態の表が、食い違っていないか。
+
+正本は文書の中の図。docs/diagrams/ は、ほかの資料で使うための写し。
+"""
+
+import re
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+DIAGRAMS = ROOT / "docs/diagrams"
+INDEX = DIAGRAMS / "README.md"
+REQUIREMENTS = ROOT / "docs/standard/02-requirements.md"
+
+# 状態の表にあるが、図ではわざと省くもの。（今の状態、起きたこと、次の状態）→ 省く理由
+DOOR_OPEN = "解錠の要求（ドアが開）"
+OMITTED = {
+    ("起動", "ドアが開・不明", "起動"): "状態が変わらない（待ち続けるだけ）",
+    ("起動", DOOR_OPEN, "解錠のまま"): "図のすぐ上の文で「開のときは解錠のままになる」と説明している",
+    ("施錠", DOOR_OPEN, "解錠のまま"): "同上",
+    ("待ち", DOOR_OPEN, "解錠のまま"): "同上",
+    ("解錠のまま", DOOR_OPEN, "解錠のまま"): "同上（状態も変わらない）",
+}
+
+Move = tuple[str, str, str]
+# 図の始まり。電源を入れたら「起動」の状態になる（SWR-002）
+START: Move = ("[*]", "", "起動")
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def documents() -> dict[str, str]:
+    paths = [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
+    return {p.relative_to(ROOT).as_posix(): read(p) for p in paths}
+
+
+def copies() -> dict[str, str]:
+    return {p.name: read(p) for p in DIAGRAMS.glob("*.mmd")}
+
+
+def blocks(text: str) -> list[str]:
+    return re.findall(r"^```mermaid\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
+
+
+def openings(text: str) -> int:
+    """図の始まりの行の数。blocks が読めない書き方（字下げ・箇条書きの中・行末の空白・波線）も数える。"""
+    in_list = r"(?:(?:[-*+>]|\d+[.)])[ \t]+)*"
+    return len(re.findall(rf"^[ \t]*{in_list}(?:`{{3,}}|~{{3,}})[ \t]*mermaid\b", text, re.MULTILINE))
+
+
+def listed(index: str) -> list[tuple[str, str]]:
+    """一覧の表の、（図のファイル、載せている文書）。"""
+    rows = re.findall(r"^\| \[([\w-]+\.mmd)\]\(\1\) \|.*\| \[[^\]]+\]\(([^)]+)\) \|$", index, re.MULTILINE)
+    return [(name, (DIAGRAMS / link).resolve().relative_to(ROOT).as_posix()) for name, link in rows]
+
+
+def copy_problems(docs: dict[str, str], files: dict[str, str], index: str) -> list[str]:
+    """文書の図・写し・一覧の食い違い。"""
+    rows = listed(index)
+    problems = [f"{name}：一覧に {n} 回ある" for name, n in Counter(r[0] for r in rows).items() if n > 1]
+    names = {name for name, _ in rows}
+    problems += [f"{name}：ファイルがあるのに、一覧にない" for name in files.keys() - names]
+    problems += [f"{name}：一覧にあるのに、ファイルがない" for name in names - files.keys()]
+    for doc in docs.keys() | {doc for _, doc in rows}:
+        text = docs.get(doc, "")
+        drawn = Counter(blocks(text))
+        if openings(text) != drawn.total():
+            problems.append(f"{doc}：読めない書き方の図がある（行の先頭から ```mermaid だけを書く）")
+        copied = Counter(files[name] for name, d in rows if d == doc and name in files)
+        problems += [f"{doc}：写しと同じでない図 {b.splitlines()[:2]}" for b in (drawn - copied)]
+        problems += [f"{doc}：この文書の図と同じでない写し {b.splitlines()[:2]}" for b in (copied - drawn)]
+    total = re.search(r"図(\d+)個", index)
+    if total is None or int(total[1]) != len(rows):
+        problems.append(f"一覧の説明の図の数が、表の {len(rows)} 個と違う")
+    return problems
+
+
+def plain(text: str) -> str:
+    """かっこの補足を除く。例：「待ち（0秒から）」→「待ち」"""
+    return re.sub(r"（[^）]*）", "", text).strip()
+
+
+def details(text: str) -> set[str]:
+    """かっこの補足。例：「解錠の要求（ドアが開）」→ {"ドアが開"}"""
+    return set(re.findall(r"（([^）]*)）", text))
+
+
+def table_moves(text: str) -> list[Move]:
+    """状態の表の行（次の状態は、かっこの補足も残す）。「どの状態でも」は、全部の状態に開く。"""
+    table = re.search(r"^\| 今の状態 \|.*\n\|[- |]+\|\n((?:\|.*\n)+)", text, re.MULTILINE)
+    assert table is not None, "状態の表が見つからない"
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in table[1].splitlines()]
+    every = "どの状態でも"
+    states = list(dict.fromkeys(plain(s) for r in rows for s in (r[0], r[2]) if s != every))
+    return [
+        (state, row[1], row[2]) for row in rows for state in (states if row[0] == every else [plain(row[0])])
+    ]
+
+
+def diagram_moves(diagram: str) -> list[Move]:
+    """図の矢印を全部返す。説明のない矢印は「起きたこと」が空、始まりの印は [*] のまま。"""
+    names = {i: plain(n) for n, i in re.findall(r'^\s*state "([^"]+)" as (\w+)$', diagram, re.MULTILINE)}
+    moves = []
+    for line in diagram.splitlines():
+        if "-->" in line:
+            arrow, _, event = line.partition(":")
+            start, _, end = (part.strip() for part in arrow.partition("-->"))
+            moves.append((names.get(start, start), event.strip(), names.get(end, end)))
+    return moves
+
+
+def same(row: Move, arrow: Move) -> bool:
+    """表の行と図の矢印が同じか。図の補足は省いてよいが、書くなら、表のその行にあるものだけ。"""
+    return (row[0], plain(row[1]), plain(row[2])) == (arrow[0], plain(arrow[1]), arrow[2]) and details(
+        arrow[1]
+    ) <= details(row[1]) | details(row[2])
+
+
+def state_problems(table: list[Move], diagram: list[Move], omitted: dict[Move, str]) -> list[str]:
+    """状態の表と図の食い違い。"""
+    arrows = [m for m in diagram if m != START]
+    problems = [] if diagram.count(START) == 1 else ["図の始まりの矢印が、「起動」への1本でない"]
+    problems += [f"図にない：{r}" for r in table if r not in omitted and not any(same(r, a) for a in arrows)]
+    problems += [f"表にない矢印が図にある：{a}" for a in arrows if not any(same(r, a) for r in table)]
+    problems += [f"省くと書いたのに、表にない：{r}" for r in omitted if r not in table]
+    problems += [f"省くと書いたのに、図にある：{r}" for r in omitted if any(same(r, a) for a in arrows)]
+    problems += [f"省く理由がない：{r}" for r, reason in omitted.items() if not reason.strip()]
+    return problems
+
+
+def lock_states() -> str:
+    return next(b for b in blocks(read(REQUIREMENTS)) if b.startswith("stateDiagram"))
+
+
+def test_diagrams_match_copies_and_index() -> None:
+    assert copy_problems(documents(), copies(), read(INDEX)) == []
+
+
+def test_lock_state_diagram_matches_table() -> None:
+    assert state_problems(table_moves(read(REQUIREMENTS)), diagram_moves(lock_states()), OMITTED) == []
+
+
+# ---- 食い違いを、本当に見つけられるか（わざと壊して確かめる） ----
+
+
+def arrow_lines() -> list[str]:
+    return [line for line in lock_states().splitlines() if "-->" in line and "[*]" not in line]
+
+
+@pytest.mark.parametrize("line", arrow_lines())
+def test_finds_removed_arrow(line: str) -> None:
+    broken = diagram_moves(lock_states().replace(line + "\n", ""))
+    assert state_problems(table_moves(read(REQUIREMENTS)), broken, OMITTED)
+
+
+def test_finds_wrong_arrow_and_stale_omission() -> None:
+    table, diagram = table_moves(read(REQUIREMENTS)), diagram_moves(lock_states())
+    assert state_problems(table, [*diagram, ("施錠", "10秒、ドアが不明", "待ち")], OMITTED)
+    assert state_problems(table, diagram, {**OMITTED, ("施錠", "ない出来事", "待ち"): "理由"})
+    assert state_problems(table, diagram, {**OMITTED, ("起動", "ドアが閉", "施錠"): "理由"})
+    first = next(iter(OMITTED))
+    assert state_problems(table, diagram, {**OMITTED, first: ""})
+    assert state_problems(table, diagram, {k: v for k, v in OMITTED.items() if k != first})
+
+
+@pytest.mark.parametrize("name", sorted(copies()))
+def test_finds_one_changed_character(name: str) -> None:
+    files = copies()
+    files[name] = files[name][:-2] + "!" + files[name][-1:]
+    assert copy_problems(documents(), files, read(INDEX))
+
+
+def test_finds_unlisted_diagrams_and_wrong_count() -> None:
+    docs, files, index = documents(), copies(), read(INDEX)
+    row = next(line for line in index.splitlines() if line.startswith("| [lock-states.mmd]"))
+    extra = "\n```mermaid\nflowchart LR\n    a --> b\n```\n"
+    assert copy_problems({**docs, "docs/new.md": extra}, files, index)
+    assert copy_problems(docs, {**files, "new.mmd": "flowchart LR\n"}, index)
+    assert copy_problems(docs, {k: v for k, v in files.items() if k != "lock-states.mmd"}, index)
+    assert copy_problems(docs, files, index.replace(row + "\n", ""))
+    assert copy_problems(docs, files, index.replace(row, row + "\n" + row))
+    assert copy_problems(docs, files, re.sub(r"図\d+個", "図99個", index))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("Locked --> Wait: 解錠の要求", "Locked --> Wait: 解錠の要求（ドアが開）"),
+        ("[*] --> Init", "[*] --> Locked"),
+        ("[*] --> Init\n", ""),
+        ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold --> Locked"),
+        ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold --> [*]"),
+        ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold-->Locked: ドアが閉"),
+    ],
+)
+def test_finds_wrong_condition_start_and_unlabeled_arrow(old: str, new: str) -> None:
+    diagram = lock_states()
+    assert diagram.count(old) == 1
+    assert state_problems(table_moves(read(REQUIREMENTS)), diagram_moves(diagram.replace(old, new)), OMITTED)
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "  ```mermaid\n  a\n  ```\n",
+        "```mermaid \na\n```\n",
+        "- ```mermaid\n  a\n  ```\n",
+        "~~~mermaid\na\n~~~\n",
+    ],
+)
+def test_finds_diagram_written_in_unreadable_form(fence: str) -> None:
+    assert copy_problems({**documents(), "docs/new.md": f"文\n\n{fence}"}, copies(), read(INDEX))
