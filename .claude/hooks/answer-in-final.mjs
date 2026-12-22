@@ -27,15 +27,17 @@ const isOwnerPrompt = (entry) => {
   return Array.isArray(c) && c.length > 0 && c.every((x) => x?.type === "text");
 };
 
-// VS Code が、オーナーの文の前に付ける文（開いているファイル・選んだ行）。実際の記録では、prompt の配列の別の要素に入る
-const IDE_ONLY = /^\s*<(ide_opened_file|ide_selection)>[\s\S]*<\/\1>\s*$/;
-const IDE_HEAD = /^(?:\s*<(ide_opened_file|ide_selection)>[\s\S]*?<\/\1>)+\s*/;
+// VS Code が、オーナーの文の前に付ける文（開いているファイル・選んだ行）。実際の記録では、prompt の配列の別の要素に入り、
+// 決まった文（This may or may not…）で終わる
+const IDE_HEAD = /^(?:\s*<(ide_opened_file|ide_selection)>[\s\S]*?This may or may not be related to the current task\.\s*<\/\1>)+\s*/;
+const IDE_HEAD_ANY_END = /^(?:\s*<(ide_opened_file|ide_selection)>[\s\S]*?<\/\1>)+\s*/;
 
 /**
- * prompt の要素1つから、VS Code の付けた文を外す。要素の全部がそうなら空にする（選んだ行の中に閉じる印と同じ文字が
- * あっても、残りを出さない）。オーナーの文とつながっていれば、頭の分だけを外す（文の途中の同じ印は、オーナーの言葉なので残す）
+ * prompt の要素1つから、頭にある VS Code の付けた文だけを外す（文の途中の同じ印は、オーナーの言葉なので残す）。
+ * 決まった文まで外すのは、選んだ行の中に閉じる印と同じ文字があっても、残りをオーナーの言葉と取り違えないため。
+ * 決まった文がなければ（VS Code の側で文が変わったときなど）、最初の閉じる印まで外す
  */
-const withoutIdeContext = (text) => (IDE_ONLY.test(text) ? "" : text.replace(IDE_HEAD, ""));
+const withoutIdeContext = (text) => text.replace(IDE_HEAD.test(text) ? IDE_HEAD : IDE_HEAD_ANY_END, "");
 
 /** この回に、作業の途中で届いたオーナーのメッセージの文章（VS Code の付けた文は除く）。
  *  区切り：前回の返答の終わり（stop_hook_summary。Hook が止めたときにも残る）か、

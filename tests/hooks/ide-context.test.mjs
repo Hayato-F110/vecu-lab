@@ -46,6 +46,8 @@ describe("VS Code の付けた文：answer-in-final", () => {
     ["両方", texts(OPENED, selection("int a;"), QUESTION)],
     ["1つの文につながった形", record(`${OPENED}\n${QUESTION}`)],
     ["選んだ行の中に、閉じる印と同じ文字がある", texts(selection("// </ide_selection> の説明"), QUESTION)],
+    ["閉じる印と同じ文字があり、つながった形", record(`${selection("// </ide_selection> の説明\n// 状況は?")}\n${QUESTION}`)],
+    ["末尾の決まった文がない形", texts("<ide_selection>int a;</ide_selection>", QUESTION)],
   ]) {
     test(`${name}：オーナーの言葉を引いた答えは通す`, () => {
       const r = finalReply(line, `${HEADING}\n- 「自己遷移として示されている?」→ はい`);
@@ -63,6 +65,10 @@ describe("VS Code の付けた文：answer-in-final", () => {
   test("画像だけのメッセージに付いたときも、1件と数える", () => {
     const line = record([{ type: "text", text: OPENED }, { type: "image" }]);
     assert.deepEqual(queuedMessagesOfThisTurn(line), ["（文字なし。画像など）"]);
+  });
+  test("つながったオーナーの文が閉じる印で終わっても、質問を消さない", () => {
+    const own = "状況は? 印は </ide_opened_file>";
+    assert.deepEqual(queuedMessagesOfThisTurn(record(`${OPENED}\n${own}`)), [own]);
   });
   test("オーナーが文の途中に書いた同じ名前の印は、消さない", () => {
     const own = "<ide_selection>x</ide_selection> の印は何?";
