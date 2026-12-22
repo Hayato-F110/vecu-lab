@@ -14,7 +14,24 @@
 
 番号は使い回さない。やめた要求は消さず、「廃止（DTE-xx）」と書く。
 
-**つなぎ方**：
+**つなぎ方**（1つの脅威から、証拠までたどれる）：
+
+```mermaid
+flowchart LR
+    ts["TS-001<br/>脅威：再送"]:::ng --> swr["SWR-012<br/>要求"]:::warn
+    sg["SG-001<br/>安全の目標"]:::warn --> swr2["SWR-006<br/>要求"]:::warn
+    swr --> code["コード"]:::main
+    swr2 --> code
+    dd["DD-004<br/>設計の判断"]:::base --> code
+    code --> test["テスト<br/>名前か説明に ID"]:::ok
+    dte["DTE-12<br/>課題"]:::base --> pr["ブランチ<br/>コミット・PR"]:::base --> code
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
+
 
 - 要求 → テスト：テストの名前か説明に ID を書く（例：`SWR003_relocks_exactly_at_10s`）
 - 変更 → 課題：ブランチ `feature/DTE-12-短い説明`、コミットの先頭 `DTE-12`、PR の説明の1行目 `Jira の課題：[DTE-12]`
@@ -23,6 +40,16 @@
 Jira が使えないときは、課題の内容を `docs/backlog.md` に同じ項目で書き、あとで移す。
 
 ## 1つの課題の流れ
+
+```mermaid
+flowchart LR
+    s1["1 要求"]:::warn --> s2["2 設計<br/>オーナーが承認"]:::warn --> s3["3 テストを先に<br/>落ちる"]:::ng --> s4["4 実装<br/>通る"]:::ok --> s5["5 結合・攻撃"]:::main --> s6["6 レビュー<br/>マージ<br/>証拠を書く"]:::main
+    s5 -->|守りを1つ外しても落ちない| s3
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+```
 
 | 段階 | すること | 出るもの | A-SPICE |
 | --- | --- | --- | --- |
@@ -58,6 +85,16 @@ Jira が使えないときは、課題の内容を `docs/backlog.md` に同じ�
 - [ ] 06 の危険と脅威の表を見直した
 
 ## 不具合の扱い（SUP.9・IATF 16949 の是正処置）
+
+```mermaid
+flowchart LR
+    b1["1 記録"]:::base --> b2["2 影響を決める"]:::warn --> b3["3 再現するテスト<br/>落ちる"]:::ng --> b4["4 直す<br/>通る"]:::ok --> b5["5 原因を2つ<br/>なぜ起きた<br/>なぜ見逃した"]:::main --> b6["6 仕組みで防ぐ"]:::main
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
 
 1. Jira にバグを作る：起きたこと、再現の手順、コミット、関係する要求の ID
 2. 影響を決める：安全・セキュリティに関わるものは、今のスプリントに入れるかをオーナーが決める

@@ -4,6 +4,23 @@
 
 ## 読む順番
 
+左で決めたことを、右で確かめる（点線の対応）。要求の番号が、両方をつなぐ。
+
+```mermaid
+flowchart LR
+    r["02 要求<br/>何を作るか"]:::warn --> a["01 構成<br/>どの層に書くか"]:::warn
+    a --> c["04 設定<br/>03 書き方"]:::main
+    c --> u["単体テスト<br/>静的解析"]:::main
+    u --> i["結合テスト<br/>2つをつなぐ"]:::main
+    i --> k["攻撃のテスト<br/>断れることを示す"]:::warn
+    a -.-|対応| i
+    r -.-|対応| k
+    p["全体を支える<br/>05 進め方<br/>06 安全と守り"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
+
 | 文書 | 分かること |
 | --- | --- |
 | [01-architecture.md](01-architecture.md) | 2つの ECU の役割、層の境界、OS・言語の位置づけ |
@@ -14,6 +31,15 @@
 | [06-safety-and-security.md](06-safety-and-security.md) | 危険と脅威の分析、安全とセキュリティがぶつかるときの決め方 |
 
 ## 最初の1時間でやること
+
+```mermaid
+flowchart LR
+    s1["1 Docker を起動"]:::main --> s2["2 イメージを作る"]:::main --> s3["3 検査を流す<br/>全部 OK"]:::ok
+    s3 --> s4["4 10秒を<br/>5秒に変える<br/>テストが NG"]:::ng --> s5["元に戻す<br/>全部 OK"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+```
 
 1. Docker Desktop を起動する
 2. `docker compose build dev` で、道具の入ったイメージを作る

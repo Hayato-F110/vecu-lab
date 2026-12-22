@@ -2,6 +2,21 @@
 
 学習のための簡単な分析。点数づけ（ASIL・攻撃の実現のしやすさ）の値は、練習として付けた仮のもの。
 
+## 規制から証拠まで
+
+```mermaid
+flowchart LR
+    r155["UN R155<br/>何を求めるか"]:::base --> iso["ISO/SAE 21434<br/>TARA"]:::warn --> ts["脅威 TS"]:::ng --> swr["要求 SWR"]:::warn --> part["部品<br/>SecPdu<br/>Csm・NvM"]:::main --> ev["証拠<br/>攻撃のテスト"]:::ok
+    fs["ISO 26262<br/>危険の分析"]:::warn --> sg["安全の目標 SG"]:::warn --> swr
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
+
+本物の AUTOSAR では、偶然の故障には E2E 保護（CRC と番号）、わざとの攻撃には SecOC（鍵で作る MAC と番号）を使い分ける。CRC は攻撃者も計算し直せるので、攻撃には効かない。ここで作るのは後者だけ。
+
 ## 危険の分析（ISO 26262 の考え方）
 
 | ID | 安全の目標 | 起きては困ること | 対策の要求 |
@@ -25,6 +40,27 @@
 | TS-004 | 偽のフレームを大量に流す・大きなカウンターを送る | 解錠できない | SWR-012・016 | `test_flood_of_garbage`・`test_fake_large_counter_does_not_lock_out` |
 | TS-005 | 保存したカウンターを消す・壊す | 再送が通る | SWR-013（壊れたときだけ） | `test_broken_counter_file_stops_start` |
 
+### 再送を断る仕組みと、断れない場合
+
+```mermaid
+sequenceDiagram
+    participant A as ecu_a
+    participant X as 攻撃者
+    participant B as ecu_b
+    A->>B: 番号 5 の解錠
+    X-->>X: 録っておく
+    Note over B: 受け入れて、5 を保存
+    X->>B: 録った番号 5
+    Note over B: 5 以下なので断る（TS-001）
+    Note over B: 電源を入れ直しても、5 を読み直す
+    X->>B: 録った番号 5
+    Note over B: 断る
+    A-xB: 番号 6 の解錠（攻撃者が止める）
+    X-->>X: 番号 6 を持っておく
+    X->>B: あとで番号 6 を流す
+    Note over B: 初めて見る新しい番号なので通る（残るリスク）
+```
+
 ## 残るリスク
 
 | リスク | なぜ残すか | 減らすなら |
@@ -37,6 +73,20 @@
 | 鍵がファイルに平文である | HSM の代わりの模擬 | 鍵の更新・HSM の模擬を足す |
 
 ## 安全とセキュリティがぶつかるところ
+
+自動で施錠してよいかの決め方：
+
+```mermaid
+flowchart LR
+    q0{"保存した値と鍵は<br/>正しいか"}:::main -->|壊れている| stop["起動しない<br/>守りを優先"]:::warn
+    q0 -->|正しい| q1{"ドアは？"}:::main
+    q1 -->|"閉（起動のとき・10秒後）"| lock["施錠する"]:::ok
+    q1 -->|開| hold["施錠しない<br/>安全を優先"]:::warn
+    q1 -->|不明| fault["施錠せず<br/>故障を出す<br/>安全を優先"]:::warn
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+```
 
 | 場面 | セキュリティの望み | 安全の望み | 決めたこと |
 | --- | --- | --- | --- |

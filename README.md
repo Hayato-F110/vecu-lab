@@ -4,9 +4,22 @@ PC の上のデジタルツインで、2つの仮想 ECU を仮想 CAN につな
 
 題材は**スマートアンロック**：暗号化した CAN FD のフレームで解錠し、10秒以内にドアが開かなければ、自動で施錠します。
 
-```text
-キーの模擬 → ecu_a（キー受付） ══ 暗号化した CAN FD ══→ ecu_b（ドア制御） → 錠の模擬
+```mermaid
+flowchart LR
+    key["キーの模擬"] -->|解錠の操作| a["ecu_a<br/>キー受付"]:::main
+    a ==>|暗号化した 32 バイト| bus{{"CAN FD<br/>信頼しない"}}:::warn
+    bus ==> b["ecu_b<br/>ドア制御"]:::main
+    b -->|解錠・施錠| lock["錠の模擬"]
+    door["ドアの模擬"] -->|閉・開・不明| b
+    attacker["攻撃者<br/>（試験の道具）"]:::ng <-.->|盗み見・再送・改ざん| bus
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
 ```
+
+10秒の約束は、次の4つの場面で決めています（[要求 SWR-003〜SWR-006](docs/standard/02-requirements.md)）。
+
+![解錠からの時間の図。開かなければ10.00秒で施錠。4秒で開いたら解錠のまま。6秒でもう一度要求が来たら、数え直して16秒で施錠。10秒ちょうどに開いたら解錠のまま](docs/images/relock-timing.png)
 
 ## 動かし方
 
@@ -28,6 +41,20 @@ docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外す�
 - Linux：`sudo modprobe vcan`（なければ `linux-modules-extra` のパッケージを入れる）
 
 ## 構成
+
+```mermaid
+flowchart LR
+    yaml["config/<br/>設定の正本<br/>YAML"]:::warn --> gen["tools/vecugen/<br/>生成器"]:::main
+    gen -->|"RTE と BSW の設定"| build["build/<br/>生成した C"]:::ok
+    swc["ecu_a/・ecu_b/<br/>機能の部品<br/>SWC"]:::main --> exe["2つの仮想 ECU"]:::ok
+    bsw["bsw/<br/>基本ソフト"]:::main --> exe
+    build --> exe
+    exe --> test["tests/<br/>単体・結合・攻撃"]:::warn
+    yaml -.->|同じ値を読む| test
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+```
 
 | 場所 | 中身 |
 | --- | --- |
