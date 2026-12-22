@@ -75,23 +75,42 @@ Std_ReturnType Rte_{{ "Send" if p.kind == "event" else "Write" }}_{{ p.id }}({{ 
 
 {% endif %}
 {% endfor %}
+{% macro store(p, value) %}
+        if (IsValid_{{ p.type }}({{ value }}))
+        {
+{% if p.has_none %}
+            /* NONE は「出来事なし」。まだ読まれていない出来事を消さない */
+            if ({{ value }} != {{ p.type | upper }}_NONE)
+            {
+                Buffer_{{ p.id }} = {{ value }};
+                Fresh_{{ p.id }} = true;
+            }
+{% else %}
+            Buffer_{{ p.id }} = {{ value }};
+{% if p.kind == "event" %}
+            Fresh_{{ p.id }} = true;
+{% endif %}
+{% endif %}
+            result = E_OK;
+        }
+{% if p.has_unknown %}
+        else
+        {
+            /* 読めない値は、前の値のままにせず「分からない」にする（安全側） */
+            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;
+        }
+{% endif %}
+{% endmacro %}
 /* BSW から呼ばれる入口。型の決まりにない値は、SWC へ渡さない */
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result = E_NOT_OK;
 
 {% set received = ports | selectattr("direction", "equalto", "in") | selectattr("signal", "defined") | list %}
-{% for i, group in received | groupby("message_index") %}
-    if ((messageIndex == {{ i }}U) && {% for p in group %}IsValid_{{ p.type }}(payload[{{ p.byte }}]){{ " && " if not loop.last else "" }}{% endfor %})
+{% for p in received %}
+    if (messageIndex == {{ p.message_index }}U)
     {
-{% for p in group %}
-        Buffer_{{ p.id }} = payload[{{ p.byte }}];
-{% if p.kind == "event" %}
-        Fresh_{{ p.id }} = true;
-{% endif %}
-{% endfor %}
-        result = E_OK;
-    }
+{{ store(p, "payload[" ~ p.byte ~ "]") }}    }
 {% endfor %}
 {% if not received %}
     /* この ECU は、CAN から何も受け取らない */
@@ -109,22 +128,7 @@ Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value)
 {% for p in inputs %}
     if (ioIndex == {{ p.io_index }}U)
     {
-        if (IsValid_{{ p.type }}(value))
-        {
-            Buffer_{{ p.id }} = value;
-{% if p.kind == "event" %}
-            Fresh_{{ p.id }} = true;
-{% endif %}
-            result = E_OK;
-        }
-{% if p.initial is defined and "UNKNOWN" in (types | selectattr("name", "equalto", p.type) | first)["values"] %}
-        else
-        {
-            /* 読めない値は、前の値のままにせず「分からない」にする（安全側） */
-            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;
-        }
-{% endif %}
-    }
+{{ store(p, "value") }}    }
 {% endfor %}
 {% if not inputs %}
     (void)ioIndex;

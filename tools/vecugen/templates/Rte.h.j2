@@ -21,6 +21,9 @@ typedef uint8_t {{ t.name }}_t;
 #define {{ swc.name | upper }}_{{ p.name }} ((uint32_t){{ p.value }}U)
 {% endfor %}
 {% for r in swc.runnables %}
+{% if swc.has_time %}
+#define {{ r.name | upper }}_PERIOD_MS ((uint32_t){{ r.period_ms }}U)
+{% endif %}
 void {{ r.name }}(void);
 {% endfor %}
 {% endfor %}

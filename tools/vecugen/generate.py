@@ -25,11 +25,18 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
     ]
     index = {m["name"]: i for i, m in enumerate(messages)}
 
+    values = {t["name"]: t["values"] for t in config["types"]}
     ports: list[dict[str, Any]] = []
     io_names: list[str] = []
     for swc in ecu["swcs"]:
         for port in swc["ports"]:
-            entry = {**port, "swc": swc["name"], "id": f"{swc['name']}_{port['name']}"}
+            entry = {
+                **port,
+                "swc": swc["name"],
+                "id": f"{swc['name']}_{port['name']}",
+                "has_none": port["kind"] == "event" and "NONE" in values[port["type"]],
+                "has_unknown": port["kind"] == "state" and "UNKNOWN" in values[port["type"]],
+            }
             if "io" in port:
                 entry["io_index"] = len(io_names)
                 io_names.append(port["io"])
@@ -52,7 +59,11 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         "messages": messages,
         "ports": ports,
         "io_names": io_names,
-        "swcs": ecu["swcs"],
+        # 周期の定数は、時間の値（_MS）を持つ SWC にだけ作る（使わない定数を作らない。MISRA C 2.5）
+        "swcs": [
+            {**s, "has_time": any(p["name"].endswith("_MS") for p in s.get("params", []))}
+            for s in ecu["swcs"]
+        ],
         "tasks": [
             {"name": r["name"], "period_ticks": r["period_ms"] // config["tick_ms"]}
             for swc in ecu["swcs"]

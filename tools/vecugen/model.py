@@ -10,6 +10,9 @@ import yaml
 
 Config = dict[str, Any]
 
+# bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
+MAX_MESSAGES = 8
+
 
 class ConfigError(Exception):
     """設定の誤り。見つけた誤りを全部持つ。"""
@@ -92,6 +95,9 @@ def check(config: Config) -> list[str]:
             problems.append(f"{where}：送り手 {m['sender']} が受け手にもある")
         problems += _duplicates(f"{where} の信号", (s["name"] for s in m["signals"]))
         problems += _duplicates(f"{where} の信号の位置", (s["byte"] for s in m["signals"]))
+        # RTE は信号を1つずつ送る。2つ目があると、送っていない方が 0 として届いてしまう
+        if len(m["signals"]) > 1:
+            problems.append(f"{where}：信号は1つだけ（複数の信号をまとめて送る機能はまだない）")
         for s in m["signals"]:
             if s["type"] not in types:
                 problems.append(f"{where}：信号 {s['name']} の型 {s['type']} がない")
@@ -100,6 +106,9 @@ def check(config: Config) -> list[str]:
 
     for ecu_name, ecu in ecus.items():
         swcs = ecu["swcs"]
+        count = sum(ecu_name in (m["sender"], *m["receivers"]) for m in config["messages"])
+        if count > MAX_MESSAGES:
+            problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {MAX_MESSAGES} 個）")
         problems += _duplicates(f"{ecu_name} の SWC", (s["name"] for s in swcs))
         problems += _duplicates(f"{ecu_name} の Runnable", (r["name"] for s in swcs for r in s["runnables"]))
         problems += _duplicates(f"{ecu_name} の io", (p["io"] for s in swcs for p in s["ports"] if "io" in p))
@@ -113,6 +122,11 @@ def check(config: Config) -> list[str]:
             for r in swc["runnables"]:
                 if r["period_ms"] % config["tick_ms"] != 0:
                     problems.append(f"{where}：{r['name']} の周期が tick_ms の倍数でない")
+                problems += [
+                    f"{where}：{p['name']} が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
+                    for p in swc.get("params", [])
+                    if p["name"].endswith("_MS") and p["value"] % r["period_ms"] != 0
+                ]
             for port in swc["ports"]:
                 problems += _check_port(f"{where}.{port['name']}", ecu_name, port, types, messages)
     return problems

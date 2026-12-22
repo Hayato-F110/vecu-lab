@@ -9,7 +9,7 @@ import pytest
 import yaml
 from vecugen import cli
 from vecugen.generate import render, write_all
-from vecugen.model import ConfigError, load
+from vecugen.model import MAX_MESSAGES, ConfigError, load
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config/system.yaml"
@@ -53,6 +53,22 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["runnables"][0].update(period_ms=15),
         "倍数でない",
     ),
+    "1つのメッセージに複数の信号": (
+        lambda c: c["messages"][0]["signals"].append({"name": "x", "type": "KeyRequest", "byte": 1}),
+        "信号は1つだけ",
+    ),
+    "1つの ECU のメッセージが多すぎる": (
+        lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(MAX_MESSAGES)],
+        "メッセージが 9 個",
+    ),
+    "時間の値が Runnable の周期の倍数でない": (
+        lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
+        "RELOCK_TIMEOUT_MS",
+    ),
+    "読めない値の印（255）を型の値に使った": (
+        lambda c: c["types"][0]["values"].update(OTHER=255),
+        "254",
+    ),
     "受け手でない ECU が受ける": (
         lambda c: port(c, "ecu_a", "UnlockRequest").update(direction="in"),
         "受け手でない",
@@ -92,6 +108,27 @@ def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:
     path.write_text(CONFIG.read_text(encoding="utf-8") + "\ntick_ms: 20\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="tick_ms が2回ある"):
         load(path, SCHEMA)
+
+
+def test_message_limit_matches_c_code() -> None:
+    header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
+    assert f"#define BSW_MAX_MESSAGES ({MAX_MESSAGES}U)" in header
+
+
+def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
+    config["ecus"]["ecu_b"]["swcs"][0]["runnables"][0]["period_ms"] = 20
+    assert "#define SMARTUNLOCK_STEP_PERIOD_MS ((uint32_t)20U)" in render(config, "ecu_b")["Rte.h"]
+
+
+def test_invalid_state_from_can_becomes_unknown(config: dict[str, Any], tmp_path: Path) -> None:
+    """CAN で受ける状態も、読めない値なら前の値を残さず「分からない」にする。"""
+    second_message(config, sender="ecu_a", signals=[{"name": "door", "type": "DoorState", "byte": 0}])
+    door = port(config, "ecu_b", "DoorInput")
+    del door["io"]
+    door["signal"] = "Other.door"
+    code = render(reload(config, tmp_path), "ecu_b")["Rte.c"]
+    on_message = code[code.index("Rte_OnMessage(") : code.index("Rte_OnIo(")]
+    assert "Buffer_SmartUnlock_DoorInput = DOORSTATE_UNKNOWN;" in on_message
 
 
 def test_only_sender_transmits(config: dict[str, Any]) -> None:
