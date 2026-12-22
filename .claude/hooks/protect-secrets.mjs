@@ -33,10 +33,14 @@ export const findPathReason = (pathLike, cwd, root) => {
   if (/\.tfstate(\.backup)?$/.test(base) || base.endsWith(".tfvars") || base.endsWith(".tfvars.json"))
     return "Terraform の状態・変数のファイル";
   if (/^id_(rsa|ed25519)/.test(base)) return "SSHの鍵";
+  // ECU の暗号の鍵（key_<番号>.bin）。コンテナの中の場所（/work/keys/…）や、cd したあとの名前だけでも止める
+  if (/^key_\d+\.bin$/.test(base)) return "ECU の鍵のファイル";
   if (segments.includes(".ssh") || segments.includes(".aws")) return "SSH・AWSの認証情報";
 
   const relative = toSlash(path.relative(root, path.resolve(cwd, expanded))).toLowerCase();
   if (/^secrets(\/|$)/.test(relative)) return "秘密情報のフォルダ";
+  // 「keys」だけの語は、YAML の項目の名前などと区別できないので通す（まとめて写すのは findCopyReason が止める）
+  if (/^keys(\/|$)/.test(relative) && !/^keys$/i.test(pathLike)) return "鍵のフォルダ（keys/）";
   return null;
 };
 
@@ -245,6 +249,8 @@ export const findCopyReason = (command, cwd, root = cwd) => {
     for (const [k, tokens] of pipeline.entries()) {
       // PowerShell の「a,b」は2つの元
       for (const source of copySources(tokens).flatMap((s) => s.split(","))) {
+        if (toSlash(path.relative(root, path.resolve(cwd, toSlash(source)))).toLowerCase() === "keys")
+          return `鍵のフォルダ（keys/）をまとめて写す・固める操作は、しない決まりです（対象：${source}）`;
         if (source !== "" && riskySource(source, cwd, root)) return copyMessage(source);
       }
       // ls・find・Get-ChildItem で infra をまとめて選び、find -exec やパイプの後ろで写す
@@ -284,7 +290,11 @@ const collectPathCandidates = (toolName, toolInput) => {
   }
   // Grep の pattern は探す文字列なので調べない（「.env」という語を文書から探すのは問題ない）
   const keys = toolName === "Grep" ? ["path", "glob"] : ["file_path", "path", "pattern"];
-  return keys.map((key) => toolInput[key]).filter((value) => typeof value === "string");
+  // 道具の引数は必ず場所なので、「keys」だけでもフォルダとみなす
+  return keys
+    .map((key) => toolInput[key])
+    .filter((value) => typeof value === "string")
+    .map((value) => (/^keys$/i.test(value) ? `./${value}` : value));
 };
 
 const collectWrittenText = (toolName, toolInput) => {

@@ -245,12 +245,20 @@ const testedSection = (body) => {
   const lines = String(body ?? "").split(/\r?\n/);
   // 見出しは先頭で比べる（「実施したテスト（再現できるように）」も同じ節）。
   // 見出しの記号のほか、太字の「**実施したテスト**」も節とみなす
-  const start = lines.findIndex((l) => /^(?:#{2,6}\s*|\*\*\s*)実施したテスト/.test(l.trim()));
+  // 箇条書き（- **実施したテスト**：…）も節とみなす
+  const start = lines.findIndex((l) =>
+    /^(?:(?:#{2,6}\s*|\*\*\s*)|(?:[-*+]|\d+\.)\s+(?:\*\*\s*)?)実施したテスト/.test(l.trim()),
+  );
   if (start < 0) return null;
+  // 箇条書きで始まる節は、同じ深さか、より浅い次の箇条書きで終わる
+  const BULLET = /^(\s*)(?:[-*+]|\d+\.)\s/;
+  const depth = BULLET.exec(lines[start])?.[1].length ?? -1;
   const section = [];
   for (const line of lines.slice(start + 1)) {
     // 次の見出し、か次の太字だけの行で終わり
     if (/^#{1,6}\s/.test(line.trim()) || /^\*\*[^*]+\*\*[：:]?\s*$/.test(line.trim())) break;
+    const bullet = BULLET.exec(line);
+    if (bullet !== null && bullet[1].length <= depth) break;
     section.push(line);
   }
   return section;

@@ -17,7 +17,7 @@ const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|time|env|command)\s+)
 const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npx\s+playwright\s+test\b`), "playwright test"],
-  [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:bash\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?\b`), "tools/check"],
+  [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?\b`), "tools/check"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest\b`), "pytest"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`docker\s+compose\b[^\n;&|]*\s(?:build|pull)\b`), "docker compose build"],
   // up は -d（裏で起動）がなければ、止めるまで終わらない
@@ -50,8 +50,9 @@ const normalize = (command) =>
 // npm run check の出力をパイプ（| 。|| は除く）で別の命令につなぐもの。同じ命令の中（; && || 改行の前）だけを見る。
 // 2>&1・&> の & は区切りではないので、命令の続きとして読む
 const REDIRECT_OR_ARG = String.raw`(?:[^\n;&|]|[0-9]?>&[0-9]?|&>)*`;
-// 検査の命令（このプロジェクトでは tools/check・pytest・npm run check）
-const CHECK = String.raw`(?:npm\s+run\s+check|(?:bash\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?|(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest)\b`;
+// 検査の命令（このプロジェクトでは tools/check・pytest・ctest・守りを外す確かめ・npm run check）。
+// コンテナの中で流す形（docker compose run … dev sh tools/check.sh）も見る
+const CHECK = String.raw`(?:docker\s+compose\b[^\n;&|]*\srun\b[^\n;&|]*\s["']?)?(?:npm\s+run\s+check|(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?|ctest|cmake\s+--build|(?:uv\s+run\s+)?python\s+\S*mutate\.py|(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest)\b`;
 const CHECK_PIPES = [
   new RegExp(AT_COMMAND + PREFIX + CHECK + REDIRECT_OR_ARG + String.raw`\|(?!\|)`),
   // { npm run check; } 2>&1 | tail ・ ( npm run check ) | tail のように、まとめた命令の出力をつなぐもの
@@ -78,7 +79,7 @@ export const findCheckPipe = (command) => {
   for (const m of code.matchAll(PIPEFAIL)) {
     if (m.index < at && !/\+o\s*$/.test(m[1])) return null;
   }
-  return "検査（tools/check・pytest・npm run check）をパイプ（|）につないでいる";
+  return "検査（tools/check・pytest・ctest・mutate.py・npm run check）をパイプ（|）につないでいる";
 };
 
 // sleep をくり返す待ち（Bash の for・while・until 〜 done、PowerShell の for・foreach・while・do・ForEach-Object の { }）。

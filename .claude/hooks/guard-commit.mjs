@@ -223,16 +223,32 @@ const gitArgs = (words) => {
 const UV_VALUES = ["--with", "--group", "--extra", "--directory", "--project", "--env-file", "--package", "--from", "-p", "--python"];
 const NPM_VALUES = ["--prefix", "-C", "-w", "--workspace"];
 
+// docker compose run の、値を取る指定
+const DOCKER_RUN_VALUES = ["-e", "--env", "-v", "--volume", "-w", "--workdir", "-u", "--user", "--name", "--entrypoint", "-p", "--publish"];
+const CHECK_SCRIPT = /(?:^|\/)(?:tools\/check(?:\.sh|\.ps1)?|mutate\.py)$/;
+
 const isCheck = (words) => {
   let w = bare(words);
+  // コンテナの中・sh に渡す検査は、中の命令で見る
+  if (nameOf(w[0]) === "docker" && w[1] === "compose" && w.includes("run"))
+    return isCheck(skipOptions(w.slice(w.indexOf("run") + 1), DOCKER_RUN_VALUES).slice(1));
+  if (["sh", "bash"].includes(nameOf(w[0]))) {
+    if (w[1] === "-c") return /tools\/check|mutate\.py|\b(?:pytest|ctest|mypy|ruff)\b/.test(w[2] ?? "");
+    w = w.slice(1);
+  }
+  if (CHECK_SCRIPT.test(String(w[0] ?? "").replace(/\\/g, "/"))) return true;
   if (w[0] === "uv") {
     w = skipOptions(w.slice(1), UV_VALUES);
     if (w[0] === "run") w = skipOptions(w.slice(1), UV_VALUES);
   } else if (w[0] === "uvx") w = skipOptions(w.slice(1), UV_VALUES);
   else if (w[0] === "npx") w = skipOptions(w.slice(1), ["-p", "--package", "--prefix"]);
   if (/^python[\d.]*$/.test(nameOf(w[0])) && w.includes("-m")) w = w.slice(w.indexOf("-m") + 1);
+  if (/^python[\d.]*$/.test(nameOf(w[0])) && CHECK_SCRIPT.test(String(w[1] ?? "").replace(/\\/g, "/"))) return true;
   const name = nameOf(w[0]);
-  if (["pytest", "vitest", "eslint", "tsc"].includes(name)) return true;
+  if (["pytest", "vitest", "eslint", "tsc", "ctest", "mypy", "cppcheck"].includes(name)) return true;
+  if (name === "cmake") return w.includes("--build");
+  if (name === "vecugen") return w[1] === "check";
+  if (name === "clang-format") return w.includes("--dry-run") || w.includes("-n");
   if (name === "ruff") return w[1] === "check" || (w[1] === "format" && w.includes("--check"));
   if (name === "prettier") return w.includes("--check") || w.includes("-c");
   if (name === "node") return w.includes("--test");

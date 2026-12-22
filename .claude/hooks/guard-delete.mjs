@@ -6,13 +6,20 @@
 //       git worktree remove（--force なし）。
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
 
-// コマンドの先頭：行頭・; & | ( ` のあと・シェルに渡す文字列（-c '…'、-Command "…"）の始め・find -exec・xargs のあと
-const AT_COMMAND = String.raw`(?:^|[;&|(\x60\n]\s*|\s(?:-c|-Command)\s+["']\s*|\s-exec\s+|\bxargs(?:\s+-\S+)*\s+)`;
-// 前に付く環境変数（X=1 など）と、別のコマンドを動かすだけのもの（sudo など）は飛ばす
-const PREFIX = String.raw`(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:sudo|env|command|exec|nohup|time)\s+)*`;
+// コマンドの先頭：行頭・; & | ( { ` のあと・シェルに渡す文字列（-c '…'、-Command "…"）の始め・find -exec・xargs のあと
+const AT_COMMAND = String.raw`(?:^|[;&|({\x60\n]\s*|\s(?:-c|-Command)\s+["']\s*|\s-exec\s+|\bxargs(?:\s+-\S+)*\s+)`;
+// 前に付くシェルの語（do・then など）・環境変数（X=1 など）・別のコマンドを動かすだけのもの（sudo など）は飛ばす
+const PREFIX = String.raw`(?:(?:do|then|else|elif|if|while|until|!)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:sudo|env|command|exec|nohup|time)\s+)*`;
 // 1つのコマンドの中（次の区切りまで）
 const ARGS = String.raw`[^\n;&|]*`;
 const CMD_C = String.raw`(?:cmd(?:\.exe)?\s+/[cC]\s+)?`;
+
+// 場所つきの呼び方（/bin/rm など）
+const DIR = String.raw`(?:[\w.:~/-]*/)?`;
+// git と、サブコマンドの前の指定（-C 場所・-c 設定・--no-pager など）
+const GIT =
+  DIR +
+  String.raw`git(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--(?:git-dir|work-tree)\s+\S+|--[a-z][\w-]*(?:=\S+)?|-[pP]))*\s+`;
 
 const at = (body, flags = "") => new RegExp(AT_COMMAND + PREFIX + body, flags);
 
@@ -20,23 +27,24 @@ const at = (body, flags = "") => new RegExp(AT_COMMAND + PREFIX + body, flags);
 const COMMON = [
   [at(CMD_C + String.raw`(?:rmdir|rd)\b${ARGS}\s/[sS]\b`, "i"), "rmdir /s"],
   [at(String.raw`cmd(?:\.exe)?\s+/[cC]\s+(?:del|erase)\b`, "i"), "del"],
-  [at(String.raw`git\s+rm\b(?!${ARGS}\s--cached\b)`), "git rm"],
+  [at(GIT + String.raw`rm\b(?!${ARGS}\s--cached\b)`), "git rm"],
   [
     at(
-      String.raw`git\s+branch\b(?=${ARGS}\s(?:-[a-zA-Z]*D\b|--force\b|-f\b))(?=${ARGS}\s(?:-[a-zA-Z]*[dD]\b|--delete\b))`,
+      GIT +
+        String.raw`branch\b(?=${ARGS}\s(?:-[a-zA-Z]*D\b|--force\b|-f\b))(?=${ARGS}\s(?:-[a-zA-Z]*[dD]\b|--delete\b))`,
     ),
     "git branch -D",
   ],
-  [at(String.raw`git\s+push\b${ARGS}\s(?:--force(?:-with-lease)?\b|-[a-zA-Z]*f\b|\+\S)`), "git push --force"],
-  [at(String.raw`git\s+reset\b${ARGS}\s--hard\b`), "git reset --hard"],
-  [at(String.raw`git\s+clean\b(?!${ARGS}\s(?:-[a-zA-Z]*n\b|--dry-run\b))`), "git clean"],
-  [at(String.raw`git\s+worktree\s+remove\b${ARGS}\s(?:--force\b|-f\b)`), "git worktree remove --force"],
+  [at(GIT + String.raw`push\b${ARGS}\s(?:--force(?:-with-lease)?\b|-[a-zA-Z]*f\b|\+\S)`), "git push --force"],
+  [at(GIT + String.raw`reset\b${ARGS}\s--hard\b`), "git reset --hard"],
+  [at(GIT + String.raw`clean\b(?!${ARGS}\s(?:-[a-zA-Z]*n\b|--dry-run\b))`), "git clean"],
+  [at(GIT + String.raw`worktree\s+remove\b${ARGS}\s(?:--force\b|-f\b)`), "git worktree remove --force"],
 ];
 
 const BASH = [
-  [at(String.raw`rm\b`), "rm"],
-  [at(String.raw`unlink\b`), "unlink"],
-  [at(String.raw`find\b${ARGS}\s-delete\b`), "find -delete"],
+  [at(DIR + String.raw`rm\b`), "rm"],
+  [at(DIR + String.raw`unlink\b`), "unlink"],
+  [at(DIR + String.raw`find\b${ARGS}\s-delete\b`), "find -delete"],
 ];
 
 // PowerShell では rm・del・rd・rmdir・ri・erase はどれも Remove-Item の別名（中身ごと消せる）
