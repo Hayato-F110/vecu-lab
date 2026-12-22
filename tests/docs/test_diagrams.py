@@ -27,6 +27,8 @@ OMITTED = {
 Move = tuple[str, str, str]
 # 図の始まり。電源を入れたら「起動」の状態になる（SWR-002）
 START: Move = ("[*]", "", "起動")
+# 図の状態の名前（かっこの補足まで）。10秒は SWR-003
+STATE_NAMES = ["起動（待つ）", "施錠", "待ち（10秒を数える）", "解錠のまま"]
 
 
 def read(path: Path) -> str:
@@ -67,12 +69,18 @@ def copy_problems(docs: dict[str, str], files: dict[str, str], index: str) -> li
     problems += [f"{name}：一覧にあるのに、ファイルがない" for name in names - files.keys()]
     for doc in docs.keys() | {doc for _, doc in rows}:
         text = docs.get(doc, "")
-        drawn = Counter(blocks(text))
-        if openings(text) != drawn.total():
+        drawn = blocks(text)
+        if openings(text) != len(drawn):
             problems.append(f"{doc}：読めない書き方の図がある（行の先頭から ```mermaid だけを書く）")
-        copied = Counter(files[name] for name, d in rows if d == doc and name in files)
-        problems += [f"{doc}：写しと同じでない図 {b.splitlines()[:2]}" for b in (drawn - copied)]
-        problems += [f"{doc}：この文書の図と同じでない写し {b.splitlines()[:2]}" for b in (copied - drawn)]
+        # 一覧は、文書に出てくる順に書く。順番で1つずつ比べるので、写しどうしの入れ替わりにも気づける
+        copied = [(name, files[name]) for name, d in rows if d == doc and name in files]
+        if len(drawn) != len(copied):
+            problems.append(f"{doc}：図が {len(drawn)} 個、写しが {len(copied)} 個")
+        problems += [
+            f"{doc}：{n} 個目の図と {name} が違う"
+            for n, (block, (name, copy)) in enumerate(zip(drawn, copied, strict=False), 1)
+            if block != copy
+        ]
     total = re.search(r"図(\d+)個", index)
     if total is None or int(total[1]) != len(rows):
         problems.append(f"一覧の説明の図の数が、表の {len(rows)} 個と違う")
@@ -101,9 +109,14 @@ def table_moves(text: str) -> list[Move]:
     ]
 
 
+def state_names(diagram: str) -> dict[str, str]:
+    """図の中の短い名前 → 画面に出る名前。"""
+    return {i: n for n, i in re.findall(r'^\s*state "([^"]+)" as (\w+)$', diagram, re.MULTILINE)}
+
+
 def diagram_moves(diagram: str) -> list[Move]:
     """図の矢印を全部返す。説明のない矢印は「起きたこと」が空、始まりの印は [*] のまま。"""
-    names = {i: plain(n) for n, i in re.findall(r'^\s*state "([^"]+)" as (\w+)$', diagram, re.MULTILINE)}
+    names = {i: plain(n) for i, n in state_names(diagram).items()}
     moves = []
     for line in diagram.splitlines():
         if "-->" in line:
@@ -140,8 +153,13 @@ def test_diagrams_match_copies_and_index() -> None:
     assert copy_problems(documents(), copies(), read(INDEX)) == []
 
 
+def lock_problems(diagram: str) -> list[str]:
+    wrong = [] if list(state_names(diagram).values()) == STATE_NAMES else ["図の状態の名前が違う"]
+    return wrong + state_problems(table_moves(read(REQUIREMENTS)), diagram_moves(diagram), OMITTED)
+
+
 def test_lock_state_diagram_matches_table() -> None:
-    assert state_problems(table_moves(read(REQUIREMENTS)), diagram_moves(lock_states()), OMITTED) == []
+    assert lock_problems(lock_states()) == []
 
 
 # ---- 食い違いを、本当に見つけられるか（わざと壊して確かめる） ----
@@ -191,6 +209,7 @@ def test_finds_unlisted_diagrams_and_wrong_count() -> None:
     [
         ("Locked --> Wait: 解錠の要求", "Locked --> Wait: 解錠の要求（ドアが開）"),
         ("[*] --> Init", "[*] --> Locked"),
+        ("待ち（10秒を数える）", "待ち（5秒を数える）"),
         ("[*] --> Init\n", ""),
         ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold --> Locked"),
         ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold --> [*]"),
@@ -200,7 +219,7 @@ def test_finds_unlisted_diagrams_and_wrong_count() -> None:
 def test_finds_wrong_condition_start_and_unlabeled_arrow(old: str, new: str) -> None:
     diagram = lock_states()
     assert diagram.count(old) == 1
-    assert state_problems(table_moves(read(REQUIREMENTS)), diagram_moves(diagram.replace(old, new)), OMITTED)
+    assert lock_problems(diagram.replace(old, new))
 
 
 @pytest.mark.parametrize(
@@ -214,3 +233,13 @@ def test_finds_wrong_condition_start_and_unlabeled_arrow(old: str, new: str) -> 
 )
 def test_finds_diagram_written_in_unreadable_form(fence: str) -> None:
     assert copy_problems({**documents(), "docs/new.md": f"文\n\n{fence}"}, copies(), read(INDEX))
+
+
+def test_finds_swapped_copies_of_one_document() -> None:
+    files = copies()
+    swapped = {
+        **files,
+        "lock-states.mmd": files["five-gates.mmd"],
+        "five-gates.mmd": files["lock-states.mmd"],
+    }
+    assert copy_problems(documents(), swapped, read(INDEX))
