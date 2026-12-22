@@ -49,3 +49,17 @@ jobs:
           node-version: 26
       - name: Hook のテスト
         run: node --test tests/hooks/*.test.mjs
+
+  # main を守るルールが見る、まとめの結果。上のジョブが1つでも成功以外なら落とす（飛ばされた・止められたも含む）
+  ci-ok:
+    if: always()
+    needs: [check, hooks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: すべて成功したか
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          test "$RESULTS" = "success success"
