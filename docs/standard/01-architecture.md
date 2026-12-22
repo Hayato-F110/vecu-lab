@@ -2,10 +2,17 @@
 
 ## 全体
 
-```text
-キーの模擬 ─(標準入力)→ ecu_a ══ 暗号化した CAN FD ══→ ecu_b ─(標準出力)→ 錠の模擬
-                                      ↑                   ↑
-                         攻撃者の口（Python）      ドアの模擬 ─(標準入力)
+```mermaid
+flowchart LR
+    key["キーの模擬"] -->|標準入力| a["ecu_a"]:::main
+    a ==>|暗号化した CAN FD| bus{{"CAN バス<br/>信頼の境界"}}:::warn
+    bus ==> b["ecu_b"]:::main
+    b -->|標準出力| lock["錠の模擬"]
+    door["ドアの模擬"] -->|標準入力| b
+    atk["攻撃者の口<br/>Python"]:::ng <-.-> bus
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
 ```
 
 | ECU | 役割 | 持たないもの |
@@ -17,21 +24,60 @@
 
 ## 層
 
-```text
-SWC      KeyReceiver / SmartUnlock     機能だけ。CAN も暗号も OS も知らない
-─────────────────────────────────────
-RTE      Rte.c / Rte.h（生成）          口と、値の範囲の確かめ
-─────────────────────────────────────
-BSW      SecPdu → Csm → Crypto         暗号化・認証・再送の検知
-                └→ CanIf               SocketCAN
-         Os / NvM / IoHwAb / Dem / EcuM
-─────────────────────────────────────
-土台     Linux（Docker）・vcan
+```mermaid
+flowchart TB
+    subgraph L1["SWC：機能だけ。CAN も暗号も OS も知らない"]
+        kr["KeyReceiver<br/>ecu_a"]:::main
+        su["SmartUnlock<br/>ecu_b"]:::main
+    end
+    rte["RTE：生成したつなぎ<br/>口と、値の範囲<br/>の確かめ"]:::ok
+    subgraph L3["BSW：基本ソフト"]
+        sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
+        sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
+        sec --> nvm["NvM<br/>カウンターの保存"]
+        other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
+    end
+    linux["土台<br/>Linux・vcan"]:::base
+    kr & su <-->|"Rte.h だけ"| rte
+    rte <--> sec
+    rte <--> other
+    can <--> linux
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
 ```
 
 - **SWC が呼んでよいのは `Rte_*` だけ。** `#include` は `Rte.h` だけにする
 - **確かめに通った要求だけが、`Rte_OnMessage` から上へ届く。** 復号・認証・再送の検知は `SecPdu` で終わらせる
 - wolfSSL を呼ぶのは `bsw/crypto/`、SocketCAN を呼ぶのは `bsw/platform/CanIf.c` だけ。替えるときは、そこだけを直す
+
+### 1回の解錠の流れ
+
+```mermaid
+sequenceDiagram
+    participant K as キー
+    participant A as ecu_a
+    participant C as CAN FD
+    participant B as ecu_b
+    participant L as 錠
+    K->>A: 解錠の操作
+    Note over A: カウンターを進める（予約を先に保存）<br/>暗号化し、認証タグを付ける
+    A->>C: 32 バイトのフレーム
+    C->>B: 同じフレーム
+    Note over B: 長さ → 新しさ → 認証 → 保存 → 値の範囲
+    alt 全部通った
+        B->>L: 解錠
+        Note over B: 10秒を数える
+        B->>L: 10秒、ドアが閉のままなら施錠
+    else どれかで断った
+        Note over B: 錠もタイマーも変えず、理由を記録
+    end
+```
+
+### 本物の AUTOSAR との対応
+
+![本物の AUTOSAR Classic の積み重ね（SWC、RTE、Com、PduR、SecOC、CanIf、Can）と、この教材（SWC、RTE、SecPdu、CanIf）を並べた図。Com と PduR は省き、RTE が値の詰め替えまで行う。暗号は、本物が Csm・CryIf・Crypto（HSM）、教材が Csm・Crypto（wolfSSL）](../images/autosar-stack.png)
 
 | AUTOSAR Classic の部品 | ここでの部品 | 本物との違い |
 | --- | --- | --- |

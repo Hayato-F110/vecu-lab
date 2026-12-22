@@ -16,6 +16,17 @@
 
 ## 検査
 
+見つけるものが違うので、どれか1つでは足りない。
+
+```mermaid
+flowchart LR
+    w["書く"] --> gcc["gcc の警告<br/>型・宣言の誤り"]:::main --> sa["cppcheck<br/>MISRA C<br/>危ない書き方"]:::main
+    sa --> t["テスト<br/>ASan・UBSan<br/>動きの誤り"]:::main --> m["mutate.py<br/>気づけないテスト"]:::warn --> ok["PR を出せる"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+```
+
 | 検査 | 見つけるもの | いつ |
 | --- | --- | --- |
 | gcc の警告（`-Wall -Wextra -Wconversion` など）を誤りとして扱う | 型の変換、宣言の抜け | ビルド |
@@ -25,6 +36,24 @@
 | `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき |
 
 ## MISRA C の扱い
+
+```mermaid
+flowchart LR
+    subgraph IN["MISRA C の検査をかける"]
+        swc["SWC"]:::main
+        rte["生成した RTE<br/>と設定"]:::main
+        bsw["bsw/secpdu<br/>csm・os"]:::main
+    end
+    subgraph OUT["一般の検査だけ"]
+        plat["bsw/platform<br/>Linux の口"]:::base
+        cry["bsw/crypto<br/>wolfSSL の口"]:::base
+        test["テスト"]:::base
+    end
+    swc --> rte --> bsw --> plat
+    bsw --> cry
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
 
 **適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/csm`・`bsw/os`）。
 `bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）、テストは範囲の外とし、cppcheck の一般の検査だけをかける。

@@ -2,6 +2,25 @@
 
 ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/` の下のテストの名前（または、名前の先頭）。
 
+## 要求のつながり
+
+大きなつながりだけの図。1つずつの対応は、下の表を見る。
+
+```mermaid
+flowchart LR
+    y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019"]:::main
+    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005"]:::main
+    y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
+    y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
+    y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018"]:::main
+    w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
+    w5 --> t2["tests/unit/ と<br/>test_attacks.py"]:::ok
+    w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+```
+
 ## システムの要求（SYS）
 
 | ID | 要求 | テスト |
@@ -23,7 +42,25 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 | SWR-005 | 解錠中に正当な要求が来たら、10秒を最初から数える | SYS-002 | `SWR005_*` |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` |
 
-### 状態の表（SmartUnlock）
+### 状態の図と表（SmartUnlock）
+
+図の「解錠の要求」は、ドアが閉・不明のとき（開のときは「解錠のまま」になる）。待ちの間にもう一度要求が来たら、10秒を0から数え直す。図は大事な矢印だけなので、食い違うときは表を正とする。
+
+```mermaid
+stateDiagram-v2
+    state "起動（待つ）" as Init
+    state "施錠" as Locked
+    state "待ち（10秒を数える）" as Wait
+    state "解錠のまま" as Hold
+    [*] --> Init
+    Init --> Locked: ドアが閉
+    Init --> Wait: 解錠の要求
+    Locked --> Wait: 解錠の要求
+    Wait --> Locked: 10秒、ドアが閉
+    Wait --> Hold: ドアが開
+    Wait --> Hold: 10秒、ドアが不明
+    Hold --> Wait: 解錠の要求
+```
 
 | 今の状態 | 起きたこと | 次の状態 | 出力 |
 | --- | --- | --- | --- |
@@ -39,6 +76,21 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 
 ## ソフトウェアの要求：通信の守り（SWR-010〜）
 
+受け手は、次の順に確かめる。カウンターを進めるのは、認証と保存のあと。
+
+```mermaid
+flowchart TB
+    f["届いたフレーム"] --> g1["① 長さ：32 バイトか"]:::main -->|合う| g2["② 新しさ：前より大きいか<br/>（比べるだけ）"]:::main
+    g2 -->|新しい| g3["③ 認証：タグが合うか"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
+    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す"]:::ok
+    g1 & g2 & g3 & g4 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
+    g5 -->|断る| n2["錠とタイマーは変えず<br/>理由を記録<br/>（カウンターは進んでいる）"]:::ng
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+```
+
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
 | SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
@@ -53,6 +105,8 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 | SWR-019 | CAN の口が止まった・消えたら、続く間に1回だけ記録し、戻ったら受信を再開する | SYS-001 | `test_reports_and_recovers_when_can_goes_down`、`test_reopens_when_can_interface_is_recreated` |
 
 ### フレームの形（UnlockCmd、CAN ID 0x120、32 バイト）
+
+![32 バイトのフレーム。カウンター8、暗号文8、認証タグ16 の順。CAN ID と番号（data_id）、カウンター、暗号文を同じ鍵で計算して、認証タグを作る](../images/secured-frame.png)
 
 | 位置 | 長さ | 中身 |
 | --- | --- | --- |

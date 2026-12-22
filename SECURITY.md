@@ -13,6 +13,16 @@ vecu-lab は、個人の学習プロジェクトです。データはすべて�
 
 ## 設計上の方針
 
+```mermaid
+flowchart LR
+    bus{{"CAN バス<br/>だれでも書ける"}}:::ng --> gate["復号・認証・再送の検知"]:::main -->|通ったものだけ| app["アプリケーションの部品"]:::ok
+    gate -->|断る| log["理由を記録"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
+
 - 復号・認証・再送の検知を通った要求だけを、アプリケーションの部品に渡します
 - 鍵は、試験用も含めてリポジトリに入れません
 - 攻撃のテスト（再送・改ざん・なりすまし・大量のフレーム）を GitHub Actions で流します

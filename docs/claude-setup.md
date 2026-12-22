@@ -4,6 +4,20 @@
 
 ## Hook（決まりを機械で守らせる仕組み）
 
+```mermaid
+flowchart LR
+    c["Claude が<br/>道具を使う"]:::main --> pre{"使う前の Hook<br/>鍵・削除・<br/>コミット・PR"}:::warn
+    pre -->|決まりに反する| stop["止めて<br/>理由を返す"]:::ng --> c
+    pre -->|よい| run["実行"]:::ok --> post["使った後の<br/>Hook<br/>整形と検査"]:::main
+    post --> reply{"返答の前の<br/>Hook<br/>日本語・用語"}:::warn
+    reply -->|抜けがある| c
+    reply -->|よい| owner["オーナーに届く"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+```
+
 | Hook | すること |
 | --- | --- |
 | `protect-secrets` | 鍵・`.env` などに触る操作と、秘密の文字列の書き込みを止める |
