@@ -43,7 +43,7 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 | --- | --- | --- | --- |
 | SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
 | SWR-011 | フレームのどの1ビットが変わっても断る | SYS-005 | `SWR011_*`、`test_tampering` |
-| SWR-012 | 最後に受け入れたカウンター以下のフレームを断る。断ったときは、錠・タイマー・カウンターを変えない | SYS-005 | `SWR012_*`、`test_replay*` |
+| SWR-012 | 最後に受け入れたカウンター以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。保存できない・壊れている・保存先のフォルダがないときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start` |
 | SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う場合を含む） | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
 | SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る | SYS-005 | `SWR015_*`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
