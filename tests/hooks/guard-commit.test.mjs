@@ -1,4 +1,4 @@
-// Hook guard-commit（SC3-64）のテスト。実例は会話の記録から写した（場所の名前だけ短くした）。
+// Hook guard-commit のテスト。実例は会話の記録から写した（場所の名前だけ短くした）。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
