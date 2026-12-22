@@ -103,6 +103,14 @@ def test_sender_restart_does_not_reuse_counter(bench: Bench, door: Ecu) -> None:
     assert door.io["lock_command"] == UNLOCKED
 
 
+@pytest.mark.parametrize("manual", [True, False])
+def test_quit_ends_normally(bench: Bench, manual: bool) -> None:
+    """正常に終わる。終わるときの検査（メモリーの解放もれ）と、通った行の記録は、正常な終わりでだけ動く。"""
+    ecu = bench.start("ecu_b", manual=manual)
+    ecu.stop()
+    assert ecu.process.returncode == 0
+
+
 def test_ecus_sharing_nvm_folder_keep_separate_counters(bench: Bench) -> None:
     """SWR-014：2つの ECU が同じ保存先を使っても、送り手のカウンター（nonce）は戻らない。"""
     bench.nvm["ecu_a"] = bench.nvm["ecu_b"]

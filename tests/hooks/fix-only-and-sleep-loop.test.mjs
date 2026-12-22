@@ -1,4 +1,4 @@
-// SC3-67：返答を止める Hook の文に「直す行だけを書く」を入れる・sleep をくり返す待ちを前で動かさない
+// 返答を止める Hook の文に「直す行だけを書く」を入れる・sleep をくり返す待ちを前で動かさない
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -64,7 +64,7 @@ const term = CASES.find((c) => c.hook === "plain-terms.mjs");
 term.bad = `${terms[0].term}を直しました。`;
 term.fix = `${terms[0].term}（一言の意味）です。`;
 
-describe("返答を止める Hook は、直す行だけを書かせる（SC3-67）", () => {
+describe("返答を止める Hook は、直す行だけを書かせる", () => {
   for (const { hook, name, bad, fix, more, queue } of CASES) {
     test(`${hook}${name ? `（${name}）` : ""}：止める文に入っていて、直す行だけで通る`, () => {
       const before = [owner, ...(queue ? [queued(queue)] : [])];
@@ -120,7 +120,7 @@ describe("返答を止める Hook は、直す行だけを書かせる（SC3-67�
   });
 });
 
-describe("guard-long-foreground：sleep をくり返す待ち（SC3-67）", () => {
+describe("guard-long-foreground：sleep をくり返す待ち", () => {
   const LOOPS = [
     ["Bash", "for i in $(seq 1 60); do grep -q passed out.txt && break; sleep 1; done; tail out.txt"],
     ["Bash", "for i in 1 2 3\ndo\n  gh pr checks 1\n  sleep 6\ndone"],

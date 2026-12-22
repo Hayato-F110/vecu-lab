@@ -1,0 +1,5 @@
+flowchart LR
+    s1["1 要求を足す"]:::warn --> s2["2 YAML に<br/>口と周期"]:::warn --> s3["3 Rte.h を生成"]:::ok --> s4["4 テストを書く<br/>落ちる"]:::ng --> s5["5 SWC を書く<br/>通る"]:::ok
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

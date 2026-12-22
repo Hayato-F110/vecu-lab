@@ -17,7 +17,7 @@ const PROJECT = JSON.parse(readFileSync(path.join(here, "project.json"), "utf8")
 const KEY = String(PROJECT.jiraKey).toUpperCase();
 const DONE_IDS = new Set((PROJECT.doneTransitionIds ?? []).map(String));
 
-/** 課題キーを「SC3-12」の形にそろえる（URL の …/browse/SC3-12 も受ける）。読めなければ null */
+/** 課題キーを「DTE-12」の形にそろえる（URL の …/browse/DTE-12 も受ける）。読めなければ null */
 export const keyOf = (value) => {
   const m = String(value ?? "").match(/([A-Za-z][A-Za-z0-9_]*-\d+)(?!.*[A-Za-z][A-Za-z0-9_]*-\d+)/);
   return m ? m[1].toUpperCase() : null;
@@ -27,7 +27,7 @@ export const keyOf = (value) => {
  * 「完了」へ移す遷移か。ID は project.json の doneTransitionIds。名前は遷移そのものの名前で、行き先の状態の名前と
  * 違うことがある（例：「Review->Done」）ので、「完了」か done を含めば完了とみなす
  */
-// 2 回目の /code-review：SC3 の遷移は 11 未着手・21 進行中・31 完了だけ（project.json に確かめた記録）。
+// Jira の遷移は 11 未着手・21 進行中・31 完了だけ（project.json に確かめた記録）。
 // 名前は「完了」で終わるもの（「未完了に戻す」は除く）と、単語の done（undone・not done は除く）を見る
 const DONE_NAME = /(?<!未)完了(?!に戻)|(?<!un|not\s)\bdone\b/i;
 export const isDoneTransition = (input) =>

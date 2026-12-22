@@ -1,4 +1,4 @@
-// Hook link-paths（SC3-45）のテスト
+// Hook link-paths のテスト
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -85,7 +85,7 @@ describe("link-paths", () => {
   });
 
   // リンク先がプロジェクトの根から開けないものを見つける（外へのリンクも止める）
-  describe("開けないリンク（SC3-84）", () => {
+  describe("開けないリンク", () => {
     const bad = (text) => findBrokenLinks(text, (p) => FILES.has(p));
     test("1：根から見つからないリンクを見つける", () => {
       assert.deepEqual(bad("[a](docs/nai.md) を見てください"), ["docs/nai.md"]);
@@ -156,7 +156,7 @@ describe("link-paths", () => {
       assert.equal(run({ last_assistant_message: "`docs/spec.md`", stop_hook_active: true }).status, 0);
       assert.notEqual(run("{壊れた").status, 2);
     });
-    test("DTE-84：開けないリンクがあると終了コード 2。リンクと直し方を伝える。8：止めたあとの書き直しでは止めない", () => {
+    test("開けないリンクがあると終了コード 2。リンクと直し方を伝える。8：止めたあとの書き直しでは止めない", () => {
       const r = run({ last_assistant_message: "[a](docs/nai.md) と [b](docs/spec.md)" });
       assert.equal(r.status, 2);
       assert.match(r.stderr, /docs\/nai\.md/);

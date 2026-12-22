@@ -1,0 +1,13 @@
+stateDiagram-v2
+    state "起動（待つ）" as Init
+    state "施錠" as Locked
+    state "待ち（10秒を数える）" as Wait
+    state "解錠のまま" as Hold
+    [*] --> Init
+    Init --> Locked: ドアが閉
+    Init --> Wait: 解錠の要求
+    Locked --> Wait: 解錠の要求
+    Wait --> Locked: 10秒、ドアが閉
+    Wait --> Hold: ドアが開
+    Wait --> Hold: 10秒、ドアが不明
+    Hold --> Wait: 解錠の要求

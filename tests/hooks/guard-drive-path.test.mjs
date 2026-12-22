@@ -1,4 +1,4 @@
-// SC3-75 のテスト：Windows のプログラムに Git Bash の /c/ で始まる場所を渡すコマンドを止める
+// Windows のプログラムに Git Bash の /c/ で始まる場所を渡すコマンドを止める
 // （C:/… の書き方は通す）
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,7 @@ const hook = fileURLToPath(new URL("../../.claude/hooks/guard-inline-backslash.m
 const run = (command, tool = "Bash") =>
   spawnSync(process.execPath, [hook], { input: JSON.stringify({ tool_name: tool, tool_input: { command } }), encoding: "utf8" });
 
-describe("guard-inline-backslash：Windows のプログラムに /c/ の場所を渡さない（SC3-75）", () => {
+describe("guard-inline-backslash：Windows のプログラムに /c/ の場所を渡さない", () => {
   test("1：pytest の --junitxml=/c/… を止める（2026-12-02 に C:\\c を作った形）", () => {
     for (const c of [
       "uv run pytest --junitxml=/c/Users/x/tmp/a.xml",

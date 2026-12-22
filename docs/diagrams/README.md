@@ -1,0 +1,45 @@
+# 図の元（Mermaid）
+
+文書に載せている図25個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+
+## 使い方
+
+| 使いたい場所 | 方法 |
+| --- | --- |
+| GitHub・GitLab などの Markdown | ファイルの中身を、` ```mermaid ` と ` ``` ` の行ではさんで貼る |
+| PowerPoint・Word | [Mermaid Live Editor](https://mermaid.live/) に中身を貼り、SVG か PNG で保存して入れる |
+| 図を直したいとき | 上の Live Editor で、見ながら直す |
+
+正本は文書の中の図です。文書の図を直したら、ここのファイルも同じ中身に直します。
+
+形を PowerPoint で直接直したい図は、[学習マニュアル（PowerPoint）](../manual/vecu-lab-manual.pptx)にあります。
+
+## 一覧
+
+| ファイル | 図の中身 | 種類 | 載せている文書 |
+| --- | --- | --- | --- |
+| [system-overview.mmd](system-overview.mmd) | 全体：2つの ECU、CAN、攻撃者 | 流れ図 | [README.md](../../README.md) |
+| [repository-structure.mmd](repository-structure.mmd) | 設定から実行ファイルとテストができるまで | 流れ図 | [README.md](../../README.md) |
+| [architecture-context.mmd](architecture-context.mmd) | ECU の境界と、信頼できない範囲 | 流れ図 | [standard/01-architecture.md](../standard/01-architecture.md) |
+| [architecture-layers.mmd](architecture-layers.mmd) | ソフトの層（SWC・RTE・BSW） | 流れ図 | [standard/01-architecture.md](../standard/01-architecture.md) |
+| [unlock-sequence.mmd](unlock-sequence.mmd) | 1回の解錠の流れ | シーケンス図 | [standard/01-architecture.md](../standard/01-architecture.md) |
+| [requirement-links.mmd](requirement-links.mmd) | システムの要求とソフトの要求のつながり | 流れ図 | [standard/02-requirements.md](../standard/02-requirements.md) |
+| [lock-states.mmd](lock-states.mmd) | 錠の状態の変わり方 | 状態遷移図 | [standard/02-requirements.md](../standard/02-requirements.md) |
+| [five-gates.mmd](five-gates.mmd) | 届いたフレームを確かめる5つの関門 | 流れ図 | [standard/02-requirements.md](../standard/02-requirements.md) |
+| [checks.mmd](checks.mmd) | 書いてから PR までの検査の順番 | 流れ図 | [standard/03-coding.md](../standard/03-coding.md) |
+| [misra-scope.mmd](misra-scope.mmd) | MISRA C の検査をかける範囲 | 流れ図 | [standard/03-coding.md](../standard/03-coding.md) |
+| [generator-pipeline.mmd](generator-pipeline.mmd) | YAML を確かめて C のコードを作る流れ | 流れ図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
+| [one-value-flow.mmd](one-value-flow.mmd) | 1つの値が、設定からテストまで届く流れ | 流れ図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
+| [event-and-state.mmd](event-and-state.mmd) | 1回読むと消える値と、残る値の違い | シーケンス図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
+| [add-swc-steps.mmd](add-swc-steps.mmd) | SWC を1つ足す手順 | 流れ図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
+| [traceability.mmd](traceability.mmd) | 脅威・要求・コード・テストのつなぎ方 | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
+| [issue-flow.mmd](issue-flow.mmd) | 1つの課題の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
+| [defect-flow.mmd](defect-flow.mmd) | 不具合の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
+| [regulation-to-evidence.mmd](regulation-to-evidence.mmd) | 規制から証拠まで | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [replay-attack.mmd](replay-attack.mmd) | 再送を断る仕組みと、断れない場合 | シーケンス図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
+| [first-hour.mmd](first-hour.mmd) | 最初の1時間でやること | 流れ図 | [standard/README.md](../standard/README.md) |
+| [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
+| [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
+| [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |

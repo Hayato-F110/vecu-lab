@@ -1,0 +1,9 @@
+flowchart LR
+    q0{"保存した値と鍵は<br/>正しいか"}:::main -->|壊れている| stop["起動しない<br/>守りを優先"]:::warn
+    q0 -->|正しい| q1{"ドアは？"}:::main
+    q1 -->|"閉（起動のとき・10秒後）"| lock["施錠する"]:::ok
+    q1 -->|開| hold["施錠しない<br/>安全を優先"]:::warn
+    q1 -->|不明| fault["施錠せず<br/>故障を出す<br/>安全を優先"]:::warn
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

@@ -1,0 +1,10 @@
+flowchart LR
+    key["キーの模擬"] -->|解錠の操作| a["ecu_a<br/>キー受付"]:::main
+    a ==>|暗号化した 32 バイト| bus{{"CAN FD<br/>信頼しない"}}:::warn
+    bus ==> b["ecu_b<br/>ドア制御"]:::main
+    b -->|解錠・施錠| lock["錠の模擬"]
+    door["ドアの模擬"] -->|閉・開・不明| b
+    attacker["攻撃者<br/>（試験の道具）"]:::ng <-.->|盗み見・再送・改ざん| bus
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

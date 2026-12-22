@@ -43,7 +43,7 @@ const isEmpty = (value) =>
 
 // 欄の表示の名前 → ID（fields の一覧は名前でも書けるため。小文字で比べる）。
 // 名前は Jira の画面の表示（getJiraIssue の customFields の名前）と、英語の画面の名前。
-// 「Story Points」は SC3 のポイントの欄（Story point estimate）と別の欄の名前なので、読み替えない（止める側に倒す）
+// 「Story Points」は、このプロジェクトのポイントの欄（Story point estimate）と別の欄の名前なので、読み替えない（止める側に倒す）
 const NAMES = new Map([
   ["story point estimate", F.storyPoints],
   ["期限", "duedate"],

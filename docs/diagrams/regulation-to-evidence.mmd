@@ -1,0 +1,8 @@
+flowchart LR
+    r155["UN R155<br/>何を求めるか"]:::base --> iso["ISO/SAE 21434<br/>TARA"]:::warn --> ts["脅威 TS"]:::ng --> swr["要求 SWR"]:::warn --> part["部品<br/>SecPdu<br/>Csm・NvM"]:::main --> ev["証拠<br/>攻撃のテスト"]:::ok
+    fs["ISO 26262<br/>危険の分析"]:::warn --> sg["安全の目標 SG"]:::warn --> swr
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

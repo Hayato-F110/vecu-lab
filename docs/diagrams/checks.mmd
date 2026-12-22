@@ -1,0 +1,6 @@
+flowchart LR
+    w["書く"] --> gcc["gcc の警告<br/>型・宣言の誤り"]:::main --> sa["cppcheck<br/>MISRA C<br/>危ない書き方"]:::main
+    sa --> t["テスト<br/>ASan・UBSan<br/>動きの誤り"]:::main --> m["mutate.py<br/>気づけないテスト"]:::warn --> ok["PR を出せる"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

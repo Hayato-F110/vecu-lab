@@ -2,11 +2,67 @@
 
 PC の上のデジタルツインで、2つの仮想 ECU を仮想 CAN につなぎ、車載の組み込みソフトウェア開発の流れ（設定からのコード生成、層の分離、機能安全とサイバーセキュリティ、自動テスト）を体験する個人の学習プロジェクトです。データはすべて架空で、実在の会社・製品の情報は含みません。
 
+> 状態：2026-12-22 に開始し、スプリント1の途中（下の「進み具合」）。スプリント2・3は予定で、全体の期間と完了条件は、3スプリントの実績を見て決めます。
+
 題材は**スマートアンロック**：暗号化した CAN FD のフレームで解錠し、10秒以内にドアが開かなければ、自動で施錠します。
 
-```text
-キーの模擬 → ecu_a（キー受付） ══ 暗号化した CAN FD ══→ ecu_b（ドア制御） → 錠の模擬
+```mermaid
+flowchart LR
+    key["キーの模擬"] -->|解錠の操作| a["ecu_a<br/>キー受付"]:::main
+    a ==>|暗号化した 32 バイト| bus{{"CAN FD<br/>信頼しない"}}:::warn
+    bus ==> b["ecu_b<br/>ドア制御"]:::main
+    b -->|解錠・施錠| lock["錠の模擬"]
+    door["ドアの模擬"] -->|閉・開・不明| b
+    attacker["攻撃者<br/>（試験の道具）"]:::ng <-.->|盗み見・再送・改ざん| bus
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
 ```
+
+10秒の約束は、次の4つの場面で決めています（[要求 SWR-003〜SWR-006](docs/standard/02-requirements.md)）。
+
+![解錠からの時間の図。開かなければ10.00秒で施錠。4秒で開いたら解錠のまま。6秒でもう一度要求が来たら、数え直して16秒で施錠。10秒ちょうどに開いたら解錠のまま](docs/images/relock-timing.png)
+
+## 学習マニュアル
+
+初めて見る人が、図で全体をつかむための資料です。
+
+| 資料 | 内容 |
+| --- | --- |
+| [学習マニュアル（PDF、36枚）](docs/manual/vecu-lab-manual.pdf) | すぐ読める版。GitHub の画面でそのまま開けます |
+| [学習マニュアル（PowerPoint、36枚）](docs/manual/vecu-lab-manual.pptx) | 同じ中身の、編集できる版。図形・線・表を直接直せて、ノートに説明があります |
+| [図の元（Mermaid、25個）](docs/diagrams/README.md) | 文書に載せている図の元。ほかの資料に貼って使えます |
+
+| ページ | 分かること |
+| --- | --- |
+| 1〜3 | 使い方と、最初の1時間でやること |
+| 4〜17 | 全体像：フレームの中身、5つの関門、再送の攻撃、錠の状態、10秒の数え方、層、検査、残るリスク、日程 |
+| 18〜22 | AUTOSAR との対応：本物の構成とこの教材を並べた図、SecOC と E2E 保護の違い、規制から部品までのつながり |
+| 23〜27 | スプリント1：学習の目的、構成、流れ、用語 |
+| 28〜35 | スプリント2・3（予定の内容）：同じ構成 |
+| 36 | まとめ：車載の仕事とのつながり |
+
+## 進み具合
+
+2026-12-22 の時点。1スプリントは2日です。課題の一覧は [docs/backlog.md](docs/backlog.md)。
+
+| スプリント | 期間 | ゴール | 状態 |
+| --- | --- | --- | --- |
+| 1 | 12/22〜12/23 | 暗号化した1フレームで解錠し、10秒で再ロックする。それを CI でも確かめられる | 進行中 |
+| 2 | 12/24〜12/25 | 止めておいたフレームの悪用や、でたらめな入力に耐え、鍵も更新できる | 予定 |
+| 3 | 12/26〜12/27 | 標準の手順だけで新しい信号を足せる。別の OS・言語・モデルとの違いを説明できる | 予定 |
+
+### スプリント1の完了条件
+
+最後の確認は、12/23 のふりかえりで行います。
+
+| # | 完了条件 | 証拠 |
+| --- | --- | --- |
+| 1 | 2つの ECU の役割と層の境界が、文書とコードで一致している | [構成の文書](docs/standard/01-architecture.md)、[ecu_a/](ecu_a/)・[ecu_b/](ecu_b/)・[bsw/](bsw/) |
+| 2 | 標準の骨子・ID の体系・チェックリストがある | [docs/standard/](docs/standard/README.md)、[進め方と ID](docs/standard/05-process.md) |
+| 3 | YAML から RTE と BSW の設定のコードが生成され、ビルドで使われている | [config/system.yaml](config/system.yaml)、[CMakeLists.txt](CMakeLists.txt) |
+| 4 | 暗号化した CAN FD の1フレームで解錠し、10秒で再ロックすることを、自動テストで確かめている | [結合テスト](tests/integration/test_smart_unlock_e2e.py)、[攻撃のテスト](tests/integration/test_attacks.py) |
+| 5 | 同じ検査が GitHub Actions で通る | [ci.yml](.github/workflows/ci.yml)、[CI の実行の一覧](https://github.com/Hayato-F110/vecu-lab/actions/workflows/ci.yml) |
 
 ## 動かし方
 
@@ -16,6 +72,7 @@ PC の上のデジタルツインで、2つの仮想 ECU を仮想 CAN につな
 docker compose build dev                              # 道具のイメージを作る（最初の1回）
 docker compose run --rm dev sh tools/check.sh         # ビルドと、全部の検査
 docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外すとテストが落ちるか
+docker compose run --rm dev sh tools/coverage.sh      # テストが通った行と分岐の割合
 ```
 
 生成器だけを手元で動かすときは、[uv](https://docs.astral.sh/uv/) を使います：`uv run vecugen generate`、`uv run pytest`。
@@ -29,6 +86,20 @@ docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外す�
 
 ## 構成
 
+```mermaid
+flowchart LR
+    yaml["config/<br/>設定の正本<br/>YAML"]:::warn --> gen["tools/vecugen/<br/>生成器"]:::main
+    gen -->|"RTE と BSW の設定"| build["build/<br/>生成した C"]:::ok
+    swc["ecu_a/・ecu_b/<br/>機能の部品<br/>SWC"]:::main --> exe["2つの仮想 ECU"]:::ok
+    bsw["bsw/<br/>基本ソフト"]:::main --> exe
+    build --> exe
+    exe --> test["tests/<br/>単体・結合・攻撃"]:::warn
+    yaml -.->|同じ値を読む| test
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+```
+
 | 場所 | 中身 |
 | --- | --- |
 | [config/](config/) | 設定の正本（YAML）と、その形の決まり |
@@ -37,11 +108,76 @@ docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外す�
 | [bsw/](bsw/) | 共通の基本ソフト（暗号化・認証・再送の検知、CAN、OS、保存） |
 | [tests/](tests/) | 単体・生成器・結合・攻撃のテスト |
 | [docs/standard/](docs/standard/README.md) | アジャイルな標準（要求・設計・進め方・安全とセキュリティ） |
+| [docs/manual/](docs/manual/) | 学習マニュアル（PDF・PowerPoint） |
+| [docs/diagrams/](docs/diagrams/README.md) | 図の元（Mermaid）と、その使い方 |
+
+## 使用技術
+
+| 分野 | 技術 |
+| --- | --- |
+| ECU のソフト | C（C11）、CMake、Ninja |
+| 通信 | CAN FD、SocketCAN の仮想 CAN（vcan） |
+| 暗号 | AES-128-GCM。ECU 側は wolfSSL、試験側は Python の cryptography（OpenSSL） |
+| 生成器 | Python、YAML、JSON Schema、Jinja2 |
+| テスト | Unity（C の単体）、pytest（生成器・結合・攻撃）、ASan・UBSan |
+| 静的解析 | cppcheck（MISRA C の一部を含む）、clang-format、ruff、mypy |
+| 環境 | Docker、docker compose、uv |
+| CI | GitHub Actions、CodeQL、Dependabot |
+| 進め方 | Jira（スクラム、2日で1スプリント）、Claude Code |
+
+後半に、FreeRTOS（Linux 版）・Rust・Simulink との比較を予定しています。Simulink は、無料で使えると確かめてから始めます。
 
 ## セキュリティ
 
+この題材でいちばん大事なのは、**だれでも読み書きできる CAN の上で、正規の要求だけを錠に届けること**です。
+
+- 長さ・新しさ・認証・保存・値の範囲の5つを順に確かめ、全部通った要求だけを機能の部品（SWC）に渡す。SWC は暗号も鍵も CAN も知らない
+- カウンターは電源を切っても覚えておき、録ったフレームの再送を断る
+- 断ったときは、錠も10秒のタイマーも変えず、理由だけを記録する
+- 開いている・開閉が分からないドアは、自動で施錠しない（安全をセキュリティより優先する場面）
+- 新しい入口を足すときは、攻撃の入力を断るテストを、同じ PR に入れる
+- 鍵はリポジトリに入れない。試験の鍵も、試験のたびに作る
+
 守り方と残るリスクは [docs/standard/06-safety-and-security.md](docs/standard/06-safety-and-security.md)、脆弱性の報告は [SECURITY.md](SECURITY.md)。学習用で、実際の車両に使うことは想定していません。
+
+## 費用
+
+Claude のサブスクリプションのほかは、0円で行います。PC と、公開リポジトリで無料の GitHub の機能だけを使い、有料のサービスには切り替えません。
+
+## Claude Code の使い方
+
+コードは Claude Code が書き、オーナーは依頼・承認・判断を担当します。目的は「オーナーが説明できるようになること」なので、設計の理由も説明させます。
+
+- 1つの課題の進め方：設計案 → オーナーが承認 → テストを先に書く（落ちることを確かめる）→ 実装 → レビュー → 証拠を PR に書く
+- 決まりは、Hook（Claude の操作の前後に自動で動く検査）で守らせる。例：鍵のファイルへの操作、レビューなしの PR、証拠なしでの課題の完了を止める
+- Hook・スキル・サブエージェント・権限の一覧と理由：[docs/claude-setup.md](docs/claude-setup.md)
+- 決まりの全体：[CLAUDE.md](CLAUDE.md)
+
+## 文書
+
+| 場所 | 中身 |
+| --- | --- |
+| [docs/manual/](docs/manual/) | 学習マニュアル（PDF・PowerPoint） |
+| [docs/diagrams/](docs/diagrams/README.md) | 図の元（Mermaid）と、その使い方 |
+| [01 構成](docs/standard/01-architecture.md) | 2つの ECU の役割、層の境界、設計の判断 |
+| [02 要求](docs/standard/02-requirements.md) | 何を作るかと、どのテストで確かめるか |
+| [03 書き方](docs/standard/03-coding.md) | C と Python の書き方、MISRA C・CERT C の扱い |
+| [04 設定と生成](docs/standard/04-config-and-generator.md) | YAML の書き方と、C のコードが生成される流れ |
+| [05 進め方と ID](docs/standard/05-process.md) | 課題の進め方、チェックリスト、不具合と変更の扱い |
+| [06 安全とセキュリティ](docs/standard/06-safety-and-security.md) | 危険と脅威の分析、ぶつかるときの決め方、残るリスク |
+| [docs/backlog.md](docs/backlog.md) | スプリントのゴールと課題 |
+| [docs/devlog/](docs/devlog/) | 毎日の記録（したこと・失敗・学び） |
+| [docs/handoff.md](docs/handoff.md) | 次の作業への引き継ぎ |
+| [docs/claude-setup.md](docs/claude-setup.md) | Claude Code の設定 |
 
 ## ライセンス
 
 このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）。
+
+## 素材の出典
+
+| 素材 | 作者・出典 | ライセンス |
+| --- | --- | --- |
+| 図（[docs/images/](docs/images/)・[docs/diagrams/](docs/diagrams/README.md)）と学習マニュアル | 自作。AUTOSAR のページは、オーナーが作った入門資料の要約 | このリポジトリと同じ |
+| 設定の値・ECU の名前 | 自作（架空） | このリポジトリと同じ |
+| スクラムガイドの写し（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)） | <https://scrumguides.org/> | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |

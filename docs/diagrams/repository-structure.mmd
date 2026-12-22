@@ -1,0 +1,11 @@
+flowchart LR
+    yaml["config/<br/>設定の正本<br/>YAML"]:::warn --> gen["tools/vecugen/<br/>生成器"]:::main
+    gen -->|"RTE と BSW の設定"| build["build/<br/>生成した C"]:::ok
+    swc["ecu_a/・ecu_b/<br/>機能の部品<br/>SWC"]:::main --> exe["2つの仮想 ECU"]:::ok
+    bsw["bsw/<br/>基本ソフト"]:::main --> exe
+    build --> exe
+    exe --> test["tests/<br/>単体・結合・攻撃"]:::warn
+    yaml -.->|同じ値を読む| test
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

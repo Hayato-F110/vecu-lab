@@ -86,7 +86,7 @@ const containsInfra = (absolute, root) => {
   if (rel === "" || rel === ".claude" || /^\.claude\/worktrees(\/[^/]+)?$/.test(rel)) return true;
   // 根より上（作業場所から見た元のリポジトリ、..）
   if (rel.split("/").every((s) => s === "..")) return true;
-  // 隣の作業場所（../SC3-19）など、すぐ下に infra があるフォルダ
+  // 隣の作業場所（../DTE-19）など、すぐ下に infra があるフォルダ
   return existsSync(path.join(absolute, "infra"));
 };
 
