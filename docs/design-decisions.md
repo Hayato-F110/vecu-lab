@@ -1,0 +1,14 @@
+# 設計判断の説明（目次）
+
+主な設計判断ごとに、「採らなかったら何が起きるか」を実際のコードで説明する。判断の一覧と ID は [01-architecture.md](standard/01-architecture.md) の「設計の判断」。
+
+| 判断 | 一言でいうと | 説明 |
+| --- | --- | --- |
+| DD-001 | 認証の値を削らず、1フレームに全部入れる | [通信の守り](design/secure-communication.md) |
+| DD-002 | 宛先（CAN ID）も認証の対象に入れる | [通信の守り](design/secure-communication.md) |
+| DD-003 | 送り手は、カウンターを先に予約して保存する | [通信の守り](design/secure-communication.md) |
+| DD-004 | 受け手は、カウンターを保存できてから渡す | [通信の守り](design/secure-communication.md) |
+| SWR-002・SWR-006 | 閉と分かったドアだけを施錠する | [安全と故障](design/safety-and-faults.md) |
+| SWR-013 | 壊れた値では起動しない | [安全と故障](design/safety-and-faults.md) |
+| DD-005 | 時計を OS の外に置く | [作り方と試し方](design/build-and-test.md) |
+| DD-006 | 生成したコードをリポジトリに入れない | [作り方と試し方](design/build-and-test.md) |
