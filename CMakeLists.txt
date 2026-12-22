@@ -8,6 +8,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # メモリーの誤りと未定義の動作を、動かしたときに見つける検査（ASan・UBSan）
 option(VECU_SANITIZE "ASan and UBSan" ON)
+# テストが通った行と分岐を数える（tools/coverage.sh が使う。普段の検査では使わない）
+option(VECU_COVERAGE "gcov" OFF)
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -17,6 +19,11 @@ target_compile_definitions(vecu_options INTERFACE _GNU_SOURCE)
 if(VECU_SANITIZE)
   target_compile_options(vecu_options INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=all -g)
   target_link_options(vecu_options INTERFACE -fsanitize=address,undefined)
+endif()
+if(VECU_COVERAGE)
+  # 最適化で行や分岐がまとめられると数がずれるので、最適化しない
+  target_compile_options(vecu_options INTERFACE --coverage -O0 -g)
+  target_link_options(vecu_options INTERFACE --coverage)
 endif()
 
 # ---- 生成：設定・スキーマ・テンプレートのどれかが変わったら、必ず作り直す ----

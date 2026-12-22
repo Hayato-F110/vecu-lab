@@ -7,6 +7,7 @@
 import os
 import queue
 import secrets
+import signal
 import struct
 import subprocess
 import threading
@@ -104,6 +105,16 @@ class Ecu:
         self.process.kill()
         self.process.wait()
 
+    def stop(self) -> None:
+        """正常に終わらせる。メモリーの解放もれの検査と、通った行の記録は、正常な終わりでだけ動く。"""
+        if self.process.poll() is None:
+            self.send("quit")
+            try:
+                self.process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.kill()
+                raise
+
 
 class Bench:
     """試験台：CAN のバス1本、鍵、不揮発メモリーの置き場所、攻撃者の口。"""
@@ -158,9 +169,18 @@ class Bench:
         return bytes(message.data)
 
     def close(self) -> None:
+        """全部の ECU を止める。kill で切ったもの以外が異常に終わっていたら、テストを落とす。"""
+        failures = []
         for ecu in self._ecus:
-            ecu.kill()
+            try:
+                ecu.stop()
+            except (OSError, subprocess.TimeoutExpired) as error:
+                failures.append(f"{ecu.name} を止められない：{error}")
+            if ecu.process.wait() not in (0, -signal.SIGKILL):
+                stderr = ecu.process.stderr.read() if ecu.process.stderr else ""
+                failures.append(f"{ecu.name} が {ecu.process.returncode} で終わった：{stderr}")
         self.bus.shutdown()
+        assert not failures, "\n".join(failures)
 
 
 @pytest.fixture
@@ -171,8 +191,10 @@ def bench(tmp_path: Path) -> Iterator[Bench]:
     subprocess.run([*ip, "set", channel, "up"], check=True)
     bench = Bench(channel, tmp_path)
     yield bench
-    bench.close()
-    subprocess.run([*ip, "del", channel], check=True)
+    try:
+        bench.close()
+    finally:
+        subprocess.run([*ip, "del", channel], check=True)
 
 
 @pytest.fixture

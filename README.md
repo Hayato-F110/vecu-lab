@@ -29,6 +29,7 @@ flowchart LR
 docker compose build dev                              # 道具のイメージを作る（最初の1回）
 docker compose run --rm dev sh tools/check.sh         # ビルドと、全部の検査
 docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外すとテストが落ちるか
+docker compose run --rm dev sh tools/coverage.sh      # テストが通った行と分岐の割合
 ```
 
 生成器だけを手元で動かすときは、[uv](https://docs.astral.sh/uv/) を使います：`uv run vecugen generate`、`uv run pytest`。
