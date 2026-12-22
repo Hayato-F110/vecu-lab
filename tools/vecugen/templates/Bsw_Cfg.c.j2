@@ -1,0 +1,27 @@
+/* 生成したファイル。手で直さない。正本：config/system.yaml（{{ config_hash }}）、ECU：{{ ecu_name }} */
+#include "Bsw.h"
+#include "Rte.h"
+
+const char *const Bsw_EcuName = "{{ ecu_name }}";
+const uint32_t Bsw_TickMs = RTE_TICK_MS;
+
+const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
+{% for m in messages %}
+    {.name = "{{ m.name }}", .canId = {{ "0x%03X" | format(m.can_id) }}U, .dataId = {{ "0x%04X" | format(m.data_id) }}U, .keyId = {{ m.key_id }}U, .payloadLength = {{ m.payload_bytes }}U, .isTx = {{ "true" if m.is_tx else "false" }}},
+{% endfor %}
+};
+const uint8_t Bsw_MessageCount = {{ messages | length }}U;
+
+const char *const Bsw_IoNames[{{ io_names | length }}] = {
+{% for name in io_names %}
+    "{{ name }}",
+{% endfor %}
+};
+const uint8_t Bsw_IoCount = {{ io_names | length }}U;
+
+const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
+{% for t in tasks %}
+    {.entry = {{ t.name }}, .periodTicks = {{ t.period_ticks }}U},
+{% endfor %}
+};
+const uint8_t Os_TaskCount = {{ tasks | length }}U;

@@ -1,0 +1,65 @@
+/* 暗号の窓口。鍵の番号を鍵の値に結びつける。鍵の値を上の層に返す関数は作らない（HSM の形だけの真似） */
+#include "Bsw.h"
+
+typedef struct
+{
+    uint8_t id;
+    uint8_t value[CSM_KEY_LENGTH];
+} KeySlot;
+
+static KeySlot Slots[BSW_MAX_MESSAGES];
+static uint8_t SlotCount = 0U;
+
+static const uint8_t *FindKey(uint8_t keyId)
+{
+    const uint8_t *found = NULL;
+
+    for (uint8_t i = 0U; i < SlotCount; i++)
+    {
+        if (Slots[i].id == keyId)
+        {
+            found = Slots[i].value;
+        }
+    }
+    return found;
+}
+
+Std_ReturnType Csm_Init(void)
+{
+    Std_ReturnType result = E_OK;
+
+    SlotCount = 0U;
+    if (Bsw_MessageCount > BSW_MAX_MESSAGES)
+    {
+        result = E_NOT_OK;
+    }
+    for (uint8_t i = 0U; (i < Bsw_MessageCount) && (result == E_OK); i++)
+    {
+        const uint8_t keyId = Bsw_Messages[i].keyId;
+
+        if (FindKey(keyId) == NULL)
+        {
+            result = NvM_ReadKey(keyId, Slots[SlotCount].value);
+            if (result == E_OK)
+            {
+                Slots[SlotCount].id = keyId;
+                SlotCount++;
+            }
+        }
+    }
+    return result;
+}
+
+Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag)
+{
+    const uint8_t *const key = FindKey(keyId);
+
+    return (key == NULL) ? E_NOT_OK : Crypto_Encrypt(key, in, output, tag);
+}
+
+Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uint8_t *tag, uint8_t *output)
+{
+    const uint8_t *const key = FindKey(keyId);
+
+    return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, tag, output);
+}

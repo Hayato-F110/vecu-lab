@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vecu-lab system configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tick_ms", "types", "keys", "messages", "ecus"],
+  "$defs": {
+    "ident": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,30}$" },
+    "upper": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,30}$" }
+  },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tick_ms": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "types": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "base", "values"],
+        "properties": {
+          "name": { "$ref": "#/$defs/ident" },
+          "base": { "const": "uint8" },
+          "values": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "$ref": "#/$defs/upper" },
+            "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 254 }
+          }
+        }
+      }
+    },
+    "keys": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1, "maximum": 255 },
+          "name": { "$ref": "#/$defs/upper" }
+        }
+      }
+    },
+    "messages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "can_id", "data_id", "key", "sender", "receivers", "payload_bytes", "signals"],
+        "properties": {
+          "name": { "$ref": "#/$defs/ident" },
+          "can_id": { "type": "integer", "minimum": 0, "maximum": 2047 },
+          "data_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
+          "key": { "$ref": "#/$defs/upper" },
+          "sender": { "$ref": "#/$defs/ident" },
+          "receivers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/ident" } },
+          "payload_bytes": { "enum": [8, 24, 40] },
+          "signals": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "type", "byte"],
+              "properties": {
+                "name": { "$ref": "#/$defs/ident" },
+                "type": { "$ref": "#/$defs/ident" },
+                "byte": { "type": "integer", "minimum": 0, "maximum": 39 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ecus": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^ecu_[a-z0-9]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "swcs"],
+        "properties": {
+          "role": { "type": "string" },
+          "swcs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "runnables", "ports"],
+              "properties": {
+                "name": { "$ref": "#/$defs/ident" },
+                "params": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "value"],
+                    "properties": {
+                      "name": { "$ref": "#/$defs/upper" },
+                      "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+                    }
+                  }
+                },
+                "runnables": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "period_ms"],
+                    "properties": {
+                      "name": { "$ref": "#/$defs/ident" },
+                      "period_ms": { "type": "integer", "minimum": 1 }
+                    }
+                  }
+                },
+                "ports": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "direction", "kind", "type"],
+                    "properties": {
+                      "name": { "$ref": "#/$defs/ident" },
+                      "direction": { "enum": ["in", "out"] },
+                      "kind": { "enum": ["event", "state"] },
+                      "type": { "$ref": "#/$defs/ident" },
+                      "io": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$" },
+                      "signal": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*\\.[A-Za-z][A-Za-z0-9_]*$" },
+                      "initial": { "$ref": "#/$defs/upper" }
+                    },
+                    "oneOf": [{ "required": ["io"] }, { "required": ["signal"] }]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

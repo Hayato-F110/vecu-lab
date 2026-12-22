@@ -1,0 +1,64 @@
+# 2つの仮想 ECU の設定の正本（シングル・ソース・オブ・トゥルース）。
+# ここを変えたら `uv run vecugen generate` で C のコードを作り直す。生成したコードは手で直さない。
+# 形の決まり：config/schema/system.schema.json。項目の説明：docs/standard/04-config-and-generator.md
+schema_version: 1
+
+# OS の基本の周期。Runnable の周期は、この倍数にする
+tick_ms: 10
+
+# SWC と BSW の境界を通る値の型。values にない値は、RTE が受け取らない
+types:
+  - name: KeyRequest
+    base: uint8
+    values: { NONE: 0, UNLOCK: 1 }
+  - name: DoorState
+    base: uint8
+    values: { CLOSED: 0, OPEN: 1, UNKNOWN: 2 }
+  - name: LockCommand
+    base: uint8
+    values: { LOCK: 0, UNLOCK: 1 }
+  - name: FaultState
+    base: uint8
+    values: { NONE: 0, ACTIVE: 1 }
+
+# 鍵は番号だけを書く。値はリポジトリに入れず、起動のたびに keys/ に作る
+keys:
+  - { id: 1, name: UNLOCK_CMD }
+
+# CAN FD のメッセージ。すべて AES-128-GCM で暗号化・認証し、64 ビットのカウンターで再送を断る
+messages:
+  - name: UnlockCmd
+    can_id: 0x120
+    data_id: 0x0120
+    key: UNLOCK_CMD
+    sender: ecu_a
+    receivers: [ecu_b]
+    payload_bytes: 8
+    signals:
+      - { name: request, type: KeyRequest, byte: 0 }
+
+ecus:
+  ecu_a:
+    role: キー受付。解錠の要求を受け、暗号化して送る
+    swcs:
+      - name: KeyReceiver
+        runnables:
+          - { name: KeyReceiver_Step, period_ms: 10 }
+        ports:
+          - { name: KeyInput, direction: in, kind: event, type: KeyRequest, io: key_input }
+          - { name: UnlockRequest, direction: out, kind: event, type: KeyRequest, signal: UnlockCmd.request }
+
+  ecu_b:
+    role: ドア制御。確かめに通った要求だけで解錠し、10秒で自動再ロックする
+    swcs:
+      - name: SmartUnlock
+        params:
+          # 要求 SWR-003：解錠してからドアが開かないとき、再ロックするまでの時間
+          - { name: RELOCK_TIMEOUT_MS, value: 10000 }
+        runnables:
+          - { name: SmartUnlock_Step, period_ms: 10 }
+        ports:
+          - { name: UnlockRequest, direction: in, kind: event, type: KeyRequest, signal: UnlockCmd.request }
+          - { name: DoorInput, direction: in, kind: state, type: DoorState, io: door_state, initial: UNKNOWN }
+          - { name: LockOutput, direction: out, kind: state, type: LockCommand, io: lock_command }
+          - { name: DoorFault, direction: out, kind: state, type: FaultState, io: door_fault }

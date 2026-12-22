@@ -1,0 +1,13 @@
+{
+  "説明": "Hook が読むこのプロジェクトの設定。欄の ID と遷移の ID は 2026-12-22 に Jira の DTE の実物で確かめた（遷移は 11 未着手・21 進行中・31 完了）。wrongStoryPoints は DTE の画面にない別の欄で、使ったら止める",
+  "jiraKey": "DTE",
+  "doneTransitionIds": [
+    "31"
+  ],
+  "jiraFields": {
+    "storyPoints": "customfield_10016",
+    "startDate": "customfield_10015",
+    "sprint": "customfield_10020",
+    "wrongStoryPoints": "customfield_10034"
+  }
+}
