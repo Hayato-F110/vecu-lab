@@ -128,7 +128,14 @@ def test_authenticated_but_undefined_value(bench: Bench, door: Ecu) -> None:
 @pytest.mark.parametrize("content", [b"", bytes(16), bytes(17)])
 def test_broken_counter_file_stops_start(bench: Bench, content: bytes) -> None:
     """TS-005・SWR-013：保存したカウンターが壊れていたら、0 から始めずに起動をやめる。"""
-    (bench.nvm["ecu_b"] / f"counter_{UNLOCK_CMD['data_id']}.bin").write_bytes(content)
+    (bench.nvm["ecu_b"] / f"counter_ecu_b_{UNLOCK_CMD['data_id']}.bin").write_bytes(content)
+    with pytest.raises(RuntimeError, match="カウンターを読めない"):
+        bench.start("ecu_b")
+
+
+def test_missing_nvm_folder_stops_start(bench: Bench) -> None:
+    """TS-005・SWR-013：保存先のフォルダごとないのは、工場出荷の状態ではない。起動をやめる。"""
+    bench.nvm["ecu_b"].rmdir()
     with pytest.raises(RuntimeError, match="カウンターを読めない"):
         bench.start("ecu_b")
 

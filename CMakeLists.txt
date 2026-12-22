@@ -71,11 +71,22 @@ add_executable(test_smart_unlock tests/unit/test_smart_unlock.c)
 add_dependencies(test_smart_unlock generate)
 target_include_directories(test_smart_unlock PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 
+# 同じテストを、Runnable の周期が 20 ms の場合でも作る（10秒が周期に左右されないことの確かめ）
+add_executable(test_smart_unlock_20ms tests/unit/test_smart_unlock.c)
+add_dependencies(test_smart_unlock_20ms generate)
+target_include_directories(test_smart_unlock_20ms PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
+target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
+
+# fsync を、テストの中の __wrap_fsync に差し替える
+add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
+target_include_directories(test_nvm PRIVATE bsw/include)
+target_link_options(test_nvm PRIVATE -Wl,--wrap=fsync)
+
 add_executable(test_secpdu tests/unit/test_secpdu.c bsw/secpdu/SecPdu.c bsw/csm/Csm.c)
 target_include_directories(test_secpdu PRIVATE bsw/include)
 target_link_libraries(test_secpdu PRIVATE crypto)
 
-foreach(name test_smart_unlock test_secpdu)
+foreach(name test_smart_unlock test_smart_unlock_20ms test_nvm test_secpdu)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

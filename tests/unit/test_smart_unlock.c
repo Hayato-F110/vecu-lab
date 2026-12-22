@@ -1,6 +1,14 @@
 /* スマートアンロックの SWC の単体テスト。RTE を差し替え、1回の Step を 10 ms とみなす。
  * 名前の SWR-xxx は docs/standard/02-requirements.md の要求 */
+#include "Rte.h"
 #include "unity.h"
+
+/* 周期を変えても10秒が変わらないことを見るため、CMake が 20 ms の版も作る */
+#ifndef TEST_STEP_PERIOD_MS
+#define TEST_STEP_PERIOD_MS (10U)
+#endif
+#undef SMARTUNLOCK_STEP_PERIOD_MS
+#define SMARTUNLOCK_STEP_PERIOD_MS TEST_STEP_PERIOD_MS
 
 /* 中の状態をテストごとに戻すため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
@@ -88,6 +96,29 @@ static void SWR002_starts_locked(void)
     TEST_ASSERT_EQUAL_UINT32(1U, LockWrites);
 }
 
+static void SWR002_does_not_lock_open_or_unknown_door_at_start(void)
+{
+    Door = DOORSTATE_UNKNOWN;
+    Steps(5000U);
+    Door = DOORSTATE_OPEN;
+    Steps(5000U);
+    TEST_ASSERT_EQUAL_UINT32(0U, LockWrites);
+    Door = DOORSTATE_CLOSED;
+    Steps(1U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+    TEST_ASSERT_EQUAL_UINT32(1U, LockWrites);
+}
+
+static void SWR002_accepts_request_before_first_lock(void)
+{
+    Door = DOORSTATE_OPEN;
+    Steps(1U);
+    RequestUnlock();
+    Door = DOORSTATE_CLOSED;
+    Steps(5000U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+}
+
 static void SWR002_unlocks_on_request(void)
 {
     Steps(1U);
@@ -111,6 +142,16 @@ static void SWR003_relocks_exactly_at_10s(void)
     Steps(999U); /* 9.99 秒 */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     Steps(1U); /* 10.00 秒 */
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+}
+
+static void SWR003_10s_does_not_depend_on_period(void)
+{
+    Steps(1U);
+    RequestUnlock();
+    Steps((10000U / TEST_STEP_PERIOD_MS) - 1U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+    Steps(1U);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
 }
 
@@ -205,17 +246,24 @@ static void SWR006_fault_clears_and_timer_still_relocks_when_door_known_again(vo
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(SWR002_starts_locked);
-    RUN_TEST(SWR002_unlocks_on_request);
-    RUN_TEST(SWR002_ignores_request_none);
-    RUN_TEST(SWR003_relocks_exactly_at_10s);
-    RUN_TEST(SWR004_door_open_stops_timer_and_close_does_not_relock);
-    RUN_TEST(SWR004_door_open_wins_at_exactly_10s);
-    RUN_TEST(SWR004_unlock_with_door_already_open_never_relocks);
-    RUN_TEST(SWR005_second_request_restarts_10s);
-    RUN_TEST(SWR005_request_after_hold_starts_timer_again);
-    RUN_TEST(SWR006_unknown_door_is_not_relocked_and_is_reported);
-    RUN_TEST(SWR006_read_failure_is_treated_as_unknown);
-    RUN_TEST(SWR006_fault_clears_and_timer_still_relocks_when_door_known_again);
+    RUN_TEST(SWR003_10s_does_not_depend_on_period);
+    /* ほかのテストは、1回の Step を 10 ms とみなして書いてある */
+    if (TEST_STEP_PERIOD_MS == 10U)
+    {
+        RUN_TEST(SWR002_starts_locked);
+        RUN_TEST(SWR002_does_not_lock_open_or_unknown_door_at_start);
+        RUN_TEST(SWR002_accepts_request_before_first_lock);
+        RUN_TEST(SWR002_unlocks_on_request);
+        RUN_TEST(SWR002_ignores_request_none);
+        RUN_TEST(SWR003_relocks_exactly_at_10s);
+        RUN_TEST(SWR004_door_open_stops_timer_and_close_does_not_relock);
+        RUN_TEST(SWR004_door_open_wins_at_exactly_10s);
+        RUN_TEST(SWR004_unlock_with_door_already_open_never_relocks);
+        RUN_TEST(SWR005_second_request_restarts_10s);
+        RUN_TEST(SWR005_request_after_hold_starts_timer_again);
+        RUN_TEST(SWR006_unknown_door_is_not_relocked_and_is_reported);
+        RUN_TEST(SWR006_read_failure_is_treated_as_unknown);
+        RUN_TEST(SWR006_fault_clears_and_timer_still_relocks_when_door_known_again);
+    }
     return UNITY_END();
 }

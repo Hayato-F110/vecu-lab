@@ -2,11 +2,11 @@
  * 届く要求は、BSW が復号・認証・再送の検知を済ませたものだけ。この SWC は暗号も鍵も知らない。 */
 #include "Rte.h"
 
-#define RELOCK_TIMEOUT_TICKS (SMARTUNLOCK_RELOCK_TIMEOUT_MS / RTE_TICK_MS)
+#define RELOCK_TIMEOUT_TICKS (SMARTUNLOCK_RELOCK_TIMEOUT_MS / SMARTUNLOCK_STEP_PERIOD_MS)
 
 typedef enum
 {
-    STATE_INIT,    /* 起動の直後。最初の周期で施錠を出す */
+    STATE_INIT,    /* 起動の直後。ドアが閉まっていると分かるまで、錠を動かさない */
     STATE_LOCKED,  /* 施錠 */
     STATE_WAITING, /* 解錠し、ドアが開くのを待っている（10秒を数えている） */
     STATE_HOLD     /* 解錠のまま。ドアが開いたか、開閉が分からない。自動では施錠しない */
@@ -76,15 +76,15 @@ void SmartUnlock_Step(void)
     ReportFault(door);
     requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
 
-    if (Current == STATE_INIT)
-    {
-        (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK);
-        Current = STATE_LOCKED;
-    }
-
     if (requested)
     {
         Unlock(door);
+    }
+    else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
+    {
+        /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
+        (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK);
+        Current = STATE_LOCKED;
     }
     else if (Current == STATE_WAITING)
     {
@@ -92,6 +92,6 @@ void SmartUnlock_Step(void)
     }
     else
     {
-        /* 施錠・解錠のまま：要求が来るまで変えない */
+        /* 施錠・解錠のまま・起動の直後：ここでは変えない */
     }
 }

@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 PARALLEL = 4
 SEC = "bsw/secpdu/SecPdu.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
+ECUM = "bsw/platform/EcuM.c"
+NVM = "bsw/platform/NvM.c"
+CANIF = "bsw/platform/CanIf.c"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 
 # 守りの名前 → （ファイル、元の文、外した文）
@@ -71,6 +74,39 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "SWR-005 数え直さない": (SWC, "    ElapsedTicks = 0U;\n    Current = (door", "    Current = (door"),
     "SWR-006 不明でも施錠する": (SWC, "if (door == DOORSTATE_CLOSED)", "if (door != DOORSTATE_OPEN)"),
+    "SWR-002 起動時に、分からないドアを施錠する": (
+        SWC,
+        "(Current == STATE_INIT) && (door == DOORSTATE_CLOSED)",
+        "(Current == STATE_INIT) && (door != DOORSTATE_OPEN)",
+    ),
+    "SWR-002 起動時に、開いたドアを施錠する": (
+        SWC,
+        "(Current == STATE_INIT) && (door == DOORSTATE_CLOSED)",
+        "(Current == STATE_INIT) && (door != DOORSTATE_UNKNOWN)",
+    ),
+    "SWR-002 要求なしで、待っている要求を消す": (RTE, "{% if p.has_none %}", "{% if false %}"),
+    "SWR-003 周期でなく tick で割る": (SWC, "/ SMARTUNLOCK_STEP_PERIOD_MS)", "/ RTE_TICK_MS)"),
+    "SWR-006 値の後ろの余分を見ない": (
+        ECUM,
+        "(fields == 2) ? ParseIoValue(text)",
+        "(fields >= 2) ? ParseIoValue(text)",
+    ),
+    "SWR-006 数字でない文字を見ない": (ECUM, "(*end == '\\0')", "true"),
+    "SWR-006 符号つきの値を受け入れる": (
+        ECUM,
+        "(isdigit((unsigned char)text[0]) != 0)",
+        "(isdigit('0') != 0)",
+    ),
+    "SWR-006 長すぎる行を切り詰めて読む": (ECUM, "line[used - 1U] = '?';", ""),
+    "SWR-013 フォルダがなくても起動する": (NVM, "(!CheckFolder(false))", "false"),
+    "SWR-013 フォルダを書き込まない": (NVM, "CheckFolder(true)", "true"),
+    "SWR-014 保存先の名前に ECU を入れない": (
+        NVM,
+        '"counter_%s", Bsw_EcuName)',
+        '"counter_%s", "ecu_b")',
+    ),
+    "SWR-019 CAN の口の停止を記録しない": (CANIF, "if (!Failed)", "if (false)"),
+    "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
     "SWR-006 読めない値で前の値を使う": (RTE, "_UNKNOWN;", "_CLOSED;"),
 }
 

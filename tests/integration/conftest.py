@@ -143,6 +143,14 @@ class Bench:
             )
         )
 
+    def link(self, *command: str) -> None:
+        """バスの口を操作する。試験側の口も切れるので、そのあと reconnect でつなぎ直す。"""
+        subprocess.run(["ip", "link", *command], check=True)
+
+    def reconnect(self) -> None:
+        self.bus.shutdown()
+        self.bus = can.Bus(interface="socketcan", channel=self.channel, fd=True)
+
     def capture(self) -> bytes:
         message: Any = self.bus.recv(timeout=2)
         assert message is not None, "フレームが流れなかった"

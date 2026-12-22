@@ -2,6 +2,7 @@
  * 入力の行：set <io の名前> <値>  /  tick <回数>（--manual のときだけ）  /  quit
  * 出力の行：ready / io <名前> <値> <tick> / event <出来事> <対象> <tick> / done <tick>
  */
+#include <ctype.h>
 #include <errno.h>
 #include <poll.h>
 #include <stdio.h>
@@ -45,7 +46,17 @@ static void RunOneTick(void)
     Os_RunTick();
 }
 
-static void SetIo(const char *name, unsigned long value)
+/* 0〜254 の10進の数だけを読む。それ以外は、どの型にもない値（255）にして、RTE に断らせる */
+static uint8_t ParseIoValue(const char *text)
+{
+    char *end = NULL;
+    const unsigned long value = strtoul(text, &end, 10);
+    const bool ok = (isdigit((unsigned char)text[0]) != 0) && (*end == '\0') && (value < UINT8_MAX);
+
+    return ok ? (uint8_t)value : UINT8_MAX;
+}
+
+static void SetIo(const char *name, uint8_t value)
 {
     bool found = false;
 
@@ -54,7 +65,7 @@ static void SetIo(const char *name, unsigned long value)
         if (strcmp(Bsw_IoNames[i], name) == 0)
         {
             found = true;
-            if (Rte_OnIo(i, (value <= UINT8_MAX) ? (uint8_t)value : UINT8_MAX) != E_OK)
+            if (Rte_OnIo(i, value) != E_OK)
             {
                 Dem_Report("IO_INVALID", name);
             }
@@ -68,12 +79,16 @@ static void SetIo(const char *name, unsigned long value)
 
 static void HandleLine(const char *line)
 {
-    char name[32];
+    char name[33]; /* io の名前は31文字まで。長い名前を切り詰めて、別の io と取り違えない */
+    char text[33];
+    char extra;
     unsigned long value;
+    const int fields = sscanf(line, "set %32s %32s %c", name, text, &extra);
 
-    if (sscanf(line, "set %31s %lu", name, &value) == 2)
+    if (fields >= 1)
     {
-        SetIo(name, value);
+        /* 値がない・後ろに余分があるときも、行ごと捨てない。捨てると、前の値を信じ続けてしまう */
+        SetIo(name, (fields == 2) ? ParseIoValue(text) : UINT8_MAX);
     }
     else if (Manual && (sscanf(line, "tick %lu", &value) == 1))
     {
@@ -121,7 +136,8 @@ static void ReadInput(void)
         }
         else
         {
-            /* 長すぎる行は、あふれた分を捨てる */
+            /* 長すぎる行は、余分な文字を残して、値として読めないようにする */
+            line[used - 1U] = '?';
         }
     }
 }
