@@ -1,0 +1,41 @@
+/* 生成したファイル。手で直さない。正本：config/system.yaml（{{ config_hash }}）、ECU：{{ ecu_name }} */
+#ifndef RTE_H
+#define RTE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "Std_Types.h"
+
+#define RTE_TICK_MS ((uint32_t){{ tick_ms }}U)
+
+{% for t in types %}
+typedef uint8_t {{ t.name }}_t;
+{% for value_name, value in t["values"].items() %}
+#define {{ t.name | upper }}_{{ value_name }} (({{ t.name }}_t){{ value }}U)
+{% endfor %}
+
+{% endfor %}
+{% for swc in swcs %}
+{% for p in swc.params | default([]) %}
+#define {{ swc.name | upper }}_{{ p.name }} ((uint32_t){{ p.value }}U)
+{% endfor %}
+{% for r in swc.runnables %}
+void {{ r.name }}(void);
+{% endfor %}
+{% endfor %}
+
+/* 口（ポート）。SWC は、ここにある関数だけで外とやり取りする */
+{% for p in ports %}
+{% if p.direction == "in" and p.kind == "event" %}
+Std_ReturnType Rte_Receive_{{ p.id }}({{ p.type }}_t *value); /* 新しいものがなければ E_NO_DATA */
+{% elif p.direction == "in" %}
+Std_ReturnType Rte_Read_{{ p.id }}({{ p.type }}_t *value);
+{% elif p.kind == "event" %}
+Std_ReturnType Rte_Send_{{ p.id }}({{ p.type }}_t value);
+{% else %}
+Std_ReturnType Rte_Write_{{ p.id }}({{ p.type }}_t value);
+{% endif %}
+{% endfor %}
+
+#endif

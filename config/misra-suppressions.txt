@@ -1,0 +1,6 @@
+# MISRA C の逸脱。理由は docs/standard/03-coding.md「逸脱の一覧」
+missingIncludeSystem
+# DEV-001：設定の配列の長さは ECU ごとに違う
+misra-c2012-8.11:bsw/include/Bsw.h
+# DEV-002：呼ぶ側（bsw/platform）が検査の範囲の外にある
+misra-c2012-8.7

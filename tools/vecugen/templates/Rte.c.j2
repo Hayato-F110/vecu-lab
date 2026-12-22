@@ -1,0 +1,134 @@
+/* 生成したファイル。手で直さない。正本：config/system.yaml（{{ config_hash }}）、ECU：{{ ecu_name }} */
+#include "Rte.h"
+
+#include "Bsw.h"
+
+{% for t in types %}
+static bool IsValid_{{ t.name }}(uint8_t value)
+{
+    bool valid;
+
+    switch (value)
+    {
+{% for value in t["values"].values() %}
+        case {{ value }}U:
+{% endfor %}
+            valid = true;
+            break;
+        default:
+            valid = false;
+            break;
+    }
+    return valid;
+}
+
+{% endfor %}
+{% for p in ports if p.direction == "in" %}
+{% if p.kind == "event" %}
+static {{ p.type }}_t Buffer_{{ p.id }};
+static bool Fresh_{{ p.id }} = false;
+{% else %}
+static {{ p.type }}_t Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+{% endif %}
+{% endfor %}
+
+{% for p in ports %}
+{% if p.direction == "in" and p.kind == "event" %}
+Std_ReturnType Rte_Receive_{{ p.id }}({{ p.type }}_t *value)
+{
+    Std_ReturnType result = E_NO_DATA;
+
+    if (Fresh_{{ p.id }})
+    {
+        *value = Buffer_{{ p.id }};
+        Fresh_{{ p.id }} = false;
+        result = E_OK;
+    }
+    return result;
+}
+
+{% elif p.direction == "in" %}
+Std_ReturnType Rte_Read_{{ p.id }}({{ p.type }}_t *value)
+{
+    *value = Buffer_{{ p.id }};
+    return E_OK;
+}
+
+{% else %}
+Std_ReturnType Rte_{{ "Send" if p.kind == "event" else "Write" }}_{{ p.id }}({{ p.type }}_t value)
+{
+    Std_ReturnType result = E_NOT_OK;
+
+    if (IsValid_{{ p.type }}(value))
+    {
+{% if p.io is defined %}
+        result = IoHwAb_Write({{ p.io_index }}U, value);
+{% else %}
+        uint8_t payload[BSW_MAX_PAYLOAD] = {0};
+
+        payload[{{ p.byte }}] = value;
+        result = SecPdu_Transmit({{ p.message_index }}U, payload);
+{% endif %}
+    }
+    return result;
+}
+
+{% endif %}
+{% endfor %}
+/* BSW から呼ばれる入口。型の決まりにない値は、SWC へ渡さない */
+Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
+{
+    Std_ReturnType result = E_NOT_OK;
+
+{% set received = ports | selectattr("direction", "equalto", "in") | selectattr("signal", "defined") | list %}
+{% for i, group in received | groupby("message_index") %}
+    if ((messageIndex == {{ i }}U) && {% for p in group %}IsValid_{{ p.type }}(payload[{{ p.byte }}]){{ " && " if not loop.last else "" }}{% endfor %})
+    {
+{% for p in group %}
+        Buffer_{{ p.id }} = payload[{{ p.byte }}];
+{% if p.kind == "event" %}
+        Fresh_{{ p.id }} = true;
+{% endif %}
+{% endfor %}
+        result = E_OK;
+    }
+{% endfor %}
+{% if not received %}
+    /* この ECU は、CAN から何も受け取らない */
+    (void)messageIndex;
+    (void)payload;
+{% endif %}
+    return result;
+}
+
+Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value)
+{
+    Std_ReturnType result = E_NOT_OK;
+
+{% set inputs = ports | selectattr("direction", "equalto", "in") | selectattr("io", "defined") | list %}
+{% for p in inputs %}
+    if (ioIndex == {{ p.io_index }}U)
+    {
+        if (IsValid_{{ p.type }}(value))
+        {
+            Buffer_{{ p.id }} = value;
+{% if p.kind == "event" %}
+            Fresh_{{ p.id }} = true;
+{% endif %}
+            result = E_OK;
+        }
+{% if p.initial is defined and "UNKNOWN" in (types | selectattr("name", "equalto", p.type) | first)["values"] %}
+        else
+        {
+            /* 読めない値は、前の値のままにせず「分からない」にする（安全側） */
+            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;
+        }
+{% endif %}
+    }
+{% endfor %}
+{% if not inputs %}
+    (void)ioIndex;
+    (void)value;
+{% endif %}
+    return result;
+}
