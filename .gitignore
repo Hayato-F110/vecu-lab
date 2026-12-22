@@ -1,0 +1,52 @@
+# ============================================================
+# vecu-lab .gitignore
+# 方針：秘密情報・鍵・生成したもの・会社の情報は入れない
+# ============================================================
+
+# ---- 個人用 ----
+private/
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.claude/agent-reports/
+
+# ---- 秘密情報・鍵（試験用の鍵も入れない。起動のたびに作る） ----
+.env
+.env.*
+keys/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# ---- 生成したもの（正本は config/ の YAML。ビルドのたびに作り直す） ----
+build/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+*.egg-info/
+
+# ---- OS / エディタ ----
+Thumbs.db
+desktop.ini
+.DS_Store
+~$*
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# ---- 一時ファイル ----
+tmp/
+*.log
+*.tmp
+*.bak

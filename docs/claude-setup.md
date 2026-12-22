@@ -1,0 +1,37 @@
+# Claude Code の設定（`.claude/`）
+
+前のプロジェクト（ecu-sec-3tier）から写し、このプロジェクトに合わせて直したもの。
+
+## Hook（決まりを機械で守らせる仕組み）
+
+| Hook | すること |
+| --- | --- |
+| `protect-secrets` | 鍵・`.env` などに触る操作と、秘密の文字列の書き込みを止める |
+| `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す。設定の退避・検査の飛ばしを止める |
+| `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
+| `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
+| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏で流させる。Windows で壊れる書き方を止める |
+| `format-and-lint` | 編集の直後に、C は clang-format、Python は ruff をかける |
+| `answer-first`・`answer-in-final` | 途中に届いた質問に、先に、最後の返答で答えさせる |
+| `japanese-reply`・`plain-terms`・`link-paths` | 日本語、用語の説明、開けるリンク |
+| `no-idle-stop`・`wait-needs-next` | 進められる作業があるのに止まらせない |
+| `main-checkout-stale`・`save-agent-report` | 古い作業場所を知らせる。サブエージェントの報告を残す |
+
+課題キー・Jira の欄の ID は `.claude/hooks/project.json`。`no-idle-stop.mjs` だけは、課題キー（`DTE`）を直に書いている。
+
+## 前のプロジェクトから変えたこと
+
+| 変えたもの | 内容 |
+| --- | --- |
+| 外した | `guard-aws-cost`、スキル `aws-session`、サブエージェント `aws-cost-reviewer`、AWS・Terraform・npm・Alembic の権限（使わないため） |
+| 直した | 「コードの場所」（`ecu_a/`・`bsw/` など）、「長い処理」（`cmake --build`・`ctest`・`docker compose run`）、課題キー |
+| 書き直した | `format-and-lint`、スキル `sec-check`、サブエージェント `security-reviewer` |
+| 足した | 権限：`keys/` を読ませない |
+
+## 分かっている誤検知
+
+`protect-secrets` は、コマンドの文の中に、守る対象のファイル名が**文章として**あるだけでも止める（例：ヒアドキュメントで `.gitignore` を作る）。ファイルは書き込みの道具で作れば通る。
+
+Hook のテスト：`node --test tests/hooks/`
+
+Hook とテストのコメントにある `SC3-xx` は、前のプロジェクトの課題の番号（その動きを足した由来）。このリポジトリの課題ではない。
