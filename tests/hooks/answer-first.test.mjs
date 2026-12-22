@@ -1,6 +1,5 @@
-// SC3-83：答えを求める途中のメッセージが届いたら、道具を呼ばずにその回の返答を終えて答えさせる Hook のテスト。
-// 設計案は docs/test-plans/SC3-83.md（Q1 は言葉の一覧で見分ける。Q2 は、同じ日に
-// 「読むだけの道具は通し、作業を進める道具を止める」に変えた）
+// 答えを求める途中のメッセージが届いたら、道具を呼ばずにその回の返答を終えて答えさせる Hook のテスト。
+// 答えを求める文は言葉の一覧で見分ける。読むだけの道具は通し、作業を進める道具を止める
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
