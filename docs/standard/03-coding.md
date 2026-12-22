@@ -34,6 +34,9 @@ flowchart LR
 | cppcheck | 誤りになりやすい書き方 | `tools/check.sh` |
 | cppcheck の MISRA の追加機能 | MISRA C:2012 の一部 | `tools/check.sh` |
 | `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき |
+| `tools/coverage.sh`（gcovr） | **テストが一度も通っていない行と分岐** | テストを足したとき。CI では毎回、実行の画面の「Summary」に出る |
+
+行の割合が高くても、テストが正しいとは言えない（通っただけで、結果を見ていないことがある）。だから `mutate.py` と組で使う。合格の線は、実績を見てから決める。電源を急に切るテストの分は、数に入らない（記録は、正常に終わるときに書かれるため）。
 
 ## MISRA C の扱い
 

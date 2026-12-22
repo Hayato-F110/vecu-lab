@@ -45,6 +45,7 @@ files = ["tools/vecugen"]
 [dependency-groups]
 dev = [
     "clang-format>=23.1.8",
+    "gcovr>=8.9",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",

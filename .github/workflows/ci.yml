@@ -36,6 +36,11 @@ jobs:
         run: docker compose run --rm dev sh tools/check.sh
       - name: 守りを外すとテストが落ちるか
         run: docker compose run --rm dev python tests/mutation/mutate.py
+      # 割合は、実行の画面の「Summary」に表で出す。割合が低くても落とさない
+      - name: テストが通った行と分岐の割合
+        run: |
+          docker compose run --rm dev sh tools/coverage.sh
+          docker compose run --rm -T dev cat build/coverage/coverage.md >> "$GITHUB_STEP_SUMMARY"
 
   hooks:
     runs-on: ubuntu-24.04
