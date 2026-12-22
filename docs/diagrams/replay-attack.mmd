@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant A as ecu_a
+    participant X as 攻撃者
+    participant B as ecu_b
+    A->>B: 番号 5 の解錠
+    X-->>X: 録っておく
+    Note over B: 受け入れて、5 を保存
+    X->>B: 録った番号 5
+    Note over B: 5 以下なので断る（TS-001）
+    Note over B: 電源を入れ直しても、5 を読み直す
+    X->>B: 録った番号 5
+    Note over B: 断る
+    A-xB: 番号 6 の解錠（攻撃者が止める）
+    X-->>X: 番号 6 を持っておく
+    X->>B: あとで番号 6 を流す
+    Note over B: 初めて見る新しい番号なので通る（残るリスク）

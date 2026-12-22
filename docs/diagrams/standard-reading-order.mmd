@@ -1,0 +1,12 @@
+flowchart LR
+    r["02 要求<br/>何を作るか"]:::warn --> a["01 構成<br/>どの層に書くか"]:::warn
+    a --> c["04 設定<br/>03 書き方"]:::main
+    c --> u["単体テスト<br/>静的解析"]:::main
+    u --> i["結合テスト<br/>2つをつなぐ"]:::main
+    i --> k["攻撃のテスト<br/>断れることを示す"]:::warn
+    a -.-|対応| i
+    r -.-|対応| k
+    p["全体を支える<br/>05 進め方<br/>06 安全と守り"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

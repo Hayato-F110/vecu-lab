@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant K as キー
+    participant A as ecu_a
+    participant C as CAN FD
+    participant B as ecu_b
+    participant L as 錠
+    K->>A: 解錠の操作
+    Note over A: カウンターを進める（予約を先に保存）<br/>暗号化し、認証タグを付ける
+    A->>C: 32 バイトのフレーム
+    C->>B: 同じフレーム
+    Note over B: 長さ → 新しさ → 認証 → 保存 → 値の範囲
+    alt 全部通った
+        B->>L: 解錠
+        Note over B: 10秒を数える
+        B->>L: 10秒、ドアが閉のままなら施錠
+    else どれかで断った
+        Note over B: 錠もタイマーも変えず、理由を記録
+    end

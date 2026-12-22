@@ -1,0 +1,6 @@
+flowchart LR
+    s1["1 Docker を起動"]:::main --> s2["2 イメージを作る"]:::main --> s3["3 検査を流す<br/>全部 OK"]:::ok
+    s3 --> s4["4 10秒を<br/>5秒に変える<br/>テストが NG"]:::ng --> s5["元に戻す<br/>全部 OK"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

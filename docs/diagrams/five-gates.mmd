@@ -1,0 +1,10 @@
+flowchart TB
+    f["届いたフレーム"] --> g1["① 長さ：32 バイトか"]:::main -->|合う| g2["② 新しさ：前より大きいか<br/>（比べるだけ）"]:::main
+    g2 -->|新しい| g3["③ 認証：タグが合うか"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
+    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す"]:::ok
+    g1 & g2 & g3 & g4 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
+    g5 -->|断る| n2["錠とタイマーは変えず<br/>理由を記録<br/>（カウンターは進んでいる）"]:::ng
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
