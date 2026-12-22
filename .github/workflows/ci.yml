@@ -1,0 +1,51 @@
+# PR と main への push で、手元と同じ検査を流す
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 読む権限だけを渡す
+permissions:
+  contents: read
+
+# 同じブランチの古い実行は止める（main は止めない）
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 仮想 CAN のモジュールは、カーネルの版によって入っている場所が違う。先に読み込みを試し、だめなら入れる
+      - name: vcan を読み込む
+        run: |
+          sudo modprobe vcan || {
+            sudo apt-get update
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vcan
+          }
+      - name: 道具のイメージを作る
+        run: docker compose build dev
+      - name: ビルドと検査
+        run: docker compose run --rm dev sh tools/check.sh
+      - name: 守りを外すとテストが落ちるか
+        run: docker compose run --rm dev python tests/mutation/mutate.py
+
+  hooks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Hook のテスト
+        run: node --test tests/hooks/*.test.mjs
