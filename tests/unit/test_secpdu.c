@@ -1,0 +1,304 @@
+/* 守られたフレームの単体テスト。送ったフレームを取り、変えたり、もう一度入れたりする。
+ * 暗号は本物（wolfSSL）、不揮発メモリーと CAN は差し替える */
+#include <string.h>
+
+#include "Bsw.h"
+#include "unity.h"
+
+#define TX (0U)
+#define PAYLOAD_LENGTH (8U)
+#define FRAME_LENGTH (32U)
+#define CAN_ID (0x120U)
+
+const char *const Bsw_EcuName = "test";
+const uint32_t Bsw_TickMs = 10U;
+const Bsw_MessageConfig Bsw_Messages[2] = {
+    {.name = "Tx",
+     .canId = CAN_ID,
+     .dataId = 0x0120U,
+     .keyId = 1U,
+     .payloadLength = PAYLOAD_LENGTH,
+     .isTx = true},
+    {.name = "Rx",
+     .canId = CAN_ID,
+     .dataId = 0x0120U,
+     .keyId = 1U,
+     .payloadLength = PAYLOAD_LENGTH,
+     .isTx = false},
+};
+const uint8_t Bsw_MessageCount = 2U;
+
+static uint8_t Sent[SECPDU_MAX_FRAME];
+static uint8_t SentLength;
+static uint32_t Transmits;
+static uint32_t Deliveries;
+static uint8_t Delivered[PAYLOAD_LENGTH];
+static const char *LastEvent;
+static uint32_t ReadCalls;
+static Std_ReturnType ReadResult[2];
+static uint64_t ReadValue[2];
+static Std_ReturnType WriteResult;
+static uint64_t LastWritten;
+static uint32_t Writes;
+
+static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
+
+Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
+{
+    TEST_ASSERT_EQUAL_HEX32(CAN_ID, canId);
+    (void)memcpy(Sent, data, length);
+    SentLength = length;
+    Transmits++;
+    return E_OK;
+}
+
+Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
+{
+    TEST_ASSERT_EQUAL_UINT8(1U, messageIndex);
+    (void)memcpy(Delivered, payload, sizeof(Delivered));
+    Deliveries++;
+    return E_OK;
+}
+
+void Dem_Report(const char *event, const char *source)
+{
+    (void)source;
+    LastEvent = event;
+}
+
+Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
+{
+    const uint32_t i = ReadCalls % 2U; /* 0：送り手の分、1：受け手の分 */
+
+    (void)blockId;
+    ReadCalls++;
+    *value = ReadValue[i];
+    return ReadResult[i];
+}
+
+Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
+{
+    (void)blockId;
+    Writes++;
+    if (WriteResult == E_OK)
+    {
+        LastWritten = value;
+    }
+    return WriteResult;
+}
+
+Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
+{
+    (void)memset(key, keyId, CSM_KEY_LENGTH);
+    return E_OK;
+}
+
+static void Restart(void)
+{
+    ReadCalls = 0U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Init());
+}
+
+static void Receive(void)
+{
+    LastEvent = "";
+    SecPdu_RxIndication(CAN_ID, Sent, SentLength);
+}
+
+static void Send(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Transmit(TX, UnlockPayload));
+}
+
+void setUp(void)
+{
+    (void)memset(Sent, 0, sizeof(Sent));
+    SentLength = 0U;
+    Transmits = 0U;
+    Deliveries = 0U;
+    LastEvent = "";
+    ReadResult[0] = E_NO_DATA;
+    ReadResult[1] = E_NO_DATA;
+    ReadValue[0] = 0U;
+    ReadValue[1] = 0U;
+    WriteResult = E_OK;
+    LastWritten = 0U;
+    Writes = 0U;
+    Restart();
+}
+
+void tearDown(void)
+{
+}
+
+static void SWR010_valid_frame_is_delivered(void)
+{
+    Send();
+    TEST_ASSERT_EQUAL_UINT8(FRAME_LENGTH, SentLength);
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(UnlockPayload, Delivered, PAYLOAD_LENGTH);
+}
+
+static void SWR010_payload_is_encrypted_and_differs_each_time(void)
+{
+    uint8_t first[FRAME_LENGTH];
+
+    Send();
+    (void)memcpy(first, Sent, sizeof(first));
+    TEST_ASSERT_FALSE(memcmp(&first[8], UnlockPayload, PAYLOAD_LENGTH) == 0);
+    Send();
+    TEST_ASSERT_FALSE(memcmp(&first[8], &Sent[8], PAYLOAD_LENGTH) == 0);
+}
+
+static void SWR011_every_flipped_bit_is_rejected(void)
+{
+    uint8_t original[FRAME_LENGTH];
+
+    Send();
+    (void)memcpy(original, Sent, sizeof(original));
+    for (uint32_t bit = 0U; bit < (FRAME_LENGTH * 8U); bit++)
+    {
+        (void)memcpy(Sent, original, sizeof(original));
+        Sent[bit / 8U] ^= (uint8_t)(1U << (bit % 8U));
+        Receive();
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
+    }
+    /* 偽のフレームのあとでも、正規のフレームは通る（カウンターを進めていない） */
+    (void)memcpy(Sent, original, sizeof(original));
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+}
+
+static void SWR012_replay_is_rejected(void)
+{
+    Send();
+    Receive();
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_STRING("FRESHNESS_FAILED", LastEvent);
+}
+
+static void SWR012_older_frame_is_rejected_after_newer_one(void)
+{
+    uint8_t older[FRAME_LENGTH];
+
+    Send();
+    (void)memcpy(older, Sent, sizeof(older));
+    Send();
+    Receive();
+    (void)memcpy(Sent, older, sizeof(older));
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+}
+
+static void SWR013_replay_is_rejected_after_receiver_restart(void)
+{
+    Send();
+    Receive();
+    TEST_ASSERT_EQUAL_UINT64(1U, LastWritten);
+    ReadResult[1] = E_OK;
+    ReadValue[1] = LastWritten;
+    Restart();
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+}
+
+static void SWR013_not_delivered_when_counter_cannot_be_stored(void)
+{
+    Send();
+    WriteResult = E_NOT_OK;
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
+    TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED", LastEvent);
+}
+
+static void SWR013_does_not_start_with_broken_counter(void)
+{
+    ReadResult[1] = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Init());
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
+    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+}
+
+static void SWR014_sender_never_reuses_counter_after_restart(void)
+{
+    Send();
+    TEST_ASSERT_EQUAL_UINT64(1024U, LastWritten); /* 送る前に、先の分まで保存している */
+    ReadResult[0] = E_OK;
+    ReadValue[0] = LastWritten;
+    Restart();
+    Send();
+    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[6]); /* 1025 = 0x0401 */
+    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[7]);
+}
+
+static void SWR014_reserves_again_when_range_is_used_up(void)
+{
+    for (uint32_t i = 0U; i < 1024U; i++)
+    {
+        Send();
+    }
+    TEST_ASSERT_EQUAL_UINT32(1U, Writes);
+    Send();
+    TEST_ASSERT_EQUAL_UINT32(2U, Writes);
+    TEST_ASSERT_EQUAL_UINT64(2048U, LastWritten);
+}
+
+static void SWR014_does_not_send_when_reservation_fails(void)
+{
+    WriteResult = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
+    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+}
+
+static void SWR014_does_not_send_when_counter_is_exhausted(void)
+{
+    ReadResult[0] = E_OK;
+    ReadValue[0] = UINT64_MAX - 10U;
+    Restart();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
+    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+}
+
+static void SWR015_wrong_lengths_are_rejected(void)
+{
+    Send();
+    for (uint32_t length = 0U; length <= 64U; length++)
+    {
+        if (length != FRAME_LENGTH)
+        {
+            SecPdu_RxIndication(CAN_ID, Sent, (uint8_t)length);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
+    TEST_ASSERT_EQUAL_STRING("LENGTH_INVALID", LastEvent);
+}
+
+static void SWR015_other_can_id_is_ignored(void)
+{
+    Send();
+    SecPdu_RxIndication(CAN_ID + 1U, Sent, SentLength);
+    TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(SWR010_valid_frame_is_delivered);
+    RUN_TEST(SWR010_payload_is_encrypted_and_differs_each_time);
+    RUN_TEST(SWR011_every_flipped_bit_is_rejected);
+    RUN_TEST(SWR012_replay_is_rejected);
+    RUN_TEST(SWR012_older_frame_is_rejected_after_newer_one);
+    RUN_TEST(SWR013_replay_is_rejected_after_receiver_restart);
+    RUN_TEST(SWR013_not_delivered_when_counter_cannot_be_stored);
+    RUN_TEST(SWR013_does_not_start_with_broken_counter);
+    RUN_TEST(SWR014_sender_never_reuses_counter_after_restart);
+    RUN_TEST(SWR014_reserves_again_when_range_is_used_up);
+    RUN_TEST(SWR014_does_not_send_when_reservation_fails);
+    RUN_TEST(SWR014_does_not_send_when_counter_is_exhausted);
+    RUN_TEST(SWR015_wrong_lengths_are_rejected);
+    RUN_TEST(SWR015_other_can_id_is_ignored);
+    return UNITY_END();
+}

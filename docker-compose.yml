@@ -1,0 +1,16 @@
+# 検査：docker compose run --rm dev tools/check.sh
+services:
+  dev:
+    image: vecu-lab-dev
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: dev
+    # 仮想 CAN（vcan0）をコンテナの中に作るための権限。ホストの権限（privileged）は渡さない
+    cap_add: [NET_ADMIN]
+    volumes:
+      - .:/work
+      # ビルドの結果は、Windows のフォルダでなくコンテナ用の領域に置く（速さのため）
+      - build:/work/build
+volumes:
+  build:
