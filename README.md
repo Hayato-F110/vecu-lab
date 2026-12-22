@@ -165,6 +165,7 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 | [05 進め方と ID](docs/standard/05-process.md) | 課題の進め方、チェックリスト、不具合と変更の扱い |
 | [06 安全とセキュリティ](docs/standard/06-safety-and-security.md) | 危険と脅威の分析、ぶつかるときの決め方、残るリスク |
 | [docs/backlog.md](docs/backlog.md) | スプリントのゴールと課題 |
+| [docs/devlog/](docs/devlog/) | 毎日の記録（したこと・失敗・学び） |
 | [docs/handoff.md](docs/handoff.md) | 次の作業への引き継ぎ |
 | [docs/claude-setup.md](docs/claude-setup.md) | Claude Code の設定 |
 
