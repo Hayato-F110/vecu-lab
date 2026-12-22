@@ -4,6 +4,16 @@
 
 ## DD-005 時計を OS の外に置く
 
+```mermaid
+flowchart LR
+    r["本当の時計<br/>（ふだんの起動）"]:::main --> e["EcuM<br/>いつ進めるか決める"]:::main
+    m["テストの tick 命令<br/>（--manual）"]:::main --> e
+    e --> o["Os_RunTick<br/>時刻を知らない"]:::ok
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+```
+
 **判断**：周期の処理（`Os_RunTick`）は、本当の時刻を知らない。いつ1周期進めるかは、起動の部品 [EcuM.c](../../bsw/platform/EcuM.c) が決める。`--manual` を付けると、試験の側が `tick 1000` のように進める。
 
 ```c

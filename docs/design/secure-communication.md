@@ -38,6 +38,20 @@ PutBigEndian(&aad[4], message->dataId, 2U);
 
 ## DD-003 送り手は、カウンターを先に予約して保存する
 
+```mermaid
+flowchart LR
+    subgraph tx["送り手"]
+        a["保存<br/>1024個先まで"]:::main --> b["送る"]:::ok
+    end
+    subgraph rx["受け手"]
+        c["認証"]:::main --> d["保存"]:::main --> e["SWC へ渡す"]:::ok
+    end
+    b --> c
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+```
+
 **判断**：カウンターを 1024 個先まで保存してから送る。起動したら、保存した値の次から使う。
 
 ```c

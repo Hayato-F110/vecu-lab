@@ -4,6 +4,17 @@
 
 ## SWR-002・SWR-006 閉と分かったドアだけを施錠する
 
+```mermaid
+flowchart LR
+    t["起動した／<br/>10秒たった"]:::main --> d{"ドアは？"}
+    d -->|閉| l["施錠する"]:::ok
+    d -->|開| k["錠を動かさない"]:::ng
+    d -->|不明| f["錠を動かさない<br/>故障を出す"]:::ng
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+```
+
 **判断**：起動のときも、10秒たったときも、ドアが「閉」と分かったときだけ自動で施錠する。「開」と「分からない」では錠を動かさない。
 
 コードは [SmartUnlock.c](../../ecu_b/swc/SmartUnlock.c)。

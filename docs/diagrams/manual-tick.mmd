@@ -1,0 +1,7 @@
+flowchart LR
+    r["本当の時計<br/>（ふだんの起動）"]:::main --> e["EcuM<br/>いつ進めるか決める"]:::main
+    m["テストの tick 命令<br/>（--manual）"]:::main --> e
+    e --> o["Os_RunTick<br/>時刻を知らない"]:::ok
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a

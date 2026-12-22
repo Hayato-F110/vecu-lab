@@ -56,6 +56,7 @@ stateDiagram-v2
     Init --> Locked: ドアが閉
     Init --> Wait: 解錠の要求
     Locked --> Wait: 解錠の要求
+    Wait --> Wait: 解錠の要求（0秒から）
     Wait --> Locked: 10秒、ドアが閉
     Wait --> Hold: ドアが開
     Wait --> Hold: 10秒、ドアが不明
