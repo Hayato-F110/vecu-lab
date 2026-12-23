@@ -84,6 +84,8 @@ FreeRTOS の Linux 版は、1 ms ごとの合図（シグナル）で時計を�
 
 ## RTOS の選定理由
 
+どんな状況でどれを選ぶかは [os-selection.md](os-selection.md)。
+
 **FreeRTOS の版を作ったあとに整理した理由**で、作る前に比べた記録ではない。公式の資料は 2026-12-24 に読んだ。「不明」は、読んだ資料に書かれていなかった所（できない、という意味ではない）。
 
 | 候補 | Linux の上で動くか | ライセンス | OS の層だけの差し替え | 優先度・排他 | AUTOSAR OS との近さ |
@@ -105,7 +107,7 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 | Q | 長い処理があるときの、10 ms の処理の間隔（99%がこれ以下） | 50 ms（自作と同じ作りなので同じとみなした。測っていない） | 50.0 ms（実測） | 11.2 ms（実測） | ― | ―（[リアルタイム版の Linux](https://ubuntu.com/real-time/docs/latest/how-to/measure-maximum-latency) の起きる遅れは最大 39 µs、ふつうの版は 129 µs。Ubuntu の例） |
 | Q | 処理を1つ動かす手間 | 0.001 µs（実測） | 0.004 µs（実測） | 70 µs（実測。**Linux 版だけの値**で、マイコンの値ではない） | [192 サイクル](https://www.segger.com/products/rtos/embos/technology/performance/)（400 MHz で 0.48 µs） | ― |
 | Q | 機能安全（ISO 26262）の認証 | なし | なし | なし | ASIL D（[SAFERTOS](https://www.highintegritysystems.com/safertos/) は認証ずみの版がある） | ASIL B（[Red Hat](https://www.redhat.com/en/resources/in-vehicle-operating-system-datasheet)。決まった機器の上で）。AGL は ― |
-| C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は、価格を公開していない（問い合わせ）。[Red Hat の製品は年ごとの契約で、動かす数だけ要る](https://www.redhat.com/en/about/subscription-model-faq)。もとになる [AutoSD](https://sig.centos.org/automotive/latest/) は無償だが、認証はなく、評価と開発用 |
+| C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は、価格を公開していない（問い合わせ）。[Red Hat の製品は年ごとの契約で、動かす数だけ要る](https://www.redhat.com/en/about/subscription-model-faq)。もとになる [AutoSD](https://sig.centos.org/automotive/latest/) は無償だが、認証はなく、評価と開発用。[終了した CentOS Linux](https://www.centos.org/cl-vs-cs/) とは別で、続いている CentOS Stream をもとにしている |
 | C | OS のプログラムの大きさ | 周期を数える分だけ（測っていない） | 289 バイト（実測、x86-64） | 約 22 KB（実測、x86-64）。[一般の RTOS は 4〜9 KB](https://docs.aws.amazon.com/freertos/latest/userguide/dev-guide-freertos-kernel.html) | [6〜15 KB](https://www.highintegritysystems.com/safertos/rtos-features/)（SAFERTOS） | ―（ビルドに[空き 100 GB 以上](https://docs.automotivelinux.org/en/master/01_Getting_Started/02_Building_AGL_Image/02_Preparing_Your_Build_Host/)） |
 | D | 使い始めるまでに自分で書く行数 | 周期を数えるコードが要る（`ecu_a` は 10 ms と 200 ms）。行数は測っていない | 35（実測） | 98（実測。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
 

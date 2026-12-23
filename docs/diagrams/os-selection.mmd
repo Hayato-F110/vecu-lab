@@ -1,0 +1,21 @@
+flowchart TB
+    q1{"画面・ネットワークなど、<br/>大きなソフトを動かすか"}:::ask
+    q2{"OS に、安全の証拠か<br/>AUTOSAR が要るか"}:::ask
+    q3{"急ぐ処理が、<br/>ほかの処理の終わりを<br/>待てるか"}:::ask
+    q4{"周期や処理が多く、<br/>よく変わるか"}:::ask
+    lin["Linux<br/>急ぐ制御は別のマイコンへ"]:::main
+    paid["有償の RTOS"]:::main
+    free["無償の RTOS"]:::main
+    own["自作の OS<br/>（表で動かす）"]:::ok
+    none["OSなし"]:::ok
+    q1 -->|はい| lin
+    q1 -->|いいえ| q2
+    q2 -->|はい| paid
+    q2 -->|いいえ| q3
+    q3 -->|待てない| free
+    q3 -->|待てる| q4
+    q4 -->|はい| own
+    q4 -->|いいえ| none
+    classDef ask fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
