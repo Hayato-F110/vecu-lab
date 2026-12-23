@@ -12,6 +12,8 @@ Config = dict[str, Any]
 
 # bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
 MAX_MESSAGES = 8
+# bsw/include/Bsw.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
+MAX_RUNNABLES = 8
 # 同じく CHALLENGE_LENGTH と同じ値
 CHALLENGE_BYTES = 8
 # 同じく KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
@@ -133,6 +135,9 @@ def check(config: Config) -> list[str]:
         count = sum(ecu_name in (m["sender"], *m["receivers"]) for m in config["messages"])
         if count > MAX_MESSAGES:
             problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {MAX_MESSAGES} 個）")
+        runnables = sum(len(s["runnables"]) for s in swcs)
+        if runnables > MAX_RUNNABLES:
+            problems.append(f"{ecu_name}：Runnable が {runnables} 個ある（上限は {MAX_RUNNABLES} 個）")
         problems += _duplicates(f"{ecu_name} の SWC", (s["name"] for s in swcs))
         problems += _duplicates(f"{ecu_name} の Runnable", (r["name"] for s in swcs for r in s["runnables"]))
         problems += _duplicates(f"{ecu_name} の io", (p["io"] for s in swcs for p in s["ports"] if "io" in p))
