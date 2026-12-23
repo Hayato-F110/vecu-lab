@@ -72,6 +72,7 @@ flowchart LR
 docker compose build dev                              # 道具のイメージを作る（最初の1回）
 docker compose run --rm dev sh tools/check.sh         # ビルドと、全部の検査
 docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外すとテストが落ちるか
+docker compose run --rm dev sh tools/fuzz.sh long     # でたらめな入力を、ECU ごとに30分入れる
 docker compose run --rm dev sh tools/coverage.sh      # テストが通った行と分岐の割合
 ```
 
@@ -118,7 +119,7 @@ flowchart LR
 | [tools/vecugen/](tools/vecugen/) | YAML から RTE と BSW の設定の C のコードを作る生成器 |
 | [ecu_a/](ecu_a/)・[ecu_b/](ecu_b/) | アプリケーションの部品（SWC）と入口 |
 | [bsw/](bsw/) | 共通の基本ソフト（暗号化・認証・再送の検知、CAN、OS、保存） |
-| [tests/](tests/) | 単体・生成器・結合・攻撃のテスト |
+| [tests/](tests/) | 単体・生成器・結合・攻撃のテストと、ファジング（でたらめな入力を大量に入れる試験） |
 | [docs/standard/](docs/standard/README.md) | アジャイルな標準（要求・設計・進め方・安全とセキュリティ） |
 | [docs/manual/](docs/manual/) | 学習マニュアル（PDF・PowerPoint） |
 | [docs/diagrams/](docs/diagrams/README.md) | 図の元（Mermaid）と、その使い方 |
@@ -131,7 +132,7 @@ flowchart LR
 | 通信 | CAN FD、SocketCAN の仮想 CAN（vcan） |
 | 暗号 | AES-128-GCM。ECU 側は wolfSSL、試験側は Python の cryptography（OpenSSL） |
 | 生成器 | Python、YAML、JSON Schema、Jinja2 |
-| テスト | Unity（C の単体）、pytest（生成器・結合・攻撃）、ASan・UBSan |
+| テスト | Unity（C の単体）、pytest（生成器・結合・攻撃）、libFuzzer（でたらめな入力）、ASan・UBSan |
 | 静的解析 | cppcheck（MISRA C の一部を含む）、clang-format、ruff、mypy |
 | 環境 | Docker、docker compose、uv |
 | CI | GitHub Actions、CodeQL、Dependabot |

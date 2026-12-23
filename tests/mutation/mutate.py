@@ -5,6 +5,7 @@
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,7 @@ NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
 CSM = "bsw/csm/Csm.c"
 CANIF = "bsw/platform/CanIf.c"
+FUZZ = "tests/fuzz/fuzz_rx.c"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 
 # 守りの名前 → （ファイル、元の文、外した文）
@@ -320,18 +322,129 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
 }
 
+# ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
+# 番号は docs/test-plans/DTE-15.md の F-1〜F-7
+# 守りの名前 → （流す ECU、期待する番号、（ファイル、元の文、外した文））
+FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
+    "M-1 長さを見ない": (
+        "ecu_b",
+        "F-2",
+        (SEC, "if (length != (SECPDU_OVERHEAD + Bsw_Messages[i].payloadLength))", "if (length == 255U)"),
+    ),
+    "M-2 拡張 ID の印を消してから渡す": (
+        "ecu_b",
+        "F-2",
+        (CANIF, "SecPdu_RxIndication(frame.can_id,", "SecPdu_RxIndication(frame.can_id & CAN_EFF_MASK,"),
+    ),
+    "M-3 認証の結果を見ない": ("ecu_b", "F-2", MUTANTS["SWR-010 認証の結果を見ない"]),
+    "M-4 再送を見ない": ("ecu_a", "F-2", MUTANTS["SWR-012 再送を見ない"]),
+    "M-5 問いを1回だけにしない": ("ecu_b", "F-4", MUTANTS["SWR-021 使い終わりにしない"]),
+    "M-6a 替える鍵の番号を見ない": ("ecu_a", "F-6", MUTANTS["SWR-030 替える鍵の番号を見ない"]),
+    "M-6b 残りの 0 を見ない": (
+        "ecu_b",
+        "F-6",
+        (KEYM, "rest |= payload[i];", "rest |= (uint8_t)(payload[i] & 0U);"),
+    ),
+    "M-6c 更新専用の鍵と同じ値を受け入れる": (
+        "ecu_a",
+        "F-6",
+        MUTANTS["SWR-030 更新専用の鍵と同じ値を受け入れる"],
+    ),
+    "M-7 復号した中身の置き場を 23 バイトにする": (
+        "ecu_b",
+        "F-1",
+        (SEC, "uint8_t payload[BSW_MAX_PAYLOAD] = {0};", "uint8_t payload[23] = {0};"),
+    ),
+    "M-8 送る前にカウンターを保存しない": ("ecu_a", "F-3", MUTANTS["SWR-014 送り手が先に保存しない"]),
+    "M-9 認証の前にカウンターを進める": ("ecu_b", "F-7", MUTANTS["SWR-012 認証の前にカウンターを進める"]),
+    "M-10 鍵の保存に失敗しても、新しい鍵を使う": (
+        "ecu_a",
+        "F-6",
+        (
+            CSM,
+            "            if (result == E_OK)\n            {\n                (void)memcpy(Slots[i].value",
+            "            if (result <= E_NOT_OK)\n            {\n                (void)memcpy(Slots[i].value",
+        ),
+    ),
+    "M-11 頼んでいない問いに答える": ("ecu_a", "F-5", MUTANTS["SWR-022 頼んでいない問いに答える"]),
+    # ここからは、試験の側を弱める。奥まで届いていない・途中で止まったことに気づけるか
+    "W-1 前の解錠用の鍵で作ったフレームを入れない": (
+        "ecu_b",
+        "OLD_KEY_REJECTED",
+        (
+            FUZZ,
+            "key = Model.previousKey;",
+            "key = (Bsw_Messages[index].keyId == UnlockKeyId) ? key : Model.previousKey;",
+        ),
+    ),
+    "W-2 取っておくフレームを、始めから壊しておく": (
+        "ecu_b",
+        "STASHED_UNLOCK_REJECTED",
+        (
+            FUZZ,
+            "Stash[StashCount % SLOTS] = made.frame;",
+            "made.frame.data[8] ^= 1U; Stash[StashCount % SLOTS] = made.frame;",
+        ),
+    ),
+    "W-3 2回流して比べる所だけで止まる": (
+        "ecu_a",
+        "比べる前に止まった",
+        (
+            FUZZ,
+            "    (void)atexit(PrintSummary);",
+            '    for (int i = 1; i < *argc; i++) { if (!strcmp((*argv)[i], "-runs=5000")) { abort(); } }\n'
+            "    (void)atexit(PrintSummary);",
+        ),
+    ),
+}
 
-def test_copy(name: str, work: Path) -> str:
-    """写しを作って壊し、テストの結果を返す：通った／落ちた／ビルドできない。"""
+
+def make_copy(work: Path, change: tuple[str, str, str] | None) -> str:
+    """写しを作り、change があれば壊す。壊せなければ、その理由を返す。"""
     shutil.copytree(
         ROOT, work, ignore=shutil.ignore_patterns("build", ".git", ".venv", "tmp", ".claude", "docs")
     )
-    if name:
-        file, old, new = MUTANTS[name]
+    if change:
+        file, old, new = change
         text = (work / file).read_text(encoding="utf-8")
         if text.count(old) != 1:
             return f"設定の誤り（元の文が {text.count(old)} 個ある）"
         (work / file).write_text(text.replace(old, new), encoding="utf-8")
+    return ""
+
+
+def fuzz_copy(name: str, work: Path) -> str:
+    """写しを壊してファジングの短い版を流し、止まった番号か、1回も起きなかった出来事を返す。"""
+    ecu, rule, change = FUZZ_MUTANTS[name]
+    error = make_copy(work, change)
+    if error:
+        return error
+    env = {**os.environ, "FUZZ_BUILD": str(work / "build/fuzz")}
+    if rule.startswith("F-"):
+        # 期待した決まりだけを見る。ほかの決まりが先に破れた入力は、そこで捨てる
+        env["FUZZ_ONLY"] = rule
+    run = subprocess.run(
+        ["sh", "tools/fuzz.sh", "short", ecu], cwd=work, env=env, capture_output=True, timeout=600
+    )
+    output = (run.stdout + run.stderr).decode(errors="replace")
+    if run.returncode == 0:
+        return "止まらない"
+    if "NG fuzz-build" in output:
+        return "ビルドできない"
+    # メモリーの検査（ASan・UBSan）が止めたものは F-1
+    if "ERROR: AddressSanitizer" in output or "runtime error:" in output:
+        return "F-1"
+    found = re.search(r"^(?:VIOLATION|MISSING) (\S+)", output, re.MULTILINE)
+    if not found and "比べるための短い実行で止まった" in output:
+        return "比べる前に止まった"
+    return found.group(1) if found else f"止まったが、番号が分からない（{output.strip()[-200:]}）"
+
+
+def test_copy(name: str, work: Path) -> str:
+    """写しを作って壊し、テストの結果を返す：通った／落ちた／ビルドできない。"""
+    error = make_copy(work, MUTANTS[name] if name else None)
+    if error:
+        return error
     build = work / "build/cmake"
     env = {
         **os.environ,
@@ -355,14 +468,23 @@ def test_copy(name: str, work: Path) -> str:
 
 
 def main() -> int:
+    """引数に fuzz を付けると、ファジングの壊し方だけを流す。"""
     failed = 0
     with tempfile.TemporaryDirectory() as base, ThreadPoolExecutor(PARALLEL) as pool:
-        names = ["", *MUTANTS]
+        names = [] if sys.argv[1:] == ["fuzz"] else ["", *MUTANTS]
         results = pool.map(lambda pair: test_copy(pair[1], Path(base) / str(pair[0])), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == ("落ちた" if name else "通った")
             failed += not ok
             print(f"{'OK' if ok else 'NG'} {name or '何も外さない'}：{result}", flush=True)
+        # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
+        results = pool.map(
+            lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(FUZZ_MUTANTS)
+        )
+        for name, result in zip(FUZZ_MUTANTS, results, strict=True):
+            ok = result == FUZZ_MUTANTS[name][1]
+            failed += not ok
+            print(f"{'OK' if ok else 'NG'} ファジング {name}：{result}", flush=True)
     return 1 if failed else 0
 
 

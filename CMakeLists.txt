@@ -10,6 +10,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(VECU_SANITIZE "ASan and UBSan" ON)
 # テストが通った行と分岐を数える（tools/coverage.sh が使う。普段の検査では使わない）
 option(VECU_COVERAGE "gcov" OFF)
+# ファジング（tools/fuzz.sh）。clang でだけ作れる。ON のときは、ほかのもの（ECU・単体テスト）を作らない
+option(VECU_FUZZ "libFuzzer" OFF)
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -53,6 +55,32 @@ set_target_properties(wolfssl PROPERTIES
   IMPORTED_LOCATION /opt/wolfssl/lib/libwolfssl.a
   INTERFACE_INCLUDE_DIRECTORIES /opt/wolfssl/include
   INTERFACE_LINK_LIBRARIES m)
+
+# ---- ファジング：CAN・不揮発メモリー・乱数・時計を偽物に替え、受信の処理だけを動かす ----
+if(VECU_FUZZ)
+  if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "VECU_FUZZ は clang でだけ使える（tools/fuzz.sh で流す）")
+  endif()
+  # OS の関数を、fuzz_rx.c の偽物に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
+  set_source_files_properties(bsw/platform/CanIf.c PROPERTIES COMPILE_DEFINITIONS
+    "socket=Fuzz_Socket;setsockopt=Fuzz_Setsockopt;ioctl=Fuzz_Ioctl;bind=Fuzz_Bind;close=Fuzz_Close;read=Fuzz_Read;write=Fuzz_Write")
+  # 乱数だけを偽物に替え、暗号の計算は本物を使う
+  set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
+  foreach(ecu ecu_a ecu_b)
+    # RTE に渡るところを記録してから、本物を呼ぶ
+    set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS Rte_OnMessage=Real_Rte_OnMessage)
+    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+      bsw/platform/CanIf.c bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c
+      bsw/crypto/Crypto.c)
+    add_dependencies(fuzz_${ecu} generate)
+    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
+    target_compile_options(fuzz_${ecu} PRIVATE -O1 -fsanitize=fuzzer-no-link)
+    target_link_options(fuzz_${ecu} PRIVATE -fsanitize=fuzzer)
+    target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl)
+  endforeach()
+  return()
+endif()
+
 add_library(crypto STATIC bsw/crypto/Crypto.c)
 target_include_directories(crypto PUBLIC bsw/include)
 target_link_libraries(crypto PRIVATE vecu_options wolfssl)
