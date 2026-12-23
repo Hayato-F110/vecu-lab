@@ -6,7 +6,7 @@
  */
 #include <string.h>
 
-#include "Bsw.h"
+#include "SecPdu_Parse.h"
 
 #define AAD_BASE_LENGTH (6U)
 #define AAD_MAX_LENGTH (AAD_BASE_LENGTH + CHALLENGE_LENGTH)
@@ -15,6 +15,7 @@
 
 static uint64_t Counter[BSW_MAX_MESSAGES];    /* 送り手：最後に使った値、受け手：最後に受け入れた値 */
 static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 送り手だけ：保存ずみの予約の上限 */
+static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、外側の解析に要る欄だけを写す */
 static bool Initialized = false;
 
 static void PutBigEndian(uint8_t *out, uint64_t value, uint8_t length)
@@ -38,17 +39,6 @@ static void Wipe(uint8_t *data, uint32_t length)
     {
         bytes[i] = 0U;
     }
-}
-
-static uint64_t GetCounter(const uint8_t *data)
-{
-    uint64_t value = 0U;
-
-    for (uint8_t i = 0U; i < SECPDU_COUNTER_LENGTH; i++)
-    {
-        value = (value << 8U) | data[i];
-    }
-    return value;
 }
 
 /* AAD の長さを返す。challenge がなければ NULL */
@@ -96,6 +86,9 @@ Std_ReturnType SecPdu_Init(void)
         {
             Counter[i] = stored;
             ReservedTo[i] = stored;
+            ParseTable[i].canId = Bsw_Messages[i].canId;
+            ParseTable[i].payloadLength = Bsw_Messages[i].payloadLength;
+            ParseTable[i].isTx = Bsw_Messages[i].isTx;
         }
     }
     Initialized = (result == E_OK);
@@ -246,11 +239,10 @@ static void StoreAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_
     }
 }
 
-static void VerifyAndDeliver(uint8_t messageIndex, const uint8_t *data)
+static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_t *data)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
     uint8_t challenge[CHALLENGE_LENGTH] = {0};
-    const uint64_t counter = GetCounter(data);
 
     if (counter <= Counter[messageIndex])
     {
@@ -291,19 +283,20 @@ void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
 {
     if (Initialized)
     {
-        for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+        SecPdu_ParseResult parsed;
+
+        SecPdu_Parse(ParseTable, Bsw_MessageCount, canId, data, length, &parsed);
+        if (parsed.status == (uint8_t)SECPDU_PARSE_BAD_LENGTH)
         {
-            if ((!Bsw_Messages[i].isTx) && (Bsw_Messages[i].canId == canId))
-            {
-                if (length != (SECPDU_OVERHEAD + Bsw_Messages[i].payloadLength))
-                {
-                    Dem_Report("LENGTH_INVALID", Bsw_Messages[i].name);
-                }
-                else
-                {
-                    VerifyAndDeliver(i, data);
-                }
-            }
+            Dem_Report("LENGTH_INVALID", Bsw_Messages[parsed.messageIndex].name);
+        }
+        else if (parsed.status == (uint8_t)SECPDU_PARSE_OK)
+        {
+            VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);
+        }
+        else
+        {
+            /* 受け取るメッセージではない。ほかの ECU 宛てなので、記録もしない */
         }
     }
 }

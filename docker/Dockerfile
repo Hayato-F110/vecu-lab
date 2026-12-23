@@ -25,9 +25,10 @@ RUN git clone --depth 1 --branch v2.7.0 https://github.com/ThrowTheSwitch/Unity.
  && mkdir -p /opt/unity && cp /src/unity/src/*.c /src/unity/src/*.h /opt/unity/
 
 FROM base AS dev
-# ファジング（tools/fuzz.sh）だけが使う。ECU のビルドは gcc のまま。libclang-rt に libFuzzer と ASan・UBSan が入っている
+# rustc：受信の解析を C と比べる試験だけが使う。版まで書いて固定する
+# clang：ファジング（tools/fuzz.sh）だけが使う。ECU のビルドは gcc のまま。libclang-rt に libFuzzer と ASan・UBSan が入っている
 RUN apt-get update \
- && apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev \
+ && apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev rustc=1.85.1+dfsg1-1+deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=wolfssl /opt/wolfssl /opt/wolfssl
