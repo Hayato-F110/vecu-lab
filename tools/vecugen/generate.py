@@ -36,6 +36,12 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
             }
             for role in ("command", "start", "challenge"):
                 messages[group[f"{role}_index"]].update(group, role=role.upper())
+        if "key_update" in m:
+            m.update(
+                role="KEY_UPDATE",
+                target_key_id=key_ids[m["key_update"]["target"]],
+                status_index=index[m["key_update"]["status"]],
+            )
 
     values = {t["name"]: t["values"] for t in config["types"]}
     ports: list[dict[str, Any]] = []

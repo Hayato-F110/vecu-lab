@@ -4,9 +4,11 @@ flowchart LR
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
+    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜035"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
+    w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

@@ -118,6 +118,14 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
     return E_OK;
 }
 
+/* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
+Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
+{
+    (void)keyId;
+    (void)key;
+    return E_NOT_OK;
+}
+
 /* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
 Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
 Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);

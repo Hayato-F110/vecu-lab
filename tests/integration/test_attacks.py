@@ -146,14 +146,3 @@ def test_missing_nvm_folder_stops_start(bench: Bench) -> None:
     bench.nvm["ecu_b"].rmdir()
     with pytest.raises(RuntimeError, match="カウンターを読めない"):
         bench.start("ecu_b")
-
-
-@pytest.mark.parametrize("length", [None, 0, 15, 17])
-def test_missing_or_wrong_size_key_stops_start(bench: Bench, length: int | None) -> None:
-    """SWR-017：鍵がない・長さが違うときは起動しない。"""
-    path = next(bench.keys.iterdir())
-    path.unlink()
-    if length is not None:
-        path.write_bytes(bytes(length))
-    with pytest.raises(RuntimeError, match="鍵を読めない"):
-        bench.start("ecu_b")

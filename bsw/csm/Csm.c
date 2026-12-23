@@ -1,4 +1,6 @@
 /* 暗号の窓口。鍵の番号を鍵の値に結びつける。鍵の値を上の層に返す関数は作らない（HSM の形だけの真似） */
+#include <string.h>
+
 #include "Bsw.h"
 
 typedef struct
@@ -67,4 +69,36 @@ Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uin
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length)
 {
     return Crypto_Random(output, length);
+}
+
+Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
+{
+    Std_ReturnType result = E_NOT_OK;
+
+    for (uint8_t i = 0U; i < SlotCount; i++)
+    {
+        if (Slots[i].id == keyId)
+        {
+            /* 保存が先、使い始めるのがあと。逆だと、電源を入れ直したときに前の鍵へ戻る */
+            result = NvM_WriteKey(keyId, value);
+            if (result == E_OK)
+            {
+                (void)memcpy(Slots[i].value, value, CSM_KEY_LENGTH);
+            }
+        }
+    }
+    return result;
+}
+
+bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value)
+{
+    const uint8_t *const key = FindKey(keyId);
+    uint8_t difference = 0U;
+
+    /* 違いを見つけても途中でやめない。やめると、かかる時間から何バイト目まで合ったかが分かる */
+    for (uint32_t i = 0U; (i < CSM_KEY_LENGTH) && (key != NULL); i++)
+    {
+        difference |= (uint8_t)(key[i] ^ value[i]);
+    }
+    return (key != NULL) && (difference == 0U);
 }

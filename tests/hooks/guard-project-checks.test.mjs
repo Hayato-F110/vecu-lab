@@ -12,10 +12,13 @@ const CHECK = "docker compose run --rm dev sh tools/check.sh";
 
 describe("protect-secrets：鍵の置き場所 keys/", () => {
   const reason = (p) => findPathReason(p, "/repo", "/repo");
-  for (const p of ["keys/key_1.bin", "./keys", "keys/", "keys/*", "KEYS/key_1.bin", "/work/keys/key_1.bin", "key_12.bin"])
+  for (const p of ["keys/key_1.bin", "./keys", "keys/", "keys/*", "KEYS/key_1.bin", "/work/keys/key_1.bin", "key_12.bin",
+    "key_ecu_a_1.bin", "tests/x/key_ecu_b_12.bin", "key_ecu_a_1.new", "KEY_ECU_A_1.BIN",
+    "/work/keys/key_*.bin", "key_ecu_a_*.bin", "key_ecu_?_1.new"])
     test(`止める：${p}`, () => assert.notEqual(reason(p), null));
   // keys だけの語は、YAML の項目の名前などと区別できないので通す（写すコマンドのときだけ止める）
-  for (const p of ["keys", "docs/keys.md", "tests/keys/a.md", "monkeys/a", "tests/gen/key_test.py"])
+  for (const p of ["keys", "docs/keys.md", "tests/keys/a.md", "monkeys/a", "tests/gen/key_test.py",
+    "tests/integration/key_tool.py", "tests/unit/test_keym.c"])
     test(`通す：${p}`, () => assert.equal(reason(p), null));
   for (const c of ["cp -r keys tmp/x", "tar -czf tmp/x.tgz keys", "Copy-Item -Recurse keys tmp/x"])
     test(`写すのを止める：${c}`, () => assert.match(String(findCopyReason(c, "/repo", "/repo")), /鍵/));

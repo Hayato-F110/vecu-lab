@@ -58,7 +58,7 @@ flowchart LR
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/csm`・`bsw/os`）。
+**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/csm`・`bsw/os`）。
 `bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）、テストは範囲の外とし、cppcheck の一般の検査だけをかける。
 
 無料の cppcheck が見るのは、ルールの一部だけ。**通っても「MISRA C に適合」とは言えない**。ルールの本文は自由に配れないので、このリポジトリには番号と、自分の言葉の説明だけを書く。

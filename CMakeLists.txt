@@ -62,7 +62,7 @@ foreach(ecu ecu_a ecu_b)
   file(GLOB SWC_SOURCES CONFIGURE_DEPENDS ${ecu}/swc/*.c)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/csm/Csm.c bsw/os/Os.c
+    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c bsw/os/Os.c
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
@@ -84,14 +84,15 @@ add_dependencies(test_smart_unlock_20ms generate)
 target_include_directories(test_smart_unlock_20ms PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 
-# fsync を、テストの中の __wrap_fsync に差し替える
+# ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
 add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
-target_link_options(test_nvm PRIVATE -Wl,--wrap=fsync)
+target_link_options(test_nvm PRIVATE
+  -Wl,--wrap=open,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename)
 
-foreach(name test_secpdu test_challenge)
+foreach(name test_secpdu test_challenge test_keym)
   add_executable(${name} tests/unit/${name}.c
-    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/csm/Csm.c)
+    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE crypto)
 endforeach()
@@ -103,7 +104,7 @@ add_executable(test_rte tests/unit/test_rte.c ${GENERATED}/ecu_b/Rte.c)
 add_dependencies(test_rte generate)
 target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
 
-foreach(name test_smart_unlock test_smart_unlock_20ms test_nvm test_secpdu test_challenge test_rte)
+foreach(name test_smart_unlock test_smart_unlock_20ms test_nvm test_secpdu test_challenge test_keym test_rte)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

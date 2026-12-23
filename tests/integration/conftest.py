@@ -26,7 +26,9 @@ SYSTEM = yaml.safe_load((ROOT / "config/system.yaml").read_text(encoding="utf-8"
 MESSAGES = {m["name"]: m for m in SYSTEM["messages"]}
 NAMES = {m["can_id"]: name for name, m in MESSAGES.items()}
 UNLOCK_CMD = MESSAGES["UnlockCmd"]
-KEY_ID = next(k["id"] for k in SYSTEM["keys"] if k["name"] == UNLOCK_CMD["key"])
+KEY_IDS = {k["name"]: k["id"] for k in SYSTEM["keys"]}
+# ECU の名前 → その ECU の更新専用の鍵の名前
+UPDATE_KEY_NAMES = {"ecu_a": "KEY_UPDATE_A", "ecu_b": "KEY_UPDATE_B"}
 UNLOCK_PAYLOAD = bytes([1]) + bytes(7)
 START_PAYLOAD = bytes(8)
 
@@ -59,6 +61,11 @@ def unprotect(key: bytes, frame: bytes, message: str, challenge: bytes = b"") ->
     return counter, AESGCM(key).decrypt(nonce, frame[8:], aad)
 
 
+def key_record(key: bytes) -> bytes:
+    """鍵のファイルの形：鍵 16 バイトと、全ビットを反転した 16 バイト。"""
+    return key + bytes(b ^ 0xFF for b in key)
+
+
 class Ecu:
     """1つの仮想 ECU のプロセス。manual なら、tick を進めた分だけ時間が進む。"""
 
@@ -67,30 +74,49 @@ class Ecu:
         self.io: dict[str, int] = {}
         self.events: list[str] = []
         self._lines: queue.Queue[str | None] = queue.Queue()
+        # 出たものを、読み飛ばさずに全部残す（鍵が出ていないかを、あとで調べるため）
+        self._stdout = bytearray()
+        self._stderr = bytearray()
         self.process = subprocess.Popen(
             [str(BUILD / name), *(["--manual"] if manual else [])],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
             env=env,
         )
-        threading.Thread(target=self._read, daemon=True).start()
+        self._readers = [threading.Thread(target=f, daemon=True) for f in (self._read, self._read_errors)]
+        for reader in self._readers:
+            reader.start()
         self.wait_for("ready")
 
     def _read(self) -> None:
         assert self.process.stdout is not None
         for line in self.process.stdout:
-            self._lines.put(line.strip())
+            self._stdout += line
+            self._lines.put(line.decode("utf-8", "backslashreplace").strip())
         self._lines.put(None)
+
+    def _read_errors(self) -> None:
+        assert self.process.stderr is not None
+        for line in self.process.stderr:
+            self._stderr += line
+
+    def output(self) -> tuple[bytes, bytes]:
+        """終わったあとの、標準出力と標準エラーの全部。"""
+        for reader in self._readers:
+            reader.join(timeout=20)
+            assert not reader.is_alive()
+        return bytes(self._stdout), bytes(self._stderr)
+
+    def errors(self) -> str:
+        return self.output()[1].decode("utf-8", "backslashreplace")
 
     def wait_for(self, prefix: str, timeout: float = 20.0) -> str:
         """prefix で始まる行が来るまで読む。途中の io・event の行は覚える。"""
         while True:
             line = self._lines.get(timeout=timeout)
             if line is None:
-                stderr = self.process.stderr.read() if self.process.stderr else ""
-                raise RuntimeError(f"{self.name} が終わった：{stderr}")
+                raise RuntimeError(f"{self.name} が終わった：{self.errors()}")
             words = line.split()
             if words[0] == "io":
                 self.io[words[1]] = int(words[2])
@@ -101,7 +127,7 @@ class Ecu:
 
     def send(self, line: str) -> None:
         assert self.process.stdin is not None
-        self.process.stdin.write(line + "\n")
+        self.process.stdin.write(line.encode() + b"\n")
         self.process.stdin.flush()
 
     def tick(self, count: int = 1) -> None:
@@ -132,13 +158,19 @@ class Bench:
         self.key = secrets.token_bytes(16)
         self.keys = work / "keys"
         self.keys.mkdir()
-        (self.keys / f"key_{KEY_ID}.bin").write_bytes(self.key)
+        self.update_keys = {name: secrets.token_bytes(16) for name in UPDATE_KEY_NAMES}
+        for name, update_key in self.update_keys.items():
+            self.key_file(name).write_bytes(key_record(self.key))
+            self.key_file(name, UPDATE_KEY_NAMES[name]).write_bytes(key_record(update_key))
         self.nvm = {name: work / f"nvm_{name}" for name in ("ecu_a", "ecu_b")}
         for path in self.nvm.values():
             path.mkdir()
         self.bus = can.Bus(interface="socketcan", channel=channel, fd=True)
         self._ecus: list[Ecu] = []
         self.start_counter = 0
+
+    def key_file(self, ecu: str, key_name: str = "UNLOCK_CMD") -> Path:
+        return self.keys / f"key_{ecu}_{KEY_IDS[key_name]}.bin"
 
     def start(self, name: str, *, manual: bool = True) -> Ecu:
         env = {
@@ -179,14 +211,18 @@ class Bench:
             if NAMES[message.arbitration_id] == name:
                 return bytes(message.data)
 
-    def sent(self) -> list[str]:
-        """前に読んだあとに、ECU が送ったメッセージの名前。全部読んで捨てる。"""
-        names = []
+    def frames(self) -> list[tuple[str, bytes]]:
+        """前に読んだあとに、ECU が送ったフレーム（名前と中身）。全部読んで捨てる。"""
+        frames = []
         message: Any = self.bus.recv(timeout=0.05)
         while message is not None:
-            names.append(NAMES[message.arbitration_id])
+            frames.append((NAMES[message.arbitration_id], bytes(message.data)))
             message = self.bus.recv(timeout=0.05)
-        return names
+        return frames
+
+    def sent(self) -> list[str]:
+        """frames と同じで、名前だけを返す。"""
+        return [name for name, _ in self.frames()]
 
     def start_frame(self) -> bytes:
         """正規の開始の合図。呼ぶたびにカウンターが進む。"""
@@ -214,8 +250,7 @@ class Bench:
             except (OSError, subprocess.TimeoutExpired) as error:
                 failures.append(f"{ecu.name} を止められない：{error}")
             if ecu.process.wait() not in (0, -signal.SIGKILL):
-                stderr = ecu.process.stderr.read() if ecu.process.stderr else ""
-                failures.append(f"{ecu.name} が {ecu.process.returncode} で終わった：{stderr}")
+                failures.append(f"{ecu.name} が {ecu.process.returncode} で終わった：{ecu.errors()}")
         self.bus.shutdown()
         assert not failures, "\n".join(failures)
 

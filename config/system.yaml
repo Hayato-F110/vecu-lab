@@ -24,6 +24,12 @@ types:
 # 鍵は番号だけを書く。値はリポジトリに入れず、起動のたびに keys/ に作る
 keys:
   - { id: 1, name: UNLOCK_CMD }
+  # 更新専用の鍵。ECU ごとに分け、鍵の更新のほかには使わない（SWR-030）
+  - { id: 2, name: KEY_UPDATE_A }
+  - { id: 3, name: KEY_UPDATE_B }
+
+# ECU ではない送り手・受け手。コードは作らない。key_tool は、鍵を更新する道具（工場の設備・診断機に当たる）
+externals: [key_tool]
 
 # CAN FD のメッセージ。すべて AES-128-GCM で暗号化・認証し、64 ビットのカウンターで再送を断る
 messages:
@@ -55,6 +61,42 @@ messages:
     key: UNLOCK_CMD
     sender: ecu_b
     receivers: [ecu_a]
+    payload_bytes: 8
+    signals: []
+
+  # 鍵の更新（SWR-030〜SWR-035）。target の鍵を新しい値に替え、新しい鍵で status を返す。BSW だけが扱う
+  - name: KeyUpdateA
+    can_id: 0x130
+    data_id: 0x0130
+    key: KEY_UPDATE_A
+    sender: key_tool
+    receivers: [ecu_a]
+    payload_bytes: 24
+    signals: []
+    key_update: { target: UNLOCK_CMD, status: KeyStatusA }
+  - name: KeyUpdateB
+    can_id: 0x131
+    data_id: 0x0131
+    key: KEY_UPDATE_B
+    sender: key_tool
+    receivers: [ecu_b]
+    payload_bytes: 24
+    signals: []
+    key_update: { target: UNLOCK_CMD, status: KeyStatusB }
+  - name: KeyStatusA
+    can_id: 0x132
+    data_id: 0x0132
+    key: UNLOCK_CMD
+    sender: ecu_a
+    receivers: [key_tool]
+    payload_bytes: 8
+    signals: []
+  - name: KeyStatusB
+    can_id: 0x133
+    data_id: 0x0133
+    key: UNLOCK_CMD
+    sender: ecu_b
+    receivers: [key_tool]
     payload_bytes: 8
     signals: []
 

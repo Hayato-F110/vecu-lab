@@ -9,7 +9,7 @@ import pytest
 import yaml
 from vecugen import cli
 from vecugen.generate import render, write_all
-from vecugen.model import CHALLENGE_BYTES, MAX_MESSAGES, ConfigError, load
+from vecugen.model import CHALLENGE_BYTES, KEY_STATUS_BYTES, KEY_UPDATE_BYTES, MAX_MESSAGES, ConfigError, load
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config/system.yaml"
@@ -67,7 +67,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     ),
     "1つの ECU のメッセージが多すぎる": (
         lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(MAX_MESSAGES)],
-        "メッセージが 11 個",
+        "メッセージが 13 個",
     ),
     "時間の値が Runnable の周期の倍数でない": (
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
@@ -141,13 +141,119 @@ BROKEN_CHALLENGE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
 }
 
 
+def update(c: dict[str, Any]) -> dict[str, Any]:
+    part: dict[str, Any] = message(c, "KeyUpdateA")["key_update"]
+    return part
+
+
+# 鍵の更新の書き方の誤り（DTE-14 のテストの一覧 #22〜#24a）
+BROKEN_UPDATE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
+    "同じ ECU の同じ鍵に、更新の道が2つ": (
+        lambda c: (
+            c["keys"].append({"id": 9, "name": "KEY_UPDATE_C"}),
+            c["messages"].append(
+                {**message(c, "KeyUpdateB"), "name": "U2", "can_id": 1, "data_id": 1, "key": "KEY_UPDATE_C"}
+                | {"key_update": {"target": "UNLOCK_CMD", "status": "S2"}}
+            ),
+            c["messages"].append({**message(c, "KeyStatusB"), "name": "S2", "can_id": 2, "data_id": 2}),
+        ),
+        "ecu_b の UNLOCK_CMD の更新 が重なっている",
+    ),
+    "更新の送り手が ECU": (
+        lambda c: (
+            message(c, "KeyUpdateB").update(sender="ecu_a"),
+            message(c, "KeyStatusB").update(receivers=["ecu_a"]),
+        ),
+        "KeyUpdateB の key_update：送り手は externals の道具だけ",
+    ),
+    "片方の ECU だけに更新がある": (
+        lambda c: c.update(
+            messages=[m for m in c["messages"] if m["name"] not in ("KeyUpdateA", "KeyStatusA")]
+        ),
+        "ecu_a に、鍵 UNLOCK_CMD の更新がない",
+    ),
+    "書いていない道具": (lambda c: c.pop("externals"), "ECU key_tool がない"),
+    "道具の名前が ECU と重なる": (
+        lambda c: c["externals"].append("ecu_a"),
+        "externals の ecu_a が ECU と重なる",
+    ),
+    "ECU が使わないメッセージ": (
+        lambda c: (
+            c["externals"].append("logger"),
+            second_message(c, sender="key_tool", receivers=["logger"]),
+        ),
+        "Other：ECU が送り手にも受け手にもない",
+    ),
+    "ない鍵を替える": (lambda c: update(c).update(target="NOPE"), "鍵 NOPE がない"),
+    "自分自身を替える": (
+        lambda c: update(c).update(target="KEY_UPDATE_A"),
+        "更新専用の鍵 KEY_UPDATE_A は替えられない",
+    ),
+    "ほかの更新専用の鍵を替える": (
+        lambda c: update(c).update(target="KEY_UPDATE_B"),
+        "更新専用の鍵 KEY_UPDATE_B は替えられない",
+    ),
+    "その ECU が使っていない鍵を替える": (
+        lambda c: (
+            c["keys"].append({"id": 9, "name": "UNUSED"}),
+            update(c).update(target="UNUSED"),
+            message(c, "KeyStatusA").update(key="UNUSED"),
+        ),
+        "ecu_a は、鍵 UNUSED を使っていない",
+    ),
+    "ない返事": (lambda c: update(c).update(status="Nope"), "メッセージ Nope がない"),
+    "返事の送り手が、更新を受ける ECU でない": (
+        lambda c: message(c, "KeyStatusA").update(sender="ecu_b"),
+        "KeyStatusA の送り手・受け手",
+    ),
+    "2つの更新が同じ返事を使う": (lambda c: update(c).update(status="KeyStatusB"), "使い回し"),
+    "返事が、替える鍵を使っていない": (
+        lambda c: message(c, "KeyStatusA").update(key="KEY_UPDATE_A"),
+        "KeyStatusA の鍵は UNLOCK_CMD",
+    ),
+    "返事の中身が 8 バイトでない": (
+        lambda c: message(c, "KeyStatusA").update(payload_bytes=24),
+        "KeyStatusA の中身は 8 バイト",
+    ),
+    "更新の中身が 24 バイトでない": (
+        lambda c: message(c, "KeyUpdateA").update(payload_bytes=40),
+        "中身は 24 バイト",
+    ),
+    "更新の受け手が2つ": (
+        lambda c: message(c, "KeyUpdateA")["receivers"].append("ecu_b"),
+        "受け手は1つの ECU だけ",
+    ),
+    "更新に信号がある": (
+        lambda c: message(c, "KeyUpdateA").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),
+        "KeyUpdateA に信号",
+    ),
+    "返事に信号がある": (
+        lambda c: message(c, "KeyStatusA").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),
+        "KeyStatusA に信号",
+    ),
+    "更新が、問いも使う": (
+        lambda c: message(c, "KeyUpdateA").update(challenge=copy.deepcopy(challenge(c))),
+        "KeyUpdateA は challenge と一緒に使えない",
+    ),
+    "問いのメッセージを、返事に使う": (lambda c: update(c).update(status="UnlockStart"), "使い回し"),
+    "更新専用の鍵を、ほかのメッセージでも使う": (
+        lambda c: second_message(c, key="KEY_UPDATE_A"),
+        "更新専用の鍵 KEY_UPDATE_A を、ほかのメッセージでも使っている",
+    ),
+    "2つの ECU で、同じ更新専用の鍵を使う": (
+        lambda c: message(c, "KeyUpdateB").update(key="KEY_UPDATE_A"),
+        "更新専用の鍵 KEY_UPDATE_A を、ほかのメッセージでも使っている",
+    ),
+}
+
+
 def test_current_config_is_valid(config: dict[str, Any]) -> None:
     assert set(config["ecus"]) == {"ecu_a", "ecu_b"}
 
 
-@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE])
+@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE, *BROKEN_UPDATE])
 def test_broken_config_is_rejected(name: str, config: dict[str, Any], tmp_path: Path) -> None:
-    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE}[name]
+    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE, **BROKEN_UPDATE}[name]
     breaker(config)
     with pytest.raises(ConfigError, match=expected):
         reload(config, tmp_path)
@@ -164,6 +270,8 @@ def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({MAX_MESSAGES}U)" in header
     assert f"#define CHALLENGE_LENGTH ({CHALLENGE_BYTES}U)" in header
+    assert f"#define KEYM_UPDATE_LENGTH ({KEY_UPDATE_BYTES}U)" in header
+    assert f"#define KEYM_STATUS_LENGTH ({KEY_STATUS_BYTES}U)" in header
 
 
 def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
@@ -203,6 +311,16 @@ def test_challenge_reaches_c_code(config: dict[str, Any]) -> None:
             line = config_line(config, ecu, name)
             assert f".role = BSW_ROLE_{role}" in line
             assert ".commandIndex = 0U, .startIndex = 1U, .challengeIndex = 2U, .timeoutTicks = 20U" in line
+
+
+def test_key_update_reaches_c_code(config: dict[str, Any]) -> None:
+    """SWR-030：替える鍵の番号と、返事のメッセージの番号。どちらの ECU にも、もう片方の分は入れない。"""
+    for ecu, mine, other in [("ecu_a", "A", "B"), ("ecu_b", "B", "A")]:
+        line = config_line(config, ecu, f"KeyUpdate{mine}")
+        assert ".role = BSW_ROLE_KEY_UPDATE, .targetKeyId = 1U, .statusIndex = 4U" in line
+        assert ".isTx = false" in line
+        assert ".isTx = true" in config_line(config, ecu, f"KeyStatus{mine}")
+        assert f"KeyUpdate{other}" not in render(config, ecu)["Bsw_Cfg.c"]
 
 
 def test_message_without_challenge_stays_plain(config: dict[str, Any], tmp_path: Path) -> None:

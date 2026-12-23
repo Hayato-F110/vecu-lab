@@ -13,9 +13,11 @@ flowchart LR
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
+    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜035"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
+    w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
@@ -30,6 +32,7 @@ flowchart LR
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
+| SYS-006 | 解錠用の鍵を、正規の道具だけが、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py` の全部 |
 
 ## ソフトウェアの要求：SWC（SWR-001〜）
 
@@ -81,9 +84,9 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TB
-    f["届いたフレーム"] --> g1["① 長さ：32 バイトか"]:::main -->|合う| g2["② 新しさ：番号が前より大きいか<br/>解錠の要求は、有効な問いもあるか<br/>（比べるだけ）"]:::main
+    f["届いたフレーム"] --> g1["① 長さ：決めた長さか"]:::main -->|合う| g2["② 新しさ：番号が前より大きいか<br/>解錠の要求は、有効な問いもあるか<br/>（比べるだけ）"]:::main
     g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求は、問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
-    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ）"]:::ok
+    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ、<br/>鍵の更新は KeyM へ）"]:::ok
     g1 & g2 & g3 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
     g4 -->|断る| n3["錠・タイマー・カウンターは<br/>変えず、理由を記録<br/>（問いは使い終わり）"]:::ng
     g5 -->|断る| n2["錠とタイマーは変えず<br/>理由を記録<br/>（カウンターは進み、<br/>問いは使い終わり）"]:::ng
@@ -100,9 +103,9 @@ flowchart TB
 | SWR-012 | 最後に受け入れたカウンター以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。保存できない・壊れている・保存先のフォルダがないときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start` |
 | SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う場合を含む） | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
-| SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart）は、中身が全部 0 でなければ断り、問いを出さない | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
+| SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart）は、中身が全部 0 でなければ断り、問いを出さない。鍵の更新の中身は SWR-030 | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
 | SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` |
-| SWR-017 | 鍵がない・長さが違うときは起動しない | SYS-005 | `test_missing_or_wrong_size_key_stops_start` |
+| SWR-017 | 廃止（DTE-14）。SWR-032 に替えた | — | — |
 | SWR-018 | 断った理由を、出来事として記録する | SYS-005 | `test_attacks.py`・`test_challenge.py`（各テストの `events`） |
 | SWR-019 | CAN の口が止まった・消えたら、続く間に1回だけ記録し、戻ったら受信を再開する | SYS-001 | `test_reports_and_recovers_when_can_goes_down`、`test_reopens_when_can_interface_is_recreated` |
 | SWR-020 | `ecu_b` は、認証に通った開始の合図（UnlockStart）を受けるたびに、予測できない 8 バイトの値（問い）を新しく作って送る。前の問いは無効にする。乱数を作れない・問いを送れないときは記録し、有効な問いがない状態にする。断った開始の合図では、前の問いを変えない | SYS-005 | `SWR020_*`、`test_challenges_differ`、`test_rejected_start_keeps_challenge`、`test_start_*` |
@@ -110,13 +113,51 @@ flowchart TB
 | SWR-022 | `ecu_a` は、自分のキー操作から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` |
 | SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` |
 
-### フレームの形（3つのメッセージとも 32 バイト）
+## ソフトウェアの要求：鍵の更新（SWR-030〜）
 
-| メッセージ | CAN ID・data_id | 向き | 中身（8 バイト。暗号化する） | 暗号化しないが認証するデータ |
+更新の道具（工場の設備・診断機に当たる。ここでは試験側の [key_tool.py](../../tests/integration/key_tool.py)）が、ECU ごとに1フレームを送る。確かめる順番は、上の図と同じ。
+
+```mermaid
+sequenceDiagram
+    participant T as 更新の道具
+    participant E as ecu_a（ecu_b も同じ）
+    participant F as 鍵のファイル
+    Note over T: カウンターを保存してから、<br/>更新専用の鍵で、新しい鍵を守る
+    T->>E: KeyUpdate（新しい鍵）
+    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身
+    E->>F: 別名のファイルに書き、名前を置き換える
+    alt 保存できた
+        Note over E: 使う鍵を替え、<br/>出した問い・待っている操作を取り消す
+        E->>T: KeyStatus（新しい鍵で守る）
+        Note over T: 新しい鍵で復号でき、<br/>送ったカウンターが入っていれば完了
+    else 保存できない・止まった
+        Note over E: 記録し、返事をしない。<br/>前の鍵か新しい鍵の、正しい1つが残る
+        Note over T: 新しいカウンターで、同じ鍵を送り直す
+    end
+```
+
+| ID | 要求 | 上位 | テスト |
+| --- | --- | --- | --- |
+| SWR-030 | ECU は、自分の更新専用の鍵で認証に通り、再送でなく、中身が決まりどおり（替える鍵の番号が正しく、残りが 0 で、新しい鍵が自分の更新専用の鍵と同じ値でない）の KeyUpdate だけで、解錠用の鍵を替える。更新専用の鍵は ECU ごとに別で、ほかの用途に使わない。断ったときは、鍵・問い・待っている操作・錠・タイマーを変えない | SYS-006 | `SWR030_*`、`test_update_attacks`、`test_update_undefined_payload`、`test_update_replay_does_not_roll_back`、`test_rejected_update_changes_nothing`、生成器の `BROKEN_UPDATE` |
+| SWR-031 | 新しい鍵は、保存し終えてから使い始める。保存のどの段階で止まっても、次の起動では、前の鍵か新しい鍵のどちらか一方で動く。保存の失敗が返ったら、前の鍵のまま動き、記録し、KeyStatus を返さない。ただし、名前を置き換えたあとのフォルダの確定だけが失敗したときは、次の起動で新しい鍵になりうる | SYS-006 | `SWR031_*`、`test_new_key_survives_restart`、`test_store_failure_then_retry`、`test_kill_during_update_then_retry` |
+| SWR-032 | 鍵のファイルが、ない・長さが違う・1ビットでも変わっているときは、起動しない | SYS-006 | `SWR032_*`、`test_broken_key_stops_start` |
+| SWR-033 | 鍵を替えたら、すぐに前の鍵のフレームを断る。出していた問いと待っている操作は取り消す。カウンターは 0 に戻さない。錠と 10 秒のタイマーは変えない | SYS-005・SYS-006 | `SWR033_*`、`test_old_key_frames_are_rejected`、`test_challenge_before_update_is_dead`、`test_update_keeps_counters`、`test_update_does_not_change_lock_or_timer` |
+| SWR-034 | 鍵を替え終えたら、受け入れた KeyUpdate のカウンターを、新しい鍵で守って返す（KeyStatus）。鍵の値は、出来事の記録・標準出力・標準エラー・KeyStatus に出さない | SYS-006 | `SWR034_*`、`test_status_proves_new_key`、`test_keys_never_appear_in_output`、`test_no_key_files_in_repository` |
+| SWR-035 | 更新の道具は、送る前にカウンターを保存し、送り直すときも新しいカウンターで作り直す。保存できない・前の値がないときは送らない（最初の1回だけ、明示して 0 にする）。KeyStatus が来るまで、同じ新しい鍵で送り直す。途中でやめるなら、別の更新を1回成功させて、届いていないフレームを無効にする（最後の文は、使う人の決まり） | SYS-006 | `test_tool_never_reuses_counter`、`test_tool_rejects_false_proof` |
+
+片方の ECU だけ替わった間は、解錠できない（`test_one_side_updated_then_recovers`）。道具がもう一度送れば直る。
+
+### フレームの形
+
+| メッセージ | CAN ID・data_id | 向き | 中身（暗号化する） | 暗号化しないが認証するデータ |
 | --- | --- | --- | --- | --- |
-| UnlockStart | 0x121 | `ecu_a` → `ecu_b` | 全部 0 | CAN ID（4）‖ data_id（2） |
-| UnlockChallenge | 0x122 | `ecu_b` → `ecu_a` | 問い | CAN ID（4）‖ data_id（2） |
-| UnlockCmd | 0x120 | `ecu_a` → `ecu_b` | 0 バイト目が要求（1 = 解錠）、残りは 0 | CAN ID（4）‖ data_id（2）‖ 問い（8） |
+| UnlockStart | 0x121 | `ecu_a` → `ecu_b` | 全部 0（8） | CAN ID（4）‖ data_id（2） |
+| UnlockChallenge | 0x122 | `ecu_b` → `ecu_a` | 問い（8） | CAN ID（4）‖ data_id（2） |
+| UnlockCmd | 0x120 | `ecu_a` → `ecu_b` | 0 バイト目が要求（1 = 解錠）、残りは 0（合わせて 8） | CAN ID（4）‖ data_id（2）‖ 問い（8） |
+| KeyUpdateA・KeyUpdateB | 0x130・0x131 | 道具 → `ecu_a`・`ecu_b` | 替える鍵の番号（1）‖ 0（7）‖ 新しい鍵（16） | CAN ID（4）‖ data_id（2） |
+| KeyStatusA・KeyStatusB | 0x132・0x133 | `ecu_a`・`ecu_b` → 道具 | 受け入れた KeyUpdate のカウンター（8） | CAN ID（4）‖ data_id（2） |
+
+フレームの長さは「中身＋24 バイト」。KeyUpdate は 48 バイト、ほかは 32 バイト。使う鍵は、KeyUpdate が ECU ごとの更新専用の鍵（KEY_UPDATE_A・KEY_UPDATE_B）、ほかは解錠用の鍵（UNLOCK_CMD。KeyStatus は、替えたあとの新しい値）。
 
 UnlockCmd では、問いを送らない。両方の ECU が知っているので、認証の計算にだけ入れる。下の図は、問いを入れる前の共通の部分。
 
@@ -125,8 +166,8 @@ UnlockCmd では、問いを送らない。両方の ECU が知っているの�
 | 位置 | 長さ | 中身 |
 | --- | --- | --- |
 | 0 | 8 | カウンター（ビッグエンディアン、1 から） |
-| 8 | 8 | 暗号文 |
-| 16 | 16 | 認証タグ |
+| 8 | 8（KeyUpdate は 24） | 暗号文 |
+| 16（KeyUpdate は 32） | 16 | 認証タグ |
 
 - nonce（12 バイト）＝ data_id（2）‖ 0（2）‖ カウンター（8）
 - 数は、どれもビッグエンディアン。問いは、8 バイトをそのままの順で使う
