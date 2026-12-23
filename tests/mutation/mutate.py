@@ -23,6 +23,7 @@ NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
 CSM = "bsw/csm/Csm.c"
 CANIF = "bsw/platform/CanIf.c"
+FUZZ = "tests/fuzz/fuzz_rx.c"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 
 # 守りの名前 → （ファイル、元の文、外した文）
@@ -366,6 +367,35 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
         ),
     ),
     "M-11 頼んでいない問いに答える": ("ecu_a", "F-5", MUTANTS["SWR-022 頼んでいない問いに答える"]),
+    # ここからは、試験の側を弱める。奥まで届いていない・途中で止まったことに気づけるか
+    "W-1 前の解錠用の鍵で作ったフレームを入れない": (
+        "ecu_b",
+        "OLD_KEY_REJECTED",
+        (
+            FUZZ,
+            "key = Model.previousKey;",
+            "key = (Bsw_Messages[index].keyId == UnlockKeyId) ? key : Model.previousKey;",
+        ),
+    ),
+    "W-2 取っておくフレームを、始めから壊しておく": (
+        "ecu_b",
+        "STASHED_UNLOCK_REJECTED",
+        (
+            FUZZ,
+            "Stash[StashCount % SLOTS] = made.frame;",
+            "made.frame.data[8] ^= 1U; Stash[StashCount % SLOTS] = made.frame;",
+        ),
+    ),
+    "W-3 2回流して比べる所だけで止まる": (
+        "ecu_a",
+        "比べる前に止まった",
+        (
+            FUZZ,
+            "    (void)atexit(PrintSummary);",
+            '    for (int i = 1; i < *argc; i++) { if (!strcmp((*argv)[i], "-runs=5000")) { abort(); } }\n'
+            "    (void)atexit(PrintSummary);",
+        ),
+    ),
 }
 
 
@@ -384,13 +414,15 @@ def make_copy(work: Path, change: tuple[str, str, str] | None) -> str:
 
 
 def fuzz_copy(name: str, work: Path) -> str:
-    """写しを壊してファジングの短い版を流し、止まった番号を返す。止まらなければ「止まらない」。"""
+    """写しを壊してファジングの短い版を流し、止まった番号か、1回も起きなかった出来事を返す。"""
     ecu, rule, change = FUZZ_MUTANTS[name]
     error = make_copy(work, change)
     if error:
         return error
-    # 期待した決まりだけを見る。ほかの決まりが先に破れた入力は、そこで捨てる
-    env = {**os.environ, "FUZZ_ONLY": rule, "FUZZ_BUILD": str(work / "build/fuzz")}
+    env = {**os.environ, "FUZZ_BUILD": str(work / "build/fuzz")}
+    if rule.startswith("F-"):
+        # 期待した決まりだけを見る。ほかの決まりが先に破れた入力は、そこで捨てる
+        env["FUZZ_ONLY"] = rule
     run = subprocess.run(
         ["sh", "tools/fuzz.sh", "short", ecu], cwd=work, env=env, capture_output=True, timeout=600
     )
@@ -402,7 +434,9 @@ def fuzz_copy(name: str, work: Path) -> str:
     # メモリーの検査（ASan・UBSan）が止めたものは F-1
     if "ERROR: AddressSanitizer" in output or "runtime error:" in output:
         return "F-1"
-    found = re.search(r"^VIOLATION (\S+)", output, re.MULTILINE)
+    found = re.search(r"^(?:VIOLATION|MISSING) (\S+)", output, re.MULTILINE)
+    if not found and "比べるための短い実行で止まった" in output:
+        return "比べる前に止まった"
     return found.group(1) if found else f"止まったが、番号が分からない（{output.strip()[-200:]}）"
 
 

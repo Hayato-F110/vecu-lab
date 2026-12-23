@@ -628,7 +628,7 @@ typedef struct
     struct canfd_frame frame;
     ssize_t size;
     Origin origin;
-    bool oldKey; /* 前の解錠用の鍵で作った */
+    bool wasValid; /* 取っておいたときに流していれば、通っていた */
 } Incoming;
 
 typedef struct
@@ -785,6 +785,17 @@ static void ExpectDelivery(const Judgement *judged)
 static struct canfd_frame Accepted[SLOTS];
 static uint32_t AcceptedCount;
 
+/* 断られた理由が、鍵が前のものだったことだけか（前の鍵でなら、開封できるか） */
+static bool IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[index];
+    const uint8_t *const challenge = (message->role == BSW_ROLE_COMMAND) ? Model.issuedValue : NULL;
+    uint8_t payload[BSW_MAX_PAYLOAD];
+
+    return (message->keyId == UnlockKeyId) && (Model.keyChanges > 0U) &&
+           Unseal(index, Model.previousKey, challenge, frame, payload);
+}
+
 static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
 {
     if (judged->index < BSW_MAX_MESSAGES)
@@ -804,7 +815,7 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
                 break;
             case REJECT_AUTH:
                 ExpectEvent("AUTH_FAILED", message->name);
-                if (incoming->oldKey && (Model.keyChanges > 0U))
+                if ((incoming->origin == FROM_INPUT) && IsOnlyKeyOld(judged->index, incoming->frame.data))
                 {
                     Saw("OLD_KEY_REJECTED");
                 }
@@ -834,8 +845,9 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
         {
             Saw("REPLAY_REJECTED");
         }
-        if ((judged->verdict != ACCEPT) && (incoming->origin == FROM_STASH) &&
-            (message->role == BSW_ROLE_COMMAND))
+        /* カウンターは新しいのに、問いで断られたものだけを数える（止めておく攻撃。TS-006） */
+        if (((judged->verdict == REJECT_CHALLENGE) || (judged->verdict == REJECT_AUTH)) &&
+            incoming->wasValid && (message->role == BSW_ROLE_COMMAND))
         {
             Saw("STASHED_UNLOCK_REJECTED");
         }
@@ -1007,14 +1019,14 @@ static void CheckAfter(void)
 
 /* ---- 操作：フレームを作る ---- */
 static struct canfd_frame Stash[SLOTS];
+static bool StashValid[SLOTS];
 static uint32_t StashCount;
 
-static const uint8_t *ChooseKey(uint8_t index, bool *oldKey)
+static const uint8_t *ChooseKey(uint8_t index)
 {
     const uint8_t choice = TakeByte();
     const uint8_t *key = ModelKey(Bsw_Messages[index].keyId);
 
-    *oldKey = false;
     if (choice >= 245U)
     {
         key = PeerKey;
@@ -1030,7 +1042,6 @@ static const uint8_t *ChooseKey(uint8_t index, bool *oldKey)
     else if (choice >= 200U)
     {
         key = Model.previousKey;
-        *oldKey = true;
     }
     else
     {
@@ -1184,7 +1195,7 @@ static void BuildFrame(Incoming *incoming)
     {
         /* やり取りの次のフレーム */
     }
-    const uint8_t *const key = ChooseKey(index, &incoming->oldKey);
+    const uint8_t *const key = ChooseKey(index);
     const uint64_t counter = ChooseCounter(index);
 
     ChoosePayload(index, payload);
@@ -1307,7 +1318,10 @@ static bool MakeFrame(uint8_t op)
     {
         const uint32_t kept = (StashCount < SLOTS) ? StashCount : SLOTS;
 
-        Current.frame = Stash[TakeByte() % kept];
+        const uint32_t slot = TakeByte() % kept;
+
+        Current.frame = Stash[slot];
+        Current.wasValid = StashValid[slot];
         Current.origin = FROM_STASH;
     }
     else
@@ -1560,6 +1574,7 @@ static void RunInput(const uint8_t *data, size_t size)
 
             BuildFrame(&made);
             Stash[StashCount % SLOTS] = made.frame;
+            StashValid[StashCount % SLOTS] = (Judge(&made).verdict == ACCEPT);
             StashCount++;
         }
         else if ((op == OP_TIME_FIRST) || (op == OP_TIME_LAST))

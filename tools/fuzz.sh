@@ -70,7 +70,8 @@ short() {
   for n in 1 2; do
     # shellcheck disable=SC2086
     "$BUILD/fuzz_$1" $OPTIONS $SAME -seed="$SEED" -runs=5000 -artifact_prefix="$BUILD/$1-" > "$BUILD/$1-same-$n.txt" 2>&1 \
-      || break # 止まる入力があれば、下の本番で同じように止まって、中身が出る
+      && grep -q '^SUMMARY ' "$BUILD/$1-same-$n.txt" \
+      || { grep -v '^#' "$BUILD/$1-same-$n.txt"; echo "NG $1：比べるための短い実行で止まった（種 $SEED）"; return 1; }
   done
   if [ "$(grep '^SUMMARY ' "$BUILD/$1-same-1.txt")" != "$(grep '^SUMMARY ' "$BUILD/$1-same-2.txt")" ]; then
     echo "NG $1：同じ種・同じ件数で2回流したら、結果が違った"
