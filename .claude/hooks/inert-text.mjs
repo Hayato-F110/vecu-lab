@@ -2,8 +2,8 @@
 // 外すのは次の2つだけ。
 //   1) python に直接渡すコードの、文字列とコメントの外（`bench.key`・`import secrets`）
 //   2) grep に渡す、引用符でくくった探す文字（`grep '\.key' docs`）。結果をほかのコマンドに渡すときは外さない
-// 読み取れない書き方・コマンドの意味を変えうる書き方（かっこ・$( )・関数・別名・変数の代入など）に当たったら、
-// そこから先は何も外さない（止める側に倒す）。PowerShell は引用符とコメントの決まりが違うので、対象にしない。
+// 読み取れない書き方（かっこ・$( ) など）や、一覧にないコマンドに当たったら、そこから先は何も外さない
+// （止める側に倒す）。PowerShell は引用符とコメントの決まりが違うので、対象にしない。
 
 const blank = (text) => text.replace(/[^\n]/g, " ");
 
@@ -39,16 +39,10 @@ export const keepPythonStrings = (code) => {
   return out;
 };
 
-// あとのコマンドの意味を変えうる語（python や grep を、別のものに置き換えられる）
-const CHANGES_COMMANDS =
-  /^(?:alias|function|eval|source|hash|shopt|enable|export|declare|typeset|local|readonly|set|trap|exec)$/;
-// まとまりの始まり（中の結果を、まとまりの外でほかのコマンドに渡せる）と、ファイルを読み込む「.」
-const OPENS_GROUP = /^(?:[.{}!]|\[\[|if|then|elif|else|fi|for|while|until|select|do|done|case|esac|coproc)$/;
-const isAssignment = (raw) => /^\w+\+?=/.test(raw) && !/^PYTHON(?:IOENCODING|UTF8)=/.test(raw);
-const changesCommands = ({ words }) => {
-  const names = words.map((w) => w.raw.replace(/['"\\]/g, ""));
-  return OPENS_GROUP.test(names[0] ?? "") || names.some((n) => CHANGES_COMMANDS.test(n) || isAssignment(n));
-};
+// 前に来てもよいコマンド。シェルの状態（関数・別名・PATH など）を変えず、まとまり（{ …; } など）も始めないもの。
+// 一覧にない語で始まるコマンドが出たら、そこから先は何も外さない
+const KNOWN_COMMAND =
+  /^(?:cat|cd|date|docker|echo|egrep|find|gh|git|grep|head|ls|mkdir|node|pwd|python[\d.]*(?:\.exe)?|rg|tail|uv|wc|PYTHON(?:IOENCODING|UTF8)=[\w-]+)$/;
 
 // ここから先は読めない、という書き方
 const isUnreadable = (text, at) =>
@@ -67,7 +61,7 @@ const readShell = (text) => {
   let i = 0;
   // 区切りまで読めたものだけを残す。続けてよければ true
   const endSegment = (end) => {
-    if (changesCommands(segment)) return false;
+    if (segment.words.length > 0 && !KNOWN_COMMAND.test(segment.words[0].raw)) return false;
     segments.push({ ...segment, end });
     segment = { words: [], redirects: [], end: "" };
     redirect = null;
@@ -90,7 +84,7 @@ const readShell = (text) => {
           i = next === -1 ? text.length : next + 1;
         }
         if (end === -1) return done;
-        heredocs.push({ words: doc.words, literal: doc.literal, start, end });
+        heredocs.push({ words: doc.words, start, end });
       }
       pending = [];
       continue;
@@ -106,15 +100,10 @@ const readShell = (text) => {
     }
     if (c === "(" || c === ")") return done;
     if (text.startsWith("<<", i) && text[i + 2] !== "<") {
-      const found = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n\\$`]+)"|(\w+))(?=[ \t\n;|&<>]|$)/.exec(text.slice(i));
+      // 名前を引用符でくくった形だけ。くくらないと、シェルが中身を展開し、行末の \ で行をつなぐ
+      const found = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n\\$`]+)")(?=[ \t\n;|&<>]|$)/.exec(text.slice(i));
       if (found === null) return done;
-      // 名前を引用符でくくったときだけ、シェルが中身を展開しない
-      pending.push({
-        words: segment.words,
-        tabs: found[1] === "-",
-        name: found[2] ?? found[3] ?? found[4],
-        literal: !found[4],
-      });
+      pending.push({ words: segment.words, tabs: found[1] === "-", name: found[2] ?? found[3] });
       i += found[0].length;
       continue;
     }
@@ -123,6 +112,7 @@ const readShell = (text) => {
       i += redirect.length;
       continue;
     }
+    if (text.startsWith("&>", i)) return done;
     if (/[;|&]/.test(c)) {
       const end = text.startsWith("||", i) || text.startsWith("&&", i) ? text.slice(i, i + 2) : c;
       if (!endSegment(end)) return done;
@@ -166,6 +156,9 @@ const QUOTED_PATTERN = /^(['"])[^'"]*\\\.[^'"]*\1$/;
 const GREP_FLAGS =
   /^(?: -[rRnilLcowvhHEFPqsazxIuU]+| -[ABCm] ?\d+| --(?:hidden|line-number|count|ignore-case|recursive|files-with-matches)| --(?:include|exclude|exclude-dir|color)=['\w*.-]+)*$/;
 const isFlagsOnly = (words) => GREP_FLAGS.test(words.map((w) => ` ${w.raw}`).join(""));
+// 探す文字のあとの語。-e や -f があると、探す文字の位置の語がファイルとして開かれるので、知っている形だけにする
+const isPlainRest = (words) =>
+  words.every((w) => w.raw === "--" || /^[\w./*][\w./*-]*$/.test(w.raw) || isFlagsOnly([w]));
 
 // words の k 番目が、grep の探す文字の位置にあるか
 const isSearchPattern = (words, k) => {
@@ -173,6 +166,7 @@ const isSearchPattern = (words, k) => {
   if (first === 1 && !["grep", "egrep", "rg"].includes(words[0].raw)) return false;
   if (k < first) return false;
   const before = words.slice(first, k);
+  if (!isPlainRest(words.slice(k + 1))) return false;
   if (before.at(-1)?.raw === "-e") return isFlagsOnly(before.slice(0, -1));
   // '--file=…' は、引用符でくくっても引数として読まれる
   return words[k].raw[1] !== "-" && isFlagsOnly(before);
@@ -204,8 +198,8 @@ export const withoutInertText = (command) => {
         changes.push([start, end, blank(raw)]);
     }
   }
-  for (const { words, literal, start, end } of heredocs)
-    if (literal && PYTHON_STDIN.test(joinRaw(words))) addPython(start, end);
+  for (const { words, start, end } of heredocs)
+    if (PYTHON_STDIN.test(joinRaw(words))) addPython(start, end);
 
   let out = command;
   for (const [start, end, text] of changes) out = out.slice(0, start) + text + out.slice(end);

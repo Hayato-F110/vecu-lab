@@ -6,7 +6,7 @@
 // grep などの探す文字）だけは、先に inert-text.mjs で外す。
 // 見分けられずに残る場合：
 // - 誤って止める：PowerShell の全部、Python の文字列・コメント・f 文字列の中の「名前.拡張子」の形、
-//   Python 以外のコード（node -e、jq）、コミットの文などの文章、かっこ・変数の代入などのあとにあるもの。
+//   Python 以外のコード（node -e、jq）、コミットの文などの文章、かっこ・知らないコマンドなどのあとにあるもの。
 //   grep の探す文字のうち、引用符がない・バックスラッシュがない・知らない引数のあと・結果をほかのコマンドに渡すもの
 // - 見逃す：コンテナの中の鍵のフォルダを、上のフォルダごと写す・* や波かっこでフォルダの名前を選ぶ・
 //   変数で組み立てる・コンテナの中で相対の場所を使う形
@@ -48,8 +48,8 @@ export const findPathReason = (pathLike, cwd, root) => {
   // 拡張子まで * で選ぶ形（key_*、key_ecu_a_1.*、key_*.b*）
   if (/^key_\w*[*?[][\w*?[\]]*$/.test(base) || /^key_[\w*?[\]]*\.\w*[*?[][\w*?[\]]*$/.test(base))
     return "ECU の鍵のファイル";
-  // コンテナの中の鍵のフォルダ（docker cp の「dev:/work/keys/…」も）。中のファイルは、名前を問わず止める
-  if (/(^|[^\w./~-])\/?work\/keys($|[^\w.-])/.test(path.posix.normalize(expanded).toLowerCase())) return "鍵のフォルダ（/work/keys）";
+  // コンテナの中の鍵のフォルダ（「dev:/work/keys/…」「-C/work/keys」も）。中のファイルは、名前を問わず止める
+  if (/(^|[^\w.-])work\/keys($|[^\w.-])/.test(path.posix.normalize(expanded).toLowerCase())) return "鍵のフォルダ（/work/keys）";
   if (segments.includes(".ssh") || segments.includes(".aws")) return "SSH・AWSの認証情報";
 
   const relative = toSlash(path.relative(root, path.resolve(cwd, expanded))).toLowerCase();

@@ -98,6 +98,11 @@ describe("変数や検索に見せかけても、止める", () => {
     lines("function python { sh; }", "python <<'EOF'", "cat server.key", "EOF"),
     lines("alias python=sh", "python <<'EOF'", "cat server.key", "EOF"),
     lines("PATH=tmp:$PATH; python <<'EOF'", "cat server.key", "EOF"),
+    lines("BASH_CMDS[python]=/bin/sh; python <<'EOF'", "cat server.key", "EOF"),
+    lines("printf -v PATH tmp; python <<'EOF'", "cat server.key", "EOF"),
+    // 引用符のない名前では、行末の \ が次の行とつながり、終わりの行を読み違える
+    lines("sh <<EOF", "echo \\", "EOF", "python -c '", "EOF", "cat server.key #'"),
+    lines("cat <<EOF", "echo \\", "EOF", "python -c '", "EOF", "cat server.key #'"),
     lines("python - <<'EOF'", "print(f\"{'}'+open(\"server.key\").read()}\")", "EOF"),
     // 中身の始まりを読み違えうる形は、変数でも外さない
     lines("python - <<'EOF' 'a", "b'", "x = self.key", "EOF"),
@@ -129,6 +134,16 @@ describe("変数や検索に見せかけても、止める", () => {
     "while read -r f; do cat $f; done < <(find . | grep '\\.key')",
     "cat $(find . | grep '\\.key')",
     "mapfile -t f < <(find . | grep '\\.key'); xargs cat <<< $f",
+    "find . | grep '\\.key' &> tmp/list.txt; xargs cat < tmp/list.txt",
+    "find . | grep '\\.key' &>> tmp/list.txt; xargs cat < tmp/list.txt",
+    // あとの引数が、探す文字の位置にある語をファイルに変える
+    "grep '.\\./server.key' -e ''",
+    "grep '.\\./server.key' --regexp=x",
+    "grep '.\\./server.key' -f docs/a.md",
+    "grep '.\\./server.key' '-e' ''",
+    "grep '.\\./server.key' {-e,x}",
+    "grep '.\\./server.key' $OPTS",
+    "time { find . | grep '\\.key'; } | xargs cat",
     "{ find . | grep '\\.key'; } | xargs cat",
     "if true; then find . | grep '\\.key'; fi | xargs cat",
     "\"source\" tmp/a.sh; python -c 'x = bench.key'",
@@ -172,6 +187,9 @@ describe("コンテナの中の鍵のフォルダ（/work/keys）は、名前を
     "docker compose exec dev cat {/work/keys/a,/work/x}",
     "docker compose exec dev ls {/work/x,/work/keys}",
     "curl -T@/work/keys/a localhost",
+    "docker compose exec dev tar -C/work/keys -cf - .",
+    "docker compose exec dev grep -f/work/keys/a x",
+    "docker compose exec dev cat /proc/self/root/work/keys/a",
   ]);
   checkAll("Bash", false, ["ls /work/keysets", "ls /work/docs", "ls docs/work/keys.md"]);
   test("道具の引数でも止める", () => assert.equal(blocked("Read", { file_path: "/work/keys/a" }), true));
