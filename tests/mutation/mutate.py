@@ -403,7 +403,7 @@ def fuzz_copy(name: str, work: Path) -> str:
     if "ERROR: AddressSanitizer" in output or "runtime error:" in output:
         return "F-1"
     found = re.search(r"^VIOLATION (\S+)", output, re.MULTILINE)
-    return found.group(1) if found else "止まったが、番号が分からない"
+    return found.group(1) if found else f"止まったが、番号が分からない（{output.strip()[-200:]}）"
 
 
 def test_copy(name: str, work: Path) -> str:

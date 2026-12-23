@@ -30,7 +30,8 @@ run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run integration python -m pytest tests/integration -p no:cacheprovider
 # でたらめな入力の短い版（種と件数は固定）。長い版は tools/fuzz.sh long
-run fuzz sh tools/fuzz.sh short
+# 優先度を下げる（nice）：CPU を取り合って、10秒を本当の時計で測る結合テストを遅らせないため
+run fuzz nice -n 19 sh tools/fuzz.sh short
 run ruff ruff check --no-cache .
 run ruff-format ruff format --no-cache --check .
 run mypy mypy --cache-dir=/tmp/mypy

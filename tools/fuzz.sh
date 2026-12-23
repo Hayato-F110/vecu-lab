@@ -26,8 +26,11 @@ cmake -S . -B "$BUILD" -G Ninja -DCMAKE_C_COMPILER=clang-19 -DVECU_FUZZ=ON \
 # 1件が10秒を超えたら「終わらない処理」とみなして止める。入力は256バイトまで（len_control=0：最初から長い入力も作る）
 OPTIONS="-max_len=256 -len_control=0 -timeout=10 -print_final_stats=1"
 
-# 短い版だけの指定。比べた値をまねる機能を使うと、同じ種でも毎回違う入力になる（2026-12-23 に実測）
-SAME="-use_cmp=0"
+# 短い版だけの指定。どちらも、入れたままだと同じ種でも結果が変わる（2026-12-23 に実測）
+#   use_cmp：比べた値をまねる機能。毎回変わる
+#   detect_leaks：メモリーの漏れを見る機能。たまに同じ入力をもう一度動かし、件数を1つ使う（600回中17回ずれた）
+# 長い版では、どちらも使う
+SAME="-use_cmp=0 -detect_leaks=0"
 
 fuzz() { # fuzz ECU 結果のファイル 追加の指定…：流して、異常終了と、奥まで届いたかを見る
   ecu=$1; log=$2; shift 2
