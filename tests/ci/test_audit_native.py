@@ -25,6 +25,7 @@ SPEC.loader.exec_module(audit)
 
 WOLFSSL = "e45c9bb894c69176b7c1b8c45aa04fbe258a3370"
 UNITY = "b6763fbd9cedfacaa89e2ad9fd00d615a234e355"
+FREERTOS = "89592801dd8b73329a7583719b7e3567b50910e5"
 OLD_WOLFSSL = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"  # 5.9.4。脆弱性があると分かっている
 LIBRARY = Path("/opt/wolfssl/lib/libwolfssl.a")
 TODAY = datetime.date(2026, 12, 23)
@@ -107,18 +108,26 @@ def test_n1_real_dockerfile_commits_are_asked(run: Run) -> None:
     code, _, osv = run({})
     assert code == 0
     commits = [body["commit"] for body in osv.asked if set(body) == {"commit"}]
-    assert sorted(commits) == sorted([WOLFSSL, UNITY, OLD_WOLFSSL])
+    assert sorted(commits) == sorted([WOLFSSL, UNITY, FREERTOS, OLD_WOLFSSL])
     # 残りは uv。Python の部品（PyPI）として、版で聞く
     others = [body for body in osv.asked if "commit" not in body]
     uv = {"name": "uv", "ecosystem": "PyPI"}
     assert sorted(others, key=str) == [{"version": v, "package": uv} for v in (UV, OLD_UV)]
 
 
-@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, UV])
+@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, FREERTOS, UV])
 def test_n3_one_vulnerability_fails_and_is_shown(run: Run, commit: str) -> None:
     code, output, _ = run({commit: vulns("CVE-2099-1")})
     assert code != 0
     assert "CVE-2099-1" in output
+
+
+@pytest.mark.skipif(not LIBRARY.exists(), reason="開発用のイメージの中だけで見る")
+def test_freertos_license_is_in_the_image() -> None:
+    """MIT ライセンスは、写しに著作権の表示を残すことを求める。"""
+    assert "Permission is hereby granted, free of charge" in Path("/opt/freertos/LICENSE.md").read_text(
+        "utf-8"
+    )
 
 
 def test_n4_no_vulnerability_passes(run: Run) -> None:
@@ -321,7 +330,7 @@ BROKEN = [
 ]
 
 
-@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, OLD_WOLFSSL, UV, OLD_UV])
+@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, FREERTOS, OLD_WOLFSSL, UV, OLD_UV])
 @pytest.mark.parametrize("answer", BROKEN)
 def test_n7_broken_answer_fails(run: Run, commit: str, answer: Answer) -> None:
     code, output, _ = run({commit: answer}, ignore=entry())

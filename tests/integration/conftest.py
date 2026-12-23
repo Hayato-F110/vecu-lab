@@ -198,14 +198,17 @@ class Bench:
     def key_file(self, ecu: str, key_name: str = "UNLOCK_CMD") -> Path:
         return self.keys / f"key_{ecu}_{KEY_IDS[key_name]}.bin"
 
-    def start(self, name: str, *, manual: bool = True) -> Ecu:
-        env = {
+    def env(self, name: str) -> dict[str, str]:
+        """ECU を動かすときの環境変数。"""
+        return {
             **os.environ,
             "VECU_KEY_DIR": str(self.keys),
             "VECU_NVM_DIR": str(self.nvm[name]),
             "VECU_CAN_IF": self.channel,
         }
-        ecu = Ecu(name, env, manual=manual)
+
+    def start(self, name: str, *, manual: bool = True) -> Ecu:
+        ecu = Ecu(name, self.env(name), manual=manual)
         self._ecus.append(ecu)
         return ecu
 

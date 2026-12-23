@@ -50,6 +50,7 @@ typedef struct
 
 #define BSW_MAX_MESSAGES (8U)
 #define BSW_MAX_PAYLOAD (40U)
+#define OS_MAX_TASKS (8U)
 
 extern const char *const Bsw_EcuName;
 extern const uint32_t Bsw_TickMs;
@@ -149,6 +150,8 @@ void Dem_Report(const char *event, const char *source);
 uint32_t Os_GetTick(void);
 void Os_AdvanceTick(void); /* 周期の最初に1回。受信もタイマーも SWC も、同じ時刻を見る */
 void Os_RunTick(void);
+/* body を、OS を始めた状態で1回動かし、終わったら E_OK で戻る。始められなければ、動かさずに E_NOT_OK */
+Std_ReturnType Os_Start(void (*body)(void));
 int EcuM_Run(int argc, char *const argv[]);
 
 #endif

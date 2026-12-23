@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.." || exit 1
 export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
 OUT=build/reports
 CMAKE_DIR=build/cmake
+# OS の層を FreeRTOS に替えた版（docs/standard/01-architecture.md）
+RTOS_DIR=build/cmake-freertos
 mkdir -p "$OUT" || exit 1
 rm -f "$OUT"/*.code "$OUT"/*.txt
 
@@ -18,6 +20,8 @@ ip link del vccheck
 
 cmake -S . -B "$CMAKE_DIR" -G Ninja -DPython3_EXECUTABLE=/opt/venv/bin/python > "$OUT/build.txt" 2>&1 \
   && cmake --build "$CMAKE_DIR" >> "$OUT/build.txt" 2>&1 \
+  && cmake -S . -B "$RTOS_DIR" -G Ninja -DPython3_EXECUTABLE=/opt/venv/bin/python -DVECU_OS=freertos >> "$OUT/build.txt" 2>&1 \
+  && cmake --build "$RTOS_DIR" >> "$OUT/build.txt" 2>&1 \
   || { cat "$OUT/build.txt"; echo "NG build"; exit 1; }
 echo "OK build"
 
@@ -26,6 +30,7 @@ run() { # run 名前 コマンド…
   ( "$@" > "$OUT/$name.txt" 2>&1; echo $? > "$OUT/$name.code" ) &
 }
 run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
+run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
@@ -45,6 +50,16 @@ for ecu in ecu_a ecu_b; do
     --suppressions-list=config/misra-suppressions.txt \
     -I bsw/include -I "$CMAKE_DIR/generated/$ecu" bsw/secpdu bsw/challenge bsw/keym bsw/csm bsw/os "$ecu/swc" "$CMAKE_DIR/generated/$ecu"
 done
+# FreeRTOS の版で、自分で書いた所だけ。/opt の中は外の部品なので、指摘を出さない。
+# 2.5（使っていないマクロ）は、Bsw.h のマクロを使う部品が、ここに入っていないので外す
+run misra-freertos cppcheck --std=c11 -q --error-exitcode=1 --inline-suppr --addon=misra --enable=style \
+  --suppressions-list=config/misra-suppressions.txt --suppress='*:/opt/freertos/*' --suppress=misra-c2012-2.5 -D_GNU_SOURCE -D__linux__ \
+  -I bsw/include -I bsw/os -I bsw/os_freertos -I /opt/freertos/include \
+  -I /opt/freertos/portable/ThirdParty/GCC/Posix bsw/os/Os.c bsw/os_freertos
+wait
+# 同じ結合・攻撃のテストを、FreeRTOS の版でもう1回。上と同時に流すと、CPU を取り合って時間のテストが遅れる
+run integration-freertos env VECU_OS=freertos VECU_BUILD_DIR="$PWD/$RTOS_DIR" \
+  python -m pytest tests/integration -p no:cacheprovider
 wait
 
 failed=0

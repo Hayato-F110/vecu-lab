@@ -12,6 +12,11 @@ option(VECU_SANITIZE "ASan and UBSan" ON)
 option(VECU_COVERAGE "gcov" OFF)
 # ファジング（tools/fuzz.sh）。clang でだけ作れる。ON のときは、ほかのもの（ECU・単体テスト）を作らない
 option(VECU_FUZZ "libFuzzer" OFF)
+# OS の層の版：own（自作）か freertos（FreeRTOS の Linux 版）。SWC と、ほかの BSW は同じものを使う
+set(VECU_OS own CACHE STRING "own / freertos")
+if(NOT VECU_OS MATCHES "^(own|freertos)$")
+  message(FATAL_ERROR "VECU_OS は own か freertos：${VECU_OS}")
+endif()
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -85,16 +90,38 @@ add_library(crypto STATIC bsw/crypto/Crypto.c)
 target_include_directories(crypto PUBLIC bsw/include)
 target_link_libraries(crypto PRIVATE vecu_options wolfssl)
 
+# ---- OS の層 ----
+if(VECU_OS STREQUAL freertos)
+  set(FREERTOS /opt/freertos)
+  set(FREERTOS_PORT ${FREERTOS}/portable/ThirdParty/GCC/Posix)
+  # 警告の設定（vecu_options）は付けない。外の部品なので直せない
+  add_library(freertos STATIC ${FREERTOS}/tasks.c ${FREERTOS}/list.c ${FREERTOS}/queue.c
+    ${FREERTOS_PORT}/port.c ${FREERTOS_PORT}/utils/wait_for_event.c)
+  target_include_directories(freertos SYSTEM PUBLIC ${FREERTOS}/include ${FREERTOS_PORT})
+  target_include_directories(freertos PUBLIC bsw/os_freertos)
+  target_compile_definitions(freertos PRIVATE "_GNU_SOURCE=") # port.c の中の定義と同じ形（空）にする
+  target_link_libraries(freertos PUBLIC pthread)
+  if(VECU_SANITIZE)
+    target_compile_options(freertos PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all -g)
+  endif()
+  add_library(os STATIC bsw/os/Os.c bsw/os_freertos/OsFreeRtos.c)
+  target_link_libraries(os PRIVATE freertos)
+else()
+  add_library(os STATIC bsw/os/Os.c bsw/os/OsOwn.c)
+endif()
+target_include_directories(os PRIVATE bsw/include bsw/os)
+target_link_libraries(os PRIVATE vecu_options)
+
 # ---- ECU ----
 foreach(ecu ecu_a ecu_b)
   file(GLOB SWC_SOURCES CONFIGURE_DEPENDS ${ecu}/swc/*.c)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c bsw/os/Os.c
+    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
-  target_link_libraries(${ecu} PRIVATE vecu_options crypto)
+  target_link_libraries(${ecu} PRIVATE vecu_options crypto os)
 endforeach()
 
 # ---- 単体テスト（Unity） ----
@@ -143,7 +170,14 @@ add_executable(test_rte_a tests/unit/test_rte_a.c ${GENERATED}/ecu_a/Rte.c)
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
-foreach(name test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
+# OS の層。VECU_OS で選んだ版を試す
+foreach(name test_os test_os_limit)
+  add_executable(${name} tests/unit/${name}.c)
+  target_include_directories(${name} PRIVATE bsw/include)
+  target_link_libraries(${name} PRIVATE os)
+endforeach()
+
+foreach(name test_os test_os_limit test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
         test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})

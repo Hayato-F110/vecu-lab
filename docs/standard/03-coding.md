@@ -62,8 +62,9 @@ flowchart LR
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/csm`・`bsw/os`）。
+**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/csm`・`bsw/os`・`bsw/os_freertos`）。
 `bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）、テストは範囲の外とし、cppcheck の一般の検査だけをかける。
+`bsw/os_freertos` は、自分で書いた所だけを見る。FreeRTOS の中身は、直せない外の部品なので見ない（自分の誤りが、大量の指摘に埋もれないように）。
 
 無料の cppcheck が見るのは、ルールの一部だけ。**通っても「MISRA C に適合」とは言えない**。ルールの本文は自由に配れないので、このリポジトリには番号と、自分の言葉の説明だけを書く。
 
@@ -74,6 +75,8 @@ flowchart LR
 | DEV-001 | 8.11（外から見える配列に長さを書く） | `bsw/include/Bsw.h` の設定の配列 | 長さは ECU ごとに違い、生成した側が決める | 長さの変数（`Bsw_MessageCount` など）を一緒に生成し、使う側は必ずそれで止まる |
 | DEV-002 | 8.7（1つのファイルでしか使わないものを外に見せない） | BSW の口 | 呼ぶ側の `bsw/platform` が検査の範囲の外にあり、使われていないように見える | なし（検査の範囲の都合） |
 | DEV-003 | 8.9（1つの関数でしか使わない変数は、関数の中に置く） | `SmartUnlock.c` の `Fault` | 単体テストが、テストごとに状態を戻すため | `static` で、ほかのファイルからは見えない |
+| DEV-004 | 11.5（`void *` を、ほかの型のポインターに変えない） | `OsFreeRtos.c` の `RunnableLoop` | タスクに渡す値の型を、FreeRTOS が `void *` と決めている | 渡すのは `Os_Start` だけで、いつも `uint8_t` の配列の要素 |
+| DEV-005 | 21.5（`signal.h` を使わない） | `OsFreeRtos.c` | FreeRTOS の Linux 版が、時計にシグナルを使う。中断した読み書きを続ける設定を足すのに要る | 自分では、シグナルの処理を書かない。設定を1つ足すだけ |
 
 逸脱を足すときは、[config/misra-suppressions.txt](../../config/misra-suppressions.txt) か、その行のコメントに ID を書き、この表に足す。
 
