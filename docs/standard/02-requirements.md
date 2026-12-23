@@ -18,7 +18,7 @@ flowchart LR
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
-    w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py<br/>test_same_key.py"]:::ok
+    w6 --> t4["test_keym.c・test_nvm.c<br/>test_keym_init.c<br/>test_key_update.py<br/>test_same_key.py"]:::ok
     w7 --> t5["test_rte.c<br/>test_speed_sender.c<br/>test_vehicle_speed.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a

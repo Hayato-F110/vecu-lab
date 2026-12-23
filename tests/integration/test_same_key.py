@@ -14,6 +14,7 @@ from conftest import (
     UNLOCK_CMD,
     UPDATE_KEY_NAMES,
     Bench,
+    Ecu,
     key_record,
     press_and_unlock,
     protect,
@@ -55,13 +56,15 @@ def same_key_message(name: str) -> bytes:
     return f"同じ値の鍵がある（鍵の番号 {first} と {second}）".encode()
 
 
-def assert_both_start_and_unlock(bench: Bench) -> None:
+def assert_both_start_and_unlock(bench: Bench) -> dict[str, Ecu]:
     door = bench.start("ecu_b")
     door.send("set door_state 0")
     door.tick()
     assert door.io["lock_command"] == LOCKED
-    press_and_unlock(bench.start("ecu_a"), door)
+    key = bench.start("ecu_a")
+    press_and_unlock(key, door)
     assert door.io["lock_command"] == UNLOCKED
+    return {"ecu_a": key, "ecu_b": door}
 
 
 @pytest.mark.parametrize("name", ECUS)
@@ -107,11 +110,11 @@ def test_restart_after_rejected_same_key(bench: Bench, name: str) -> None:
     ecu.tick()
     assert ecu.events == ["PAYLOAD_INVALID"]
     ecu.kill()
-    ecu = bench.start(name)
+    ecu = assert_both_start_and_unlock(bench)[name]  # 前の鍵のまま
     # 断ったのは中身のせいで、更新の道は生きている
     new_key = secrets.token_bytes(16)
     bench.inject(protect(update_key, 2, update_payload(new_key), message=UPDATE[name]), UPDATE[name])
     ecu.tick()
-    assert ecu.events == ["KEY_UPDATED"]
+    assert ecu.events[-1] == "KEY_UPDATED"
     ecu.kill()
     bench.start(name)

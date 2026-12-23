@@ -197,7 +197,8 @@ int EcuM_Run(int argc, char *const argv[])
     else if (KeyM_Init(&first, &second) != E_OK)
     {
         /* どのファイルを書き直すかが分かるように、番号を出す。値は出さない */
-        (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_EcuName, first, second);
+        (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_EcuName, (unsigned int)first,
+                      (unsigned int)second);
     }
     else if (SecPdu_Init() != E_OK)
     {
