@@ -51,9 +51,11 @@ OTHER_WAYS = re.compile(
     re.IGNORECASE,
 )
 
-# uv の取り方は、版とハッシュを固定した公式のイメージの1行だけ。ほかの書き方は、版が分からないので止める
+# uv の取り方は、版とハッシュを固定した公式のイメージの1行だけ。
+# 別の版を取る書き方は数えきれないので、使っていると分かっている行のほかに uv が出てきたら止める
 UV_FROM = re.compile(r"FROM ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64} AS uv")
-UV_ANY = re.compile(r"\bastral(?:-sh)?/uv\b|\binstall\b[^&|;]*\buv\b", re.IGNORECASE)
+UV_WORD = re.compile(r"\buvx?\b(?!\.lock)", re.IGNORECASE)
+UV_USES = {"COPY --from=uv /uv /usr/local/bin/uv", "RUN uv sync --frozen --no-install-project"}
 
 
 class NotExaminedError(Exception):
@@ -69,11 +71,11 @@ def read_lines(dockerfile: Path) -> list[str]:
 
 def read_uv(lines: list[str]) -> str:
     """uv の版。読めない・2つ以上あるときは止める。"""
-    found = [line.strip() for line in lines if UV_ANY.search(line)]
+    found = [line.strip() for line in lines if UV_WORD.search(line) and line.strip() not in UV_USES]
     match = UV_FROM.fullmatch(found[0]) if len(found) == 1 else None
     if not match:
         raise NotExaminedError(
-            f"Dockerfile から uv の版が読めない（版とハッシュを固定した1行だけにする）：{found}"
+            f"Dockerfile から uv の版が読めない（固定した1行と、UV_USES の行だけにする）：{found}"
         )
     return match[1]
 

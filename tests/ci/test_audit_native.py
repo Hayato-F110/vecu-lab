@@ -194,6 +194,14 @@ GOOD = UV_LINE.strip()
         pytest.param(UV_LINE + UV_LINE.replace(UV, "0.8.0"), id="2回出てくる"),
         pytest.param(UV_LINE + "COPY --from=ghcr.io/astral-sh/uv:0.8.0 /uv /bin/\n", id="別の取り方"),
         pytest.param(UV_LINE + "RUN pip install uv==0.8.0\n", id="pip で入れる"),
+        pytest.param(UV_LINE + 'RUN pip install "foo;x" uv\n', id="引用符の中の ; のあと"),
+        pytest.param(UV_LINE + "RUN pip download uv==0.8.0\n", id="pip download"),
+        pytest.param(UV_LINE + "RUN uvx uv@0.8.0 sync\n", id="uvx"),
+        pytest.param(UV_LINE + "RUN uvx ruff check\n", id="uvx だけ"),
+        pytest.param(UV_LINE + "RUN uv self update 0.8.0\n", id="uv self update"),
+        pytest.param(
+            UV_LINE + "RUN uv sync --frozen --no-install-project && uv self update\n", id="知っている行の続き"
+        ),
     ],
 )
 def test_n10_unreadable_uv_version_fails(run: Run, uv_line: str) -> None:

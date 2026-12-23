@@ -423,6 +423,7 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-7 今の uv を聞かない": (AUDIT, '    parts[f"uv（{uv}）"] = uv_query(uv)\n', ""),
     "A-7 uv の版を Dockerfile から読まない": (AUDIT, "    return match[1]\n", '    return "0.14.0"\n'),
     "A-7 uv の2つ目の取り方を見ない": (AUDIT, "if len(found) == 1 else None", "if found else None"),
+    "A-7 uv の知らない使い方を見ない": (AUDIT, r"\buvx?\b(?!\.lock)", r"\bastral-sh/uv\b"),
     "A-9 直した版があっても、待ちと出す": (AUDIT_IMAGE, "if fixable:", "if False:"),
     "A-9 CRITICAL の番号と部品を出さない": (
         AUDIT_IMAGE,
