@@ -80,7 +80,7 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 ### 部品の脆弱性を調べる
 
-使っている部品（wolfSSL・Unity・Python・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL と Unity だけを調べるときは、次を流します。
+使っている部品（wolfSSL・Unity・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・uv だけを調べるときは、次を流します。
 
 ```sh
 uv run python tools/audit_native.py
@@ -90,7 +90,7 @@ uv run python tools/audit_native.py
 
 1. 出てきた番号のリンクを開き、使っている機能に当たるかを見る
 2. 当たるなら、直した版に上げる。その PR が入れたものでなければ、別の課題にする
-3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity だけ）
+3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity・uv だけ）
 4. 「調べられない」と出たら、脆弱性の有無は分かっていない。通信の失敗なら流し直す
 
 ### VS Code で C のコードを読む

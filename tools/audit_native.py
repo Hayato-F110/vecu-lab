@@ -1,10 +1,13 @@
-"""git から取ってビルドする部品（wolfSSL・Unity）に、公開された脆弱性がないかを調べる。
+"""git から取ってビルドする部品（wolfSSL・Unity）と、道具の uv に、公開された脆弱性がないかを調べる。
 
 流し方：python3 tools/audit_native.py（Python の標準の機能だけで動く）
-docker/Dockerfile からコミットの番号を読み、OSV（公開の脆弱性のデータベース。https://osv.dev/）に聞く。
+docker/Dockerfile からコミットの番号と uv の版を読み、OSV（公開の脆弱性のデータベース。https://osv.dev/）に聞く。
 終わりの番号：0＝なし、1＝脆弱性がある、2＝調べられなかった（「0件」と取り違えないため、必ず赤にする）
 
-名前ではなく番号で聞く。名前だと、大文字・小文字の違いだけで「0件」と返るため（2026-12-23 に実測）。
+wolfSSL・Unity は、名前ではなく番号で聞く。名前だと、大文字・小文字の違いだけで「0件」と返るため
+（2026-12-23 に実測）。
+uv は、Python の部品（PyPI）として版で聞く。イメージを調べる Trivy は Rust の部品として見るので、
+Python の部品としてだけ載った脆弱性を見逃すため。
 """
 
 import argparse
@@ -23,11 +26,20 @@ ROOT = Path(__file__).resolve().parents[1]
 OSV = "https://api.osv.dev/v1/query"
 TIMEOUT_SECONDS = 60
 MAX_PAGES = 100
-# 脆弱性があると分かっている古い版（wolfSSL 5.9.4）と、その CVE（5.9.6 で直った）。
-# 毎回これも聞き、この CVE が出なければ、調べ方が壊れているとみなす。
-# 件数では見ない：今の版にも当てはまる古い報告が残り、CVE が全部消えても0件にならないため
-KNOWN_BAD = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"
-KNOWN_CVE = "CVE-2026-150191"
+
+
+def uv_query(version: str) -> dict[str, Any]:
+    return {"version": version, "package": {"name": "uv", "ecosystem": "PyPI"}}
+
+
+# 脆弱性があると分かっている古い版の、名前・聞き方・出るはずの番号（wolfSSL は 5.9.6、uv は 0.8.6 で直った）。
+# 毎回これも聞き、この番号が出なければ、調べ方が壊れているとみなす。
+# 件数では見ない：今の版にも当てはまる古い報告が残り、CVE が全部消えても0件にならないため。
+# uv の番号は、Python の部品にだけ付く PYSEC のもの。Rust の部品として聞いてしまうと出ない
+KNOWN_BAD: list[tuple[str, dict[str, Any], str]] = [
+    ("wolfSSL 5.9.4", {"commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a"}, "CVE-2026-150191"),
+    ("uv 0.8.0", uv_query("0.8.0"), "PYSEC-2026-2001"),
+]
 MAX_IGNORE_DAYS = 180  # 除外の期限は、これより先にできない
 
 # 知らない指定は読めないとみなす（--recurse-submodules は、番号を確かめていない部品も取るため）
@@ -39,17 +51,39 @@ OTHER_WAYS = re.compile(
     re.IGNORECASE,
 )
 
+# uv の取り方は、版とハッシュを固定した公式のイメージの1行だけ。
+# 別の版を取る書き方は数えきれないので、使っていると分かっている行のほかに uv が出てきたら止める
+UV_FROM = re.compile(r"FROM ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64} AS uv")
+UV_WORD = re.compile(r"\buvx?\b(?!\.lock)", re.IGNORECASE)
+UV_USES = {"COPY --from=uv /uv /usr/local/bin/uv", "RUN uv sync --frozen --no-install-project"}
+
 
 class NotExaminedError(Exception):
     """調べられなかった。"""
 
 
-def read_parts(dockerfile: Path) -> dict[str, str]:
-    """部品の名前 → コミットの番号。番号の確かめがない部品や、知らない取り方があれば止める。"""
+def read_lines(dockerfile: Path) -> list[str]:
+    """Dockerfile の命令。コメントを除き、\\ で続く行は1行にする。"""
     lines = dockerfile.read_text(encoding="utf-8").splitlines()
     text = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+    return re.sub(r"\s*\\\n\s*", " ", text).splitlines()
+
+
+def read_uv(lines: list[str]) -> str:
+    """uv の版。読めない・2つ以上あるときは止める。"""
+    found = [line.strip() for line in lines if UV_WORD.search(line) and line.strip() not in UV_USES]
+    match = UV_FROM.fullmatch(found[0]) if len(found) == 1 else None
+    if not match:
+        raise NotExaminedError(
+            f"Dockerfile から uv の版が読めない（固定した1行と、UV_USES の行だけにする）：{found}"
+        )
+    return match[1]
+
+
+def read_parts(lines: list[str]) -> dict[str, str]:
+    """部品の名前 → コミットの番号。番号の確かめがない部品や、知らない取り方があれば止める。"""
     parts: dict[str, str] = {}
-    for line in re.sub(r"\s*\\\n\s*", " ", text).splitlines():
+    for line in lines:
         if OTHER_WAYS.search(line):
             raise NotExaminedError(f"Dockerfile に、git clone でない取り方がある：{line[:100]}")
         clones = CLONE.findall(line)
@@ -93,7 +127,7 @@ def read_ignores(path: Path, today: datetime.date) -> dict[str, datetime.date]:
     return ignores
 
 
-def ask_page(body: dict[str, str]) -> tuple[list[str], str]:
+def ask_page(body: dict[str, Any]) -> tuple[list[str], str]:
     """1ページ分の、脆弱性の番号と、次のページの印（なければ空）。"""
     # S310（宛先の確かめ）を外す理由：宛先は上で決めた https だけ
     request = urllib.request.Request(OSV, json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -111,12 +145,12 @@ def ask_page(body: dict[str, str]) -> tuple[list[str], str]:
     return [str(name) for name in names], token
 
 
-def ask(commit: str) -> list[str]:
-    """このコミットに当てはまる脆弱性の番号。答えが複数のページに分かれていれば、全部を読む。"""
+def ask(query: dict[str, Any]) -> list[str]:
+    """この部品（コミットか、名前と版）に当てはまる脆弱性の番号。答えが複数のページに分かれていれば、全部を読む。"""
     names: list[str] = []
     token = ""
     for _ in range(MAX_PAGES):
-        page, token = ask_page({"commit": commit} | ({"page_token": token} if token else {}))
+        page, token = ask_page(query | ({"page_token": token} if token else {}))
         names += page
         if not token:
             return names
@@ -125,16 +159,20 @@ def ask(commit: str) -> list[str]:
 
 def examine(dockerfile: Path, ignore_file: Path, today: datetime.date) -> bool:
     """全部を調べて結果を出す。除外していない脆弱性があれば True。"""
-    parts = read_parts(dockerfile)
+    lines = read_lines(dockerfile)
+    uv = read_uv(lines)
+    parts = {f"{name}（{commit[:10]}）": {"commit": commit} for name, commit in read_parts(lines).items()}
+    parts[f"uv（{uv}）"] = uv_query(uv)
     ignores = read_ignores(ignore_file, today)
-    if KNOWN_CVE not in ask(KNOWN_BAD):
-        raise NotExaminedError(f"古い版（wolfSSL 5.9.4）に、あるはずの {KNOWN_CVE} が出てこない")
-    found = {name: ask(commit) for name, commit in parts.items()}
+    for old, query, known in KNOWN_BAD:
+        if known not in ask(query):
+            raise NotExaminedError(f"古い版（{old}）に、あるはずの {known} が出てこない")
+    found = {name: ask(query) for name, query in parts.items()}
 
     failed = False
-    for name, commit in parts.items():
-        print(f"{name}（{commit[:10]}）：{len(found[name])} 件")
-        for vulnerability in found[name]:
+    for name, vulnerabilities in found.items():
+        print(f"{name}：{len(vulnerabilities)} 件")
+        for vulnerability in vulnerabilities:
             expires = ignores.get(vulnerability)
             if expires and today < expires:
                 state = f"除外（期限 {expires}）"
@@ -148,7 +186,7 @@ def examine(dockerfile: Path, ignore_file: Path, today: datetime.date) -> bool:
 
 
 def main(argv: list[str] | None = None, today: datetime.date | None = None) -> int:
-    parser = argparse.ArgumentParser(description="git から取る部品の脆弱性を調べる")
+    parser = argparse.ArgumentParser(description="git から取る部品と uv の脆弱性を調べる")
     parser.add_argument("--dockerfile", type=Path, default=ROOT / "docker/Dockerfile")
     parser.add_argument("--ignore", type=Path, default=ROOT / "tools/audit_ignore.toml")
     args = parser.parse_args(argv)
