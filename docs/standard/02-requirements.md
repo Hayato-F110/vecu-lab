@@ -13,12 +13,12 @@ flowchart LR
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
-    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜035"]:::main
+    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜035<br/>SWR-037"]:::main
     y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
-    w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py"]:::ok
+    w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py<br/>test_same_key.py"]:::ok
     w7 --> t5["test_rte.c<br/>test_speed_sender.c<br/>test_vehicle_speed.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -34,7 +34,7 @@ flowchart LR
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
-| SYS-006 | 解錠用の鍵を、正規の道具だけが、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py` の全部 |
+| SYS-006 | 解錠用の鍵を、正規の道具だけが、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py` の全部、`test_same_key.py` |
 | SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、キーの操作で解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
 
 ## ソフトウェアの要求：SWC（SWR-001〜）
@@ -160,6 +160,7 @@ sequenceDiagram
 | SWR-033 | 鍵を替えたら、すぐに前の鍵のフレームを断る。出していた問いと待っている操作は取り消す。カウンターは 0 に戻さない。錠と 10 秒のタイマーは変えない | SYS-005・SYS-006 | `SWR033_*`、`test_old_key_frames_are_rejected`、`test_challenge_before_update_is_dead`、`test_update_keeps_counters`、`test_update_does_not_change_lock_or_timer` |
 | SWR-034 | 鍵を替え終えたら、受け入れた KeyUpdate のカウンターを、新しい鍵で守って返す（KeyStatus）。鍵の値は、出来事の記録・標準出力・標準エラー・KeyStatus に出さない | SYS-006 | `SWR034_*`、`test_status_proves_new_key`、`test_keys_never_appear_in_output`、`test_no_key_files_in_repository` |
 | SWR-035 | 更新の道具は、送る前にカウンターを保存し、送り直すときも新しいカウンターで作り直す。保存できない・前の値がない・壊れているときは送らない（最初の1回だけ、明示して 0 にする）。どちらかの ECU の更新専用の鍵と同じ値は送らない。KeyStatus が来るまで、同じ新しい鍵で送り直す。途中でやめるなら、別の更新を1回成功させて、届いていないフレームを無効にする（最後の文は、使う人の決まり） | SYS-006 | `test_tool_never_reuses_counter`、`test_tool_rejects_false_proof`、`test_tool_refuses_update_only_keys` |
+| SWR-037 | ECU が持つ鍵のうち、どれか2つが同じ値なら、起動しない。カウンターを読む前・CAN の口を開く前に比べ、CAN には何も送らない。理由と、その2つの鍵の番号を標準エラーに出し、鍵の値は出さない | SYS-006 | `SWR037_*`、`test_same_keys_stop_start`、`test_same_keys_are_found_first`、`test_restart_after_rejected_same_key` |
 
 片方の ECU だけ替わった間は、解錠できない（`test_one_side_updated_then_recovers`）。道具がもう一度送れば直る。
 

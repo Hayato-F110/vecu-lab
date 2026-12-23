@@ -1611,7 +1611,12 @@ static void Transmit(void)
 /* 保存した値だけを残して、起動し直す */
 static void Start(void)
 {
-    if ((Csm_Init() != E_OK) || (SecPdu_Init() != E_OK) || (CanIf_Init(INTERFACE) != E_OK))
+    uint8_t first;
+    uint8_t second;
+
+    /* EcuM_Run と同じ順番 */
+    if ((Csm_Init() != E_OK) || (KeyM_Init(&first, &second) != E_OK) || (SecPdu_Init() != E_OK) ||
+        (CanIf_Init(INTERFACE) != E_OK))
     {
         Violation("F-7", "起動しない");
     }

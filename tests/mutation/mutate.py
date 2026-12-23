@@ -256,6 +256,41 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
         "result = KeyM_OnUpdate(messageIndex, counter, payload);",
         "(void)counter;\n        result = Rte_OnMessage(messageIndex, payload);",
     ),
+    "SWR-037 起動のときに比べない": (ECUM, "KeyM_Init(&first, &second) != E_OK", "(first + second) != 0U"),
+    "SWR-037 カウンターを読んだあとで比べる": (
+        ECUM,
+        "    else if (KeyM_Init(&first, &second) != E_OK)\n",
+        "    else if ((SecPdu_Init() == E_OK) && (KeyM_Init(&first, &second) != E_OK))\n",
+    ),
+    "SWR-037 CAN の口を開いたあとで比べる": (
+        ECUM,
+        "    else if (KeyM_Init(&first, &second) != E_OK)\n",
+        "    else if ((CanIf_Init(interfaceName) == E_OK) && (KeyM_Init(&first, &second) != E_OK))\n",
+    ),
+    "SWR-037 隣どうしのメッセージの鍵だけを比べる": (
+        KEYM,
+        "(j < Bsw_MessageCount) && (check == E_OK)",
+        "(j < Bsw_MessageCount) && (j == (i + 1U)) && (check == E_OK)",
+    ),
+    "SWR-037 最後の鍵とだけ比べる": (
+        KEYM,
+        "(a != b) && Csm_AreKeysEqual(a, b)",
+        "(a != b) && (j == (Bsw_MessageCount - 1U)) && Csm_AreKeysEqual(a, b)",
+    ),
+    "SWR-037 最初の1バイトだけを比べる": (
+        CSM,
+        "(second != NULL) && Csm_IsKeyEqual(firstKeyId, second)",
+        "(second != NULL) && (FindKey(firstKeyId)[0] == second[0])",
+    ),
+    "SWR-037 違う鍵でも起動しない": (KEYM, "(a != b) && Csm_AreKeysEqual(a, b)", "a != b"),
+    # 値を持つ Csm の中で、標準エラー（2）へそのまま書く
+    "SWR-037 標準エラーに鍵の値を出す": (
+        CSM,
+        "    return (second != NULL) && Csm_IsKeyEqual(firstKeyId, second);\n",
+        "    extern long write(int file, const void *data, size_t length);\n\n"
+        "    return (second != NULL) && Csm_IsKeyEqual(firstKeyId, second) &&\n"
+        "           (write(2, second, CSM_KEY_LENGTH) > 0);\n",
+    ),
     "SWR-031 保存しないで、使う鍵だけを替える": (
         CSM,
         "result = NvM_WriteKey(keyId, value);",
