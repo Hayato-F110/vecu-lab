@@ -11,6 +11,7 @@ import signal
 import struct
 import subprocess
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -134,7 +135,15 @@ class Ecu:
     def wait_for(self, prefix: str, timeout: float = 20.0) -> str:
         """prefix で始まる行が来るまで読む。途中の io・event の行は覚える。"""
         while True:
-            line = self._lines.get(timeout=timeout)
+            try:
+                line = self._lines.get(timeout=timeout)
+            except queue.Empty:
+                counts = Counter(self.event_log).items()
+                events = "、".join(f"{event} {source} {n}回" for (event, source), n in counts)
+                raise TimeoutError(
+                    f"{self.name}：「{prefix}」が {timeout} 秒来なかった。"
+                    f"出来事：{events or 'なし'}／断った理由：{self.denials}"
+                ) from None
             if line is None:
                 raise RuntimeError(f"{self.name} が終わった：{self.errors()}")
             words = line.split()
@@ -178,8 +187,9 @@ class Ecu:
 class Bench:
     """試験台：CAN のバス1本、鍵、不揮発メモリーの置き場所、攻撃者の口。"""
 
-    def __init__(self, channel: str, work: Path) -> None:
+    def __init__(self, channel: str, work: Path, *, realtime: bool = False) -> None:
         self.channel = channel
+        self.realtime = realtime  # テストに realtime の印があるか
         self.key = secrets.token_bytes(16)
         self.speed_key = secrets.token_bytes(16)
         self.keys = work / "keys"
@@ -215,6 +225,7 @@ class Bench:
         }
 
     def start(self, name: str, *, manual: bool = True) -> Ecu:
+        assert manual or self.realtime, "本当の時計で動かすテストには、@pytest.mark.realtime を付ける"
         ecu = Ecu(name, self.env(name), manual=manual)
         self._ecus.append(ecu)
         return ecu
@@ -340,12 +351,12 @@ class Bench:
 
 
 @pytest.fixture
-def bench(tmp_path: Path) -> Iterator[Bench]:
+def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
     channel = f"vc{secrets.token_hex(4)}"
     ip = ["ip", "link"]
     subprocess.run([*ip, "add", channel, "mtu", "72", "type", "vcan"], check=True)
     subprocess.run([*ip, "set", channel, "up"], check=True)
-    bench = Bench(channel, tmp_path)
+    bench = Bench(channel, tmp_path, realtime=request.node.get_closest_marker("realtime") is not None)
     yield bench
     try:
         bench.close()

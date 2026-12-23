@@ -152,6 +152,7 @@ def test_reopens_when_can_interface_is_recreated(bench: Bench, door: Ecu) -> Non
     assert door.io["lock_command"] == UNLOCKED
 
 
+@pytest.mark.realtime
 def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
     """SYS-002：tick を手で進めず、本当の時計で10秒になる。"""
     ecu_b = bench.start("ecu_b", manual=False)

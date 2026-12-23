@@ -1,0 +1,26 @@
+"""試験台そのものの確かめ。落ちたときに原因が分かることと、本当の時計のテストに印があること。"""
+
+import pytest
+from conftest import Bench, Ecu
+
+
+def test_timeout_shows_what_happened(bench: Bench, door: Ecu) -> None:
+    """待っても来ないとき、それまでの出来事と、解錠を断った理由が、失敗の文に出る。"""
+    bench.unlock(door, speed=None)  # 車速を送らないので、断られる
+    door.tick()
+    assert door.denials
+    for _ in range(3):
+        door.send("unknown")
+    with pytest.raises(TimeoutError) as failure:
+        door.wait_for("io never", timeout=0.5)
+    text = str(failure.value)
+    assert "ecu_b" in text
+    assert "io never" in text
+    assert "COMMAND_INVALID stdin 3回" in text  # 同じ出来事が何十回も続くことがあるので、件数でまとめる
+    assert f"断った理由：{door.denials}" in text
+
+
+def test_real_clock_needs_realtime_mark(bench: Bench) -> None:
+    """印を付け忘れると、重い検査と同時に流れて、たまに落ちる。忘れたら、いつでも落ちるようにする。"""
+    with pytest.raises(AssertionError, match="realtime"):
+        bench.start("ecu_b", manual=False)
