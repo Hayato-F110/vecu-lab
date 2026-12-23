@@ -19,6 +19,7 @@ SEC = "bsw/secpdu/SecPdu.c"
 CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
 SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
+KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
 NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
@@ -439,6 +440,67 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
         "                              &data[SECPDU_COUNTER_LENGTH + message->payloadLength],\n"
         "                              payload) != E_OK)))",
     ),
+    # DTE-36：カバレッジで見つけた、どのテストも通っていなかった守り
+    "SWR-013 メッセージの上限を見ない（SecPdu）": (
+        SEC,
+        "Bsw_MessageCount > BSW_MAX_MESSAGES",
+        "Bsw_MessageCount > 200U",
+    ),
+    "SWR-013 メッセージの上限を見ない（Csm）": (
+        CSM,
+        "Bsw_MessageCount > BSW_MAX_MESSAGES",
+        "Bsw_MessageCount > 200U",
+    ),
+    "SWR-013 起動の前の受信を通す": (
+        SEC,
+        "    if (Initialized)\n",
+        "    if (Initialized || (length > 0U))\n",
+    ),
+    "SWR-013 読めないファイルを工場出荷の状態とみなす": (
+        NVM,
+        "result = (errno == ENOENT) ? E_NO_DATA : E_NOT_OK;",
+        "result = E_NO_DATA;",
+    ),
+    "SWR-014 受信だけのメッセージを送る": (SEC, " && Bsw_Messages[messageIndex].isTx)", ")"),
+    "SWR-014 範囲外の番号を見ない（口）": (
+        SEC,
+        "    if (messageIndex < Bsw_MessageCount)\n",
+        "    if (messageIndex < 255U)\n",
+    ),
+    "SWR-014 範囲外の番号を見ない（送信）": (
+        SEC,
+        "(Initialized && (messageIndex < Bsw_MessageCount) && ",
+        "(Initialized && ",
+    ),
+    "SWR-010 暗号化に失敗しても送る": (
+        SEC,
+        "            if (result == E_OK)\n            {\n                result = CanIf_Transmit(",
+        "            if (result <= E_NOT_OK)\n            {\n                result = CanIf_Transmit(",
+    ),
+    "SWR-010 知らない鍵の暗号化を成功にする": (CSM, "E_NOT_OK : Crypto_Encrypt", "E_OK : Crypto_Encrypt"),
+    "SWR-010 知らない鍵の復号を成功にする": (CSM, "E_NOT_OK : Crypto_Decrypt", "E_OK : Crypto_Decrypt"),
+    "SWR-030 知らない鍵で同じと答える": (
+        CSM,
+        "return (key != NULL) && (difference == 0U);",
+        "return (difference == 0U);",
+    ),
+    "SWR-001 UNLOCK でない値も送る": (
+        KEY_RECEIVER,
+        " && (request == KEYREQUEST_UNLOCK))",
+        ")",
+    ),
+    "SWR-001 届いていなくても送る": (
+        KEY_RECEIVER,
+        "KeyInput(&request) == E_OK)",
+        "KeyInput(&request) <= E_NO_DATA)",
+    ),
+    "SWR-015 ecu_a が CAN の値を受け取る": (
+        RTE,
+        "    (void)messageIndex;\n    (void)payload;\n",
+        "    (void)payload;\n    result = (messageIndex == 0U) ? E_OK : E_NOT_OK;\n",
+    ),
+    "入力が閉じても終わらない": (ECUM, "Running = (size < 0) && (errno == EINTR);", "Running = true;"),
+    "終わりの命令のあとの行も実行する": (ECUM, "(i < size) && Running", "i < size"),
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
@@ -667,10 +729,12 @@ def test_copy(name: str, work: Path) -> str:
         and run("cmake", "--build", str(build), "-j2")
     ):
         return "ビルドできない"
-    unit = run("ctest", "--test-dir", str(build))
+    # 単体で落ちたら、もう見つかっているので、時間のかかる結合は流さない
+    if not run("ctest", "--test-dir", str(build)):
+        return "落ちた"
     # 本当の時計で10秒待つテストは、ここでは要らない
     integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-k", "not real_time")
-    return "通った" if unit and integration else "落ちた"
+    return "通った" if integration else "落ちた"
 
 
 def audit_copy(name: str, work: Path) -> str:

@@ -1,0 +1,106 @@
+"""模擬の入力（標準入力）と、起動の設定の誤り。どれも記録し、動きを変えないか、起動しない。
+
+DTE-36 で、どのテストも通っていなかった場面に足した（docs/test-plans/DTE-36.md）。
+"""
+
+import signal
+import subprocess
+from pathlib import Path
+
+import pytest
+from conftest import SPEED_PERIOD_TICKS, Bench, Ecu, press_and_unlock
+
+LOCKED, UNLOCKED = 0, 1
+
+
+@pytest.mark.parametrize(
+    ("line", "event"),
+    [
+        ("set lock_command 1", "IO_INVALID"),  # 出力の名前。外から書かせない
+        ("set no_such_io 1", "IO_UNKNOWN"),
+        ("set " + "d" * 32 + " 1", "IO_UNKNOWN"),
+        ("unlock", "COMMAND_INVALID"),
+        ("tick", "COMMAND_INVALID"),
+        ("tick x", "COMMAND_INVALID"),
+        ("", "COMMAND_INVALID"),
+        ("quit now", "COMMAND_INVALID"),
+        ("quit" + " " * 300, "COMMAND_INVALID"),
+    ],
+)
+def test_unknown_line_is_reported_and_ignored(bench: Bench, door: Ecu, line: str, event: str) -> None:
+    """知らない名前・命令は、1回記録するだけ。錠は動かず、そのあとの正規の操作で解錠できる。"""
+    before = dict(door.io)
+    door.send(line)
+    door.tick()
+    assert door.events == [event]
+    assert door.io == before
+    press_and_unlock(bench.start("ecu_a"), door)
+    assert door.io["lock_command"] == UNLOCKED
+
+
+@pytest.mark.parametrize("name", ["nosuch0", "c" * 16])
+def test_missing_can_interface_stops_start(bench: Bench, name: str) -> None:
+    """CAN の口が開けない・口の名前が長すぎるときは起動しない。口があれば、同じ設定で起動する。"""
+    channel, bench.channel = bench.channel, name
+    with pytest.raises(RuntimeError, match=f"CAN の口 {name} を開けない"):
+        bench.start("ecu_b")
+    bench.channel = channel
+    bench.start("ecu_b").tick()
+
+
+def test_too_long_nvm_path_stops_start(bench: Bench) -> None:
+    """保存先の名前が長すぎるとき、途中で切った別の場所を使わず、起動しない。"""
+    folder = bench.nvm["ecu_b"]
+    # 同じフォルダを指す、長い書き方。フォルダは本当にあるので、断る理由は長さだけ
+    long_path = Path(str(folder) + f"/../{folder.name}" * 60)
+    assert long_path.is_dir()
+    bench.nvm["ecu_b"] = long_path
+    with pytest.raises(RuntimeError, match="カウンターを読めない"):
+        bench.start("ecu_b")
+    bench.nvm["ecu_b"] = folder
+    bench.start("ecu_b").tick()
+
+
+@pytest.mark.parametrize("manual", [True, False])
+def test_closed_input_stops_ecu(bench: Bench, manual: bool) -> None:
+    """入力が閉じたら（つないでいた相手が終わったら）、回り続けずに正常に終わる。"""
+    ecu = bench.start("ecu_b", manual=manual)
+    assert ecu.process.stdin is not None
+    ecu.process.stdin.close()
+    assert ecu.process.wait(timeout=20) == 0
+
+
+def test_bench_kills_ecu_that_does_not_stop(bench: Bench) -> None:
+    """試験台の守り：入力が閉じたうえに止まらない ECU も、最後に必ず切る。残ると、ほかの試験を遅くする。"""
+    ecu = bench.start("ecu_b")
+    assert ecu.process.stdin is not None
+    ecu.process.send_signal(signal.SIGSTOP)  # 先に止める。閉じるのが先だと、止める前に正常に終わることがある
+    ecu.process.stdin.close()
+    with pytest.raises(subprocess.TimeoutExpired):
+        ecu.stop(timeout=1)
+    assert ecu.process.poll() == -signal.SIGKILL
+
+
+def test_lines_after_quit_are_not_run(door: Ecu) -> None:
+    """終わりの命令のあとの行は、同じかたまりで届いても実行しない。"""
+    door.send("quit\nset door_state 1\ntick 5")
+    assert door.process.wait(timeout=20) == 0
+    assert b"done" not in door.output()[0].split(b"done 1\n", 1)[1]
+
+
+def test_request_is_not_sent_later_when_can_is_down(bench: Bench, door: Ecu) -> None:
+    """CAN が止まっている間のキー操作は、記録して捨てる。戻ったあとに、ひとりでに解錠しない。"""
+    ecu_a = bench.start("ecu_a")
+    bench.link("set", bench.channel, "down")
+    ecu_a.send("set key_input 1")
+    ecu_a.tick()
+    assert "TX_FAILED" in ecu_a.events
+    bench.link("set", bench.channel, "up")
+    bench.reconnect()
+    for _ in range(2 * SPEED_PERIOD_TICKS):
+        ecu_a.tick()
+        door.tick()
+    assert bench.sent() == []
+    assert door.io["lock_command"] == LOCKED
+    press_and_unlock(ecu_a, door)
+    assert door.io["lock_command"] == UNLOCKED
