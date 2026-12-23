@@ -1,21 +1,31 @@
 flowchart TB
-    q1{"画面・ネットワークなど、<br/>大きなソフトを動かすか"}:::ask
-    q2{"OS に、安全の証拠か<br/>AUTOSAR が要るか"}:::ask
-    q3{"急ぐ処理が、<br/>ほかの処理の終わりを<br/>待てるか"}:::ask
-    q4{"周期や処理が多く、<br/>よく変わるか"}:::ask
-    lin["Linux<br/>急ぐ制御は別のマイコンへ"]:::main
-    paid["有償の RTOS"]:::main
-    free["無償の RTOS"]:::main
-    own["自作の OS<br/>（表で動かす）"]:::ok
-    none["OSなし"]:::ok
+    q1["1 Linux 向けの大きなソフトを使うか<br/>（画面・地図・動画など）"]:::ask
+    q2["2 AUTOSAR の指定があるか<br/>故障の影響を OS で分けるか"]:::ask
+    q3["3 割り込みに移す・処理を分ける、で<br/>全部の処理が間に合うか"]:::ask
+    q4["4 途中で返事や完了を待つ処理が<br/>いくつもあるか"]:::ask
+    q5["5 周期が3種類以上か<br/>処理をよく変えるか"]:::ask
+    lin["Linux"]:::main
+    paid["有償の RTOS<br/>（指定があれば AUTOSAR OS）"]:::main
+    free["RTOS<br/>（まず無償を検討）"]:::main
+    own["自作の OS<br/>（周期の表＋割り込み）"]:::ok
+    none["OSなし<br/>（main＋割り込み）"]:::ok
+    safe["安全の要求があるなら<br/>証拠をどう用意するかを<br/>安全の担当者と決める<br/>（買っても、これは要る）"]:::warn
     q1 -->|はい| lin
+    lin -->|急ぐ処理・安全の処理は<br/>分けて、選び直す| q2
     q1 -->|いいえ| q2
     q2 -->|はい| paid
     q2 -->|いいえ| q3
-    q3 -->|待てない| free
-    q3 -->|待てる| q4
-    q4 -->|はい| own
-    q4 -->|いいえ| none
-    classDef ask fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    q3 -->|間に合わない| free
+    q3 -->|間に合う| q4
+    q4 -->|はい| free
+    q4 -->|いいえ| q5
+    q5 -->|はい| own
+    q5 -->|いいえ| none
+    paid -.-> safe
+    free -.-> safe
+    own -.-> safe
+    none -.-> safe
+    classDef ask fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
