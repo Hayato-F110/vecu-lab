@@ -33,14 +33,13 @@
 ## MATLAB の体験版（2026-12-23 に、コマンドで確かめた）
 
 - 個人の PC に R2026b。使う権利を確かめたもの：MATLAB・Simulink・Stateflow・MATLAB Coder・Simulink Coder・Simulink Test・Simulink Coverage
-- Simulink Copilot・MATLAB Copilot は入っている。**実際に開けるかは確かめていない**
+- Simulink Copilot は開ける（オーナーが画面で確かめた）。MATLAB Copilot は入っているが、開けるかは確かめていない
 - Embedded Coder は使う権利がない（問い合わせ中）。使えなければ、Stateflow のモデルと手書きの C を比べる（[進め方](matlab-trial.md)）
 - 期限の日は確かめていない。30日なので、2027-01-21 ごろまでに、図と結果を画像とテキストで残す
 
 ## オーナーの作業
 
 - Embedded Coder の返事が来たら、Claude に伝える
-- Simulink Copilot を開けるかの確認
 - 急がないもの：claude.ai から同期されるスキル12件と、`chrome-devtools-mcp` を切る（DTE-30 の残り）
 
 ## つまずき防止
