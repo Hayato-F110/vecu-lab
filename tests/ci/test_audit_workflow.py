@@ -1,4 +1,4 @@
-""".github/workflows/audit.yml と tools/audit_image.sh のテスト（docs/test-plans/DTE-16.md の W-1〜W-7）。"""
+""".github/workflows/audit.yml と tools/audit_image.sh のテスト（docs/test-plans/DTE-16.md の W-1〜W-8）。"""
 
 import json
 import os
@@ -123,13 +123,27 @@ exit "$FAKE_GATE_EXIT"
 """
 
 
-def report(packages: int) -> str:
-    found = [
-        {"VulnerabilityID": "CVE-1", "Severity": "CRITICAL"},
-        {"VulnerabilityID": "CVE-2", "Severity": "HIGH"},
-        {"VulnerabilityID": "CVE-3", "Severity": "HIGH"},
-        {"VulnerabilityID": "CVE-4", "Severity": "LOW"},
-    ]
+def vulnerability(number: int, severity: str, fixed: str = "") -> dict[str, str]:
+    """Trivy の結果の1件。直した版がないときは、FixedVersion の欄がなく、Status が fixed でない。"""
+    found = {
+        "VulnerabilityID": f"CVE-{number}",
+        "Severity": severity,
+        "PkgName": f"lib{number}",
+        "InstalledVersion": f"{number}.0",
+        "Status": "fixed" if fixed else "affected",
+    }
+    return found | ({"FixedVersion": fixed} if fixed else {})
+
+
+FOUND = [
+    vulnerability(1, "CRITICAL"),
+    vulnerability(2, "HIGH"),
+    vulnerability(3, "HIGH"),
+    vulnerability(4, "LOW", fixed="4.1"),
+]
+
+
+def report(packages: int, found: list[dict[str, str]] = FOUND) -> str:
     os_part = {"Class": "os-pkgs", "Packages": [{"Name": "x"}] * packages, "Vulnerabilities": found}
     return json.dumps({"Results": [os_part, {"Class": "lang-pkgs", "Packages": [{"Name": "y"}]}]})
 
@@ -190,6 +204,44 @@ def test_w7_packages_and_counts_are_shown(tmp_path: Path) -> None:
         assert "CRITICAL 1 件・HIGH 2 件" in text
 
 
+def shown(tmp_path: Path, found: list[dict[str, str]]) -> str:
+    """画面と、実行のまとめのページの両方に出た文。"""
+    code, output, _ = audit_image(tmp_path, report(3, found))
+    assert code == 0
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert summary.strip() in output.replace("\r\n", "\n")
+    return summary
+
+
+def test_w8_waiting_for_a_fix(tmp_path: Path) -> None:
+    text = shown(tmp_path, FOUND)
+    assert "判定：直した版待ち" in text
+    assert "CRITICAL CVE-1：lib1 1.0（直した版待ち）" in text
+    # HIGH で直した版がないものは、多いので件数だけ。LOW は判定に使わない
+    for name in ("CVE-2", "CVE-3", "CVE-4"):
+        assert name not in text
+
+
+def test_w8_fix_exists(tmp_path: Path) -> None:
+    text = shown(
+        tmp_path, [*FOUND, vulnerability(5, "HIGH", fixed="5.1"), vulnerability(6, "CRITICAL", "6.1")]
+    )
+    assert "判定：直す（直した版があるもの 2 件）" in text
+    assert "HIGH CVE-5：lib5 5.0（直した版 5.1）" in text
+    assert "CRITICAL CVE-6：lib6 6.0（直した版 6.1）" in text
+    assert "CRITICAL CVE-1：lib1 1.0（直した版待ち）" in text
+
+
+def test_w8_nothing_serious(tmp_path: Path) -> None:
+    text = shown(tmp_path, [vulnerability(4, "LOW", fixed="4.1")])
+    assert "判定：重大なものはない" in text
+
+
+def test_w8_same_vulnerability_in_two_places_is_shown_once(tmp_path: Path) -> None:
+    text = shown(tmp_path, [vulnerability(1, "CRITICAL"), vulnerability(1, "CRITICAL")])
+    assert text.count("CVE-1：") == 1
+
+
 @pytest.mark.parametrize(
     ("content", "report_exit"),
     [
@@ -199,6 +251,12 @@ def test_w7_packages_and_counts_are_shown(tmp_path: Path) -> None:
         pytest.param("", 0, id="空のファイル"),
         pytest.param(None, 0, id="結果のファイルがない"),
         pytest.param(report(3), 1, id="Trivy の失敗"),
+        pytest.param(report(3, [{"Severity": "HIGH"}]), 0, id="番号のない脆弱性"),
+        pytest.param(
+            report(3, [{k: v for k, v in FOUND[0].items() if k != "Status"}]),
+            0,
+            id="直した版の有無が分からない",
+        ),
     ],
 )
 def test_w7_not_examined_fails(tmp_path: Path, content: str | None, report_exit: int) -> None:
