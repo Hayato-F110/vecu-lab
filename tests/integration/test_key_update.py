@@ -21,7 +21,7 @@ from conftest import (
     unprotect,
 )
 from cryptography.exceptions import InvalidTag
-from key_tool import STATUS, UPDATE, KeyTool, update_payload
+from key_tool import STATUS, UPDATE, KeyTool, exchange, update, update_payload
 
 LOCKED, UNLOCKED = 0, 1
 ECUS = ["ecu_a", "ecu_b"]
@@ -32,24 +32,12 @@ def tool(bench: Bench, tmp_path: Path) -> KeyTool:
     folder = tmp_path / "tool"
     folder.mkdir()
     KeyTool.initialize(folder)
-    return KeyTool(folder, bench.update_keys)
+    return KeyTool(folder, bench.update_keys, bench.speed_key)
 
 
 @pytest.fixture
 def key(bench: Bench) -> Ecu:
     return bench.start("ecu_a")
-
-
-def exchange(bench: Bench, ecu: Ecu, frame: bytes) -> bytes | None:
-    """1フレーム送り、1周期進め、返事があれば返す。"""
-    bench.frames()
-    bench.inject(frame, UPDATE[ecu.name])
-    ecu.tick()
-    return dict(bench.frames()).get(STATUS[ecu.name])
-
-
-def update(bench: Bench, tool: KeyTool, ecu: Ecu, new_key: bytes) -> bool:
-    return tool.update(ecu.name, new_key, lambda frame: exchange(bench, ecu, frame), 1)
 
 
 def assert_update_and_unlock(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu) -> None:
@@ -135,25 +123,6 @@ def test_old_key_frames_are_rejected(bench: Bench, tool: KeyTool, key: Ecu, door
     assert door.io["lock_command"] == UNLOCKED
 
 
-def test_old_key_speed_is_rejected(bench: Bench, tool: KeyTool, door: Ecu) -> None:
-    """SWR-033・SWR-042：鍵を替えたら、前の鍵の車速と合図は断る。受け取り済みの車速は、500 ms まで使う。"""
-    old_key, new_key = bench.key, secrets.token_bytes(16)
-    bench.send_speed(door, 60)
-    door.tick()
-    assert update(bench, tool, door, new_key)
-    bench.key = new_key
-    challenge = bench.request_speed_challenge(door)
-    old = protect(old_key, 500, bytes(8), message="VehicleSpeed", challenge=challenge)
-    bench.inject(old, "VehicleSpeed")
-    bench.inject(protect(old_key, 500, START_PAYLOAD, message="SpeedStart"), "SpeedStart")
-    bench.unlock(door, speed=None)
-    assert door.speed_events == ["AUTH_FAILED", "AUTH_FAILED"]
-    assert door.io["lock_command"] == LOCKED
-    assert door.denials == [1]  # 走行中（MOVING）のまま。「分からない」にもなっていない
-    bench.unlock(door, 1001)
-    assert door.io["lock_command"] == UNLOCKED
-
-
 def test_challenge_before_update_is_dead(bench: Bench, tool: KeyTool, door: Ecu) -> None:
     """SWR-033：更新の前に出した問いには、有効な時間の中で、新しい鍵で答えても通らない。"""
     challenge = bench.request_challenge(door)
@@ -222,7 +191,7 @@ def test_update_does_not_change_lock_or_timer(bench: Bench, tool: KeyTool, door:
     door.tick(500)
     assert update(bench, tool, door, secrets.token_bytes(16))
     assert door.io["lock_command"] == UNLOCKED
-    door.tick(498)
+    door.tick(496)  # 500 + 3（車速に2、更新に1）+ 496 = 999
     assert door.io["lock_command"] == UNLOCKED
     door.tick()
     assert door.io["lock_command"] == LOCKED
@@ -232,6 +201,7 @@ def test_status_proves_new_key(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu)
     """SWR-034：返事は新しい鍵で復号でき、中身は、受け入れた更新のカウンター。"""
     new_key = secrets.token_bytes(16)
     for ecu in (key, door):
+        bench.set_speed(ecu)
         for counter in (1, 2):  # 2回目は、同じ鍵での送り直し
             reply = exchange(bench, ecu, tool.frame(ecu.name, update_payload(new_key)))
             assert reply is not None
@@ -262,6 +232,7 @@ def test_kill_during_update_then_retry(bench: Bench, tool: KeyTool, key: Ecu, do
     """SWR-031：更新の途中で電源を切っても、起動し直して、もう一度更新すれば解錠できる。"""
     new_key = secrets.token_bytes(16)
     assert update(bench, tool, key, new_key)
+    bench.set_speed(door)
     bench.inject(tool.frame("ecu_b", update_payload(new_key)), "KeyUpdateB")
     door.send("tick 1")
     door.kill()
@@ -270,11 +241,12 @@ def test_kill_during_update_then_retry(bench: Bench, tool: KeyTool, key: Ecu, do
     assert_unlocks_and_relocks(key, door)
 
 
-@pytest.mark.parametrize("which", ["解錠用", "更新専用"])
+@pytest.mark.parametrize("which", ["解錠用", "更新専用", "車速"])
 @pytest.mark.parametrize("damage", ["なし", "0 バイト", "16 バイト", "31 バイト", "33 バイト", "1ビット"])
 def test_broken_key_stops_start(bench: Bench, which: str, damage: str) -> None:
     """SWR-032：鍵がない・長さが違う・1ビットでも壊れているときは、起動しない。"""
-    path = bench.key_file("ecu_b", "UNLOCK_CMD" if which == "解錠用" else UPDATE_KEY_NAMES["ecu_b"])
+    names = {"解錠用": "UNLOCK_CMD", "更新専用": UPDATE_KEY_NAMES["ecu_b"], "車速": "SPEED"}
+    path = bench.key_file("ecu_b", names[which])
     record = path.read_bytes()
     if damage == "なし":
         path.unlink()
@@ -336,6 +308,7 @@ BAD_NAMES = [
 
 
 def assert_update_rejected(bench: Bench, ecu: Ecu, frame: bytes, event: str) -> None:
+    bench.set_speed(ecu)  # 停車中。走行中だから断られたのではないことを見る
     stored = bench.key_file(ecu.name).read_bytes()
     before = len(ecu.events)
     assert exchange(bench, ecu, frame) is None
@@ -361,12 +334,21 @@ def undefined_payloads(bench: Bench, name: str) -> dict[str, bytes]:
         "ない番号": update_payload(new_key, 255),
         "残りが 0 でない": update_payload(new_key, rest=bytes(6) + b"\x01"),
         "更新専用の鍵と同じ値": update_payload(bench.update_keys[name]),
+        "車速の鍵と同じ値": update_payload(bench.speed_key),
     }
 
 
 @pytest.mark.parametrize("target", ECUS)
 @pytest.mark.parametrize(
-    "name", ["番号が 0", "番号が更新専用の鍵", "ない番号", "残りが 0 でない", "更新専用の鍵と同じ値"]
+    "name",
+    [
+        "番号が 0",
+        "番号が更新専用の鍵",
+        "ない番号",
+        "残りが 0 でない",
+        "更新専用の鍵と同じ値",
+        "車速の鍵と同じ値",
+    ],
 )
 def test_update_undefined_payload(
     bench: Bench, tool: KeyTool, key: Ecu, door: Ecu, target: str, name: str
@@ -385,6 +367,7 @@ def test_update_replay_does_not_roll_back(
     """SWR-012・SWR-030：録った更新・止めておいた更新を次の更新のあとに流しても、前の鍵に戻らない。"""
     ecu = key if target == "ecu_a" else door
     recorded = tool.frame(target, update_payload(secrets.token_bytes(16)))
+    bench.set_speed(ecu)
     assert exchange(bench, ecu, recorded) is not None
     held = tool.frame(target, update_payload(secrets.token_bytes(16)))  # 届かないように止めた
     assert_update_and_unlock(bench, tool, key, door)
@@ -439,18 +422,20 @@ def test_rejected_update_changes_nothing(bench: Bench, tool: KeyTool, key: Ecu, 
 def test_keys_never_appear_in_output(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu) -> None:
     """SWR-034：更新・断り・保存の失敗・起動の失敗のどれでも、鍵が出力とバスに出ない。"""
     sent: list[bytes] = []  # ECU が送ったフレーム（試験が流したものは入らない）
-    keys = [bench.key, *bench.update_keys.values()]
+    keys = [bench.key, bench.speed_key, *bench.update_keys.values()]
     for ecu in (key, door):
         block = bench.key_file(ecu.name).with_suffix(".new")
         block.mkdir()
         valid = update_payload(secrets.token_bytes(16))
+        bench.set_speed(ecu)
+        before = len(ecu.events)
         for payload in (valid, *undefined_payloads(bench, ecu.name).values()):
             keys.append(payload[8:])
             bench.inject(tool.frame(ecu.name, payload), UPDATE[ecu.name])
         for frame, _ in bad_updates(bench, ecu.name).values():
             bench.inject(frame, UPDATE[ecu.name])
         ecu.tick()
-        assert ecu.events[0] == "KEY_STORE_FAILED"
+        assert ecu.events[before] == "KEY_STORE_FAILED"
         block.rmdir()
         reply = exchange(bench, ecu, tool.frame(ecu.name, valid))
         assert reply is not None
@@ -477,7 +462,7 @@ def test_keys_never_appear_in_output(bench: Bench, tool: KeyTool, key: Ecu, door
 def test_tool_never_reuses_counter(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu) -> None:
     """道具を起動し直しても、送り直しても、同じカウンターを使わない。保存できなければ送らない。"""
     counters = [tool.frame("ecu_b", update_payload(bench.key))[:8] for _ in range(3)]
-    restarted = KeyTool(tool.folder, bench.update_keys)
+    restarted = KeyTool(tool.folder, bench.update_keys, bench.speed_key)
     sent: list[bytes] = []
 
     def lost(frame: bytes) -> bytes | None:
@@ -516,6 +501,7 @@ def test_tool_never_reuses_counter(bench: Bench, tool: KeyTool, key: Ecu, door: 
 def test_tool_rejects_false_proof(bench: Bench, tool: KeyTool, door: Ecu) -> None:
     """前の更新への返事・前の鍵で作った返事では、完了にしない。"""
     new_key = secrets.token_bytes(16)
+    bench.set_speed(door)
     old = exchange(bench, door, tool.frame("ecu_b", update_payload(new_key)))
     assert old is not None
     assert not tool.update("ecu_b", new_key, lambda _: old, 1)
@@ -528,10 +514,10 @@ def test_tool_rejects_false_proof(bench: Bench, tool: KeyTool, door: Ecu) -> Non
 
 
 @pytest.mark.parametrize("target", ECUS)
-def test_tool_refuses_update_only_keys(bench: Bench, tool: KeyTool, target: str) -> None:
-    """SWR-035：どちらかの ECU の更新専用の鍵と同じ値は、送らない。相手の分は、ECU には見分けられない。"""
-    for value in bench.update_keys.values():
-        with pytest.raises(ValueError, match="更新専用の鍵"):
+def test_tool_refuses_keys_for_other_uses(bench: Bench, tool: KeyTool, target: str) -> None:
+    """SWR-035：車速の鍵・どちらかの ECU の更新専用の鍵と同じ値は、送らない。"""
+    for value in (bench.speed_key, *bench.update_keys.values()):
+        with pytest.raises(ValueError, match="ほかの用途の鍵"):
             tool.update(target, value, lambda _: pytest.fail("送ってしまった"))
 
 

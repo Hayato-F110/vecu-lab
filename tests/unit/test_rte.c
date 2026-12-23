@@ -23,6 +23,13 @@ Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
     return E_OK;
 }
 
+static uint8_t Motion;
+
+void BswM_SetVehicleMotion(uint8_t motion)
+{
+    Motion = motion;
+}
+
 void setUp(void)
 {
 }
@@ -177,6 +184,19 @@ static void SWR015_unknown_index_is_rejected(void)
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_OPEN, door);
 }
 
+/* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
+static void SWR036_motion_reaches_bsw(void)
+{
+    static const uint8_t motions[] = {VEHICLEMOTION_STOPPED, 3U, VEHICLEMOTION_MOVING, VEHICLEMOTION_UNKNOWN};
+
+    for (uint32_t i = 0U; i < sizeof(motions); i++)
+    {
+        Motion = 0xEEU;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_VehicleMotion(motions[i]));
+        TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -190,5 +210,6 @@ int main(void)
     RUN_TEST(SWR015_undefined_output_is_not_written);
     RUN_TEST(SWR015_undefined_request_is_not_delivered);
     RUN_TEST(SWR015_unknown_index_is_rejected);
+    RUN_TEST(SWR036_motion_reaches_bsw);
     return UNITY_END();
 }

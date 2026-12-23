@@ -3,7 +3,7 @@
 
 #include "Bsw.h"
 
-{% for t in types %}
+{% for t in types if t.checked %}
 static bool IsValid_{{ t.name }}(uint8_t value)
 {
     bool valid;
@@ -67,6 +67,14 @@ Std_ReturnType Rte_Read_{{ p.id }}({{ p.type }}_t *value)
     }
 {% endif %}
     *value = Buffer_{{ p.id }};
+    return E_OK;
+}
+
+{% elif p.mode is defined %}
+Std_ReturnType Rte_Write_{{ p.id }}({{ p.type }}_t value)
+{
+    /* 決まりにない値も渡す。ここで捨てると、BSW に前の値が残る。BSW が「分からない」にする */
+    BswM_SetVehicleMotion(value);
     return E_OK;
 }
 

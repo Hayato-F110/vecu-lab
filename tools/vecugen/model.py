@@ -17,6 +17,8 @@ CHALLENGE_BYTES = 8
 # 同じく KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
 KEY_UPDATE_BYTES = 24
 KEY_STATUS_BYTES = 8
+# 同じく BSWM_MOTION_* と同じ値。0 を「分からない」にするのは、初期化を忘れても断る側に倒れるため
+VEHICLE_MOTION = {"UNKNOWN": 0, "MOVING": 1, "STOPPED": 2}
 
 
 class ConfigError(Exception):
@@ -137,6 +139,7 @@ def check(config: Config) -> list[str]:
         problems += _duplicates(
             f"{ecu_name} の信号のつなぎ先", (p["signal"] for s in swcs for p in s["ports"] if "signal" in p)
         )
+        problems += _check_mode_count(config, ecu_name)
         for swc in swcs:
             where = f"{ecu_name}.{swc['name']}"
             problems += _duplicates(f"{where} の口", (p["name"] for p in swc["ports"]))
@@ -286,10 +289,32 @@ def _check_max_age(where: str, port: Config, types: Config, runnables: list[Conf
     return problems
 
 
+def _check_mode_count(config: Config, ecu: str) -> list[str]:
+    """鍵の更新を受ける ECU は、停車中かを SWC から知らせてもらう。口がないと、更新がいつまでも断られる。"""
+    count = sum("mode" in p for swc in config["ecus"][ecu]["swcs"] for p in swc["ports"])
+    needed = any("key_update" in m and ecu in m["receivers"] for m in config["messages"])
+    if count > 1 or (needed and count == 0):
+        # 2つあると、あとに動いた SWC の知らせが勝ち、どちらを信じたのか分からなくなる
+        return [
+            f"{ecu}：mode が vehicle_motion の口が {count} 個ある（鍵の更新を受ける ECU には、1つだけ要る）"
+        ]
+    return []
+
+
+def _check_mode(where: str, port: Config, port_type: Config) -> list[str]:
+    """車の状態を BSW に知らせる口。"""
+    problems = []
+    if (port["direction"], port["kind"]) != ("out", "state"):
+        problems.append(f"{where}：mode は、状態を送る口だけに書く")
+    if port_type["values"] != VEHICLE_MOTION or "range" in port_type:
+        problems.append(f"{where}：型 {port['type']} の値が、BSW の決まり {VEHICLE_MOTION} と違う")
+    return problems
+
+
 def _check_port(where: str, ecu: str, port: Config, types: Config, messages: Config) -> list[str]:
     if port["type"] not in types:
         return [f"{where}：型 {port['type']} がない"]
-    problems = []
+    problems = _check_mode(where, port, types[port["type"]]) if "mode" in port else []
     needs_initial = port["direction"] == "in" and port["kind"] == "state"
     if needs_initial and "initial" not in port:
         problems.append(f"{where}：状態を受ける口には initial が要る")
