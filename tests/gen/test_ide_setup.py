@@ -3,6 +3,9 @@
 import importlib.util
 import io
 import json
+import os
+import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -155,3 +158,44 @@ def test_output_is_ignored_by_git() -> None:
     allowed = [line for line in lines if line.startswith("!.vscode/")]
     assert allowed == ["!.vscode/extensions.json", "!.vscode/settings.json"]
     assert ide.OUTPUT.parts[0] == ".vscode"
+
+
+in_image = pytest.mark.skipif(not Path("/opt/wolfssl").exists(), reason="開発用のイメージの中だけで流す")
+
+
+@in_image
+def test_every_c_file_finds_its_headers_in_the_copy(tmp_path: Path) -> None:
+    """写したヘッダーと書いた設定だけで（gcc がもとから持つ場所を使わずに）、全部の C ファイルを読める。"""
+    script = [sys.executable, str(ROOT / "tools/ide_setup.py"), "--export"]
+    ide.install(subprocess.run(script, check=True, stdout=subprocess.PIPE).stdout, tmp_path)
+    folders = ("bsw", "ecu_a", "ecu_b", "tests")
+    for name in folders:
+        (tmp_path / name).symlink_to(ROOT / name)
+    entries = json.loads((tmp_path / ide.OUTPUT / "compile_commands.json").read_text(encoding="utf-8"))
+    problems = []
+    for entry in entries:
+        command = [*entry["arguments"], "-nostdinc", "-fsyntax-only", "-w"]
+        result = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+        if result.returncode != 0:
+            problems.append(result.stderr)
+    assert not problems, "\n".join(problems)
+    listed = {Path(e["file"]).relative_to(tmp_path).as_posix() for e in entries}
+    written = {
+        path.relative_to(ROOT).as_posix()
+        for name in ("bsw", "ecu_a", "ecu_b", "tests/unit")
+        for path in (ROOT / name).rglob("*.c")
+    }
+    assert listed == written
+
+
+@in_image
+def test_failure_in_image_shows_the_cause(tmp_path: Path) -> None:
+    """集める途中で失敗したら、そのコマンドの出力（本当の原因）を出す。"""
+    # 例外の表示には、このコードの文字も出る。取り違えないように、出力の文字は2つに分けて書く
+    code = "import ide_setup; ide_setup.run('sh', '-c', 'printf %s%s 設定の 誤り; exit 3')"
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "tools"), "PYTHONDONTWRITEBYTECODE": "1"}
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path
+    )
+    assert result.returncode != 0
+    assert "設定の誤り" in result.stderr

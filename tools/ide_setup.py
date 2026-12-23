@@ -110,12 +110,17 @@ def install(data: bytes, root: Path) -> int:
     return len(headers)
 
 
+def run(*command: str) -> str:
+    """失敗したら、受け取った出力も見せて止まる。ninja は、本当の原因（設定の誤りなど）を標準出力に出す。"""
+    result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=False)  # noqa: S603
+    if result.returncode != 0:
+        print(result.stdout, file=sys.stderr)
+        raise SystemExit(f"NG：{command[0]} が {result.returncode} で終わった")
+    return result.stdout
+
+
 def export() -> None:
     """イメージの中で動く。設定を生成し、各 C ファイルが読むヘッダーを gcc に数えさせて、tar にする。"""
-
-    def run(*command: str) -> str:
-        return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout  # noqa: S603
-
     run("cmake", "-S", "/work", "-B", BUILD, "-G", "Ninja", "-DPython3_EXECUTABLE=/opt/venv/bin/python")
     run("cmake", "--build", BUILD, "--target", "generate")
     commands = json.loads(Path(BUILD, "compile_commands.json").read_text(encoding="utf-8"))
@@ -125,7 +130,8 @@ def export() -> None:
     for command in commands:
         words = shlex.split(command["command"])
         words = words[: words.index("-o")]  # 後ろは、出力の名前と C ファイルの名前だけ
-        rule = run(*words, "-M", command["file"])
+        # この指定がないと、asm/ などが実体の場所の名前で出て、写した先で見つからない
+        rule = run(*words, "-M", "-fno-canonical-system-headers", command["file"])
         found = rule.replace("\\\n", " ").split(":", 1)[1].split()
         headers |= {posixpath.normpath(name) for name in found if not name.startswith("/work/")}
 
@@ -160,7 +166,7 @@ def main() -> int:
     command = ["docker", "compose", "run", "--rm", "-T", "dev", "python", "tools/ide_setup.py", "--export"]
     result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, check=False)  # noqa: S603
     if result.returncode != 0:
-        print("NG：イメージの中で集められなかった。先に docker compose build dev を流す", file=sys.stderr)
+        print("NG：イメージの中で集められなかった。原因は上の出力にある", file=sys.stderr)
         return 1
     count = install(result.stdout, root)
     print(f"OK：ヘッダー {count} 個を {OUTPUT.as_posix()}/ に写し、VS Code の設定を書いた")
