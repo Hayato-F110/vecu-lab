@@ -48,7 +48,7 @@ run cppcheck cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 -
 for ecu in ecu_a ecu_b; do
   run "misra-$ecu" cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --addon=misra --enable=style \
     --suppressions-list=config/misra-suppressions.txt \
-    -I bsw/include -I "$CMAKE_DIR/generated/$ecu" bsw/secpdu bsw/challenge bsw/keym bsw/csm bsw/os "$ecu/swc" "$CMAKE_DIR/generated/$ecu"
+    -I bsw/include -I "$CMAKE_DIR/generated/$ecu" bsw/secpdu bsw/challenge bsw/keym bsw/bswm bsw/csm bsw/os "$ecu/swc" "$CMAKE_DIR/generated/$ecu"
 done
 # FreeRTOS の版で、自分で書いた所だけ。/opt の中は外の部品なので、指摘を出さない。
 # 2.5（使っていないマクロ）は、Bsw.h のマクロを使う部品が、ここに入っていないので外す

@@ -15,7 +15,6 @@ from conftest import (
     UPDATE_KEY_NAMES,
     Bench,
     Ecu,
-    key_record,
     press_and_unlock,
     protect,
 )
@@ -43,16 +42,20 @@ def start_output(bench: Bench, name: str, channel: str | None = None) -> tuple[i
     return result.returncode, result.stdout, result.stderr
 
 
-def make_keys_same(bench: Bench, name: str) -> bytes:
-    """更新専用の鍵のファイルを、解錠用の鍵と同じ値で書く（形は正しい）。前の中身を返す。"""
-    path = bench.key_file(name, UPDATE_KEY_NAMES[name])
+def key_name(name: str, use: str) -> str:
+    return {"解錠用": "UNLOCK_CMD", "更新専用": UPDATE_KEY_NAMES[name], "車速": "SPEED"}[use]
+
+
+def make_keys_same(bench: Bench, name: str, source: str = "解錠用", target: str = "更新専用") -> bytes:
+    """target の鍵のファイルを、source の鍵と同じ値で書く（形は正しい）。前の中身を返す。"""
+    path = bench.key_file(name, key_name(name, target))
     before = path.read_bytes()
-    path.write_bytes(key_record(bench.key))
+    path.write_bytes(bench.key_file(name, key_name(name, source)).read_bytes())
     return before
 
 
-def same_key_message(name: str) -> bytes:
-    first, second = sorted((KEY_IDS["UNLOCK_CMD"], KEY_IDS[UPDATE_KEY_NAMES[name]]))
+def same_key_message(name: str, source: str = "解錠用", target: str = "更新専用") -> bytes:
+    first, second = sorted(KEY_IDS[key_name(name, use)] for use in (source, target))
     return f"同じ値の鍵がある（鍵の番号 {first} と {second}）".encode()
 
 
@@ -68,16 +71,20 @@ def assert_both_start_and_unlock(bench: Bench) -> dict[str, Ecu]:
 
 
 @pytest.mark.parametrize("name", ECUS)
-def test_same_keys_stop_start(bench: Bench, name: str) -> None:
-    """SWR-037：解錠用と更新専用の鍵が同じ値なら起動しない。鍵の番号を出し、値は出さない。"""
-    before = make_keys_same(bench, name)
+@pytest.mark.parametrize(
+    ("source", "target"), [("解錠用", "更新専用"), ("解錠用", "車速"), ("更新専用", "車速")]
+)
+def test_same_keys_stop_start(bench: Bench, name: str, source: str, target: str) -> None:
+    """SWR-037：用途の違う鍵が同じ値なら起動しない。鍵の番号を出し、値は出さない。"""
+    value = bench.key_file(name, key_name(name, source)).read_bytes()[:16]
+    before = make_keys_same(bench, name, source, target)
     code, stdout, stderr = start_output(bench, name)
     assert code == 1, stderr
-    assert same_key_message(name) in stderr
+    assert same_key_message(name, source, target) in stderr
     assert b"ready" not in stdout
-    for text in (bench.key, bench.key.hex().encode(), bench.key.hex().upper().encode()):
+    for text in (value, value.hex().encode(), value.hex().upper().encode()):
         assert text not in stdout + stderr
-    bench.key_file(name, UPDATE_KEY_NAMES[name]).write_bytes(before)
+    bench.key_file(name, key_name(name, target)).write_bytes(before)
     assert_both_start_and_unlock(bench)
 
 
@@ -113,6 +120,7 @@ def test_restart_after_rejected_same_key(bench: Bench, name: str) -> None:
     ecu = assert_both_start_and_unlock(bench)[name]  # 前の鍵のまま
     # 断ったのは中身のせいで、更新の道は生きている
     new_key = secrets.token_bytes(16)
+    bench.set_speed(ecu)
     bench.inject(protect(update_key, 2, update_payload(new_key), message=UPDATE[name]), UPDATE[name])
     ecu.tick()
     assert ecu.events[-1] == "KEY_UPDATED"

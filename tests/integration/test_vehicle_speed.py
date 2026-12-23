@@ -39,7 +39,7 @@ def bad_frame(bench: Bench, name: str, message: str, payload: bytes, extra: byte
         counter = 500 if name == "なりすまし" else 2**64 - 1
         fake = protect(secrets.token_bytes(16), counter, payload, message=message, challenge=extra)
         return fake, "AUTH_FAILED"
-    frame = bytearray(protect(bench.key, 500, payload, message=message, challenge=extra))
+    frame = bytearray(protect(bench.key_for(message), 500, payload, message=message, challenge=extra))
     if name.startswith("長さ"):
         return bytes(frame.ljust(64, b"\0")[: int(name.split()[1])]), "LENGTH_INVALID"
     frame[{"カウンターの改ざん": 0, "暗号文の改ざん": 8, "タグの改ざん": 31}[name]] ^= 0x01
@@ -198,8 +198,8 @@ def test_invalid_speed_input_denies_unlock(bench: Bench, door: Ecu, key: Ecu, va
     share_speed(key, door, value)
     assert key.event_log == [("IO_INVALID", "vehicle_speed")]
     frames = dict(bench.frames(speed=True))
-    challenge = unprotect(bench.key, frames["SpeedChallenge"], "SpeedChallenge")[1]
-    payload = unprotect(bench.key, frames["VehicleSpeed"], "VehicleSpeed", challenge)[1]
+    challenge = unprotect(bench.speed_key, frames["SpeedChallenge"], "SpeedChallenge")[1]
+    payload = unprotect(bench.speed_key, frames["VehicleSpeed"], "VehicleSpeed", challenge)[1]
     assert payload == bytes([UNKNOWN_SPEED]) + bytes(7)
     key.send("set key_input 1")
     for ecu in (key, door, key, door):
@@ -219,8 +219,8 @@ def test_speed_is_sent_every_200ms(bench: Bench, door: Ecu, key: Ecu) -> None:
         key.tick()
         frames = bench.frames(speed=True)
         assert [name for name, _ in frames] == ["SpeedChallenge", "VehicleSpeed"]
-        challenge = unprotect(bench.key, frames[0][1], "SpeedChallenge")[1]
-        payload = unprotect(bench.key, frames[1][1], "VehicleSpeed", challenge)[1]
+        challenge = unprotect(bench.speed_key, frames[0][1], "SpeedChallenge")[1]
+        payload = unprotect(bench.speed_key, frames[1][1], "VehicleSpeed", challenge)[1]
         assert payload[0] == UNKNOWN_SPEED
         key.tick(18)
         assert bench.sent(speed=True) == []
@@ -246,7 +246,7 @@ def test_speed_replay(bench: Bench, door: Ecu) -> None:
 def test_held_speed_is_rejected_later(bench: Bench, door: Ecu, new_challenge: bool) -> None:
     """TS-008：一度も届いていない本物の「停車中」を、走行中に流す。カウンターは、どの正規の値より新しい。"""
     challenge = bench.request_speed_challenge(door)
-    held = protect(bench.key, 10000, bytes(8), message="VehicleSpeed", challenge=challenge)
+    held = protect(bench.speed_key, 10000, bytes(8), message="VehicleSpeed", challenge=challenge)
     drive(bench, door)
     current = bench.request_speed_challenge(door) if new_challenge else b""
     bench.inject(held, "VehicleSpeed")
@@ -306,12 +306,15 @@ def test_speed_without_challenge(bench: Bench, door: Ecu, kind: str, active: boo
 @pytest.mark.parametrize("extra", ["解錠の問い", "車速の問い"])
 @pytest.mark.parametrize("made_for", ["UnlockCmd", "VehicleSpeed"])
 def test_unlock_frame_is_not_speed(bench: Bench, door: Ecu, made_for: str, extra: str) -> None:
-    """TS-008：解錠の要求（中身は 1）を「1 km/h」として通す・解錠の問いを車速の答えに使う。"""
+    """TS-008：解錠の要求（中身は 1）を「1 km/h」として通す・解錠の問いを車速の答えに使う。
+
+    鍵が違うだけで断られると、番号と問いの取り違えを確かめられないので、流す先の鍵で作る。
+    """
     drive(bench, door)
     speed_challenge = bench.request_speed_challenge(door)
     unlock_challenge = bench.request_challenge(door, speed=None)
     challenge = unlock_challenge if extra == "解錠の問い" else speed_challenge
-    bench.inject(protect(bench.key, 500, message=made_for, challenge=challenge), "VehicleSpeed")
+    bench.inject(protect(bench.speed_key, 500, message=made_for, challenge=challenge), "VehicleSpeed")
     if (made_for, extra) == ("VehicleSpeed", "車速の問い"):  # 正しい組み合わせだけが通る
         bench.unlock(door, next(COUNTERS), speed=None)
         assert door.io["lock_command"] == UNLOCKED
@@ -440,7 +443,7 @@ def test_speed_start_replay(bench: Bench, door: Ecu) -> None:
 
 def test_speed_start_undefined_payload(bench: Bench, door: Ecu) -> None:
     """TS-008：認証に通っても、中身が全部 0 でなければ、問いを出さない。"""
-    frame = protect(bench.key, 1, bytes(7) + b"\x01", message="SpeedStart")
+    frame = protect(bench.speed_key, 1, bytes(7) + b"\x01", message="SpeedStart")
     bench.inject(frame, "SpeedStart")
     door.tick()
     assert door.speed_events == ["PAYLOAD_INVALID"]
@@ -470,11 +473,11 @@ def next_period(ecu_a: Ecu) -> None:
 def assert_answers(bench: Bench, key: Ecu, counter: int, kmh: int) -> None:
     """正規の問いには、今の車速を答える。"""
     value = secrets.token_bytes(8)
-    bench.inject(protect(bench.key, counter, value, message="SpeedChallenge"), "SpeedChallenge")
+    bench.inject(protect(bench.speed_key, counter, value, message="SpeedChallenge"), "SpeedChallenge")
     key.tick()
     ((name, frame),) = bench.frames(speed=True)
     assert name == "VehicleSpeed"
-    assert unprotect(bench.key, frame, name, value)[1] == bytes([kmh]) + bytes(7)
+    assert unprotect(bench.speed_key, frame, name, value)[1] == bytes([kmh]) + bytes(7)
 
 
 @pytest.mark.parametrize("name", BAD_NAMES)
@@ -494,7 +497,7 @@ def test_speed_challenge_attacks(bench: Bench, key: Ecu, name: str) -> None:
 @pytest.mark.parametrize("restart", [False, True])
 def test_speed_challenge_replay(bench: Bench, key: Ecu, restart: bool) -> None:
     """TS-008：前に答えた問いを、次に待っている間に流す。ecu_a を入れ直しても答えない。"""
-    replayed = protect(bench.key, 1, secrets.token_bytes(8), message="SpeedChallenge")
+    replayed = protect(bench.speed_key, 1, secrets.token_bytes(8), message="SpeedChallenge")
     next_period(key)
     bench.sent()
     bench.inject(replayed, "SpeedChallenge")
@@ -516,7 +519,7 @@ def test_speed_challenge_replay(bench: Bench, key: Ecu, restart: bool) -> None:
 def test_held_challenge_gets_current_speed(bench: Bench, door: Ecu, key: Ecu) -> None:
     """TS-008：止めておいた本物の問いをあとで流す。ecu_a が答えるのは今の車速で、ecu_b も受け取らない。"""
     held_value = bench.request_speed_challenge(door)  # ecu_a にはまだ流れていない問いとみなす
-    held = protect(bench.key, 9, held_value, message="SpeedChallenge")
+    held = protect(bench.speed_key, 9, held_value, message="SpeedChallenge")
     door.tick(30)
     key.tick()  # 仮想 CAN では ecu_a にも届いているので、待っていない間に読み捨てさせる
     key.send("set vehicle_speed 60")
@@ -525,7 +528,7 @@ def test_held_challenge_gets_current_speed(bench: Bench, door: Ecu, key: Ecu) ->
     bench.inject(held, "SpeedChallenge")
     key.tick()
     ((name, frame),) = bench.frames(speed=True)
-    assert unprotect(bench.key, frame, name, held_value)[1][0] == 60
+    assert unprotect(bench.speed_key, frame, name, held_value)[1][0] == 60
     door.tick()
     assert "CHALLENGE_MISSING" in door.speed_events or "AUTH_FAILED" in door.speed_events
     bench.speed_counter = 1000  # ecu_a が使った番号より先

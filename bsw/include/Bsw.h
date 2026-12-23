@@ -3,6 +3,7 @@
  *         SecPdu ⇔ Challenge（1回だけ使える値「問い」の管理。SecOC の新しさの値の管理 FVM に当たる）
  *         SecPdu ⇔ KeyM（鍵の更新。AUTOSAR の KeyM に当たる） → Csm
  *                                                         → CanIf（SocketCAN を呼ぶのはここだけ）
+ *   RTE → BswM（車の状態を持つ。AUTOSAR の BswM に当たる） ← KeyM が聞く
  *   RTE → IoHwAb（ドア・錠・キーの模擬とのやり取り）
  */
 #ifndef BSW_H
@@ -90,7 +91,16 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
 bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
 void Challenge_Use(uint8_t commandIndex);
 
-/* ---- KeyM：鍵の更新（SWR-030〜SWR-034・SWR-037）。中身は [替える鍵の番号 1][0 が7つ][新しい鍵 16] ---- */
+/* ---- BswM：SWC が知らせた車の状態（SWR-036） ---- */
+#define BSWM_MOTION_UNKNOWN (0U)
+#define BSWM_MOTION_MOVING (1U)
+#define BSWM_MOTION_STOPPED (2U)
+
+void BswM_Init(void);                       /* 「分からない」に戻す */
+void BswM_SetVehicleMotion(uint8_t motion); /* 決まりにない値は「分からない」になる */
+uint8_t BswM_GetVehicleMotion(void);
+
+/* ---- KeyM：鍵の更新（SWR-030〜SWR-037）。中身は [替える鍵の番号 1][0 が7つ][新しい鍵 16] ---- */
 #define KEYM_UPDATE_LENGTH (24U)
 #define KEYM_STATUS_LENGTH (8U) /* 受け入れた更新のカウンター */
 

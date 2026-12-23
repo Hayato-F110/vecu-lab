@@ -181,11 +181,13 @@ class Bench:
     def __init__(self, channel: str, work: Path) -> None:
         self.channel = channel
         self.key = secrets.token_bytes(16)
+        self.speed_key = secrets.token_bytes(16)
         self.keys = work / "keys"
         self.keys.mkdir()
         self.update_keys = {name: secrets.token_bytes(16) for name in UPDATE_KEY_NAMES}
         for name, update_key in self.update_keys.items():
             self.key_file(name).write_bytes(key_record(self.key))
+            self.key_file(name, "SPEED").write_bytes(key_record(self.speed_key))
             self.key_file(name, UPDATE_KEY_NAMES[name]).write_bytes(key_record(update_key))
         self.nvm = {name: work / f"nvm_{name}" for name in ("ecu_a", "ecu_b")}
         for path in self.nvm.values():
@@ -197,6 +199,11 @@ class Bench:
 
     def key_file(self, ecu: str, key_name: str = "UNLOCK_CMD") -> Path:
         return self.keys / f"key_{ecu}_{KEY_IDS[key_name]}.bin"
+
+    def key_for(self, message: str) -> bytes:
+        """そのメッセージを守る鍵の、今の値。"""
+        update = {key_name: self.update_keys[ecu] for ecu, key_name in UPDATE_KEY_NAMES.items()}
+        return {"UNLOCK_CMD": self.key, "SPEED": self.speed_key, **update}[MESSAGES[message]["key"]]
 
     def env(self, name: str) -> dict[str, str]:
         """ECU を動かすときの環境変数。"""
@@ -263,26 +270,43 @@ class Bench:
 
     def speed_start_frame(self) -> bytes:
         self.speed_counter += 1
-        return protect(self.key, self.speed_counter, START_PAYLOAD, message="SpeedStart")
+        return protect(self.speed_key, self.speed_counter, START_PAYLOAD, message="SpeedStart")
 
     def request_speed_challenge(self, door: Ecu) -> bytes:
         """正規の手順で、ecu_b に車速の問いを出させ、その値を返す。"""
         self.sent()
         self.inject(self.speed_start_frame(), "SpeedStart")
         door.tick()
-        return unprotect(self.key, self.capture("SpeedChallenge"), "SpeedChallenge")[1]
+        return unprotect(self.speed_key, self.capture("SpeedChallenge"), "SpeedChallenge")[1]
 
     def speed_frame(self, challenge: bytes, kmh: int) -> bytes:
         """問いに答える、正規の車速のフレーム。"""
         self.speed_counter += 1
         payload = bytes([kmh]) + bytes(7)
-        return protect(self.key, self.speed_counter, payload, message="VehicleSpeed", challenge=challenge)
+        return protect(
+            self.speed_key, self.speed_counter, payload, message="VehicleSpeed", challenge=challenge
+        )
 
     def send_speed(self, door: Ecu, kmh: int = 0) -> bytes:
         """正規の手順で車速を送り、そのフレームを返す。1周期進む。車速が届くのは、次の周期。"""
         frame = self.speed_frame(self.request_speed_challenge(door), kmh)
         self.inject(frame, "VehicleSpeed")
         return frame
+
+    def set_speed(self, ecu: Ecu, kmh: int | str = 0) -> None:
+        """ecu に車速を知らせる。次の周期に届く鍵の更新から、この車速で決まる（SWR-036）。
+
+        ecu_a は入力から、ecu_b は CAN から車速を知る。ecu_b には、ecu_a が動いていれば
+        ecu_a が送り、いなければ試験が送る（両方が送ると、カウンターが食い違う）。ecu_b は2周期進む。
+        """
+        ecu_a = next((e for e in self._ecus if e.name == "ecu_a" and e.process.poll() is None), None)
+        if ecu.name == "ecu_a":
+            ecu.send(f"set vehicle_speed {kmh}")
+        elif ecu_a is not None:
+            share_speed(ecu_a, ecu, kmh)
+        else:
+            self.send_speed(ecu, int(kmh))
+        ecu.tick()
 
     def request_challenge(self, door: Ecu, speed: int | None = 0) -> bytes:
         """正規の手順で ecu_b に問いを出させ、その値を返す。先に車速を送る（None なら送らない）。

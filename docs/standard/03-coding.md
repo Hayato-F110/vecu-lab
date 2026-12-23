@@ -62,7 +62,7 @@ flowchart LR
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/csm`・`bsw/os`・`bsw/os_freertos`）。
+**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/bswm`・`bsw/csm`・`bsw/os`・`bsw/os_freertos`）。
 `bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）、テストは範囲の外とし、cppcheck の一般の検査だけをかける。
 `bsw/os_freertos` は、自分で書いた所だけを見る。FreeRTOS の中身は、直せない外の部品なので見ない（自分の誤りが、大量の指摘に埋もれないように）。
 

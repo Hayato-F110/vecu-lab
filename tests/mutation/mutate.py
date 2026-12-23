@@ -25,14 +25,20 @@ NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
 CSM = "bsw/csm/Csm.c"
 CANIF = "bsw/platform/CanIf.c"
+BSWM = "bsw/bswm/BswM.c"
+YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
+MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 AUDIT = "tools/audit_native.py"
 AUDIT_IMAGE = "tools/audit_image.sh"
 AUDIT_YML = ".github/workflows/audit.yml"
 
-# 守りの名前 → （ファイル、元の文、外した文）
-MUTANTS: dict[str, tuple[str, str, str]] = {
+# （ファイル、元の文、外した文）。元の文が2つ以上あるときは、4つ目に数を書く（全部を置き換える）
+Change = tuple[str, str, str] | tuple[str, str, str, int]
+
+# 守りの名前 → 壊し方
+MUTANTS: dict[str, Change] = {
     "SWR-010 認証の結果を見ない": (
         "bsw/csm/Csm.c",
         "return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, tag, output);",
@@ -239,8 +245,133 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     "SWR-030 残りの 0 を見ない": (KEYM, "(rest == 0U)", "true"),
     "SWR-030 更新専用の鍵と同じ値を受け入れる": (
         KEYM,
-        "(!Csm_IsKeyEqual(message->keyId, &payload[KEY_OFFSET]))",
-        "true",
+        "(keyId != targetKeyId) && Csm_IsKeyEqual(",
+        "(keyId != targetKeyId) && (Bsw_Messages[i].role != BSW_ROLE_KEY_UPDATE) && Csm_IsKeyEqual(",
+    ),
+    "SWR-030 更新専用の鍵とだけ比べる": (
+        KEYM,
+        "(keyId != targetKeyId) && Csm_IsKeyEqual(",
+        "(targetKeyId != 0U) && (Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE) && Csm_IsKeyEqual(",
+    ),
+    "SWR-030 今と同じ鍵の送り直しを断る": (
+        KEYM,
+        "(keyId != targetKeyId) && Csm_IsKeyEqual(",
+        "(targetKeyId != 0U) && Csm_IsKeyEqual(",
+    ),
+    "SWR-036 車の状態を見ない": (
+        KEYM,
+        "motion = BswM_GetVehicleMotion();",
+        "motion = BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 分からないときは替える": (
+        KEYM,
+        "motion = BswM_GetVehicleMotion();",
+        "motion = (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING) ? BSWM_MOTION_MOVING"
+        " : BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 走行中の理由を取り違える": (
+        KEYM,
+        '"KEY_UPDATE_DENIED_MOVING"',
+        '"KEY_UPDATE_DENIED_SPEED_UNKNOWN"',
+    ),
+    "SWR-036 分からないときの理由を取り違える": (
+        KEYM,
+        '"KEY_UPDATE_DENIED_SPEED_UNKNOWN"',
+        '"KEY_UPDATE_DENIED_MOVING"',
+    ),
+    "SWR-036 断ったときも、問い・待ちを取り消す": (
+        KEYM,
+        "    else if (!IsVehicleStopped(message->name))\n    {\n",
+        "    else if (!IsVehicleStopped(message->name))\n    {\n        Challenge_Init();\n",
+    ),
+    "SWR-036 断ったときに、中身の誤りも記録する": (
+        KEYM,
+        "    else if (!IsVehicleStopped(message->name))\n    {\n",
+        "    else if (!IsVehicleStopped(message->name))\n    {\n        result = E_NOT_OK;\n",
+    ),
+    "SWR-036 鍵を保存したあとで確かめる": (
+        KEYM,
+        "(!IsVehicleStopped(message->name))",
+        "((Csm_KeyUpdate(message->targetKeyId, &payload[KEY_OFFSET]) == E_OK) &&\n"
+        "              (!IsVehicleStopped(message->name)))",
+    ),
+    "SWR-036 中身の確かめより先に見る": (
+        KEYM,
+        "if (!IsPayloadValid(message, payload))",
+        "if (IsVehicleStopped(message->name) && (!IsPayloadValid(message, payload)))",
+    ),
+    "SWR-036 認証の前に見る": (
+        SEC,
+        "                    VerifyAndDeliver(i, data);\n",
+        "                    if ((Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE) &&\n"
+        "                        (BswM_GetVehicleMotion() != BSWM_MOTION_STOPPED))\n"
+        "                    {\n"
+        "                        Dem_Report((BswM_GetVehicleMotion() == BSWM_MOTION_MOVING)\n"
+        '                                       ? "KEY_UPDATE_DENIED_MOVING"\n'
+        '                                       : "KEY_UPDATE_DENIED_SPEED_UNKNOWN",\n'
+        "                                   Bsw_Messages[i].name);\n"
+        "                    }\n"
+        "                    else\n"
+        "                    {\n"
+        "                        VerifyAndDeliver(i, data);\n"
+        "                    }\n",
+    ),
+    "SWR-036 カウンターを保存する前に見る": (
+        SEC,
+        "if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
+        "if ((message->role == BSW_ROLE_KEY_UPDATE) && (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING))\n"
+        '        {\n            Dem_Report("KEY_UPDATE_DENIED_MOVING", message->name);\n        }\n'
+        "        else if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
+    ),
+    "SWR-036 起動の直後を停車中とみなす": (
+        BSWM,
+        "{\n    Motion = BSWM_MOTION_UNKNOWN;",
+        "{\n    Motion = BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 決まりにない値で、前の知らせを残す": (
+        BSWM,
+        "? motion : BSWM_MOTION_UNKNOWN;",
+        "? motion : Motion;",
+    ),
+    "SWR-036 決まりにない値を、RTE で捨てる": (
+        RTE,
+        "    BswM_SetVehicleMotion(value);\n",
+        "    if (value <= BSWM_MOTION_STOPPED)\n    {\n        BswM_SetVehicleMotion(value);\n    }\n",
+    ),
+    "SWR-036 ecu_a のしきい値の「以上」を「より大きい」にする": (
+        SPEED_SENDER,
+        "speed >= SPEEDSENDER_MOVING_SPEED_KMH",
+        "speed > SPEEDSENDER_MOVING_SPEED_KMH",
+    ),
+    "SWR-036 ecu_a が読めない車速で、停車中と知らせる": (
+        SPEED_SENDER,
+        "        motion = VEHICLEMOTION_UNKNOWN;\n",
+        "        motion = VEHICLEMOTION_STOPPED;\n",
+    ),
+    "SWR-036 ecu_a が 200 ms ごとにだけ知らせる": (
+        YAML,
+        "SpeedSender_ReportMotion, period_ms: 10 }",
+        "SpeedSender_ReportMotion, period_ms: 200 }",
+    ),
+    "SWR-036 ecu_b が、解錠の要求のある周期だけ知らせる": (
+        SWC,
+        "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n"
+        "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) &&"
+        " (request == KEYREQUEST_UNLOCK);\n",
+        "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) &&"
+        " (request == KEYREQUEST_UNLOCK);\n"
+        "    if (requested)\n    {\n        (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n    }\n",
+    ),
+    "SWR-036 車速を、解錠用の鍵で守る": (YAML, "    key: SPEED\n", "    key: UNLOCK_CMD\n", 3),
+    "整備で、鍵より先にカウンターを消す": (
+        MAINTENANCE,
+        "    yield from _write_keys(bench, keys)\n    yield from _clear_counters(bench, keys)\n",
+        "    yield from _clear_counters(bench, keys)\n    yield from _write_keys(bench, keys)\n",
+    ),
+    "整備で、更新専用の鍵を残す": (
+        MAINTENANCE,
+        "{**shared, own: secrets.token_bytes(16)}",
+        "{**shared, own: bench.update_keys[ecu]}",
     ),
     "SWR-030 鍵の比べ方が、一部のバイトだけになる": (
         CSM,
@@ -367,8 +498,8 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     # 走行中の解錠を断る（DTE-18）
     "SWR-043 車速を見ずに解錠する": (
         SWC,
-        "requested = IsUnlockAllowed(speed);",
-        "(void)IsUnlockAllowed(speed);",
+        "requested = IsUnlockAllowed(motion);",
+        "(void)IsUnlockAllowed(motion);",
     ),
     "SWR-043 境目を1つずらす": (
         SWC,
@@ -378,7 +509,7 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     "SWR-043 分からない車速を停車とみなす": (
         SWC,
         "    bool allowed = false;\n",
-        "    bool allowed = false;\n\n    if (speed == VEHICLESPEED_UNKNOWN)\n    {\n"
+        "    bool allowed = false;\n\n    if (motion == VEHICLEMOTION_UNKNOWN)\n    {\n"
         "        return true;\n    }\n",
     ),
     "SWR-043 断ったときにタイマーを数え直す": (
@@ -405,19 +536,21 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "SWR-043 断った周期の残りの処理を飛ばす": (
         SWC,
-        "requested = IsUnlockAllowed(speed);",
-        "if (!IsUnlockAllowed(speed))\n        {\n            return;\n        }",
+        "requested = IsUnlockAllowed(motion);",
+        "if (!IsUnlockAllowed(motion))\n        {\n            return;\n        }",
     ),
     "SWR-042 要求があるときだけ車速を読む": (
         SWC,
         "    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)\n    {\n"
         "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
+        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n"
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
         "(request == KEYREQUEST_UNLOCK);\n",
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
         "(request == KEYREQUEST_UNLOCK);\n"
         "    if (requested && (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK))\n    {\n"
-        "        speed = VEHICLESPEED_UNKNOWN;\n    }\n",
+        "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
+        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n",
     ),
     "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_ticks }}U)", ">= UINT32_MAX)"),
     "SWR-042 古さの境目を1周期ずらす": (
@@ -541,7 +674,7 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
 # 番号は docs/test-plans/DTE-15.md の F-1〜F-7
 # 守りの名前 → （流す ECU、期待する番号、（ファイル、元の文、外した文））
-FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
+FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-1 長さを見ない": (
         "ecu_b",
         "F-2",
@@ -603,6 +736,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
         ),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
+    "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),
+    "M-15 車速の鍵と同じ値を受け入れる": ("ecu_a", "F-6", MUTANTS["SWR-030 更新専用の鍵とだけ比べる"]),
     # ここからは、試験の側を弱める。奥まで届いていない・途中で止まったことに気づけるか
     "W-1 前の解錠用の鍵で作ったフレームを入れない": (
         "ecu_b",
@@ -742,7 +877,7 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
 }
 
 
-def make_copy(work: Path, *changes: tuple[str, str, str] | None) -> str:
+def make_copy(work: Path, *changes: Change | None) -> str:
     """写しを作り、changes があれば壊す。壊せなければ、その理由を返す。"""
     shutil.copytree(
         ROOT, work, ignore=shutil.ignore_patterns("build", ".git", ".venv", "tmp", ".claude", "docs")
@@ -750,9 +885,9 @@ def make_copy(work: Path, *changes: tuple[str, str, str] | None) -> str:
     for change in changes:
         if change is None:
             continue
-        file, old, new = change
+        file, old, new, *rest = change
         text = (work / file).read_text(encoding="utf-8")
-        if text.count(old) != 1:
+        if text.count(old) != (rest[0] if rest else 1):
             return f"設定の誤り（元の文が {text.count(old)} 個ある）"
         (work / file).write_text(text.replace(old, new), encoding="utf-8")
     return ""
