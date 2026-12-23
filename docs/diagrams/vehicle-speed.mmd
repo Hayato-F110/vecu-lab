@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant S as 車速の入力
+    participant A as ecu_a（SpeedSender）
+    participant B as ecu_b（SmartUnlock）
+    S->>A: 0 km/h
+    loop 200 ms ごと
+        A->>B: SpeedStart（問いを頼む）
+        B->>A: SpeedChallenge（問い）
+        A->>B: VehicleSpeed（問いへの答え。0 km/h）
+        Note over B: 届いた時刻を覚える
+    end
+    A->>B: 解錠の要求（上の図の3フレーム）
+    alt 500 ms より新しく、5 km/h 未満
+        Note over B: 解錠
+    else 5 km/h 以上
+        Note over B: 断る。理由は「走行中」
+    else 古い・届かない・範囲外
+        Note over B: 断る。理由は「分からない」
+    end

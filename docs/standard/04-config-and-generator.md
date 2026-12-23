@@ -36,6 +36,7 @@ flowchart LR
 | 節 | 書くこと | 生成されるもの |
 | --- | --- | --- |
 | `types` | 口を通る値の名前と数（0〜254。255 は「読めない値」の印） | 型と定数。RTE の値の範囲の確かめ |
+| `types.*.range` | 値を1つずつ並べる代わりに、数の範囲を `min`・`max` で書く（車速の 0〜250 など）。`values` に書いた名前つきの値（`UNKNOWN: 254` など）は、範囲の外に置く。255 は使えない | RTE の値の範囲の確かめ |
 | `keys` | 鍵の番号と名前。**値は書けない**（スキーマが断る） | 鍵の番号 |
 | `messages` | CAN ID、data_id、鍵、送り手、受け手、信号の位置。**鍵は必須**（守りのないメッセージは書けない）。信号は1つのメッセージに1つ、メッセージは1つの ECU に 8 個まで | `Bsw_Messages` |
 | `messages.*.challenge` | そのメッセージを、問いに答える形にする（SWR-020〜023）。`start`（問いを頼む）・`challenge`（問いを返す）のメッセージの名前と、`timeout_ms`（200 など。tick の倍数）。使う2つは、中身が 8 バイトで `signals: []`。受け手は1つだけ。書かなければ、カウンターだけで守る | `Bsw_Messages` の役割・組になる番号・待ち時間 |
@@ -44,6 +45,7 @@ flowchart LR
 | `ecus.*.swcs.runnables` | 関数の名前と周期 | `Os_Tasks` |
 | `ecus.*.swcs.params` | 調整する値（10秒など）。名前が `_MS` で終わる時間は、Runnable の周期の倍数にする | `SMARTUNLOCK_RELOCK_TIMEOUT_MS`・`SMARTUNLOCK_STEP_PERIOD_MS` のような定数 |
 | `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）か `signal`（CAN）のどちらかにつなぐ | `Rte_Receive_*` などの関数 |
+| `ecus.*.swcs.ports.max_age_ms` | CAN で受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。Runnable の周期の倍数にする。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |
 
 口の種類は2つ。`event` は1回読むと消える（解錠の要求）。`state` は最後の値が残る（ドアの開閉）。
 
@@ -71,6 +73,7 @@ sequenceDiagram
 ```
 
 - `event` の値 `NONE` は「出来事なし」で、まだ読まれていない出来事を消さない。読む前に別の出来事が来たら、最後のものだけが残る
+- `state` の値は、届かなくなっても残り続ける。古い値で害が出る口には `max_age_ms` を書く
 - `state` の型に `UNKNOWN` があれば、読めない値が届いたとき `UNKNOWN` になる（前の値を信じ続けない）
 
 ## SWC を1つ足す手順
@@ -88,6 +91,19 @@ flowchart LR
 3. `uv run vecugen generate` で作られた `Rte.h` を見て、使う関数を知る
 4. `tests/unit/` に、`Rte_*` を差し替えたテストを先に書き、落ちることを確かめる
 5. `ecu_x/swc/` に書く（CMake が自動で取り込む）
+
+## 信号を1つ足す手順
+
+ECU の間で値を1つ送るときの手順。例は車速（DTE-18）。**BSW は直さない**。直したくなったら、設計を見直す合図。
+
+1. [02-requirements.md](02-requirements.md) に、値の範囲・送る周期・**届かない・古い・範囲外のときの動き**を書く。[06-safety-and-security.md](06-safety-and-security.md) に、偽る・止める・遅らせる脅威を書く
+2. `types` に型を足す。届かないことがある値には、必ず `UNKNOWN` を入れ、最初の値（`initial`）も `UNKNOWN` にする
+3. `messages` にメッセージを足す。古い値で害が出るなら `challenge` を付け、合図と問いのメッセージも足す（合わせて3つ）。1つの ECU のメッセージは8個まで
+4. 送り手の SWC に、`signal` につなぐ出力の口を足す。受け手の口には `max_age_ms` を書く。送る周期の2倍より長くすると、1回届かなくても続けられる
+5. `uv run vecugen check` を通し、`uv run vecugen generate` で作られた `Rte.h` を見る
+6. テストを先に書く。攻撃（再送・止めておく・改ざん・なりすまし・長さ違い・ほかのメッセージとの取り違え）、期限の境目、範囲の境目。今ある結合テストに、新しい値が要らないかも見る（車速がないと、どの解錠も断られる）
+7. SWC を書く。でたらめな入力の試験（`tests/fuzz/fuzz_rx.c`）の答え合わせに、新しい値の範囲を足す。`tests/mutation/mutate.py` に、守りの外し方を足す
+8. 残るリスクを 06 に書く
 
 ## 鍵の扱い
 
