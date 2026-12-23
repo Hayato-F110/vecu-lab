@@ -8,7 +8,7 @@ argument-hint: "<課題キー 例: DTE-7>"
 
 ## 1. 読む
 
-- `getJiraIssue` で課題の説明・完了条件を読む。Jira で「進行中」にし、開始日を今日にする
+- `getJiraIssue` で課題の説明・完了条件を読み、`listJiraIssueComments` でコメントも全部読む（途中のオーナーの決定は、コメントにあることがあるため）。Jira で「進行中」にし、開始日を今日にする
 - 作業場所（`.claude/worktrees/<名前>`）のフォルダ名は、課題キーにする（例：`DTE-19`）。前の課題の作業場所を、ブランチを切り替えて使い回すときは、先に `git worktree move` でフォルダ名もその課題のキーに変える（フォルダ名とブランチの課題が違うと、取り違えやすいため）
 - 作業場所を作る（`git worktree add`）前に、`pwd` で今いる場所がリポジトリの根（元の場所）かを確かめる。ほかの作業場所の中から作らない（作業場所の中に作業場所ができるため。Hook では止めていない）
 - `docs/standard/02-requirements.md` の関係する要求と、`docs/standard/06-safety-and-security.md` の関係する危険・脅威
