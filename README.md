@@ -77,6 +77,18 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 生成器だけを手元で動かすときは、[uv](https://docs.astral.sh/uv/) を使います：`uv run vecugen generate`、`uv run pytest`。
 
+### VS Code で C のコードを読む
+
+ヘッダーの一部（wolfSSL・Unity・Linux）はイメージの中だけにあるので、そのまま開くと「ソース ファイルを開けません」と出ます。次のコマンドを1回流すと消えます（Docker と [uv](https://docs.astral.sh/uv/)、VS Code の拡張機能「C/C++」が要ります）。
+
+```sh
+uv run python tools/ide_setup.py
+```
+
+- 使うヘッダーを `.vscode/ide/` に写し、`.vscode/c_cpp_properties.json` を書きます（同じ名前のファイルがあれば、上書きします）
+- `.vscode/` の中のこの2つは Git の対象外です。wolfSSL は GPLv3 なので、写したヘッダーを配らないでください
+- C のファイルを足したとき、YAML やイメージを変えたときは、もう一度流します
+
 ### 仮想 CAN が使えないとき
 
 `NG vcan` と出たら、カーネルに仮想 CAN のモジュールが読み込まれていません。
