@@ -1,14 +1,14 @@
-// Stop の Hook：最後の返答に、実在するファイル・フォルダーのパスを逆引用符だけで書き、同じ返答にそのパスへのリンクが
+// Stop の Hook：最後の返答に、実在するファイルのパスを逆引用符だけで書き、同じ返答にそのパスへのリンクが
 // 1つもなければ止める（終了コード 2）。
 // 理由：開いて確かめるファイルを文字だけで書くと、オーナーが自分で探すことになる。
 // リンク先がプロジェクトの根から開けない（ない・.. で外に出る・絶対パス）ときも止める。
 //       URL・メール・ページの中の見出しへのリンクと、コードブロックの中は見ない。
 // 入力の形は https://code.claude.com/docs/en/hooks で確かめた（Stop は last_assistant_message・stop_hook_active を受け取る）。
 // リンクのないパスの確かめで見ないもの：コードブロックの中、空白を含む逆引用符（コマンドなど）、/ を含まない名前、
-// 終わりの / を除くと / がないフォルダー（docs/ など）、プロジェクトの外のパス（文字で書いたもの）。
+// フォルダー（決まりは「開いて確かめるファイル・URL」。フォルダーの名前だけで止まることが多かったため）、プロジェクトの外のパス（文字で書いたもの）。
 // どちらの確かめも、途中の返答と、止めたあとの書き直しの返答（止め続けないため）は見ない。
 
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
 const BLOCK = 2;
@@ -34,7 +34,7 @@ const decode = (url) => {
 /** プロジェクトの中のパスの形か（絶対パス・URL・~・..・記号・空白を含むものは見ない） */
 const isProjectPath = (p) => p.includes("/") && !/^[/~]|[\s:*?"<>|$(){}]/.test(p) && !p.split("/").includes("..");
 
-/** リンクのないパスの一覧（重なりは1つに）。exists(パス) は、プロジェクトにあるか */
+/** リンクのないファイルの一覧（重なりは1つに）。exists(パス) は、プロジェクトにあるファイルか */
 export const findUnlinkedPaths = (text, exists) => {
   if (typeof text !== "string") return [];
   const plain = text.replace(/^[ \t>]*(```+|~~~+)[\s\S]*?^[ \t>]*\1/gm, "");
@@ -94,7 +94,8 @@ const main = async () => {
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
   if (typeof root !== "string") return;
   const exists = (p) => existsSync(path.join(root, p));
-  const found = findUnlinkedPaths(input.last_assistant_message, exists);
+  const isFile = (p) => statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile() === true;
+  const found = findUnlinkedPaths(input.last_assistant_message, isFile);
   const broken = findBrokenLinks(input.last_assistant_message, exists);
   if (found.length === 0 && broken.length === 0) return;
   if (found.length > 0) {

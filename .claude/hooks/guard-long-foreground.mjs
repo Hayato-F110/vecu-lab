@@ -1,5 +1,6 @@
-// PreToolUse の Hook：長い処理（E2E・npm run check・CI の見張り）を、裏で動かす指定（run_in_background）なしに
-// 呼ぼうとしたら、実行の前に止める。
+// PreToolUse の Hook：長い処理（全体の検査・pytest・ビルド・CI の見張り）を、裏で動かす指定（run_in_background）なしに
+// 呼ぼうとしたら、止めずに、裏で動かす指定を足す（updatedInput。https://code.claude.com/docs/en/hooks ）。
+// 検査をパイプにつなぐものと、sleep をくり返す待ちは、書き直しが要るので止める。
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
@@ -150,14 +151,16 @@ const hasPowerShellSleepLoop = (command) => {
 const hasSleepLoop = (command, tool) =>
   tool === "PowerShell" ? hasPowerShellSleepLoop(command) : hasBashSleepLoop(command);
 
-/** 止める理由（文字列）か、止めないなら null */
+const SLEEP_LOOP = "sleep をくり返す待ち";
+
+/** 前で流すと長い処理の名前（文字列）か、なければ null。sleep のくり返しは止めるので、長い命令より先に見る */
 export const findLongForeground = (command, background, tool = "Bash") => {
   if (background === true || typeof command !== "string") return null;
+  if (hasSleepLoop(command, tool)) return SLEEP_LOOP;
   const code = normalize(command);
   for (const [pattern, label] of LONG_COMMANDS) {
     if (pattern.test(code)) return label;
   }
-  if (hasSleepLoop(command, tool)) return "sleep をくり返す待ち";
   return null;
 };
 
@@ -181,13 +184,24 @@ const main = async () => {
   }
   const reason = findLongForeground(input.tool_input?.command, input.tool_input?.run_in_background, input.tool_name);
   if (reason === null) return;
-  process.stderr.write(
-    `止めました：${reason} は長い処理です。run_in_background: true で裏で動かし、記録はファイルに残してください。` +
-      "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
-      "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。" +
-      "コミットの前の確かめは、静的解析と関係するテストだけでよい（その場合も裏で動かす）。\n",
+  const next =
+    "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
+    "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
+  if (reason === SLEEP_LOOP) {
+    process.stderr.write(`止めました：${reason} は長い処理です。run_in_background: true で裏で動かしてください。${next}\n`);
+    process.exit(BLOCK);
+  }
+  // permissionDecision は書かない（"allow" にすると、許可の確認を飛ばしてしまう）。
+  // updatedInput は中身を丸ごと置きかえるので、ほかの欄もそのまま入れる
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        updatedInput: { ...input.tool_input, run_in_background: true },
+        additionalContext: `${reason} は長い処理なので、裏で動かしました。まだ終わっていないので、結果は終わりの通知のあとに読みます。${next}`,
+      },
+    }),
   );
-  process.exit(BLOCK);
 };
 
 // テストから import したときは動かさない（guard-inline-backslash.mjs と同じ書き方）
