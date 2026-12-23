@@ -17,7 +17,7 @@
 
 ## 次にやること
 
-1. **DTE-19**：`tools/vecugen/model.py` に処理の数の上限（8）を足し、ECU ごとの Runnable の合計が超えたら設定の誤りにする。`Bsw.h` の `OS_MAX_TASKS` と比べるテスト（`tests/gen` の `test_message_limit_matches_c_code` と同じ形）と、`docs/standard/04-config-and-generator.md` の説明も足す → `check.sh` 全体 → `mutate.py os` → 2回目のレビュー → PR（下書きは作業場所の `tmp/pr19.md`）→ マージ
+1. **DTE-19**：`tools/vecugen/model.py` に処理の数の上限（8）を足し、ECU ごとの Runnable の合計が超えたら設定の誤りにする。`Bsw.h` の `OS_MAX_TASKS` と比べるテスト（`tests/gen` の `test_message_limit_matches_c_code` と同じ形）と、`docs/standard/04-config-and-generator.md` の説明も足す → `docs/os-comparison.md` に RTOS の選定理由の節を足す（完了条件5。課題のコメント）→ `check.sh` 全体 → `mutate.py os` → 2回目のレビュー → PR（下書きは作業場所の `tmp/pr19.md`）→ マージ
 2. **DTE-21**：設計案を作り、オーナーの承認をもらう。体験版は30日なので、期限のない課題より先にする
 3. **DTE-31**：main を取り込む → `config/c_rules.yaml` → `tools/check.sh` への組み込み → `03-coding.md` → 生成器の直し。文書の「手書きの関数69個」は、道具で数えた67個と違うので確かめる
 4. **DTE-20**：DTE-19 のマージのあとに main を取り込む。解析を切り出す前の入力の一式と、足す前の行数・イメージの大きさ・CI の時間を先に測る。案の D7 と違う点（長さの誤りでも番号を返す）を文書に書く
