@@ -1212,9 +1212,9 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
         const uint8_t choice = TakeByte();
 
         payload[0] = (role == BSW_ROLE_COMMAND) ? 1U : 0U;
-        if ((choice >= 150U) && (choice < 200U) && IsSpeed(index))
+        if ((choice >= 120U) && (choice < 200U) && IsSpeed(index))
         {
-            payload[0] = (uint8_t)(240U + (TakeByte() % 16U)); /* 範囲の境目 */
+            payload[0] = (uint8_t)(249U + (TakeByte() % 7U)); /* 範囲の境目（249〜255） */
         }
         else if (choice >= 200U)
         {
