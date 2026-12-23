@@ -424,6 +424,11 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-6 空の理由を受け入れる": (AUDIT, "for value in (name, reason)", "for value in (name,)"),
     "A-7 git clone のほかの取り方を見ない": (AUDIT, "if OTHER_WAYS.search(line):", "if False:"),
     "A-7 読めない git clone を飛ばす": (AUDIT, "if len(clones) != len(", "if len(clones) > len("),
+    "A-7 git clone の知らない指定を受け入れる": (
+        AUDIT,
+        r"(?:--(?:depth|branch) \S+ )*",
+        r"(?:-\S+ (?:[\w.=-]+ )?)*",
+    ),
     "A-7 最初の部品だけを聞く": (
         AUDIT,
         "found = {name: ask(commit) for name, commit in parts.items()}",

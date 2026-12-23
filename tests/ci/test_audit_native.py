@@ -131,6 +131,9 @@ def test_n4_no_vulnerability_passes(run: Run) -> None:
         pytest.param(clone("a") + "RUN git -C /src/b fetch https://github.com/x/b.git\n", id="git fetch"),
         pytest.param(clone("a") + "RUN git clone git@github.com:x/b.git /src/b\n", id="知らない書き方"),
         pytest.param(clone("a") + "RUN git clone https://github.com/x/b.git\n", id="置き場所のない clone"),
+        pytest.param(clone("a").replace("--depth 1", "--recurse-submodules"), id="recurse-submodules"),
+        pytest.param(clone("a").replace("--depth 1", "--recursive"), id="recursive"),
+        pytest.param(clone("a").replace("--depth 1", "-c x=y"), id="知らない指定"),
     ],
 )
 def test_n2_unreadable_source_fails(run: Run, dockerfile: str) -> None:
@@ -205,7 +208,8 @@ def test_n6_unused_ignore_is_reported_but_passes(run: Run) -> None:
 
 
 def test_n6_real_ignore_file_is_valid() -> None:
-    assert audit.read_ignores(ROOT / "tools/audit_ignore.toml")
+    # 形が違えば例外になる。0件でもよい
+    audit.read_ignores(ROOT / "tools/audit_ignore.toml")
 
 
 # ---- N-7〜N-9：答えの形 ----

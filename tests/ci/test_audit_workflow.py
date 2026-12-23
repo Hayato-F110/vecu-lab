@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -121,6 +122,12 @@ def audit_image(
     trivy = folder / "trivy"
     trivy.write_text(FAKE_TRIVY, encoding="utf-8", newline="\n")
     trivy.chmod(0o755)
+    # Windows の python3 は、入っていないと店の入口が開くだけなので、このテストの Python を使わせる
+    python3 = folder / "python3"
+    python3.write_text(
+        f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n', encoding="utf-8", newline="\n"
+    )
+    python3.chmod(0o755)
     if content is not None:
         (folder / "report.json").write_text(content, encoding="utf-8")
     env = os.environ | {

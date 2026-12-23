@@ -26,7 +26,8 @@ MAX_PAGES = 100
 # 脆弱性があると分かっている古い版（wolfSSL 5.9.4）。毎回これも聞き、0件なら調べ方が壊れているとみなす
 KNOWN_BAD = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"
 
-CLONE = re.compile(r"\bgit clone (?:--\S+ (?:[\w.-]+ )?)*https://\S+/([\w.-]+?)(?:\.git)? (/\S+)")
+# 知らない指定は読めないとみなす（--recurse-submodules は、番号を確かめていない部品も取るため）
+CLONE = re.compile(r"\bgit clone (?:--(?:depth|branch) \S+ )*https://\S+/([\w.-]+?)(?:\.git)? (/\S+)")
 CHECK = re.compile(r'test "\$\(git -C (/\S+) rev-parse HEAD\)" = ([0-9a-f]{40})(?![0-9A-Za-z])')
 # git clone のほかの取り方。使われたら、調べ漏れになるので止める
 OTHER_WAYS = re.compile(
