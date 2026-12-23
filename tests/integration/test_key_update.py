@@ -410,9 +410,10 @@ def test_rejected_update_changes_nothing(bench: Bench, tool: KeyTool, key: Ecu, 
     assert door.io["lock_command"] == UNLOCKED
     door.tick()
     assert door.io["lock_command"] == LOCKED
-    count = len(bad_updates(bench, "ecu_a")) + len(undefined_payloads(bench, "ecu_a"))
-    assert len(key.events) == count
-    assert len(door.events) == 2 * count
+    reasons = [reason for _, reason in bad_updates(bench, "ecu_a").values()]
+    reasons += ["PAYLOAD_INVALID"] * len(undefined_payloads(bench, "ecu_a"))
+    assert key.events == reasons
+    assert door.events == 2 * reasons
     assert_update_and_unlock(bench, tool, key, door)
 
 

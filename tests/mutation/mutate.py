@@ -28,6 +28,7 @@ CANIF = "bsw/platform/CanIf.c"
 BSWM = "bsw/bswm/BswM.c"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
+MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 AUDIT = "tools/audit_native.py"
 AUDIT_IMAGE = "tools/audit_image.sh"
@@ -250,12 +251,12 @@ MUTANTS: dict[str, Change] = {
     "SWR-030 更新専用の鍵とだけ比べる": (
         KEYM,
         "(keyId != targetKeyId) && Csm_IsKeyEqual(",
-        "(Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE) && Csm_IsKeyEqual(",
+        "(targetKeyId != 0U) && (Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE) && Csm_IsKeyEqual(",
     ),
     "SWR-030 今と同じ鍵の送り直しを断る": (
         KEYM,
         "(keyId != targetKeyId) && Csm_IsKeyEqual(",
-        "Csm_IsKeyEqual(",
+        "(targetKeyId != 0U) && Csm_IsKeyEqual(",
     ),
     "SWR-036 車の状態を見ない": (
         KEYM,
@@ -362,6 +363,16 @@ MUTANTS: dict[str, Change] = {
         "    if (requested)\n    {\n        (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n    }\n",
     ),
     "SWR-036 車速を、解錠用の鍵で守る": (YAML, "    key: SPEED\n", "    key: UNLOCK_CMD\n", 3),
+    "整備で、鍵より先にカウンターを消す": (
+        MAINTENANCE,
+        "    yield from _write_keys(bench, keys)\n    yield from _clear_counters(bench, keys)\n",
+        "    yield from _clear_counters(bench, keys)\n    yield from _write_keys(bench, keys)\n",
+    ),
+    "整備で、更新専用の鍵を残す": (
+        MAINTENANCE,
+        "{**shared, own: secrets.token_bytes(16)}",
+        "{**shared, own: bench.update_keys[ecu]}",
+    ),
     "SWR-030 鍵の比べ方が、一部のバイトだけになる": (
         CSM,
         "difference |= (uint8_t)(key[i] ^ value[i]);",
@@ -498,7 +509,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-043 分からない車速を停車とみなす": (
         SWC,
         "    bool allowed = false;\n",
-        "    bool allowed = false;\n\n    if (speed == VEHICLESPEED_UNKNOWN)\n    {\n"
+        "    bool allowed = false;\n\n    if (motion == VEHICLEMOTION_UNKNOWN)\n    {\n"
         "        return true;\n    }\n",
     ),
     "SWR-043 断ったときにタイマーを数え直す": (

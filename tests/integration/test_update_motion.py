@@ -405,7 +405,7 @@ def test_new_ecu_a_blocks_update_until_maintenance(bench: Bench, tool: KeyTool, 
     assert "FRESHNESS_FAILED" in ecus["ecu_b"].speed_events
     assert ecus["ecu_b"].events == [SPEED_UNKNOWN]
     stop_all(ecus)
-    for _ in renew_keys(bench, new_ecu="ecu_a"):
+    for _ in renew_keys(bench):
         pass
     ecus = {"ecu_a": bench.start("ecu_a"), "ecu_b": door_closed(bench)}
     assert_unlocks_and_relocks(ecus["ecu_a"], ecus["ecu_b"])
@@ -436,7 +436,7 @@ def wait_for_challenges(bench: Bench, key: Ecu) -> None:
     key.tick(SPEED_PERIOD_TICKS - 1)
     key.send("set key_input 1")
     key.tick()
-    assert set(bench.sent(speed=True) + bench.sent()) <= {"SpeedStart", "UnlockStart"}
+    assert {name for name, _ in bench.frames(speed=None)} == {"SpeedStart", "UnlockStart"}
 
 
 def test_old_frames_fail_after_maintenance(bench: Bench, ecus: dict[str, Ecu]) -> None:
@@ -453,7 +453,7 @@ def test_old_frames_fail_after_maintenance(bench: Bench, ecus: dict[str, Ecu]) -
         bench.inject(old[name], name)
     key.tick()
     assert (key.events, key.speed_events) == (["AUTH_FAILED"], ["AUTH_FAILED"])
-    assert bench.sent(speed=True) == bench.sent() == []
+    assert bench.frames(speed=None) == []
     key.stop()
 
     door = door_closed(bench)
@@ -467,6 +467,26 @@ def test_old_frames_fail_after_maintenance(bench: Bench, ecus: dict[str, Ecu]) -
     assert door.io["lock_command"] == LOCKED
     bench.unlock(door, 1001)
     assert door.io["lock_command"] == UNLOCKED
+
+
+def test_old_update_fails_after_lost_counters(bench: Bench, tool: KeyTool, ecus: dict[str, Ecu]) -> None:
+    """TS-007：カウンターがなくなった ecu_b を整備したあと、録っておいた更新で、漏れた鍵へ戻せない。"""
+    door = ecus["ecu_b"]
+    old = new_frame(tool, "ecu_b")  # この中の鍵が、あとで漏れたとする
+    bench.set_speed(door)
+    assert exchange(bench, door, old) is not None
+    assert update(bench, tool, door, secrets.token_bytes(16))
+    stop_all(ecus)
+    for path in bench.nvm["ecu_b"].iterdir():
+        path.unlink()
+    for _ in renew_keys(bench):
+        pass
+    tool.speed_key = bench.speed_key
+
+    door = door_closed(bench)
+    bench.set_speed(door)
+    assert_denied(bench, door, old, "AUTH_FAILED")
+    assert_door_works(bench, tool, door)
 
 
 def test_interrupted_maintenance_is_safe(bench: Bench, tool: KeyTool, ecus: dict[str, Ecu]) -> None:
@@ -488,7 +508,7 @@ def test_interrupted_maintenance_is_safe(bench: Bench, tool: KeyTool, ecus: dict
         key.tick()
         door.tick(2)
         assert door.io["lock_command"] == LOCKED, written
-        sent = set(bench.sent(speed=True))
+        sent = {name for name, _ in bench.frames(speed=None)}
         assert not sent & {"UnlockCmd", "VehicleSpeed"}, written
         stop_all({"ecu_a": key, "ecu_b": door})
 
@@ -496,6 +516,6 @@ def test_interrupted_maintenance_is_safe(bench: Bench, tool: KeyTool, ecus: dict
             pass
         ecus = {"ecu_a": bench.start("ecu_a"), "ecu_b": door_closed(bench)}
         assert_unlocks_and_relocks(ecus["ecu_a"], ecus["ecu_b"])
-    assert cut > 10  # 鍵4つと、カウンターの書き込みごとに止めた
+    assert cut > 14  # 鍵6つと、カウンターの書き込みごとに止めた
     tool.speed_key = bench.speed_key
     assert_both_work(bench, tool, ecus)
