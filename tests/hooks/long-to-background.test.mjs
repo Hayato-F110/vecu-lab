@@ -44,9 +44,27 @@ describe("guard-long-foreground：長い命令を裏へ回す", () => {
       "uv run pytest\ngit commit -F tmp/m.txt",
       "gh pr checks 3 --watch && gh pr merge 3 --merge",
       "docker compose run --rm dev sh tools/check.sh && gh pr create --body-file tmp/b.md",
+      // 前に別の語が付く形・ほかの命令に渡す形（レビュー2回目）
+      "uv run pytest && timeout 60 git commit -m x",
+      "uv run pytest && ! git push",
+      "uv run pytest && git.exe commit -m x",
+      "uv run pytest; if git push; then echo ok; fi",
+      "uv run pytest && echo x.py | xargs git add",
+      "uv run pytest && cat <<EOF | git commit -F -\nx\nEOF",
+      'uv run pytest && bash -c "cd x; git commit -m x"',
+      'uv run pytest; echo "$(git push)"',
     ]) {
       for (const tool of ["Bash", "PowerShell"]) assert.deepEqual(run(tool, { command }), { status: 2, output: null }, command);
     }
+  });
+  test("止めるときは、結果で合格を確かめてからコミットするよう伝える", () => {
+    const input = { tool_name: "Bash", tool_input: { command: "uv run pytest && git commit -m x" } };
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), encoding: "utf8" });
+    assert.match(r.stderr, /結果のファイルを読んで合格を確かめて/);
+  });
+  test("裏で動かす指定を、わざと付けたものは通す（前から同じ）", () => {
+    const r = run("Bash", { command: "uv run pytest && git commit -m x", run_in_background: true });
+    assert.deepEqual(r, { status: 0, output: null });
   });
   test("読むだけの git・gh と、文章の中の言葉では止めずに、裏へ回す", () => {
     for (const command of [
@@ -55,6 +73,8 @@ describe("guard-long-foreground：長い命令を裏へ回す", () => {
       "gh pr checks 3 --watch",
       "gh run watch 5 && gh run view 5 --log-failed > tmp/l.txt",
       'uv run pytest -k "git commit"',
+      "uv run pytest -k git",
+      "uv run pytest > tmp/git.txt; cat docs/git.md",
     ]) {
       assert.equal(run("Bash", { command }).output?.updatedInput.run_in_background, true, command);
     }

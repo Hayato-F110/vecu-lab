@@ -2,10 +2,13 @@
 // 呼ぼうとしたら、止めずに、裏で動かす指定を足す（updatedInput。https://code.claude.com/docs/en/hooks ）。
 // 書き直しが要るものは止める：検査をパイプにつなぐ、sleep をくり返す待ち、終わらない docker compose up、
 // 状態を変える git・gh（コミットなど）と同じコマンドにあるもの。
+// 裏で動かす指定を初めから付けたものは、わざと選んだとみなして見ない（パイプの確かめを除く。前から同じ）。
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
+
+import { GIT_VALUES, nameOf, skipOptions, splitCommands } from "./guard-commit.mjs";
 
 const BLOCK = 2;
 
@@ -158,22 +161,36 @@ const SLEEP_LOOP = "sleep をくり返す待ち";
 
 // 状態を変える git・gh。長い命令と一緒に裏へ回すと、あとから、別のブランチや変わった中身でコミットされる。
 // 読むだけと分かるもののほかは、変えるものとみなす（止める側に倒す）
-const CHANGES_STATE = new RegExp(
-  String.raw`(?:^|[;&|({\n]|(?<!\S)(?:then|do|else)\s)\s*` +
-    PREFIX +
-    String.raw`(?:git\s+(?!(?:status|log|diff|show|rev-parse|ls-files|merge-base|describe)(?![\w-]))` +
-    String.raw`|gh\s+(?!(?:pr\s+(?:checks|view|list|diff|status)|run\s+(?:view|watch|list|download))(?![\w-])))`,
-);
+const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "merge-base", "describe"]);
+const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
+const SHELLS = new Set(["sh", "bash", "zsh", "pwsh", "powershell", "eval"]);
+
+/** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても見つけるよう、命令の中のどの語でも見る */
+const changesState = (command, tool) => {
+  const { list, nested } = splitCommands(command, tool);
+  return [...list, ...nested].some(({ words }) => {
+    const names = words.map(nameOf);
+    // sh -c "…" に渡す文は、中の命令も見る
+    if (names.some((n) => SHELLS.has(n)) && words.some((w) => /\s/.test(w) && changesState(w, tool))) return true;
+    return names.some((n, i) => {
+      if (n === "git") {
+        const sub = skipOptions(words.slice(i + 1), GIT_VALUES)[0];
+        return sub !== undefined && !READ_GIT.has(sub);
+      }
+      return n === "gh" && words[i + 1] !== undefined && !READ_GH.test(words.slice(i + 1, i + 3).join(" "));
+    });
+  });
+};
 
 /** 裏へ回さずに止める理由と直し方（文字列）か、裏へ回してよければ null */
-const findBlockReason = (command, reason) => {
+const findBlockReason = (command, reason, tool) => {
   const code = normalize(command);
   if (reason === SLEEP_LOOP) return `${reason} は長い処理です。run_in_background: true で裏で動かしてください`;
   if (COMPOSE_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
-  if (CHANGES_STATE.test(code))
+  if (changesState(command, tool))
     return (
       `${reason} は長い処理で、同じコマンドに、状態を変える git・gh があります。裏へ回すと、あとから、変わった中身や別のブランチで動きます。` +
-      "長い処理だけを先に流し、結果を見てから、git・gh を別に呼んでください"
+      "長い処理だけを先に流し、終わったら結果のファイルを読んで合格を確かめてから、git・gh を別に呼んでください"
     );
   return null;
 };
@@ -212,7 +229,7 @@ const main = async () => {
   const next =
     "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
     "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
-  const block = findBlockReason(input.tool_input.command, reason);
+  const block = findBlockReason(input.tool_input.command, reason, input.tool_name);
   if (block !== null) {
     process.stderr.write(`止めました：${block}。${next}\n`);
     process.exit(BLOCK);
