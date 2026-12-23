@@ -112,6 +112,10 @@ add_dependencies(test_smart_unlock_20ms generate)
 target_include_directories(test_smart_unlock_20ms PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 
+add_executable(test_speed_sender tests/unit/test_speed_sender.c)
+add_dependencies(test_speed_sender generate)
+target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)
+
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
 add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
@@ -132,7 +136,8 @@ add_executable(test_rte tests/unit/test_rte.c ${GENERATED}/ecu_b/Rte.c)
 add_dependencies(test_rte generate)
 target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
 
-foreach(name test_smart_unlock test_smart_unlock_20ms test_nvm test_secpdu test_challenge test_keym test_rte)
+foreach(name test_smart_unlock test_smart_unlock_20ms test_speed_sender test_nvm test_secpdu test_challenge test_keym
+        test_rte)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

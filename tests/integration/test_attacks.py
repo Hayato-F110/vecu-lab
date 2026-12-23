@@ -26,10 +26,14 @@ def test_replay(bench: Bench, door: Ecu) -> None:
     """TS-001：録っておいた解錠のフレームを、再ロックのあとに流す。"""
     frame = protect(bench.key, 1, challenge=bench.request_challenge(door))
     bench.inject(frame)
-    door.tick(1001)
+    door.tick()
+    assert door.io["lock_command"] == UNLOCKED  # 正規のときは、このフレームで解錠した
+    door.tick(1000)
     assert door.io["lock_command"] == LOCKED
+    bench.send_speed(door)  # 停車中。車速のために断られたのではないことを見る
     bench.inject(frame)
     assert_rejected(door, "FRESHNESS_FAILED")
+    assert door.denials == []
     assert_still_accepts_valid(bench, door)
 
 
@@ -42,6 +46,7 @@ def test_replay_after_ecu_restart(bench: Bench, door: Ecu) -> None:
     door.kill()
     restarted = bench.start("ecu_b")
     restarted.send("set door_state 0")
+    bench.send_speed(restarted)
     bench.inject(frame)
     assert_rejected(restarted, "FRESHNESS_FAILED")
     assert_still_accepts_valid(bench, restarted)
@@ -51,8 +56,9 @@ def test_replay_does_not_extend_timer(bench: Bench, door: Ecu) -> None:
     """TS-001：解錠中の再送で、10秒を延ばせない。"""
     frame = protect(bench.key, 1, challenge=bench.request_challenge(door))
     bench.inject(frame)
-    door.tick(901)
+    door.tick(900)
     assert door.io["lock_command"] == UNLOCKED
+    bench.send_speed(door)
     bench.inject(frame)
     door.tick(100)
     assert door.io["lock_command"] == LOCKED

@@ -3,7 +3,7 @@
 import time
 
 import pytest
-from conftest import START_PAYLOAD, UNLOCK_PAYLOAD, Bench, Ecu, press_and_unlock, unprotect
+from conftest import START_PAYLOAD, UNLOCK_PAYLOAD, Bench, Ecu, press_and_unlock, share_speed, unprotect
 from cryptography.exceptions import InvalidTag
 
 LOCKED, UNLOCKED = 0, 1
@@ -66,6 +66,7 @@ def test_invalid_door_value_becomes_unknown(bench: Bench, door: Ecu, value: str)
 def test_key_input_is_not_erased_by_following_none(bench: Bench, door: Ecu) -> None:
     """SWR-001：同じ周期に「操作なし」が続いても、キーの操作は消えない。"""
     ecu_a = bench.start("ecu_a")
+    share_speed(ecu_a, door)
     ecu_a.send("set key_input 1")
     ecu_a.send("set key_input 0")
     ecu_a.tick()
@@ -157,6 +158,8 @@ def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
     ecu_a = bench.start("ecu_a", manual=False)
     ecu_b.send("set door_state 0")
     ecu_b.wait_for("io lock_command 0")
+    ecu_a.send("set vehicle_speed 0")
+    time.sleep(0.5)  # 200 ms ごとに送る車速が届くまで
     ecu_a.send("set key_input 1")
     ecu_b.wait_for("io lock_command 1")
     start = time.monotonic()

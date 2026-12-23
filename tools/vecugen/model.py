@@ -91,6 +91,15 @@ def check(config: Config) -> list[str]:
     problems += _duplicates("data_id", (m["data_id"] for m in config["messages"]))
     for t in config["types"]:
         problems += _duplicates(f"型 {t['name']} の値", t["values"].values())
+        if "range" in t:
+            low, high = t["range"]["min"], t["range"]["max"]
+            if low > high:
+                problems.append(f"型 {t['name']} の range：min が max より大きい")
+            problems += [
+                f"型 {t['name']}：{name} の値 {value} が range と重なる"
+                for name, value in t["values"].items()
+                if low <= value <= high
+            ]
 
     problems += [f"externals の {e} が ECU と重なる" for e in externals if e in ecus]
     for m in config["messages"]:
@@ -142,6 +151,8 @@ def check(config: Config) -> list[str]:
                 ]
             for port in swc["ports"]:
                 problems += _check_port(f"{where}.{port['name']}", ecu_name, port, types, messages)
+                if "max_age_ms" in port:
+                    problems += _check_max_age(f"{where}.{port['name']}", port, types, swc["runnables"])
     return problems
 
 
@@ -253,6 +264,24 @@ def _check_bsw_only(config: Config) -> list[str]:
         f"メッセージ {m['name']}：信号がない（信号なしは、challenge・key_update で使うメッセージだけ）"
         for m in config["messages"]
         if not m["signals"] and m["name"] not in used
+    ]
+    return problems
+
+
+def _check_max_age(where: str, port: Config, types: Config, runnables: list[Config]) -> list[str]:
+    """受け取ってから時間がたった値を「分からない」にする口。AUTOSAR の aliveTimeout に当たる。"""
+    problems = []
+    if (port["direction"], port["kind"]) != ("in", "state") or "signal" not in port:
+        problems.append(f"{where}：max_age_ms は、CAN から状態を受ける口だけに書く")
+    if port["type"] in types and "UNKNOWN" not in types[port["type"]]["values"]:
+        problems.append(f"{where}：max_age_ms を書く口の型 {port['type']} に UNKNOWN が要る")
+    if port.get("initial") != "UNKNOWN":
+        # 一度も受け取っていないのに、受け取ったことになってしまう
+        problems.append(f"{where}：max_age_ms を書く口の initial は UNKNOWN にする")
+    problems += [
+        f"{where}：max_age_ms が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
+        for r in runnables
+        if port["max_age_ms"] % r["period_ms"] != 0
     ]
     return problems
 

@@ -16,7 +16,13 @@ static bool IsValid_{{ t.name }}(uint8_t value)
             valid = true;
             break;
         default:
+{% if t.range is not defined %}
             valid = false;
+{% elif t.range.min == 0 %}
+            valid = (value <= {{ t.range.max }}U);
+{% else %}
+            valid = (value >= {{ t.range.min }}U) && (value <= {{ t.range.max }}U);
+{% endif %}
             break;
     }
     return valid;
@@ -29,6 +35,9 @@ static {{ p.type }}_t Buffer_{{ p.id }};
 static bool Fresh_{{ p.id }} = false;
 {% else %}
 static {{ p.type }}_t Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+{% if p.max_age_ticks is defined %}
+static uint32_t ReceivedTick_{{ p.id }} = 0U;
+{% endif %}
 {% endif %}
 {% endfor %}
 
@@ -50,6 +59,13 @@ Std_ReturnType Rte_Receive_{{ p.id }}({{ p.type }}_t *value)
 {% elif p.direction == "in" %}
 Std_ReturnType Rte_Read_{{ p.id }}({{ p.type }}_t *value)
 {
+{% if p.max_age_ticks is defined %}
+    if ((Os_GetTick() - ReceivedTick_{{ p.id }}) >= {{ p.max_age_ticks }}U)
+    {
+        /* 古い値を信じ続けない。書き換えておくので、時計が一周しても生き返らない */
+        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+    }
+{% endif %}
     *value = Buffer_{{ p.id }};
     return E_OK;
 }
@@ -87,6 +103,9 @@ Std_ReturnType Rte_{{ "Send" if p.kind == "event" else "Write" }}_{{ p.id }}({{ 
             }
 {% else %}
             Buffer_{{ p.id }} = {{ value }};
+{% if p.max_age_ticks is defined %}
+            ReceivedTick_{{ p.id }} = Os_GetTick();
+{% endif %}
 {% if p.kind == "event" %}
             Fresh_{{ p.id }} = true;
 {% endif %}
