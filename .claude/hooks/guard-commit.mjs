@@ -186,7 +186,7 @@ const WRAPPERS = new Map([
 ]);
 
 /** 指定（-x・--xx。値を取るものは値も）を飛ばした残り */
-const skipOptions = (words, withValue) => {
+export const skipOptions = (words, withValue) => {
   let i = 0;
   while ((words[i] ?? "").startsWith("-")) i += withValue.includes(words[i]) ? 2 : 1;
   return words.slice(i);
@@ -206,7 +206,7 @@ const bare = (words) => {
   }
 };
 
-const nameOf = (word) =>
+export const nameOf = (word) =>
   String(word ?? "")
     .replace(/\\/g, "/")
     .split("/")
@@ -214,10 +214,13 @@ const nameOf = (word) =>
     .toLowerCase()
     .replace(/\.(exe|cmd)$/, "");
 
+/** git の、サブコマンドの前に置く、値を取る指定 */
+export const GIT_VALUES = ["-C", "-c", "--git-dir", "--work-tree"];
+
 /** git の命令なら、サブコマンドから後ろの語。違えば null */
 const gitArgs = (words) => {
   const w = bare(words);
-  return nameOf(w[0]) === "git" ? skipOptions(w.slice(1), ["-C", "-c", "--git-dir", "--work-tree"]) : null;
+  return nameOf(w[0]) === "git" ? skipOptions(w.slice(1), GIT_VALUES) : null;
 };
 
 const UV_VALUES = ["--with", "--group", "--extra", "--directory", "--project", "--env-file", "--package", "--from", "-p", "--python"];

@@ -9,7 +9,7 @@ argument-hint: "[確認だけ]"
 1日の作業を始めます。次の順で進めてください。
 
 1. `date` で今日の日付と時刻を確かめる（記憶や推測で書かない）
-2. 読む：`docs/handoff.md`（最初に）、`CLAUDE.md`、最新の `docs/devlog/YYYY-MM-DD.md`、`docs/standard/README.md`
+2. 読む：`docs/handoff.md`（最初に）、最新の `docs/devlog/YYYY-MM-DD.md`、`docs/standard/README.md`
 3. `git status`・`git branch -a`・`gh pr list` で、作業中のブランチと未マージの PR を確かめる。`.claude/agent-reports/` に 48 時間の中のサブエージェントの報告があれば一覧にし、引き継ぎに「受け取れていない」とある報告がないか確かめる
 4. Jira で、今のスプリントの課題の状態を確かめる（`searchJiraIssuesUsingJql`、`project = <キー> AND sprint in openSprints()`。キーは `.claude/hooks/project.json`）。**0件なら、未開始のスプリントも調べる**（`sprint in futureSprints()`。スプリントの欄は `customfield_10020` を指定し、応答の `customFields` の中にある。開始前のスプリントを「ない」と言い切らないため）。未開始なら、開始をオーナーに頼む（Claude からは開始できない）。引き継ぎと違う点があれば知らせる。スプリントの日付は Jira から読む（引き継ぎの日付は古いことがある）。**完了していない課題は、説明（`description`）とリンク（`issuelinks`）とコメント（`comment`）も全部読む**（`fields` に `summary`・`status`・`duedate`・`description`・`issuelinks`・`comment` を指定する。続きのページがあれば最後まで読む。コメントが切れていれば `listJiraIssueComments` で読む）。「一緒に進める課題」「先に終える課題」「始める前に見直すこと」と、コメントにあるオーナーの決定（足した完了条件・決めた進め方）を、7 の作業の順番と完了の見込みに使う（状態だけでは、一緒に進める課題や順番の条件が見えないため。途中のオーナーの決定は、説明でなくコメントに書いてあることがあるため）
 5. Docker Desktop が動いているか（`docker info`）を確かめる。止まっていれば `docker desktop start` で起動する
