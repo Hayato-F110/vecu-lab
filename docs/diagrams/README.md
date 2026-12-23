@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図30個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図31個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -48,3 +48,4 @@
 | [counter-order.mmd](counter-order.mmd) | カウンターを保存する順番 | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |
 | [relock-guard.mmd](relock-guard.mmd) | 自動で施錠するときのドアの条件 | 流れ図 | [design/safety-and-faults.md](../design/safety-and-faults.md) |
 | [manual-tick.mmd](manual-tick.mmd) | 周期を進める2つの方法 | 流れ図 | [design/build-and-test.md](../design/build-and-test.md) |
+| [same-key-check.mmd](same-key-check.mmd) | 起動のときに、同じ値の鍵がないかを確かめる順番 | 流れ図 | [test-plans/DTE-29.md](../test-plans/DTE-29.md) |
