@@ -72,7 +72,7 @@ result = NvM_WriteCounter(message->dataId, current + COUNTER_RESERVE);
 **判断**：認証 → 保存 → RAM のカウンターを進める → SWC に渡す、の順にする。保存できなければ断る。
 
 ```c
-else if (NvM_WriteCounter(message->dataId, counter) != E_OK)
+if (NvM_WriteCounter(message->dataId, counter) != E_OK)
 {
     Dem_Report("NVM_WRITE_FAILED", message->name);
 }
@@ -83,7 +83,7 @@ else
 
 **採らなかったら**：
 
-- 保存しないと：攻撃者が解錠のフレームを録っておき、`ecu_b` の電源を入れ直してから流すと、カウンターが昔の値に戻っているので解錠される
+- 保存しないと：`ecu_b` の電源を入れ直すとカウンターが昔の値に戻り、録っておいたフレームが「新しい」とみなされる。今は、解錠の要求は問い（DD-007）でも断るので、二重の守りになっている。問いを使わないメッセージと、開始の合図（UnlockStart）を守るのは、この保存だけ
 - 認証の前に進めると：鍵を持たない攻撃者が、とても大きなカウンターの偽フレームを1つ流すだけで、正規のキーがずっと「古い」と断られる
 
 **落ちるテスト**：前者は `test_replay_after_ecu_restart`、後者は `test_fake_large_counter_does_not_lock_out`。

@@ -1,6 +1,6 @@
 # DTE-13 テストの一覧：止めておいた解錠のフレームを、あとで流す攻撃を防ぐ
 
-状態：2026-12-23 にオーナーが承認した。関係する要求：[02-requirements.md](../standard/02-requirements.md) の SWR-001・SWR-002・SWR-010〜SWR-018 と、下の新しい要求。
+状態：2026-12-23 にオーナーが承認した。作るときに、#16・#20・#22・#23 は同じ形のテストなので、攻撃の種類を並べた `test_start_attacks`・`test_challenge_attacks` にまとめた（確かめる中身は変えていない）。関係する要求：[02-requirements.md](../standard/02-requirements.md) の SWR-001・SWR-002・SWR-010〜SWR-018 と、下の新しい要求。
 
 ## 足す要求（案。承認のあと 02 に移す）
 
@@ -46,7 +46,7 @@
 | 13 | 止めておいた開始の合図をあとで流し、`ecu_b` に問いを出させても、`ecu_a` は答えない | 結合 `test_held_start_does_not_make_ecu_a_answer` | — |
 | 14 | 答える時間の境目：190 ms は答え、200 ms は答えない | 単体 `SWR022_answers_only_within_timeout` | — |
 | 15 | 1回の操作に、正しい問いが2つ届いても、答えは1回だけ | 単体 `SWR022_answers_once` | — |
-| 16 | 待つ間に改ざん・偽の問いが届いても、**同じ操作のまま**本物の問いに答える | 結合 `test_forged_challenge_does_not_cancel_press` | 止めておいた古い本物の問いを先に流すと、その操作は失敗する（妨害だけ。残るリスク） |
+| 16 | 待つ間に改ざん・偽の問いが届いても、**同じ操作のまま**本物の問いに答える | 結合 `test_challenge_attacks`（断ったあと、同じ操作のまま解錠する） | 止めておいた古い本物の問いを先に流すと、その操作は失敗する（妨害だけ。残るリスク） |
 | 17 | 問いが届かなければ、190 ms では記録せず、200 ms で1回だけ記録する。あとの操作は普通に解錠できる | 単体 `SWR023_gives_up_once_at_timeout`、結合 `test_no_challenge_gives_up_and_recovers` | — |
 | 18 | 待つ間の2回目の操作で、開始の合図を送り直し、200 ms を数え直す | 単体 `SWR023_second_press_restarts` | — |
 | 19 | 2つの ECU をつなぎ、キー操作1回で解錠し、10秒で再ロックする | 結合 `test_key_press_unlocks_door_and_relocks_after_10s`（今ある。往復の分だけ周期を進める） | — |
@@ -55,10 +55,10 @@
 
 | # | 攻撃 | UnlockStart（`ecu_b` が受ける）：問いを送らない | UnlockChallenge（`ecu_a` が受ける）：答えない |
 | --- | --- | --- | --- |
-| 20 | 改ざん（カウンター・暗号文・タグの各1ビット） | `test_start_tampering` | `test_challenge_tampering` |
+| 20 | 改ざん（カウンター・暗号文・タグの各1ビット） | `test_start_attacks` | `test_challenge_attacks` |
 | 21 | 再送 | `test_start_replay` | `test_challenge_replay`（キー操作の直後に流す） |
-| 22 | 長さ違い（0・8・24・48・64 バイト） | `test_start_wrong_length` | `test_challenge_wrong_length` |
-| 23 | 鍵を知らないなりすまし | `test_start_spoofing` | `test_challenge_spoofing` |
+| 22 | 長さ違い（0・8・24・48・64 バイト） | `test_start_attacks` | `test_challenge_attacks` |
+| 23 | 鍵を知らないなりすまし | `test_start_attacks` | `test_challenge_attacks` |
 | 24 | 認証に通るが、中身が決まりと違う（全部 0 でない） | `test_start_undefined_payload` | なし（どの 8 バイトも正しい問い） |
 
 古い応答は #1〜#6。
@@ -74,8 +74,8 @@
 
 | # | 確かめること | テスト |
 | --- | --- | --- |
-| 25 | `challenge` の書き方の誤りを断る：ないメッセージ、送り手・受け手の向き、受け手が2つ以上、中身が 8 バイトでない、2つのメッセージで使い回す、時間が周期の倍数でない | `test_challenge_errors`（1つずつ） |
-| 26 | 信号のないメッセージは、`challenge` から使われるときだけ書ける | `test_message_without_signals` |
+| 25 | `challenge` の書き方の誤りを断る：ないメッセージ、送り手・受け手の向き、受け手が2つ以上、中身が 8 バイトでない、2つのメッセージで使い回す、時間が周期の倍数でない | `test_broken_config_is_rejected` の `BROKEN_CHALLENGE`（1つずつ） |
+| 26 | 信号のないメッセージは、`challenge` から使われるときだけ書ける | 同上（「使われない、信号のないメッセージ」）、`test_challenge_reaches_c_code` |
 
 ## 守りを外すと落ちるか（完了条件3。`tests/mutation/mutate.py` に足す）
 

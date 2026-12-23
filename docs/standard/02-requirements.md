@@ -8,13 +8,13 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 
 ```mermaid
 flowchart LR
-    y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019"]:::main
+    y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019・023"]:::main
     y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005"]:::main
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
-    y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018"]:::main
+    y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
-    w5 --> t2["tests/unit/ と<br/>test_attacks.py"]:::ok
+    w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -29,14 +29,14 @@ flowchart LR
 | SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する | 同上、`test_relocks_after_10s_in_real_time` |
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed` |
-| SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py` の全部 |
+| SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
 
 ## ソフトウェアの要求：SWC（SWR-001〜）
 
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
-| SWR-001 | `KeyReceiver` は、キーの操作1回につき、解錠の要求を1回送る。同じ周期に「要求なし」が続いても、操作を失わない | SYS-001 | `test_key_press_unlocks_door_and_relocks_after_10s`、`test_key_input_is_not_erased_by_following_none` |
-| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、どの状態でも解錠する | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`test_request_is_not_erased_by_following_none` |
+| SWR-001 | `KeyReceiver` は、キーの操作1回につき、解錠の手順（SWR-020〜023）を1回始める。同じ周期に「要求なし」が続いても、操作を失わない | SYS-001 | `test_key_press_unlocks_door_and_relocks_after_10s`、`test_key_input_is_not_erased_by_following_none` |
+| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、どの状態でも解錠する | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` |
 | SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない | SYS-002 | `SWR003_*` |
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` |
 | SWR-005 | 解錠中に正当な要求が来たら、10秒を最初から数える | SYS-002 | `SWR005_*` |
@@ -81,11 +81,12 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TB
-    f["届いたフレーム"] --> g1["① 長さ：32 バイトか"]:::main -->|合う| g2["② 新しさ：前より大きいか<br/>（比べるだけ）"]:::main
-    g2 -->|新しい| g3["③ 認証：タグが合うか"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
-    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す"]:::ok
-    g1 & g2 & g3 & g4 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
-    g5 -->|断る| n2["錠とタイマーは変えず<br/>理由を記録<br/>（カウンターは進んでいる）"]:::ng
+    f["届いたフレーム"] --> g1["① 長さ：32 バイトか"]:::main -->|合う| g2["② 新しさ：番号が前より大きいか<br/>解錠の要求は、有効な問いもあるか<br/>（比べるだけ）"]:::main
+    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求は、問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
+    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ）"]:::ok
+    g1 & g2 & g3 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
+    g4 -->|断る| n3["錠・タイマー・カウンターは<br/>変えず、理由を記録<br/>（問いは使い終わり）"]:::ng
+    g5 -->|断る| n2["錠とタイマーは変えず<br/>理由を記録<br/>（カウンターは進み、<br/>問いは使い終わり）"]:::ng
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
@@ -99,21 +100,33 @@ flowchart TB
 | SWR-012 | 最後に受け入れたカウンター以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。保存できない・壊れている・保存先のフォルダがないときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start` |
 | SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う場合を含む） | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
-| SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る | SYS-005 | `SWR015_*`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
+| SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart）は、中身が全部 0 でなければ断り、問いを出さない | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
 | SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` |
 | SWR-017 | 鍵がない・長さが違うときは起動しない | SYS-005 | `test_missing_or_wrong_size_key_stops_start` |
-| SWR-018 | 断った理由を、出来事として記録する | SYS-005 | `test_attacks.py`（各テストの `events`） |
+| SWR-018 | 断った理由を、出来事として記録する | SYS-005 | `test_attacks.py`・`test_challenge.py`（各テストの `events`） |
 | SWR-019 | CAN の口が止まった・消えたら、続く間に1回だけ記録し、戻ったら受信を再開する | SYS-001 | `test_reports_and_recovers_when_can_goes_down`、`test_reopens_when_can_interface_is_recreated` |
+| SWR-020 | `ecu_b` は、認証に通った開始の合図（UnlockStart）を受けるたびに、予測できない 8 バイトの値（問い）を新しく作って送る。前の問いは無効にする。乱数を作れない・問いを送れないときは記録し、有効な問いがない状態にする。断った開始の合図では、前の問いを変えない | SYS-005 | `SWR020_*`、`test_challenges_differ`、`test_rejected_start_keeps_challenge`、`test_start_*` |
+| SWR-021 | `ecu_b` は、有効な問いがあり、その問いを認証の計算に含めた解錠の要求だけを受け入れる。問いは、送ってから 200 ms の間だけ有効で（200 ms ちょうどは無効）、認証に通った要求1回で使い終わる（保存や値の範囲で断ったときも）。認証に通る前に断った要求では、問いを変えない。電源を入れ直すと無効になる | SYS-005 | `SWR021_*`、`test_held_frame_*`、`test_old_response_is_rejected_under_new_challenge`、`test_command_without_challenge`、`test_challenge_window_is_200ms` |
+| SWR-022 | `ecu_a` は、自分のキー操作から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` |
+| SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` |
 
-### フレームの形（UnlockCmd、CAN ID 0x120、32 バイト）
+### フレームの形（3つのメッセージとも 32 バイト）
+
+| メッセージ | CAN ID・data_id | 向き | 中身（8 バイト。暗号化する） | 暗号化しないが認証するデータ |
+| --- | --- | --- | --- | --- |
+| UnlockStart | 0x121 | `ecu_a` → `ecu_b` | 全部 0 | CAN ID（4）‖ data_id（2） |
+| UnlockChallenge | 0x122 | `ecu_b` → `ecu_a` | 問い | CAN ID（4）‖ data_id（2） |
+| UnlockCmd | 0x120 | `ecu_a` → `ecu_b` | 0 バイト目が要求（1 = 解錠）、残りは 0 | CAN ID（4）‖ data_id（2）‖ 問い（8） |
+
+UnlockCmd では、問いを送らない。両方の ECU が知っているので、認証の計算にだけ入れる。下の図は、問いを入れる前の共通の部分。
 
 ![32 バイトのフレーム。カウンター8、暗号文8、認証タグ16 の順。CAN ID と番号（data_id）、カウンター、暗号文を同じ鍵で計算して、認証タグを作る](../images/secured-frame.png)
 
 | 位置 | 長さ | 中身 |
 | --- | --- | --- |
 | 0 | 8 | カウンター（ビッグエンディアン、1 から） |
-| 8 | 8 | 暗号文（中身の 0 バイト目が要求。1 = 解錠、残りは 0） |
+| 8 | 8 | 暗号文 |
 | 16 | 16 | 認証タグ |
 
 - nonce（12 バイト）＝ data_id（2）‖ 0（2）‖ カウンター（8）
-- 暗号化しないが認証するデータ（6 バイト）＝ CAN ID（4）‖ data_id（2）。どれもビッグエンディアン
+- 数は、どれもビッグエンディアン。問いは、8 バイトをそのままの順で使う

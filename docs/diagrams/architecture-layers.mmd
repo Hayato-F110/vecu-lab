@@ -5,7 +5,8 @@ flowchart TB
     end
     rte["RTE：生成したつなぎ<br/>口と、値の範囲<br/>の確かめ"]:::ok
     subgraph L3["BSW：基本ソフト"]
-        sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
+        sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵と乱数の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
+        sec <--> cha["Challenge<br/>問いの管理"]:::warn
         sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
         sec --> nvm["NvM<br/>カウンターの保存"]
         other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
