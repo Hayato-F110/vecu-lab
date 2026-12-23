@@ -1,0 +1,14 @@
+# tools/audit_native.py が赤にしない脆弱性の一覧。
+# 1件ごとに、番号（id）・理由（reason）・期限（expires）を書く。1つでも欠けると赤になる。
+# 期限は180日先まで。期限の日（UTC）からは除外されず、また赤になる。そのときに、理由が今も正しいかを見直す。
+# 下の2件の理由（関数が入っていないこと）は、tests/ci/test_audit_native.py が作ったライブラリで毎回見る。
+
+[[ignore]]
+id = "OSV-2022-842"
+reason = "Ed448 の署名の処理。このビルドは Ed448 を入れていない（libwolfssl.a に ed448 の関数が0個。2026-12-23 に nm で確認）"
+expires = 2027-03-31
+
+[[ignore]]
+id = "OSV-2023-107"
+reason = "OCSP（証明書の失効の確認）の応答の読み取り。暗号の計算だけのビルドで、入れていない（DecodeBasicOcspResponse が0個。2026-12-23 に nm で確認）"
+expires = 2027-03-31

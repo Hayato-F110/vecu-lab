@@ -34,6 +34,7 @@ flowchart LR
 | cppcheck | 誤りになりやすい書き方 | `tools/check.sh` |
 | cppcheck の MISRA の追加機能 | MISRA C:2012 の一部 | `tools/check.sh` |
 | `tools/fuzz.sh`（libFuzzer。でたらめな入力を大量に入れる） | **人が思いつかなかった入力**での異常終了と、守りの決まりの違反 | 短い版は `tools/check.sh`（種と件数が固定で、毎回同じ結果）。長い版は、受信の処理を変えたとき |
+| `audit.yml`（OSV・Trivy・`uv audit`） | 使っている部品に、**あとから公開された脆弱性** | 毎週と PR のとき。マージの条件にはしない |
 | `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき |
 | `tools/coverage.sh`（gcovr） | **テストが一度も通っていない行と分岐** | テストを足したとき。CI では毎回、実行の画面の「Summary」に出る |
 

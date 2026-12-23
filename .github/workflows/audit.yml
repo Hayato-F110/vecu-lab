@@ -1,0 +1,74 @@
+# 使っている部品に、公開された脆弱性がないかを調べる。赤になったときの手順は README.md「部品の脆弱性を調べる」。
+# マージの条件にはしない（新しい脆弱性が公開されただけで、関係のない PR が止まらないように）。
+# 中身は tests/ci/test_audit_workflow.py が見張る。変えるときは、テストも一緒に直す。
+name: audit
+
+on:
+  pull_request: # PR を出した・更新したとき
+  schedule: # 変更がなくても、新しく公開された脆弱性に気づくため週1回
+    - cron: "47 17 * * 3" # 水曜 17:47（毎時0分の近くは混んで遅れやすい）
+      timezone: "Asia/Tokyo" # 日本時間で（既定は UTC）
+  workflow_dispatch: # 手で起動する
+
+permissions:
+  contents: read # リポジトリを読むだけ。ほかの権限は全部なし
+
+concurrency:
+  # 同じ PR の古い実行は止める。週1回と手での起動は、1回ごとに別の組にして止めない
+  group: audit-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # 途中（パイプの前）の失敗も失敗にする
+
+# 3つのジョブは互いに頼らない。1つが赤でも、残りは最後まで調べる
+jobs:
+  python: # uv.lock の部品（開発用も含む）。1件でもあれば赤
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # 取り出しに使った認証の情報を、あとの手順に残さない
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0" # docker/Dockerfile と同じ版。上げるときは、下のハッシュも直す
+          # setup-uv が、まだこの版のハッシュを知らないので、公式の配布のページの値を書く
+          checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+          python-version: "3.13"
+          enable-cache: false # 前の実行の保存物を使わない
+          require-checksums: true # 取ってきた uv が、ハッシュと合わなければ失敗にする
+      - name: Python の部品
+        run: uv audit --locked
+
+  native: # git から取る wolfSSL・Unity。除外の一覧（tools/audit_ignore.toml）にないものが1件でもあれば赤
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: wolfSSL と Unity
+        run: python3 tools/audit_native.py
+
+  image: # 開発用のイメージの中の部品（apt で入れた道具など）。直した版がある HIGH 以上があれば赤
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GitHub 用の部品（trivy-action）は使わない。2026年3月に、札が悪いものへ差し替えられたため（GHSA-69fq-xp46-6x23）。
+      # 実行ファイルを直に取り、決めた SHA-256 と合わなければ止める。版を上げるときは、版と SHA-256 を一緒に直す
+      - name: Trivy を入れる（v0.77.0）
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/trivy"
+          tar -xzf trivy.tar.gz -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
+      - name: 道具のイメージを作る
+        run: docker compose build dev
+      - name: イメージの中の部品
+        run: sh tools/audit_image.sh vecu-lab-dev

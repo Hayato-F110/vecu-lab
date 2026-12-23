@@ -25,6 +25,9 @@ CSM = "bsw/csm/Csm.c"
 CANIF = "bsw/platform/CanIf.c"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 RTE = "tools/vecugen/templates/Rte.c.j2"
+AUDIT = "tools/audit_native.py"
+AUDIT_IMAGE = "tools/audit_image.sh"
+AUDIT_YML = ".github/workflows/audit.yml"
 
 # 守りの名前 → （ファイル、元の文、外した文）
 MUTANTS: dict[str, tuple[str, str, str]] = {
@@ -398,6 +401,56 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
     ),
 }
 
+# 部品の脆弱性の検査を弱める。tests/ci が落ちれば OK。番号は docs/test-plans/DTE-16.md の A-1〜A-8
+AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
+    "A-4 調べられなくても緑にする": (AUDIT, "        return 2\n", "        return 0\n"),
+    "A-4 知らない形の答えを0件とみなす": (
+        AUDIT,
+        'or not set(answer) <= {"vulns", "next_page_token"}',
+        "",
+    ),
+    "A-4 1ページ目だけを読む": (AUDIT, "        if not token:\n", "        if True:\n"),
+    "A-4 イメージの部品が0個でも進む": (AUDIT_IMAGE, "if packages == 0:", "if False:"),
+    "A-4 赤を握りつぶす": (AUDIT_YML, "run: uv audit --locked", "run: uv audit --locked || true"),
+    "A-4 イメージの赤を緑にする": (AUDIT_IMAGE, " --exit-code 1", ""),
+    "A-5 古い版の答えを、件数だけで見る": (
+        AUDIT,
+        "if KNOWN_CVE not in ask(KNOWN_BAD):",
+        "if not ask(KNOWN_BAD):",
+    ),
+    "A-6 期限の当日だけ赤にする": (AUDIT, "today < expires", "today != expires"),
+    "A-6 期限の当日も除外する": (AUDIT, "today < expires", "today <= expires"),
+    "A-6 1件でも除外があれば全部通す": (
+        AUDIT,
+        "ignores.get(vulnerability)",
+        "max(ignores.values(), default=None)",
+    ),
+    "A-6 空の理由を受け入れる": (AUDIT, "for value in (name, reason)", "for value in (name,)"),
+    "A-7 git clone のほかの取り方を見ない": (AUDIT, "if OTHER_WAYS.search(line):", "if False:"),
+    "A-7 読めない git clone を飛ばす": (AUDIT, "if len(clones) != len(", "if len(clones) > len("),
+    "A-1 週1回の実行を途中で止める": (
+        AUDIT_YML,
+        "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+        "cancel-in-progress: true",
+    ),
+    "A-6 ずっと先の期限を受け入れる": (AUDIT, "MAX_IGNORE_DAYS = 180", "MAX_IGNORE_DAYS = 9999999"),
+    "A-7 失敗しても進む確かめを信じる": (AUDIT, "if clones and re.search(", "if False and re.search("),
+    "A-7 字下げした ADD を見ない": (AUDIT, r"^\s*(?:ONBUILD", r"^(?:ONBUILD"),
+    "A-7 指定の付いた git fetch を見ない": (AUDIT, r"\bgit\b[^&|;]*\s(?:fetch", r"\bgit (?:fetch"),
+    "A-8 uv のハッシュを確かめない": (AUDIT_YML, "require-checksums: true", "require-checksums: false"),
+    "A-7 git clone の知らない指定を受け入れる": (
+        AUDIT,
+        r"(?:--(?:depth|branch) \S+ )*",
+        r"(?:-\S+ (?:[\w.=-]+ )?)*",
+    ),
+    "A-7 最初の部品だけを聞く": (
+        AUDIT,
+        "found = {name: ask(commit) for name, commit in parts.items()}",
+        "found = {name: ask(next(iter(parts.values()))) for name in parts}",
+    ),
+    "A-8 Trivy のハッシュを確かめない": (AUDIT_YML, " | sha256sum --check --strict", ""),
+}
+
 
 def make_copy(work: Path, change: tuple[str, str, str] | None) -> str:
     """写しを作り、change があれば壊す。壊せなければ、その理由を返す。"""
@@ -467,21 +520,43 @@ def test_copy(name: str, work: Path) -> str:
     return "通った" if unit and integration else "落ちた"
 
 
+def audit_copy(name: str, work: Path) -> str:
+    """写しで部品の脆弱性の検査を弱め、tests/ci の結果を返す。"""
+    error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
+    if error:
+        return error
+    command = ["python", "-m", "pytest", "tests/ci", "-x", "-q", "-p", "no:cacheprovider"]
+    run = subprocess.run(command, cwd=work, capture_output=True, timeout=300)
+    # 1 は「落ちたテストがある」。ほかの番号は、テストを読めないなどの別の失敗
+    return {0: "通った", 1: "落ちた"}.get(run.returncode, f"テストを流せない（{run.returncode}）")
+
+
 def main() -> int:
-    """引数に fuzz を付けると、ファジングの壊し方だけを流す。"""
+    """引数に fuzz・audit を付けると、その壊し方だけを流す。"""
+    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    if only not in ("", "fuzz", "audit"):
+        print(f"知らない引数：{only}")
+        return 2
     failed = 0
     with tempfile.TemporaryDirectory() as base, ThreadPoolExecutor(PARALLEL) as pool:
-        names = [] if sys.argv[1:] == ["fuzz"] else ["", *MUTANTS]
+        names = [] if only else ["", *MUTANTS]
         results = pool.map(lambda pair: test_copy(pair[1], Path(base) / str(pair[0])), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == ("落ちた" if name else "通った")
             failed += not ok
             print(f"{'OK' if ok else 'NG'} {name or '何も外さない'}：{result}", flush=True)
-        # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
+        names = [] if only == "fuzz" else ["", *AUDIT_MUTANTS]
         results = pool.map(
-            lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(FUZZ_MUTANTS)
+            lambda pair: audit_copy(pair[1], Path(base) / f"audit-{pair[0]}"), enumerate(names)
         )
-        for name, result in zip(FUZZ_MUTANTS, results, strict=True):
+        for name, result in zip(names, results, strict=True):
+            ok = result == ("落ちた" if name else "通った")
+            failed += not ok
+            print(f"{'OK' if ok else 'NG'} 脆弱性の検査 {name or '何も弱めない'}：{result}", flush=True)
+        # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
+        names = [] if only == "audit" else [*FUZZ_MUTANTS]
+        results = pool.map(lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(names))
+        for name, result in zip(names, results, strict=True):
             ok = result == FUZZ_MUTANTS[name][1]
             failed += not ok
             print(f"{'OK' if ok else 'NG'} ファジング {name}：{result}", flush=True)
