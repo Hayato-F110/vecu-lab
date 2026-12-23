@@ -3,7 +3,8 @@
 import time
 
 import pytest
-from conftest import Bench, Ecu, protect, unprotect
+from conftest import START_PAYLOAD, UNLOCK_PAYLOAD, Bench, Ecu, press_and_unlock, unprotect
+from cryptography.exceptions import InvalidTag
 
 LOCKED, UNLOCKED = 0, 1
 
@@ -15,8 +16,7 @@ def press_key(ecu_a: Ecu) -> None:
 
 def test_key_press_unlocks_door_and_relocks_after_10s(bench: Bench, door: Ecu) -> None:
     """SYS-001・SYS-002：キーの操作 → 暗号化した CAN FD → 解錠 → 10秒で再ロック。"""
-    press_key(bench.start("ecu_a"))
-    door.tick()
+    press_and_unlock(bench.start("ecu_a"), door)
     assert door.io["lock_command"] == UNLOCKED
     door.tick(999)
     assert door.io["lock_command"] == UNLOCKED
@@ -27,7 +27,7 @@ def test_key_press_unlocks_door_and_relocks_after_10s(bench: Bench, door: Ecu) -
 
 def test_opening_door_cancels_relock(bench: Bench, door: Ecu) -> None:
     """SYS-003"""
-    press_key(bench.start("ecu_a"))
+    press_and_unlock(bench.start("ecu_a"), door)
     door.tick(500)
     door.send("set door_state 1")
     door.tick(5000)
@@ -54,7 +54,7 @@ def test_does_not_lock_at_start_until_door_is_closed(bench: Bench) -> None:
 )
 def test_invalid_door_value_becomes_unknown(bench: Bench, door: Ecu, value: str) -> None:
     """SYS-004：読めないドアの値は「分からない」とし、施錠しない。"""
-    press_key(bench.start("ecu_a"))
+    press_and_unlock(bench.start("ecu_a"), door)
     door.tick(500)
     door.send(f"set door_state {value}")
     door.tick(5000)
@@ -63,43 +63,45 @@ def test_invalid_door_value_becomes_unknown(bench: Bench, door: Ecu, value: str)
     assert door.events == ["IO_INVALID"]
 
 
-def test_request_is_not_erased_by_following_none(bench: Bench, door: Ecu) -> None:
-    """SWR-002：同じ周期に「要求なし」が続いても、解錠の要求は消えない。"""
-    bench.inject(protect(bench.key, 1))
-    bench.inject(protect(bench.key, 2, bytes(8)))
-    door.tick()
-    assert door.io["lock_command"] == UNLOCKED
-
-
 def test_key_input_is_not_erased_by_following_none(bench: Bench, door: Ecu) -> None:
-    """SWR-001：キーの入力も同じ。"""
+    """SWR-001：同じ周期に「操作なし」が続いても、キーの操作は消えない。"""
     ecu_a = bench.start("ecu_a")
     ecu_a.send("set key_input 1")
     ecu_a.send("set key_input 0")
     ecu_a.tick()
     door.tick()
+    ecu_a.tick()
+    door.tick()
     assert door.io["lock_command"] == UNLOCKED
 
 
-def test_frame_on_bus_is_readable_only_with_key(bench: Bench) -> None:
-    """SYS-005：wolfSSL が作ったフレームを、OpenSSL で復号して突き合わせる。"""
-    press_key(bench.start("ecu_a"))
-    frame = bench.capture()
-    assert len(frame) == 32
-    assert unprotect(bench.key, frame) == (1, bytes([1]) + bytes(7))
-    assert frame[8:16] != bytes([1]) + bytes(7)
+def test_frame_on_bus_is_readable_only_with_key(bench: Bench, door: Ecu) -> None:
+    """SYS-005：wolfSSL が作った3つのフレームを、OpenSSL で復号して突き合わせる。"""
+    press_and_unlock(bench.start("ecu_a"), door)
+    start, challenge, command = (bench.capture(n) for n in ("UnlockStart", "UnlockChallenge", "UnlockCmd"))
+    assert [len(f) for f in (start, challenge, command)] == [32, 32, 32]
+    assert unprotect(bench.key, start, "UnlockStart") == (1, START_PAYLOAD)
+    counter, value = unprotect(bench.key, challenge, "UnlockChallenge")
+    assert counter == 1
+    assert unprotect(bench.key, command, "UnlockCmd", value) == (1, UNLOCK_PAYLOAD)
+    assert start[8:16] != START_PAYLOAD
+    assert challenge[8:16] != value
+    assert command[8:16] != UNLOCK_PAYLOAD
+    with pytest.raises(InvalidTag):  # 問いを含めずに計算すると、合わない
+        unprotect(bench.key, command, "UnlockCmd")
 
 
 def test_sender_restart_does_not_reuse_counter(bench: Bench, door: Ecu) -> None:
     """SWR-014：電源を急に切っても、同じカウンター（nonce）を使わず、受け手にも通る。"""
     first = bench.start("ecu_a")
-    press_key(first)
-    before, _ = unprotect(bench.key, bench.capture())
+    press_and_unlock(first, door)
+    before = [bench.capture(name)[:8] for name in ("UnlockStart", "UnlockCmd")]
     first.kill()
-    press_key(bench.start("ecu_a"))
-    after, _ = unprotect(bench.key, bench.capture())
-    assert after > before
-    door.tick()
+    door.tick(1000)
+    assert door.io["lock_command"] == LOCKED
+    press_and_unlock(bench.start("ecu_a"), door)
+    after = [bench.capture(name)[:8] for name in ("UnlockStart", "UnlockCmd")]
+    assert all(new > old for new, old in zip(after, before, strict=True))
     assert door.io["lock_command"] == UNLOCKED
 
 
@@ -121,7 +123,7 @@ def test_ecus_sharing_nvm_folder_keep_separate_counters(bench: Bench) -> None:
     press_key(ecu_a)
     ecu_a.kill()
     press_key(bench.start("ecu_a"))
-    counters = [unprotect(bench.key, bench.capture())[0] for _ in range(3)]
+    counters = [bench.capture("UnlockStart")[:8] for _ in range(3)]
     assert len(set(counters)) == 3
 
 
@@ -132,8 +134,7 @@ def test_reports_and_recovers_when_can_goes_down(bench: Bench, door: Ecu) -> Non
     assert door.events == ["CAN_READ_FAILED"]
     bench.link("set", bench.channel, "up")
     bench.reconnect()
-    bench.inject(protect(bench.key, 1))
-    door.tick()
+    bench.unlock(door)
     assert door.io["lock_command"] == UNLOCKED
 
 
@@ -146,8 +147,7 @@ def test_reopens_when_can_interface_is_recreated(bench: Bench, door: Ecu) -> Non
     bench.link("set", bench.channel, "up")
     door.tick()
     bench.reconnect()
-    bench.inject(protect(bench.key, 1))
-    door.tick()
+    bench.unlock(door)
     assert door.io["lock_command"] == UNLOCKED
 
 

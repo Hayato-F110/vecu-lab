@@ -18,14 +18,13 @@ def assert_rejected(door: Ecu, event: str | None) -> None:
 
 
 def assert_still_accepts_valid(bench: Bench, door: Ecu, counter: int = 1000) -> None:
-    bench.inject(protect(bench.key, counter))
-    door.tick()
+    bench.unlock(door, counter)
     assert door.io["lock_command"] == UNLOCKED
 
 
 def test_replay(bench: Bench, door: Ecu) -> None:
     """TS-001：録っておいた解錠のフレームを、再ロックのあとに流す。"""
-    frame = protect(bench.key, 1)
+    frame = protect(bench.key, 1, challenge=bench.request_challenge(door))
     bench.inject(frame)
     door.tick(1001)
     assert door.io["lock_command"] == LOCKED
@@ -36,7 +35,7 @@ def test_replay(bench: Bench, door: Ecu) -> None:
 
 def test_replay_after_ecu_restart(bench: Bench, door: Ecu) -> None:
     """TS-001：ECU の電源を入れ直しても、前のフレームは通らない。"""
-    frame = protect(bench.key, 1)
+    frame = protect(bench.key, 1, challenge=bench.request_challenge(door))
     bench.inject(frame)
     door.tick()
     assert door.io["lock_command"] == UNLOCKED
@@ -50,18 +49,20 @@ def test_replay_after_ecu_restart(bench: Bench, door: Ecu) -> None:
 
 def test_replay_does_not_extend_timer(bench: Bench, door: Ecu) -> None:
     """TS-001：解錠中の再送で、10秒を延ばせない。"""
-    frame = protect(bench.key, 1)
+    frame = protect(bench.key, 1, challenge=bench.request_challenge(door))
     bench.inject(frame)
     door.tick(901)
+    assert door.io["lock_command"] == UNLOCKED
     bench.inject(frame)
     door.tick(100)
     assert door.io["lock_command"] == LOCKED
+    assert_still_accepts_valid(bench, door)
 
 
 @pytest.mark.parametrize(("position", "event"), [(0, "AUTH_FAILED"), (8, "AUTH_FAILED"), (31, "AUTH_FAILED")])
 def test_tampering(bench: Bench, door: Ecu, position: int, event: str) -> None:
     """TS-002：カウンター・暗号文・認証タグのどれを変えても通らない。"""
-    frame = bytearray(protect(bench.key, 1))
+    frame = bytearray(protect(bench.key, 1, challenge=bench.request_challenge(door)))
     frame[position] ^= 0x01
     bench.inject(bytes(frame))
     assert_rejected(door, event)
@@ -70,13 +71,14 @@ def test_tampering(bench: Bench, door: Ecu, position: int, event: str) -> None:
 
 def test_spoofing_without_key(bench: Bench, door: Ecu) -> None:
     """TS-003：鍵を知らない攻撃者が、形の正しいフレームを作る。"""
-    bench.inject(protect(secrets.token_bytes(16), 1))
+    bench.inject(protect(secrets.token_bytes(16), 1, challenge=bench.request_challenge(door)))
     assert_rejected(door, "AUTH_FAILED")
     assert_still_accepts_valid(bench, door)
 
 
 def test_plaintext_command(bench: Bench, door: Ecu) -> None:
     """TS-003：暗号化しない解錠の命令。"""
+    bench.request_challenge(door)
     bench.inject(UNLOCK_PAYLOAD)
     assert_rejected(door, "LENGTH_INVALID")
     assert_still_accepts_valid(bench, door)
@@ -84,8 +86,9 @@ def test_plaintext_command(bench: Bench, door: Ecu) -> None:
 
 def test_frame_for_other_message(bench: Bench, door: Ecu) -> None:
     """TS-003：同じ鍵で作った、別の CAN ID・data_id 向けのフレームを付け替える。"""
-    bench.inject(protect(bench.key, 1, can_id=UNLOCK_CMD["can_id"] + 1))
-    bench.inject(protect(bench.key, 1, data_id=UNLOCK_CMD["data_id"] + 1))
+    challenge = bench.request_challenge(door)
+    bench.inject(protect(bench.key, 1, challenge=challenge, can_id=UNLOCK_CMD["can_id"] + 1))
+    bench.inject(protect(bench.key, 1, challenge=challenge, data_id=UNLOCK_CMD["data_id"] + 1))
     door.tick()
     assert door.io["lock_command"] == LOCKED
     assert door.events == ["AUTH_FAILED", "AUTH_FAILED"]
@@ -94,33 +97,38 @@ def test_frame_for_other_message(bench: Bench, door: Ecu) -> None:
 
 def test_fake_large_counter_does_not_lock_out(bench: Bench, door: Ecu) -> None:
     """TS-004：偽の大きなカウンターで、正規の要求を締め出せない。"""
-    bench.inject(protect(secrets.token_bytes(16), 2**64 - 1))
+    challenge = bench.request_challenge(door)
+    bench.inject(protect(secrets.token_bytes(16), 2**64 - 1, challenge=challenge))
     assert_rejected(door, "AUTH_FAILED")
     assert_still_accepts_valid(bench, door, counter=1)
 
 
 def test_flood_of_garbage(bench: Bench, door: Ecu) -> None:
     """TS-004：でたらめなフレームを続けて流しても、止まらず、あとの正規の要求が通る。"""
+    bench.request_challenge(door)
     for _ in range(200):
         bench.inject(secrets.token_bytes(32))
     door.tick(5)  # 1周期に読むのは64個まで
     assert door.io["lock_command"] == LOCKED
     # でたらめな値のカウンターは大きいので、ほとんどが認証で落ちる
     assert len(door.events) == 200
+    assert "CHALLENGE_MISSING" not in door.events  # 問いが有効な間に、認証まで進めて断っている
     assert_still_accepts_valid(bench, door)
 
 
 def test_other_frame_kinds_are_ignored(bench: Bench, door: Ecu) -> None:
     """TS-003：従来の CAN のフレームと、拡張 ID のフレーム。"""
+    challenge = bench.request_challenge(door)
     bench.inject(UNLOCK_PAYLOAD, fd=False)
-    bench.inject(protect(bench.key, 1), extended=True)
+    bench.inject(protect(bench.key, 1, challenge=challenge), extended=True)
     assert_rejected(door, None)
     assert_still_accepts_valid(bench, door)
 
 
 def test_authenticated_but_undefined_value(bench: Bench, door: Ecu) -> None:
     """SWR-015：認証に通っても、型の決まりにない値は SWC に渡さない。"""
-    bench.inject(protect(bench.key, 1, bytes([2]) + bytes(7)))
+    challenge = bench.request_challenge(door)
+    bench.inject(protect(bench.key, 1, bytes([2]) + bytes(7), challenge=challenge))
     assert_rejected(door, "PAYLOAD_INVALID")
     assert_still_accepts_valid(bench, door)
 

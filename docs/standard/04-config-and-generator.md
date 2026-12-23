@@ -38,6 +38,7 @@ flowchart LR
 | `types` | 口を通る値の名前と数（0〜254。255 は「読めない値」の印） | 型と定数。RTE の値の範囲の確かめ |
 | `keys` | 鍵の番号と名前。**値は書けない**（スキーマが断る） | 鍵の番号 |
 | `messages` | CAN ID、data_id、鍵、送り手、受け手、信号の位置。**鍵は必須**（守りのないメッセージは書けない）。信号は1つのメッセージに1つ、メッセージは1つの ECU に 8 個まで | `Bsw_Messages` |
+| `messages.*.challenge` | そのメッセージを、問いに答える形にする（SWR-020〜023）。`start`（問いを頼む）・`challenge`（問いを返す）のメッセージの名前と、`timeout_ms`（200 など。tick の倍数）。使う2つは、中身が 8 バイトで `signals: []`。受け手は1つだけ。書かなければ、カウンターだけで守る | `Bsw_Messages` の役割・組になる番号・待ち時間 |
 | `ecus.*.swcs.runnables` | 関数の名前と周期 | `Os_Tasks` |
 | `ecus.*.swcs.params` | 調整する値（10秒など）。名前が `_MS` で終わる時間は、Runnable の周期の倍数にする | `SMARTUNLOCK_RELOCK_TIMEOUT_MS`・`SMARTUNLOCK_STEP_PERIOD_MS` のような定数 |
 | `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）か `signal`（CAN）のどちらかにつなぐ | `Rte_Receive_*` などの関数 |

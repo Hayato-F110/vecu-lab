@@ -17,8 +17,8 @@ flowchart LR
 
 | ECU | 役割 | 持たないもの |
 | --- | --- | --- |
-| `ecu_a` キー受付 | 解錠の要求を受け、暗号化して送る | 錠の状態、10秒のタイマー |
-| `ecu_b` ドア制御 | フレームを確かめ、解錠と10秒の自動再ロックを行う | キーの読み取り |
+| `ecu_a` キー受付 | キーの操作を受けて `ecu_b` に問いを頼み、返ってきた問いを含めて、解錠の要求を暗号化して送る | 錠の状態、10秒のタイマー |
+| `ecu_b` ドア制御 | 頼まれるたびに問いを作って送る。フレームを確かめ、解錠と10秒の自動再ロックを行う | キーの読み取り |
 
 信頼の境界は **CAN バス**。バスには攻撃者が自由に読み書きできると考える。`ecu_a` のキーの入力（標準入力）は、キー自体の認証が済んだものと仮定する（この仮定は [06](06-safety-and-security.md) に残るリスクとして書く）。
 
@@ -32,7 +32,8 @@ flowchart TB
     end
     rte["RTE：生成したつなぎ<br/>口と、値の範囲<br/>の確かめ"]:::ok
     subgraph L3["BSW：基本ソフト"]
-        sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
+        sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵と乱数の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
+        sec <--> cha["Challenge<br/>問いの管理"]:::warn
         sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
         sec --> nvm["NvM<br/>カウンターの保存"]
         other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
@@ -54,6 +55,8 @@ flowchart TB
 
 ### 1回の解錠の流れ
 
+止めておいたフレームをあとで流す攻撃を断るため、`ecu_b` が毎回ちがう値（**問い**）を出し、`ecu_a` がそれを含めて答える。診断の SecurityAccess（0x27）の「シード → キー」と同じ考え方。SWC は、問いのことを知らない。
+
 ```mermaid
 sequenceDiagram
     participant K as キー
@@ -62,10 +65,16 @@ sequenceDiagram
     participant B as ecu_b
     participant L as 錠
     K->>A: 解錠の操作
-    Note over A: カウンターを進める（予約を先に保存）<br/>暗号化し、認証タグを付ける
-    A->>C: 32 バイトのフレーム
+    Note over A: どのフレームも、カウンターを進め<br/>（予約を先に保存）、暗号化し、認証タグを付ける
+    A->>C: 開始の合図（UnlockStart）
     C->>B: 同じフレーム
-    Note over B: 長さ → 新しさ → 認証 → 保存 → 値の範囲
+    Note over B: 確かめて、乱数で問いを作る（200 ms だけ有効）
+    B->>C: 問い（UnlockChallenge）
+    C->>A: 同じフレーム
+    Note over A: 200 ms 以内で、自分の操作が<br/>待っているときだけ、1回答える
+    A->>C: 解錠の要求（UnlockCmd。問いを含めて認証）
+    C->>B: 同じフレーム
+    Note over B: 長さ → 新しさ（番号と問い）<br/>→ 認証 → 保存 → 値の範囲
     alt 全部通った
         B->>L: 解錠
         Note over B: 10秒を数える
@@ -81,8 +90,8 @@ sequenceDiagram
 
 | AUTOSAR Classic の部品 | ここでの部品 | 本物との違い |
 | --- | --- | --- |
-| SecOC | `bsw/secpdu` | SecOC は認証だけ。ここは暗号化もする（AES-128-GCM）。値を切り詰めない |
-| Csm / CryIf / Crypto | `bsw/csm`・`bsw/crypto` | CryIf を省いた。同期の呼び出しだけ |
+| SecOC（新しさの値の管理 FVM を含む） | `bsw/secpdu`・`bsw/challenge` | SecOC は認証だけ。ここは暗号化もする（AES-128-GCM）。値を切り詰めない |
+| Csm / CryIf / Crypto | `bsw/csm`・`bsw/crypto` | CryIf を省いた。同期の呼び出しだけ。乱数は、HSM の真性乱数の代わりに、OS の乱数を種にして wolfSSL で作る |
 | PduR / Com | なし | メッセージが少ないので、RTE が値の詰め替えまで行う。増えたら分ける |
 | NvM / Dem / EcuM / IoHwAb | `bsw/platform` | PC のファイルと標準入出力で真似る |
 | Os | `bsw/os` | 周期の表を順に動かすだけ。優先度と割り込みはない |
@@ -108,3 +117,4 @@ sequenceDiagram
 | DD-004 | 受け手は、カウンターを保存できてから SWC へ渡す | 再起動のあとの再送を断る | 電源を入れ直すだけで、録っておいた解錠のフレームが通る |
 | DD-005 | 時計を OS の外（EcuM）に置く | 10秒を待たずにテストでき、結果が毎回同じになる | テストが遅く、たまに落ちる |
 | DD-006 | 生成したコードはリポジトリに入れない | 正本（YAML）とのずれが起きない | 片方だけ直した変更を見逃す |
+| DD-007 | 解錠は、`ecu_b` が毎回出す問いに答えさせる。問いはフレームに入れず、認証の計算にだけ含める | カウンターだけでは、止めておいたフレームが「新しい」ので見分けられない。問いを送らないので 32 バイトのまま | 攻撃者が止めておいた解錠のフレームで、いつでも解錠できる |

@@ -24,6 +24,18 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         if ecu_name == m["sender"] or ecu_name in m["receivers"]
     ]
     index = {m["name"]: i for i, m in enumerate(messages)}
+    for m in messages:
+        m.setdefault("role", "PLAIN")
+        if "challenge" in m:
+            part = m["challenge"]
+            group = {
+                "command_index": index[m["name"]],
+                "start_index": index[part["start"]],
+                "challenge_index": index[part["challenge"]],
+                "timeout_ticks": part["timeout_ms"] // config["tick_ms"],
+            }
+            for role in ("command", "start", "challenge"):
+                messages[group[f"{role}_index"]].update(group, role=role.upper())
 
     values = {t["name"]: t["values"] for t in config["types"]}
     ports: list[dict[str, Any]] = []

@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PARALLEL = 4
 SEC = "bsw/secpdu/SecPdu.c"
+CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
 ECUM = "bsw/platform/EcuM.c"
 NVM = "bsw/platform/NvM.c"
@@ -41,13 +42,13 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "SWR-012 認証の前にカウンターを進める": (
         SEC,
-        "        BuildNonceAndAad(message, counter, nonce, aad);",
-        "        Counter[messageIndex] = counter;\n        BuildNonceAndAad(message, counter, nonce, aad);",
+        "        if (Csm_AeadDecrypt(",
+        "        Counter[messageIndex] = counter;\n        if (Csm_AeadDecrypt(",
     ),
     "SWR-013 受け手が保存しない": (
         SEC,
-        "else if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
-        "else if (false)",
+        "if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
+        "if (false)",
     ),
     "SWR-013 壊れた値でも起動する": (SEC, "if (read == E_NOT_OK)", "if (read == 0xFFU)"),
     "SWR-014 送り手が先に保存しない": (
@@ -108,6 +109,118 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     "SWR-019 CAN の口の停止を記録しない": (CANIF, "if (!Failed)", "if (false)"),
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
     "SWR-006 読めない値で前の値を使う": (RTE, "_UNKNOWN;", "_CLOSED;"),
+    "SWR-021 問いを認証の計算に入れない": (
+        SEC,
+        "        (void)memcpy(&aad[AAD_BASE_LENGTH], challenge, CHALLENGE_LENGTH);\n",
+        "        (void)memset(&aad[AAD_BASE_LENGTH], 0, CHALLENGE_LENGTH);\n",
+    ),
+    "SWR-021 受け手だけが問いを見ない": (
+        SEC,
+        "(message->role == BSW_ROLE_COMMAND) ? challenge : NULL",
+        "NULL",
+    ),
+    "SWR-021 有効な問いがなくても受け入れる": (
+        SEC,
+        "        ready = Challenge_GetValid(messageIndex, challenge);",
+        "        (void)Challenge_GetValid(messageIndex, challenge);",
+    ),
+    "SWR-021 有効な時間を見ない": (
+        CHAL,
+        "issued->valid && IsWithinTime(commandIndex, issued->startTick)",
+        "issued->valid",
+    ),
+    "SWR-021・022・023 時間の境目を1周期ずらす": (
+        CHAL,
+        "(Os_GetTick() - startTick) < Bsw",
+        "(Os_GetTick() - startTick) <= Bsw",
+    ),
+    "SWR-022・023 受信のあとで時計を進める": (
+        ECUM,
+        "    Os_AdvanceTick(); /* 受信のあとに進めると、SWC から数えた時間が1周期長くなる */\n"
+        "    CanIf_MainFunction();\n    Challenge_MainFunction();\n",
+        "    CanIf_MainFunction();\n    Challenge_MainFunction();\n    Os_AdvanceTick();\n",
+    ),
+    "SWR-021 使い終わりにしない": (
+        SEC,
+        "        Challenge_Use(messageIndex);",
+        "        (void)messageIndex;",
+    ),
+    "SWR-021 成功したときだけ使い終わりにする": (
+        SEC,
+        """        Challenge_Use(messageIndex);
+    }
+    if (NvM_WriteCounter(message->dataId, counter) != E_OK)""",
+        """    }
+    if ((NvM_WriteCounter(message->dataId, counter) == E_OK) && (Deliver(messageIndex, payload) == E_OK))
+    {
+        Counter[messageIndex] = counter;
+        Challenge_Use(messageIndex);
+    }
+    else if (NvM_WriteCounter(message->dataId, counter) != E_OK)""",
+    ),
+    "SWR-021 認証に落ちたら使い終わりにする": (
+        SEC,
+        '            Dem_Report("AUTH_FAILED", message->name);',
+        '            Challenge_Use(messageIndex);\n            Dem_Report("AUTH_FAILED", message->name);',
+    ),
+    "SWR-020 認証の前に、前の問いを無効にする": (
+        SEC,
+        "    const uint64_t counter = GetCounter(data);",
+        "    const uint64_t counter = GetCounter(data);\n\n"
+        "    if (message->role == BSW_ROLE_START)\n    {\n"
+        "        Challenge_Use(message->commandIndex);\n    }",
+    ),
+    "SWR-020 問いを毎回同じ値にする": (
+        "bsw/crypto/Crypto.c",
+        "wc_RNG_GenerateBlock(&rng, output, length) == 0",
+        "memset(output, 0x5A, length) != NULL",
+    ),
+    "SWR-020 乱数の失敗を見ない": (
+        CHAL,
+        "if (Csm_RandomGenerate(issued->value, CHALLENGE_LENGTH) != E_OK)",
+        "if (Csm_RandomGenerate(issued->value, CHALLENGE_LENGTH) == 0xFFU)",
+    ),
+    "SWR-020 送信の失敗を見ない": (
+        CHAL,
+        "else if (SecPdu_Send(command->challengeIndex, issued->value, NULL) == E_OK)",
+        "else if (SecPdu_Send(command->challengeIndex, issued->value, NULL) != 0xFFU)",
+    ),
+    "SWR-020 失敗しても前の問いを残す": (CHAL, "        issued->valid = false; /* 前の", "        /* 前の"),
+    "SWR-015 開始の合図の中身を見ない": (CHAL, "if (bits != 0U)", "if (false)"),
+    "SWR-022 頼んでいない問いに答える": (
+        CHAL,
+        "if (request->pending && IsWithinTime(commandIndex, request->startTick))",
+        "if (true)",
+    ),
+    "SWR-022 答える時間を見ない": (
+        CHAL,
+        "if (request->pending && IsWithinTime(commandIndex, request->startTick))",
+        "if (request->pending)",
+    ),
+    "SWR-022 1回だけにしない": (CHAL, "        request->pending = false;\n", ""),
+    "SWR-022 断った問いで、待ちを取り消す": (
+        SEC,
+        '            Dem_Report("AUTH_FAILED", message->name);',
+        "            if (message->role == BSW_ROLE_CHALLENGE)\n            {\n"
+        "                Challenge_Init();\n            }\n"
+        '            Dem_Report("AUTH_FAILED", message->name);',
+    ),
+    "SWR-023 あきらめたことを記録しない": (
+        CHAL,
+        '                Dem_Report("CHALLENGE_TIMEOUT", Bsw_Messages[i].name);\n',
+        "",
+    ),
+    "SWR-023 2回目の操作で数え直さない": (
+        CHAL,
+        "    request->pending = (result == E_OK);\n    request->startTick = Os_GetTick();",
+        "    if (!request->pending)\n    {\n        request->startTick = Os_GetTick();\n    }\n"
+        "    request->pending = (result == E_OK);",
+    ),
+    "SWR-023 開始の合図を送れなくても待つ": (
+        CHAL,
+        "request->pending = (result == E_OK);",
+        "request->pending = true;",
+    ),
 }
 
 

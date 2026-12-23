@@ -1,5 +1,6 @@
 /* 基本ソフト（BSW）の層の口。上の層は下の層の「口」だけを使う。
  *   RTE → SecPdu（暗号化・認証・再送の検知。SecOC に当たる） → Csm → Crypto（wolfSSL を呼ぶのはここだけ）
+ *         SecPdu ⇔ Challenge（1回だけ使える値「問い」の管理。SecOC の新しさの値の管理 FVM に当たる）
  *                                                         → CanIf（SocketCAN を呼ぶのはここだけ）
  *   RTE → IoHwAb（ドア・錠・キーの模擬とのやり取り）
  */
@@ -13,6 +14,15 @@
 #include "Std_Types.h"
 
 /* ---- 生成した設定の形（中身は Bsw_Cfg.c） ---- */
+/* 問い（チャレンジ・レスポンス）での役割。START → CHALLENGE → COMMAND の順に流れる */
+typedef enum
+{
+    BSW_ROLE_PLAIN = 0, /* 問いを使わない */
+    BSW_ROLE_COMMAND,   /* 問いを認証の計算に含める、守りたい要求 */
+    BSW_ROLE_START,     /* 要求の送り手 → 受け手：問いがほしい */
+    BSW_ROLE_CHALLENGE  /* 受け手 → 送り手：問い */
+} Bsw_MessageRole;
+
 typedef struct
 {
     const char *name;
@@ -21,6 +31,11 @@ typedef struct
     uint8_t keyId;
     uint8_t payloadLength;
     bool isTx;
+    Bsw_MessageRole role;
+    uint8_t commandIndex; /* 以下は、PLAIN では使わない。組になる3つのメッセージの番号 */
+    uint8_t startIndex;
+    uint8_t challengeIndex;
+    uint32_t timeoutTicks; /* 問いの有効期間（受け手）と、問いを待つ時間（送り手） */
 } Bsw_MessageConfig;
 
 typedef struct
@@ -54,6 +69,21 @@ Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
 Std_ReturnType SecPdu_Init(void);
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload);
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
+/* 1フレームを守って送る。challenge は認証の計算にだけ含める値（なければ NULL）。Challenge が使う */
+Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const uint8_t *challenge);
+
+/* ---- Challenge：問いの管理（SWR-020〜SWR-023）。番号は、どれも COMMAND のメッセージの番号 ---- */
+#define CHALLENGE_LENGTH (8U)
+
+void Challenge_Init(void);
+void Challenge_MainFunction(void); /* 1周期に1回。待ち時間切れを見る */
+/* 送り手 */
+Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload);
+void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge);
+/* 受け手 */
+Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
+bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
+void Challenge_Use(uint8_t commandIndex);
 
 /* ---- Csm：上の層は鍵の番号だけを知る ---- */
 #define CSM_KEY_LENGTH (16U)
@@ -71,11 +101,14 @@ typedef struct
 Std_ReturnType Csm_Init(void);
 Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
 Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uint8_t *tag, uint8_t *output);
+Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length); /* 予測できない値 */
 
 /* ---- Crypto：暗号ドライバー ---- */
 Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
 Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, const uint8_t *tag,
                               uint8_t *output);
+
+Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value); /* 工場出荷の状態（なし）は E_NO_DATA */
@@ -95,6 +128,7 @@ void Dem_Report(const char *event, const char *source);
 
 /* ---- Os / EcuM ---- */
 uint32_t Os_GetTick(void);
+void Os_AdvanceTick(void); /* 周期の最初に1回。受信もタイマーも SWC も、同じ時刻を見る */
 void Os_RunTick(void);
 int EcuM_Run(int argc, char *const argv[]);
 
