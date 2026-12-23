@@ -102,3 +102,10 @@ bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value)
     }
     return (key != NULL) && (difference == 0U);
 }
+
+bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId)
+{
+    const uint8_t *const second = FindKey(secondKeyId);
+
+    return (second != NULL) && Csm_IsKeyEqual(firstKeyId, second);
+}

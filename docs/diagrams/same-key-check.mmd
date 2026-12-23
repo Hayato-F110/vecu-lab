@@ -1,0 +1,8 @@
+flowchart LR
+    r["Csm_Init<br/>鍵を全部読む"] --> k{"KeyM_Init<br/>同じ値の鍵が<br/>あるか"}:::warn
+    r -->|読めない| ng1["起動しない<br/>鍵を読めない"]:::ng
+    k -->|ある| ng2["起動しない<br/>同じ値の鍵がある"]:::ng
+    k -->|ない| s["SecPdu_Init<br/>カウンターを読む"] --> ok["起動する"]:::ok
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

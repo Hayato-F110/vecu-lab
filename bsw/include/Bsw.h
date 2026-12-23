@@ -89,10 +89,13 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
 bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
 void Challenge_Use(uint8_t commandIndex);
 
-/* ---- KeyM：鍵の更新（SWR-030〜SWR-034）。中身は [替える鍵の番号 1][0 が7つ][新しい鍵 16] ---- */
+/* ---- KeyM：鍵の更新（SWR-030〜SWR-034・SWR-037）。中身は [替える鍵の番号 1][0 が7つ][新しい鍵 16] ---- */
 #define KEYM_UPDATE_LENGTH (24U)
 #define KEYM_STATUS_LENGTH (8U) /* 受け入れた更新のカウンター */
 
+/* 起動のとき、鍵を読んだ直後に1回呼ぶ。持っている鍵のどれか2つが同じ値なら E_NOT_OK（SWR-037）で、
+ * first・second に、その2つの鍵の番号を入れる */
+Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second);
 /* 認証に通り、カウンターを保存したあとに呼ぶ。中身が決まりと違えば E_NOT_OK */
 Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
 
@@ -115,6 +118,7 @@ Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uin
 /* 新しい鍵を保存し、保存できてから使い始める。失敗したら、前の鍵のまま */
 Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value);
 bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value);            /* かかる時間から、値を推測させない */
+bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId);      /* 値を外に出さずに、2つの鍵を比べる */
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length); /* 予測できない値 */
 
 /* ---- Crypto：暗号ドライバー ---- */

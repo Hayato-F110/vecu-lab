@@ -122,7 +122,7 @@ target_include_directories(test_nvm PRIVATE bsw/include)
 target_link_options(test_nvm PRIVATE
   -Wl,--wrap=open,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename)
 
-foreach(name test_secpdu test_challenge test_keym test_message_limit)
+foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
   add_executable(${name} tests/unit/${name}.c
     bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
@@ -144,7 +144,7 @@ add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
 foreach(name test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
-        test_challenge test_keym test_message_limit test_rte test_rte_a)
+        test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

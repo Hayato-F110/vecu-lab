@@ -1212,9 +1212,9 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
         const uint8_t choice = TakeByte();
 
         payload[0] = (role == BSW_ROLE_COMMAND) ? 1U : 0U;
-        if ((choice >= 150U) && (choice < 200U) && IsSpeed(index))
+        if ((choice >= 120U) && (choice < 200U) && IsSpeed(index))
         {
-            payload[0] = (uint8_t)(240U + (TakeByte() % 16U)); /* 範囲の境目 */
+            payload[0] = (uint8_t)(249U + (TakeByte() % 7U)); /* 範囲の境目（249〜255） */
         }
         else if (choice >= 200U)
         {
@@ -1611,7 +1611,12 @@ static void Transmit(void)
 /* 保存した値だけを残して、起動し直す */
 static void Start(void)
 {
-    if ((Csm_Init() != E_OK) || (SecPdu_Init() != E_OK) || (CanIf_Init(INTERFACE) != E_OK))
+    uint8_t first;
+    uint8_t second;
+
+    /* EcuM_Run と同じ順番 */
+    if ((Csm_Init() != E_OK) || (KeyM_Init(&first, &second) != E_OK) || (SecPdu_Init() != E_OK) ||
+        (CanIf_Init(INTERFACE) != E_OK))
     {
         Violation("F-7", "起動しない");
     }
