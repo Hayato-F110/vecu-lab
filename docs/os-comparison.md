@@ -5,8 +5,8 @@ ECU の処理を動かす部分（OS の層）を、自作の版と FreeRTOS の
 **分かったこと**
 
 1. SWC・暗号・CAN のコードを1行も変えずに、OS だけを差し替えられた。同じ結合・攻撃のテストが、両方の版で合格する
-2. 自作の版では、1つの処理が長引くと、ほかの処理が待たされる。FreeRTOS は、急ぐ処理を途中で割り込ませられる
-3. 割り込めるようになると、同じ値を2つの処理が触る所に、排他（同時に触らせない仕組み）が要る。なければ、更新が消える
+2. 自作の版では、1つの処理が長引くと、ほかの処理が待たされる。FreeRTOS は、動いている処理を途中で止めて、急ぐ処理に切り替えられる
+3. 途中で切り替わるようになると、同じ値を2つの処理が触る所に、排他（同時に触らせない仕組み）が要る。なければ、更新が消える
 4. FreeRTOS の **Linux 版**の時計は、遅れがたまる。時間を守る仕組みを、これに任せてはいけない
 
 ## 使い方
@@ -52,7 +52,7 @@ ECU の中では1つずつ待つので、下の優先度と排他の違いは出
 | 自作 | あり | 10.0 | 50.0 | 58.7 |
 | FreeRTOS | あり | 10.7 | 24.7 | 59.5 |
 
-自作の版は、長い処理が終わるまで待つので、間隔が 50 ms まで延びる。FreeRTOS は途中で割り込めるので、負荷がなければほぼ延びない。負荷があると、Linux 自身がプログラムを待たせるので、どちらも延びる。
+自作の版は、長い処理が終わるまで待つので、間隔が 50 ms まで延びる。FreeRTOS は途中で切り替えられるので、負荷がなければほぼ延びない。負荷があると、Linux 自身がプログラムを待たせるので、どちらも延びる。
 
 **排他**：2つの処理が、同じ値を合わせて200回増やしたときの結果
 
@@ -84,6 +84,8 @@ FreeRTOS の Linux 版は、1 ms ごとの合図（シグナル）で時計を�
 
 ## RTOS の選定理由
 
+どんな状況でどれを選ぶかは [os-selection.md](os-selection.md)。
+
 **FreeRTOS の版を作ったあとに整理した理由**で、作る前に比べた記録ではない。公式の資料は 2026-12-24 に読んだ。「不明」は、読んだ資料に書かれていなかった所（できない、という意味ではない）。
 
 | 候補 | Linux の上で動くか | ライセンス | OS の層だけの差し替え | 優先度・排他 | AUTOSAR OS との近さ |
@@ -105,7 +107,7 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 | Q | 長い処理があるときの、10 ms の処理の間隔（99%がこれ以下） | 50 ms（自作と同じ作りなので同じとみなした。測っていない） | 50.0 ms（実測） | 11.2 ms（実測） | ― | ―（[リアルタイム版の Linux](https://ubuntu.com/real-time/docs/latest/how-to/measure-maximum-latency) の起きる遅れは最大 39 µs、ふつうの版は 129 µs。Ubuntu の例） |
 | Q | 処理を1つ動かす手間 | 0.001 µs（実測） | 0.004 µs（実測） | 70 µs（実測。**Linux 版だけの値**で、マイコンの値ではない） | [192 サイクル](https://www.segger.com/products/rtos/embos/technology/performance/)（400 MHz で 0.48 µs） | ― |
 | Q | 機能安全（ISO 26262）の認証 | なし | なし | なし | ASIL D（[SAFERTOS](https://www.highintegritysystems.com/safertos/) は認証ずみの版がある） | ASIL B（[Red Hat](https://www.redhat.com/en/resources/in-vehicle-operating-system-datasheet)。決まった機器の上で）。AGL は ― |
-| C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は、価格を公開していない（問い合わせ）。[Red Hat の製品は年ごとの契約で、動かす数だけ要る](https://www.redhat.com/en/about/subscription-model-faq)。もとになる [AutoSD](https://sig.centos.org/automotive/latest/) は無償だが、認証はなく、評価と開発用 |
+| C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は、価格を公開していない（問い合わせ）。[Red Hat の製品は年ごとの契約で、動かす数だけ要る](https://www.redhat.com/en/about/subscription-model-faq)。もとになる [AutoSD](https://sig.centos.org/automotive/latest/) は無償だが、認証はなく、評価と開発用。[終了した CentOS Linux](https://www.centos.org/cl-vs-cs/) とは別で、続いている CentOS Stream をもとにしている |
 | C | OS のプログラムの大きさ | 周期を数える分だけ（測っていない） | 289 バイト（実測、x86-64） | 約 22 KB（実測、x86-64）。[一般の RTOS は 4〜9 KB](https://docs.aws.amazon.com/freertos/latest/userguide/dev-guide-freertos-kernel.html) | [6〜15 KB](https://www.highintegritysystems.com/safertos/rtos-features/)（SAFERTOS） | ―（ビルドに[空き 100 GB 以上](https://docs.automotivelinux.org/en/master/01_Getting_Started/02_Building_AGL_Image/02_Preparing_Your_Build_Host/)） |
 | D | 使い始めるまでに自分で書く行数 | 周期を数えるコードが要る（`ecu_a` は 10 ms と 200 ms）。行数は測っていない | 35（実測） | 98（実測。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
 
@@ -113,7 +115,7 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 
 | 項目 | 線引き | OSなし | 自作 | 無償 RTOS | 有償 RTOS | AGL | Red Hat |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Q：急ぐ処理が待たされないか | 割り込める 5／待たされる 1 | 1 | 1 | 5 | 5* | 5* | 5* |
+| Q：急ぐ処理が待たされないか | 途中で切り替えられる 5／待たされる 1 | 1 | 1 | 5 | 5* | 5* | 5* |
 | Q：機能安全の認証 | ASIL D 5／ASIL B 3／なし 1 | 1 | 1 | 1 | 5 | 1* | 3 |
 | C：はじめの費用 | 0円 5／有償 1 | 5 | 5 | 5 | 1 | 5 | 1 |
 | C：OS の大きさ | 1 KB まで 5／100 KB まで 4／それより上 1 | 5* | 5 | 4 | 4 | 1* | 1* |
@@ -121,7 +123,7 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 | **合計（Q・C・D を同じ重さ、15点満点）** | | 10 | 10 | **10.5** | 9.5 | 7 | 6 |
 | **合計（Q を2倍、20点満点）** | | 11 | 11 | 13.5 | **14.5** | 10 | 10 |
 
-**OSなしと自作の OS の違い**：どちらも処理を1つずつ、終わるまで動かすので、割り込みはできない。違いは、周期の決め方をどこに書くか。OSなしは、呼ぶ側の C に処理ごとに書く。自作の OS は、生成した表（`Os_Tasks`）を共通のコードが見て動かし、時計（`Os_GetTick`）も1つにまとめる。
+**OSなしと自作の OS の違い**：どちらも処理を1つずつ、終わるまで動かすので、OS が途中で別の処理に切り替えることはない（CPU の割り込みの処理は、どちらでも使える）。違いは、周期の決め方をどこに書くか。OSなしは、呼ぶ側の C に処理ごとに書く。自作の OS は、生成した表（`Os_Tasks`）を共通のコードが見て動かし、時計（`Os_GetTick`）も1つにまとめる。
 
 分かること：
 
@@ -132,7 +134,7 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 
 FreeRTOS にした理由：
 
-- 優先度と排他を学ぶ目的に合う。OSなし・自作の版では、割り込みも排他も起きない
+- 優先度と排他を学ぶ目的に合う。OSなし・自作の版では、途中での切り替えも、そのための排他も起きない
 - 費用0円の決まりに合う
 - 今の CMake のビルドにそのまま取り込め、OS の層だけを差し替えられる
 - ライセンスが MIT で、利用の条件が軽い
