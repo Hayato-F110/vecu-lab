@@ -31,7 +31,7 @@ flowchart LR
 | --- | --- |
 | [学習マニュアル（PDF、36枚）](docs/manual/vecu-lab-manual.pdf) | すぐ読める版。GitHub の画面でそのまま開けます |
 | [学習マニュアル（PowerPoint、36枚）](docs/manual/vecu-lab-manual.pptx) | 同じ中身の、編集できる版。図形・線・表を直接直せて、ノートに説明があります |
-| [図の元（Mermaid、28個）](docs/diagrams/README.md) | 文書に載せている図の元。ほかの資料に貼って使えます |
+| [図の元（Mermaid、29個）](docs/diagrams/README.md) | 文書に載せている図の元。ほかの資料に貼って使えます |
 
 | ページ | 分かること |
 | --- | --- |

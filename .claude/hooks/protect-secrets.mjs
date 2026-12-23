@@ -33,8 +33,11 @@ export const findPathReason = (pathLike, cwd, root) => {
   if (/\.tfstate(\.backup)?$/.test(base) || base.endsWith(".tfvars") || base.endsWith(".tfvars.json"))
     return "Terraform の状態・変数のファイル";
   if (/^id_(rsa|ed25519)/.test(base)) return "SSHの鍵";
-  // ECU の暗号の鍵（key_<番号>.bin）。コンテナの中の場所（/work/keys/…）や、cd したあとの名前だけでも止める
-  if (/^key_\d+\.bin$/.test(base)) return "ECU の鍵のファイル";
+  // ECU の暗号の鍵（key_<ECU の名前>_<番号>.bin と、書きかけの .new。ECU の名前がない形・* でまとめて選ぶ形も）。コンテナの中の場所（/work/keys/…）や、cd したあとの名前だけでも止める
+  if (/^key[_*?[][\w*?[\]]*\.(bin|new)$/.test(base)) return "ECU の鍵のファイル";
+  // 拡張子まで * で選ぶ形（key_*、key_ecu_a_1.*、key_*.b*）
+  if (/^key_\w*[*?[][\w*?[\]]*$/.test(base) || /^key_[\w*?[\]]*\.\w*[*?[][\w*?[\]]*$/.test(base))
+    return "ECU の鍵のファイル";
   if (segments.includes(".ssh") || segments.includes(".aws")) return "SSH・AWSの認証情報";
 
   const relative = toSlash(path.relative(root, path.resolve(cwd, expanded))).toLowerCase();

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant T as 更新の道具
+    participant E as ecu_a（ecu_b も同じ）
+    participant F as 鍵のファイル
+    Note over T: カウンターを保存してから、<br/>更新専用の鍵で、新しい鍵を守る
+    T->>E: KeyUpdate（新しい鍵）
+    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身
+    E->>F: 別名のファイルに書き、名前を置き換える
+    alt 保存できた
+        Note over E: 使う鍵を替え、<br/>出した問い・待っている操作を取り消す
+        E->>T: KeyStatus（新しい鍵で守る）
+        Note over T: 新しい鍵で復号でき、<br/>送ったカウンターが入っていれば完了
+    else 保存できない・止まった
+        Note over E: 記録し、返事をしない。<br/>前の鍵か新しい鍵の、正しい1つが残る
+        Note over T: 新しいカウンターで、同じ鍵を送り直す
+    end

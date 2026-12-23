@@ -28,6 +28,18 @@ static void PutBigEndian(uint8_t *out, uint64_t value, uint8_t length)
     }
 }
 
+/* 使い終わった中身を消す（新しい鍵が入ることがある）。volatile がないと、最適化で消されうる（CERT C MSC06-C）
+ */
+static void Wipe(uint8_t *data, uint32_t length)
+{
+    volatile uint8_t *const bytes = data;
+
+    for (uint32_t i = 0U; i < length; i++)
+    {
+        bytes[i] = 0U;
+    }
+}
+
 static uint64_t GetCounter(const uint8_t *data)
 {
     uint64_t value = 0U;
@@ -184,8 +196,8 @@ static bool ReadChallenge(uint8_t messageIndex, uint8_t *challenge)
     return ready;
 }
 
-/* 認証に通った中身を、役割ごとの行き先に渡す。SWC に届くのは、問いのやり取りでないものだけ */
-static Std_ReturnType Deliver(uint8_t messageIndex, const uint8_t *payload)
+/* 認証に通った中身を、役割ごとの行き先に渡す。SWC に届くのは、問いのやり取りと鍵の更新でないものだけ */
+static Std_ReturnType Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
     Std_ReturnType result = E_OK;
@@ -197,6 +209,10 @@ static Std_ReturnType Deliver(uint8_t messageIndex, const uint8_t *payload)
     else if (message->role == BSW_ROLE_CHALLENGE)
     {
         Challenge_OnChallenge(message->commandIndex, payload);
+    }
+    else if (message->role == BSW_ROLE_KEY_UPDATE)
+    {
+        result = KeyM_OnUpdate(messageIndex, counter, payload);
     }
     else
     {
@@ -223,7 +239,7 @@ static void StoreAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_
     {
         /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
         Counter[messageIndex] = counter;
-        if (Deliver(messageIndex, payload) != E_OK)
+        if (Deliver(messageIndex, counter, payload) != E_OK)
         {
             Dem_Report("PAYLOAD_INVALID", message->name);
         }
@@ -267,7 +283,7 @@ static void VerifyAndDeliver(uint8_t messageIndex, const uint8_t *data)
         {
             StoreAndDeliver(messageIndex, counter, payload);
         }
-        (void)memset(payload, 0, sizeof(payload));
+        Wipe(payload, sizeof(payload));
     }
 }
 

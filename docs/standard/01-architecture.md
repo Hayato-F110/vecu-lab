@@ -34,8 +34,10 @@ flowchart TB
     subgraph L3["BSW：基本ソフト"]
         sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵と乱数の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
         sec <--> cha["Challenge<br/>問いの管理"]:::warn
+        sec <--> km["KeyM<br/>鍵の更新"]:::warn --> csm
         sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
-        sec --> nvm["NvM<br/>カウンターの保存"]
+        sec --> nvm["NvM<br/>カウンターと<br/>鍵の保存"]
+        csm --> nvm
         other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
     end
     linux["土台<br/>Linux・vcan"]:::base
@@ -92,6 +94,7 @@ sequenceDiagram
 | --- | --- | --- |
 | SecOC（新しさの値の管理 FVM を含む） | `bsw/secpdu`・`bsw/challenge` | SecOC は認証だけ。ここは暗号化もする（AES-128-GCM）。値を切り詰めない |
 | Csm / CryIf / Crypto | `bsw/csm`・`bsw/crypto` | CryIf を省いた。同期の呼び出しだけ。乱数は、HSM の真性乱数の代わりに、OS の乱数を種にして wolfSSL で作る |
+| KeyM | `bsw/keym` | 本物は、診断のサービスから呼ばれ、証明書も扱う。ここは CAN の1フレームで鍵を1つ替えるだけ。形は SHE（鍵を安全に持つ部品の仕様）の M1〜M5 の考え方に合わせたが、同じ形ではない |
 | PduR / Com | なし | メッセージが少ないので、RTE が値の詰め替えまで行う。増えたら分ける |
 | NvM / Dem / EcuM / IoHwAb | `bsw/platform` | PC のファイルと標準入出力で真似る |
 | Os | `bsw/os` | 周期の表を順に動かすだけ。優先度と割り込みはない |
@@ -118,3 +121,4 @@ sequenceDiagram
 | DD-005 | 時計を OS の外（EcuM）に置く | 10秒を待たずにテストでき、結果が毎回同じになる | テストが遅く、たまに落ちる |
 | DD-006 | 生成したコードはリポジトリに入れない | 正本（YAML）とのずれが起きない | 片方だけ直した変更を見逃す |
 | DD-007 | 解錠は、`ecu_b` が毎回出す問いに答えさせる。問いはフレームに入れず、認証の計算にだけ含める | カウンターだけでは、止めておいたフレームが「新しい」ので見分けられない。問いを送らないので 32 バイトのまま | 攻撃者が止めておいた解錠のフレームで、いつでも解錠できる |
+| DD-008 | 鍵の更新は、ECU ごとの更新専用の鍵で守る。保存し終えたらすぐ替え、新しい鍵で返事をする | 1つの鍵は1つの用途にだけ使う（NIST SP 800-57 Part 1 の 5.2）。前の鍵が使える時間を作らない | 解錠用の鍵で守ると、その鍵が漏れたとき、攻撃者が鍵を自分のものに替えられる |

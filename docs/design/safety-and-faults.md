@@ -58,6 +58,6 @@ if (read == E_NOT_OK)
 
 **残るリスク**：カウンターのファイルだけを消されると、工場出荷の状態と区別できず、0 から始まる（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。
 
-**落ちるテスト**：`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`。鍵については `test_missing_or_wrong_size_key_stops_start`。
+**落ちるテスト**：`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`。鍵については `test_broken_key_stops_start`。
 
 **車載でいうと**：NvM のブロックの CRC が合わないとき、守りに関わる値だけは ROM の既定の値で補わない。

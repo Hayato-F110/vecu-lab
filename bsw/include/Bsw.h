@@ -1,6 +1,7 @@
 /* 基本ソフト（BSW）の層の口。上の層は下の層の「口」だけを使う。
  *   RTE → SecPdu（暗号化・認証・再送の検知。SecOC に当たる） → Csm → Crypto（wolfSSL を呼ぶのはここだけ）
  *         SecPdu ⇔ Challenge（1回だけ使える値「問い」の管理。SecOC の新しさの値の管理 FVM に当たる）
+ *         SecPdu ⇔ KeyM（鍵の更新。AUTOSAR の KeyM に当たる） → Csm
  *                                                         → CanIf（SocketCAN を呼ぶのはここだけ）
  *   RTE → IoHwAb（ドア・錠・キーの模擬とのやり取り）
  */
@@ -14,13 +15,14 @@
 #include "Std_Types.h"
 
 /* ---- 生成した設定の形（中身は Bsw_Cfg.c） ---- */
-/* 問い（チャレンジ・レスポンス）での役割。START → CHALLENGE → COMMAND の順に流れる */
+/* BSW の中での役割。問い（チャレンジ・レスポンス）は、START → CHALLENGE → COMMAND の順に流れる */
 typedef enum
 {
-    BSW_ROLE_PLAIN = 0, /* 問いを使わない */
+    BSW_ROLE_PLAIN = 0, /* 役割なし（鍵の更新の返事も、送るだけなのでここ） */
     BSW_ROLE_COMMAND,   /* 問いを認証の計算に含める、守りたい要求 */
     BSW_ROLE_START,     /* 要求の送り手 → 受け手：問いがほしい */
-    BSW_ROLE_CHALLENGE  /* 受け手 → 送り手：問い */
+    BSW_ROLE_CHALLENGE, /* 受け手 → 送り手：問い */
+    BSW_ROLE_KEY_UPDATE /* 更新の道具 → ECU：新しい鍵 */
 } Bsw_MessageRole;
 
 typedef struct
@@ -32,10 +34,12 @@ typedef struct
     uint8_t payloadLength;
     bool isTx;
     Bsw_MessageRole role;
-    uint8_t commandIndex; /* 以下は、PLAIN では使わない。組になる3つのメッセージの番号 */
+    uint8_t commandIndex; /* 以下の4つは、問いの役割だけが使う。組になる3つのメッセージの番号 */
     uint8_t startIndex;
     uint8_t challengeIndex;
     uint32_t timeoutTicks; /* 問いの有効期間（受け手）と、問いを待つ時間（送り手） */
+    uint8_t targetKeyId;   /* 以下の2つは、KEY_UPDATE だけが使う。替える鍵の番号 */
+    uint8_t statusIndex;   /* 替えたあとに送る返事のメッセージの番号 */
 } Bsw_MessageConfig;
 
 typedef struct
@@ -85,6 +89,13 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
 bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
 void Challenge_Use(uint8_t commandIndex);
 
+/* ---- KeyM：鍵の更新（SWR-030〜SWR-034）。中身は [替える鍵の番号 1][0 が7つ][新しい鍵 16] ---- */
+#define KEYM_UPDATE_LENGTH (24U)
+#define KEYM_STATUS_LENGTH (8U) /* 受け入れた更新のカウンター */
+
+/* 認証に通り、カウンターを保存したあとに呼ぶ。中身が決まりと違えば E_NOT_OK */
+Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
+
 /* ---- Csm：上の層は鍵の番号だけを知る ---- */
 #define CSM_KEY_LENGTH (16U)
 #define CSM_NONCE_LENGTH (12U)
@@ -101,6 +112,9 @@ typedef struct
 Std_ReturnType Csm_Init(void);
 Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
 Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uint8_t *tag, uint8_t *output);
+/* 新しい鍵を保存し、保存できてから使い始める。失敗したら、前の鍵のまま */
+Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value);
+bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value);            /* かかる時間から、値を推測させない */
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length); /* 予測できない値 */
 
 /* ---- Crypto：暗号ドライバー ---- */
@@ -113,7 +127,8 @@ Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value); /* 工場出荷の状態（なし）は E_NO_DATA */
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value);
-Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key);
+Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key); /* ない・壊れているときは E_NOT_OK */
+Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key);
 
 /* ---- CanIf ---- */
 Std_ReturnType CanIf_Init(const char *interfaceName);

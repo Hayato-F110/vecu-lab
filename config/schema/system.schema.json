@@ -43,6 +43,7 @@
         }
       }
     },
+    "externals": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/ident" } },
     "messages": {
       "type": "array",
       "minItems": 1,
@@ -66,6 +67,15 @@
               "start": { "$ref": "#/$defs/ident" },
               "challenge": { "$ref": "#/$defs/ident" },
               "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 60000 }
+            }
+          },
+          "key_update": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["target", "status"],
+            "properties": {
+              "target": { "$ref": "#/$defs/upper" },
+              "status": { "$ref": "#/$defs/ident" }
             }
           },
           "signals": {

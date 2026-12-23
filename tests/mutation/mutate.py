@@ -19,6 +19,8 @@ CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
 ECUM = "bsw/platform/EcuM.c"
 NVM = "bsw/platform/NvM.c"
+KEYM = "bsw/keym/KeyM.c"
+CSM = "bsw/csm/Csm.c"
 CANIF = "bsw/platform/CanIf.c"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 
@@ -99,12 +101,12 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
         "(isdigit('0') != 0)",
     ),
     "SWR-006 長すぎる行を切り詰めて読む": (ECUM, "line[used - 1U] = '?';", ""),
-    "SWR-013 フォルダがなくても起動する": (NVM, "(!CheckFolder(false))", "false"),
-    "SWR-013 フォルダを書き込まない": (NVM, "CheckFolder(true)", "true"),
+    "SWR-013 フォルダがなくても起動する": (NVM, "(!CheckFolder(NVM_FOLDER, false))", "false"),
+    "SWR-013 フォルダを書き込まない": (NVM, "CheckFolder(variable, true)", "true"),
     "SWR-014 保存先の名前に ECU を入れない": (
         NVM,
-        '"counter_%s", Bsw_EcuName)',
-        '"counter_%s", "ecu_b")',
+        "directory, kind, Bsw_EcuName, id, suffix",
+        "directory, kind, (kind[0] == 'c') ? \"ecu_b\" : Bsw_EcuName, id, suffix",
     ),
     "SWR-019 CAN の口の停止を記録しない": (CANIF, "if (!Failed)", "if (false)"),
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
@@ -151,7 +153,8 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     }
     if (NvM_WriteCounter(message->dataId, counter) != E_OK)""",
         """    }
-    if ((NvM_WriteCounter(message->dataId, counter) == E_OK) && (Deliver(messageIndex, payload) == E_OK))
+    if ((NvM_WriteCounter(message->dataId, counter) == E_OK) &&
+        (Deliver(messageIndex, counter, payload) == E_OK))
     {
         Counter[messageIndex] = counter;
         Challenge_Use(messageIndex);
@@ -220,6 +223,100 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
         CHAL,
         "request->pending = (result == E_OK);",
         "request->pending = true;",
+    ),
+    "SWR-030 替える鍵の番号を見ない": (KEYM, "(payload[0] == message->targetKeyId)", "true"),
+    "SWR-030 残りの 0 を見ない": (KEYM, "(rest == 0U)", "true"),
+    "SWR-030 更新専用の鍵と同じ値を受け入れる": (
+        KEYM,
+        "(!Csm_IsKeyEqual(message->keyId, &payload[KEY_OFFSET]))",
+        "true",
+    ),
+    "SWR-030 鍵の比べ方が、一部のバイトだけになる": (
+        CSM,
+        "difference |= (uint8_t)(key[i] ^ value[i]);",
+        "difference = (uint8_t)(key[i] ^ value[i]);",
+    ),
+    "SWR-030 断る前に、問い・待ちを取り消す": (
+        KEYM,
+        "    Std_ReturnType result = E_OK;\n",
+        "    Std_ReturnType result = E_OK;\n\n    Challenge_Init();\n",
+    ),
+    "SWR-030 更新を SWC へ渡す": (
+        SEC,
+        "result = KeyM_OnUpdate(messageIndex, counter, payload);",
+        "(void)counter;\n        result = Rte_OnMessage(messageIndex, payload);",
+    ),
+    "SWR-031 保存しないで、使う鍵だけを替える": (
+        CSM,
+        "result = NvM_WriteKey(keyId, value);",
+        "result = E_OK;",
+    ),
+    "SWR-031 保存の失敗を見ない": (
+        CSM,
+        "            if (result == E_OK)\n            {\n                (void)memcpy(Slots",
+        "            result = E_OK;\n            {\n                (void)memcpy(Slots",
+    ),
+    "SWR-031 保存の前に、使う鍵を替える": (
+        CSM,
+        "            result = NvM_WriteKey(keyId, value);",
+        "            (void)memcpy(Slots[i].value, value, CSM_KEY_LENGTH);\n"
+        "            result = NvM_WriteKey(keyId, value);",
+    ),
+    "SWR-031 一時のファイルを使わず、直に上書きする": (
+        NVM,
+        'MakePath(temporary, variable, kind, id, ".new")',
+        'MakePath(temporary, variable, kind, id, ".bin")',
+    ),
+    "SWR-031 ファイルを記憶装置に書き込まない": (NVM, "(fsync(file) == 0)", "true"),
+    "SWR-031 鍵のフォルダでなく、カウンターのフォルダを書き込む": (
+        NVM,
+        "CheckFolder(variable, true)",
+        "CheckFolder(NVM_FOLDER, true)",
+    ),
+    "SWR-031 鍵のファイルの名前を、2つの ECU で同じにする": (
+        NVM,
+        "directory, kind, Bsw_EcuName, id, suffix",
+        "directory, kind, (kind[0] == 'k') ? \"ecu_b\" : Bsw_EcuName, id, suffix",
+    ),
+    "SWR-032 反転した値と比べない": (NVM, "if (wrong == 0U)", "if ((wrong == 0U) || (result == E_NOT_OK))"),
+    "SWR-033 保存だけして、使う鍵を替えない": (
+        CSM,
+        "                (void)memcpy(Slots[i].value, value, CSM_KEY_LENGTH);\n",
+        "",
+    ),
+    "SWR-033 問い・待ちを取り消さない": (KEYM, "        Challenge_Init();\n", ""),
+    "SWR-033 更新でカウンターを 0 に戻す": (
+        SEC,
+        "    if (message->role == BSW_ROLE_COMMAND)\n    {\n        /* 認証に通った",
+        "    if (message->role == BSW_ROLE_KEY_UPDATE)\n    {\n"
+        "        (void)memset(Counter, 0, sizeof(Counter));\n    }\n"
+        "    if (message->role == BSW_ROLE_COMMAND)\n    {\n        /* 認証に通った",
+    ),
+    "SWR-034 返事を、替える前に（前の鍵で）送る": (
+        KEYM,
+        "    else if (Csm_KeyUpdate(",
+        "    else if (SendStatus(message->statusIndex, counter), Csm_KeyUpdate(",
+    ),
+    "SWR-034 保存に失敗しても返事をする": (
+        KEYM,
+        '        Dem_Report("KEY_STORE_FAILED", message->name);',
+        '        Dem_Report("KEY_STORE_FAILED", message->name);\n'
+        "        SendStatus(message->statusIndex, counter);",
+    ),
+    "SWR-034 返事に、違うカウンターを入れる": (
+        KEYM,
+        "uint64_t rest = counter;",
+        "uint64_t rest = counter + 1U;",
+    ),
+    "SWR-034 鍵を標準エラーに出す": (
+        NVM,
+        "    result = Replace(KEY_FOLDER,",
+        "    (void)fwrite(key, 1U, CSM_KEY_LENGTH, stderr);\n    result = Replace(KEY_FOLDER,",
+    ),
+    "SWR-034 鍵を 16 進で標準出力に出す": (
+        NVM,
+        "        record[i] = key[i];\n",
+        '        record[i] = key[i];\n        (void)printf("%02x%s", key[i], (i == 15U) ? "\\n" : "");\n',
     ),
 }
 

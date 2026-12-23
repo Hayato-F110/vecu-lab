@@ -7,7 +7,7 @@ const uint32_t Bsw_TickMs = RTE_TICK_MS;
 
 const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
 {% for m in messages %}
-    {.name = "{{ m.name }}", .canId = {{ "0x%03X" | format(m.can_id) }}U, .dataId = {{ "0x%04X" | format(m.data_id) }}U, .keyId = {{ m.key_id }}U, .payloadLength = {{ m.payload_bytes }}U, .isTx = {{ "true" if m.is_tx else "false" }}, .role = BSW_ROLE_{{ m.role }}{% if m.role != "PLAIN" %}, .commandIndex = {{ m.command_index }}U, .startIndex = {{ m.start_index }}U, .challengeIndex = {{ m.challenge_index }}U, .timeoutTicks = {{ m.timeout_ticks }}U{% endif %}},
+    {.name = "{{ m.name }}", .canId = {{ "0x%03X" | format(m.can_id) }}U, .dataId = {{ "0x%04X" | format(m.data_id) }}U, .keyId = {{ m.key_id }}U, .payloadLength = {{ m.payload_bytes }}U, .isTx = {{ "true" if m.is_tx else "false" }}, .role = BSW_ROLE_{{ m.role }}{% if m.role == "KEY_UPDATE" %}, .targetKeyId = {{ m.target_key_id }}U, .statusIndex = {{ m.status_index }}U{% elif m.role != "PLAIN" %}, .commandIndex = {{ m.command_index }}U, .startIndex = {{ m.start_index }}U, .challengeIndex = {{ m.challenge_index }}U, .timeoutTicks = {{ m.timeout_ticks }}U{% endif %}},
 {% endfor %}
 };
 const uint8_t Bsw_MessageCount = {{ messages | length }}U;

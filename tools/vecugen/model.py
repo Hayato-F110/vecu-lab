@@ -14,6 +14,9 @@ Config = dict[str, Any]
 MAX_MESSAGES = 8
 # 同じく CHALLENGE_LENGTH と同じ値
 CHALLENGE_BYTES = 8
+# 同じく KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
+KEY_UPDATE_BYTES = 24
+KEY_STATUS_BYTES = 8
 
 
 class ConfigError(Exception):
@@ -77,6 +80,7 @@ def check(config: Config) -> list[str]:
     messages = {m["name"]: m for m in config["messages"]}
     keys = {k["name"] for k in config["keys"]}
     ecus = config["ecus"]
+    externals = config.get("externals", [])
 
     problems = _duplicates("型", (t["name"] for t in config["types"]))
     problems += _duplicates("鍵の名前", (k["name"] for k in config["keys"]))
@@ -88,11 +92,15 @@ def check(config: Config) -> list[str]:
     for t in config["types"]:
         problems += _duplicates(f"型 {t['name']} の値", t["values"].values())
 
+    problems += [f"externals の {e} が ECU と重なる" for e in externals if e in ecus]
     for m in config["messages"]:
         where = f"メッセージ {m['name']}"
         if m["key"] not in keys:
             problems.append(f"{where}：鍵 {m['key']} がない")
-        problems += [f"{where}：ECU {e} がない" for e in [m["sender"], *m["receivers"]] if e not in ecus]
+        nodes = [m["sender"], *m["receivers"]]
+        problems += [f"{where}：ECU {e} がない" for e in nodes if e not in ecus and e not in externals]
+        if not any(e in ecus for e in nodes):
+            problems.append(f"{where}：ECU が送り手にも受け手にもない")
         if m["sender"] in m["receivers"]:
             problems.append(f"{where}：送り手 {m['sender']} が受け手にもある")
         problems += _duplicates(f"{where} の信号", (s["name"] for s in m["signals"]))
@@ -106,6 +114,8 @@ def check(config: Config) -> list[str]:
             if s["byte"] >= m["payload_bytes"]:
                 problems.append(f"{where}：信号 {s['name']} がペイロードからはみ出す")
     problems += _check_challenges(config, messages)
+    problems += _check_key_updates(config, messages, keys)
+    problems += _check_bsw_only(config)
 
     for ecu_name, ecu in ecus.items():
         swcs = ecu["swcs"]
@@ -138,7 +148,6 @@ def check(config: Config) -> list[str]:
 def _check_challenges(config: Config, messages: Config) -> list[str]:
     """問い（チャレンジ・レスポンス）で使うメッセージの組を確かめる。"""
     problems = []
-    used = []
     for m in config["messages"]:
         if "challenge" not in m:
             continue
@@ -153,7 +162,6 @@ def _check_challenges(config: Config, messages: Config) -> list[str]:
             part["start"]: (m["sender"], m["receivers"]),
             part["challenge"]: (m["receivers"][0], [m["sender"]]),
         }
-        used += [part["start"], part["challenge"]]
         for name, (sender, receivers) in directions.items():
             other = messages.get(name)
             if other is None:
@@ -168,9 +176,81 @@ def _check_challenges(config: Config, messages: Config) -> list[str]:
                 problems.append(f"{where}：{name} は自分の challenge を持てない")
             if other["signals"]:
                 problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
-    problems += [f"{p}（challenge での使い回し）" for p in _duplicates("メッセージ", used)]
+    return problems
+
+
+def _check_key_updates(config: Config, messages: Config, keys: set[str]) -> list[str]:
+    """鍵の更新で使うメッセージの組と、更新専用の鍵の使い方を確かめる。"""
+    updates = [m for m in config["messages"] if "key_update" in m]
+    update_keys = {m["key"] for m in updates}
+    paths = [(m["receivers"][0], m["key_update"]["target"]) for m in updates]
+    # カウンターはメッセージごとなので、道が2つあると、片方で止めておいた古い更新が、いつまでも通る
+    problems = _duplicates("鍵の更新", (f"{ecu} の {target} の更新" for ecu, target in paths))
+    for target in {target for _, target in paths}:
+        users = {e for m in config["messages"] if m["key"] == target for e in (m["sender"], *m["receivers"])}
+        problems += [
+            f"{ecu} に、鍵 {target} の更新がない（使う ECU の全部に要る。片方だけ替わると、通信できなくなる）"
+            for ecu in config["ecus"]
+            if ecu in users and (ecu, target) not in paths
+        ]
+    for m in updates:
+        where = f"メッセージ {m['name']} の key_update"
+        target, status_name = m["key_update"]["target"], m["key_update"]["status"]
+        ecu = m["receivers"][0]
+        if len(m["receivers"]) != 1 or ecu not in config["ecus"]:
+            problems.append(f"{where}：受け手は1つの ECU だけ")
+        if m["sender"] not in config.get("externals", []):
+            # ECU を送り手にすると、その ECU が、別の ECU の更新専用の鍵を持ってしまう
+            problems.append(f"{where}：送り手は externals の道具だけ")
+        if m["payload_bytes"] != KEY_UPDATE_BYTES:
+            problems.append(f"{where}：中身は {KEY_UPDATE_BYTES} バイトにする")
+        if m["signals"]:
+            problems.append(f"{where}：{m['name']} に信号は書けない（BSW だけが扱う）")
+        if "challenge" in m:
+            problems.append(f"{where}：{m['name']} は challenge と一緒に使えない")
+        if sum(other["key"] == m["key"] for other in config["messages"]) != 1:
+            # 用途を分けないと、解錠用の鍵の漏れで、鍵を替えられてしまう
+            problems.append(f"{where}：更新専用の鍵 {m['key']} を、ほかのメッセージでも使っている")
+        if target not in keys:
+            problems.append(f"{where}：鍵 {target} がない")
+        elif target in update_keys:
+            problems.append(f"{where}：更新専用の鍵 {target} は替えられない")
+        elif not any(
+            other["key"] == target
+            and other["name"] != status_name
+            and ecu in (other["sender"], *other["receivers"])
+            for other in config["messages"]
+        ):
+            problems.append(f"{where}：{ecu} は、鍵 {target} を使っていない")
+        status = messages.get(status_name)
+        if status is None:
+            problems.append(f"{where}：メッセージ {status_name} がない")
+            continue
+        if (status["sender"], status["receivers"]) != (ecu, [m["sender"]]):
+            problems.append(f"{where}：{status_name} の送り手・受け手が、{ecu} → {m['sender']} でない")
+        if status["key"] != target:
+            # 新しい鍵で返事を作れることが、替わった証拠になる
+            problems.append(f"{where}：{status_name} の鍵は {target} にする")
+        if status["payload_bytes"] != KEY_STATUS_BYTES:
+            problems.append(f"{where}：{status_name} の中身は {KEY_STATUS_BYTES} バイトにする")
+        if status["signals"]:
+            problems.append(f"{where}：{status_name} に信号は書けない（BSW だけが扱う）")
+        if "challenge" in status or "key_update" in status:
+            problems.append(f"{where}：{status_name} は、自分の challenge・key_update を持てない")
+    return problems
+
+
+def _check_bsw_only(config: Config) -> list[str]:
+    """BSW だけが扱うメッセージ（信号なし）は、役割を1つだけ持つ。重ねると、片方の守りが黙って消える。"""
+    used = []
+    for m in config["messages"]:
+        if "challenge" in m:
+            used += [m["challenge"]["start"], m["challenge"]["challenge"]]
+        if "key_update" in m:
+            used += [m["name"], m["key_update"]["status"]]
+    problems = [f"{p}（challenge・key_update での使い回し）" for p in _duplicates("メッセージ", used)]
     problems += [
-        f"メッセージ {m['name']}：信号がない（信号なしは、challenge から使うメッセージだけ）"
+        f"メッセージ {m['name']}：信号がない（信号なしは、challenge・key_update で使うメッセージだけ）"
         for m in config["messages"]
         if not m["signals"] and m["name"] not in used
     ]

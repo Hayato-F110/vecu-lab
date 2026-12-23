@@ -7,8 +7,10 @@ flowchart TB
     subgraph L3["BSW：基本ソフト"]
         sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵と乱数の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
         sec <--> cha["Challenge<br/>問いの管理"]:::warn
+        sec <--> km["KeyM<br/>鍵の更新"]:::warn --> csm
         sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
-        sec --> nvm["NvM<br/>カウンターの保存"]
+        sec --> nvm["NvM<br/>カウンターと<br/>鍵の保存"]
+        csm --> nvm
         other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
     end
     linux["土台<br/>Linux・vcan"]:::base
