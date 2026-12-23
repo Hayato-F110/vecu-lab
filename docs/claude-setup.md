@@ -24,7 +24,7 @@ flowchart LR
 | `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す。設定の退避・検査の飛ばしを止める |
 | `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
 | `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
-| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏で流させる。Windows で壊れる書き方を止める |
+| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（検査をパイプにつなぐもの・`sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
 | `format-and-lint` | 編集の直後に、C は clang-format、Python は ruff をかける |
 | `answer-first`・`answer-in-final` | 途中に届いた質問に、先に、最後の返答で答えさせる |
 | `japanese-reply`・`plain-terms`・`link-paths` | 日本語、用語の説明、開けるリンク |
@@ -46,4 +46,4 @@ flowchart LR
 
 `protect-secrets` は、コマンドの文の中に、守る対象のファイル名が**文章として**あるだけでも止める（例：ヒアドキュメントで `.gitignore` を作る）。ファイルは書き込みの道具で作れば通る。Bash では、`python` に直接渡すコードの変数（`bench.key`）と、`grep` に引用符でくくって渡す探す文字（`'\.key'`）は、止めない。残る誤検知と見逃しの一覧は、`protect-secrets.mjs` の先頭にある。
 
-Hook のテスト：`node --test tests/hooks/`
+Hook のテスト：`node --test tests/hooks/*.test.mjs`
