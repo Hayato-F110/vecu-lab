@@ -2,7 +2,8 @@
 
 使い方：python tools/coverage_gaps.py <gcovr の JSON> <仕分けの表（docs/coverage-gaps.md）>
 割合や未仕分けの数では落とさない。落とすのは、結果を読めないときだけ。
-仕分けは、ファイルと行の文で突き合わせる（行の番号は、関係のない変更でもずれるため）。
+仕分けは、ファイル・関数・行の文で突き合わせる（行の番号は、関係のない変更でもずれるため）。
+1つの仕分けは1か所にだけ効き、通っていない分岐が決めたときより増えたら「未仕分け」に戻る。
 """
 
 import json
@@ -27,12 +28,25 @@ def gap(line: dict[str, Any]) -> str:
     return f"分岐 {missed}/{len(line['branches'])}" if missed else ""
 
 
-def read_sorted(path: Path) -> dict[tuple[str, str], str]:
-    """仕分けの表の（ファイル、行の文）→ 仕分け。"""
+def size(kind: str) -> float:
+    """通っていないものの大きさ。行ごと通っていないときは、どの分岐よりも大きい。"""
+    return float("inf") if kind == "行" else int(kind.removeprefix("分岐 ").split("/")[0])
+
+
+Key = tuple[str, str, str]
+
+
+def read_sorted(path: Path) -> dict[Key, list[tuple[str, str]]]:
+    """仕分けの表の（ファイル、関数、行の文）→（通っていないもの、仕分け）の並び。"""
     rows = re.findall(
-        rf"^\| (\S+) \| (`.+?`) \| ({'|'.join(SORTS)}) \| ", path.read_text(encoding="utf-8"), re.MULTILINE
+        rf"^\| (\S+) \| (\S+) \| (`.+?`) \| (行|分岐 \d+/\d+) \| ({'|'.join(SORTS)}) \| ",
+        path.read_text(encoding="utf-8"),
+        re.MULTILINE,
     )
-    return {(file, text): sort for file, text, sort in rows}
+    decided: dict[Key, list[tuple[str, str]]] = {}
+    for file, function, text, kind, sort in rows:
+        decided.setdefault((file, function, text), []).append((kind, sort))
+    return decided
 
 
 def main(report: Path, table: Path) -> int:
@@ -41,21 +55,25 @@ def main(report: Path, table: Path) -> int:
     if not lines:
         raise ValueError("測った行が1つもない")
     decided = read_sorted(table)
-    used, output, unsorted = set(), [], 0
+    output, unsorted = [], 0
     for file, line in lines:
         kind = gap(line)
         if kind:
             text = cell(Path(file).read_text(encoding="utf-8").splitlines()[line["line_number"] - 1])
-            sort = decided.get((file, text), "未仕分け")
-            used.add((file, text))
-            unsorted += sort == "未仕分け"
+            rows = decided.get((file, line.get("function_name", "-"), text), [])
+            row = next((r for r in rows if size(kind) <= size(r[0])), None)
+            if row:
+                rows.remove(row)  # 1つの仕分けは、1か所にだけ効く
+            sort = row[1] if row else "未仕分け"
+            unsorted += row is None
             output.append(f"| {file}:{line['line_number']} | {text} | {kind} | {sort} |")
     print("\n## 通っていない行と分岐\n")
     print(f"未仕分け：{unsorted} 件（全部で {len(output)} 件）。仕分けの理由は {table.as_posix()}\n")
     print("| 場所 | 行の文 | 通っていないもの | 仕分け |\n| --- | --- | --- | --- |")
     print("\n".join(output))
-    for file, text in decided.keys() - used:
-        print(f"\nもう通っている：{file} {text}（表から外す）")
+    for (file, function, text), rows in decided.items():
+        for kind, _ in rows:
+            print(f"\nもう通っている：{file} {function} {text} {kind}（表から外す）")
     return 0
 
 

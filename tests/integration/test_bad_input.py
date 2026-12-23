@@ -3,6 +3,8 @@
 DTE-36 で、どのテストも通っていなかった場面に足した（docs/test-plans/DTE-36.md）。
 """
 
+import signal
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -66,6 +68,17 @@ def test_closed_input_stops_ecu(bench: Bench, manual: bool) -> None:
     assert ecu.process.stdin is not None
     ecu.process.stdin.close()
     assert ecu.process.wait(timeout=20) == 0
+
+
+def test_bench_kills_ecu_that_does_not_stop(bench: Bench) -> None:
+    """試験台の守り：入力が閉じたうえに止まらない ECU も、最後に必ず切る。残ると、ほかの試験を遅くする。"""
+    ecu = bench.start("ecu_b")
+    assert ecu.process.stdin is not None
+    ecu.process.send_signal(signal.SIGSTOP)  # 先に止める。閉じるのが先だと、止める前に正常に終わることがある
+    ecu.process.stdin.close()
+    with pytest.raises(subprocess.TimeoutExpired):
+        ecu.stop(timeout=1)
+    assert ecu.process.poll() == -signal.SIGKILL
 
 
 def test_lines_after_quit_are_not_run(door: Ecu) -> None:

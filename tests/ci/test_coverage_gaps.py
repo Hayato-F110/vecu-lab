@@ -13,13 +13,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ["int a;", "  if (x)", "    y();", "/* 説明 */", "z();"]
-TABLE = """| ファイル | 行の文 | 仕分け | 理由 |
-| --- | --- | --- | --- |
+TABLE = """| ファイル | 関数 | 行の文 | 通っていないもの | 仕分け | 理由 |
+| --- | --- | --- | --- | --- | --- |
 """
 
 
-def line(number: int, count: int, branches: tuple[int, ...] = (), *, noncode: bool = False) -> dict[str, Any]:
+def line(
+    number: int, count: int, branches: tuple[int, ...] = (), *, noncode: bool = False, function: str = "f"
+) -> dict[str, Any]:
     entry = {"line_number": number, "count": count, "branches": [{"count": n} for n in branches]}
+    entry["function_name"] = function
     return {**entry, "gcovr/noncode": True} if noncode else entry
 
 
@@ -56,14 +59,42 @@ def test_skips_covered_and_noncode(tmp_path: Path) -> None:
 def test_marks_unsorted_and_stale(tmp_path: Path) -> None:
     """仕分けは行の番号でなく文で突き合わせる。もう通っている行の仕分けが残っていれば知らせる。"""
     table = (
-        "| bsw/a.c | `y();` | 通らなくてよい | 外の部品の失敗 |\n"
-        "| bsw/a.c | `z();` | テストを足す | 前は通っていなかった |\n"
+        "| bsw/a.c | f | `y();` | 行 | 通らなくてよい | 外の部品の失敗 |\n"
+        "| bsw/a.c | f | `z();` | 行 | テストを足す | 前は通っていなかった |\n"
     )
     result = report(tmp_path, [line(3, 0), line(5, 1)], table)
     assert result.returncode == 0
     assert "| bsw/a.c:3 | `y();` | 行 | 通らなくてよい |" in result.stdout
     assert "未仕分け：0 件" in result.stdout
-    assert "もう通っている：bsw/a.c `z();`" in result.stdout
+    assert "もう通っている：bsw/a.c f `z();` 行" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("lines", "unsorted"),
+    [
+        ([line(2, 5, (5, 0))], 0),
+        ([line(2, 5, (0, 5))], 0),  # 数で比べる。どちらの向きかは、行の文と理由で読む
+        ([line(2, 5, (0, 0))], 1),  # 認めたより多くの分岐
+        ([line(2, 0, (0, 0))], 1),  # 行ごと通っていない
+        ([line(2, 5, (5, 0), function="g")], 1),  # 同じ文だが、別の関数
+        ([line(2, 5, (5, 0)), line(3, 5, (5, 0))], 1),  # 文が違う行は、別に決める
+    ],
+)
+def test_sort_covers_only_the_decided_gap(tmp_path: Path, lines: list[dict[str, Any]], unsorted: int) -> None:
+    """仕分けは、決めたときの関数・通っていない数にだけ効く。広がったら「未仕分け」に戻る。"""
+    result = report(tmp_path, lines, "| bsw/a.c | f | `if (x)` | 分岐 1/2 | 通らなくてよい | 二重の守り |\n")
+    assert result.returncode == 0
+    assert f"未仕分け：{unsorted} 件" in result.stdout
+
+
+def test_one_row_covers_one_place(tmp_path: Path) -> None:
+    """同じ関数に同じ文が2か所あるとき、1つの仕分けは1か所にだけ効く。"""
+    row = "| bsw/a.c | f | `if (x)` | 分岐 1/2 | 通らなくてよい | 二重の守り |\n"
+    lines = [line(2, 5, (5, 0)), line(2, 5, (5, 0))]
+    for count, unsorted in ((1, 1), (2, 0)):
+        folder = tmp_path / str(count)
+        folder.mkdir()
+        assert f"未仕分け：{unsorted} 件" in report(folder, lines, row * count).stdout
 
 
 @pytest.mark.parametrize("data", ["", "{}", '{"files": []}', '{"files": [{"file": "bsw/a.c"}]}', "[]"])

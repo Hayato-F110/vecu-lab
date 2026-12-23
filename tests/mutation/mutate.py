@@ -729,10 +729,12 @@ def test_copy(name: str, work: Path) -> str:
         and run("cmake", "--build", str(build), "-j2")
     ):
         return "ビルドできない"
-    unit = run("ctest", "--test-dir", str(build))
+    # 単体で落ちたら、もう見つかっているので、時間のかかる結合は流さない
+    if not run("ctest", "--test-dir", str(build)):
+        return "落ちた"
     # 本当の時計で10秒待つテストは、ここでは要らない
     integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-k", "not real_time")
-    return "通った" if unit and integration else "落ちた"
+    return "通った" if integration else "落ちた"
 
 
 def audit_copy(name: str, work: Path) -> str:
