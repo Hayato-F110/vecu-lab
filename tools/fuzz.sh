@@ -1,0 +1,103 @@
+#!/bin/sh
+# 受信フレームの解析のファジング（でたらめな入力を大量に入れる試験）。コンテナの中で流す。
+#   短い版（CI。種と件数が固定）：docker compose run --rm dev sh tools/fuzz.sh short [ecu_a|ecu_b]
+#   長い版（ECU ごとに30分）    ：docker compose run --rm dev sh tools/fuzz.sh long
+#   止まった入力を流し直す      ：docker compose run --rm dev sh tools/fuzz.sh replay ecu_b ファイル…
+#   Base64 の文字から流し直す   ：docker compose run --rm dev sh tools/fuzz.sh base64 ecu_b 文字
+# 環境変数で変えられるもの：FUZZ_SEED（種）・FUZZ_RUNS（短い版の件数）・FUZZ_SECONDS（長い版の秒数）・
+#   FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
+set -u
+cd "$(dirname "$0")/.." || exit 1
+export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
+BUILD=${FUZZ_BUILD:-build/fuzz}
+SEED=${FUZZ_SEED:-20261223}
+RUNS=${FUZZ_RUNS:-100000}
+SECONDS_LONG=${FUZZ_SECONDS:-1800}
+mode=${1:-short}
+[ $# -gt 0 ] && shift
+
+mkdir -p "$BUILD" || exit 1
+rm -f "$BUILD"/*-same-*.txt
+cmake -S . -B "$BUILD" -G Ninja -DCMAKE_C_COMPILER=clang-19 -DVECU_FUZZ=ON \
+  -DPython3_EXECUTABLE=/opt/venv/bin/python > "$BUILD/build.txt" 2>&1 \
+  && cmake --build "$BUILD" >> "$BUILD/build.txt" 2>&1 \
+  || { cat "$BUILD/build.txt"; echo "NG fuzz-build"; exit 1; }
+
+# 1件が10秒を超えたら「終わらない処理」とみなして止める。入力は256バイトまで（len_control=0：最初から長い入力も作る）
+OPTIONS="-max_len=256 -len_control=0 -timeout=10 -print_final_stats=1"
+
+# 短い版だけの指定。比べた値をまねる機能を使うと、同じ種でも毎回違う入力になる（2026-12-23 に実測）
+SAME="-use_cmp=0"
+
+fuzz() { # fuzz ECU 結果のファイル 追加の指定…：流して、異常終了と、奥まで届いたかを見る
+  ecu=$1; log=$2; shift 2
+  # shellcheck disable=SC2086
+  "$BUILD/fuzz_$ecu" $OPTIONS -seed="$SEED" -artifact_prefix="$BUILD/$ecu-" "$@" > "$log" 2>&1
+  code=$?
+  if [ $code -ne 0 ]; then
+    grep -v '^#' "$log"
+    echo "NG $ecu：止まった（種 $SEED）"
+    return 1
+  fi
+  if ! grep -q "^SUMMARY $ecu " "$log" || grep -q '^MISSING ' "$log"; then
+    grep -E '^(SEEN|MISSING|SUMMARY) ' "$log"
+    echo "NG $ecu：必ず起きるはずの出来事が、1回も起きていない（奥まで届いていない）"
+    return 1
+  fi
+  echo "OK $ecu 種=$SEED $(grep '^SUMMARY ' "$log" | cut -d' ' -f3-) 秒=$(sed -n 's/^Done [0-9]* runs in \([0-9]*\) second.*/\1/p' "$log") $(grep -E '^#[0-9]+.*DONE' "$log" | grep -oE '(cov|ft|corp): [^ ]+' | tr '\n' ' ')"
+}
+
+both() { # 2つの ECU を同時に流し、どちらかが落ちたら 1
+  "$1" ecu_a & a=$!
+  "$1" ecu_b & b=$!
+  failed=0
+  wait $a || failed=1
+  wait $b || failed=1
+  return $failed
+}
+
+short() {
+  # 前に見つかった入力を、先に流す
+  for file in tests/fuzz/regressions/"$1"-*; do
+    [ -e "$file" ] || continue
+    "$BUILD/fuzz_$1" -timeout=10 "$file" > "$BUILD/$1-regression.txt" 2>&1 \
+      || { cat "$BUILD/$1-regression.txt"; echo "NG $1：前に見つかった入力 $file で止まった"; return 1; }
+  done
+  # 同じ種・同じ件数なら、必ず同じ結果になること。少ない件数で2回流し、結果の要約（digest）を比べる
+  for n in 1 2; do
+    # shellcheck disable=SC2086
+    "$BUILD/fuzz_$1" $OPTIONS $SAME -seed="$SEED" -runs=5000 -artifact_prefix="$BUILD/$1-" > "$BUILD/$1-same-$n.txt" 2>&1 \
+      || break # 止まる入力があれば、下の本番で同じように止まって、中身が出る
+  done
+  if [ "$(grep '^SUMMARY ' "$BUILD/$1-same-1.txt")" != "$(grep '^SUMMARY ' "$BUILD/$1-same-2.txt")" ]; then
+    echo "NG $1：同じ種・同じ件数で2回流したら、結果が違った"
+    return 1
+  fi
+  # shellcheck disable=SC2086
+  fuzz "$1" "$BUILD/$1-short.txt" $SAME -runs="$RUNS"
+}
+
+long() {
+  # たまった入力の一式は、毎回新しいフォルダに残す（時間で区切るので、これで流し直して再現する）
+  corpus="$BUILD/corpus-$1-$STAMP"
+  mkdir -p "$corpus" || return 1
+  fuzz "$1" "$BUILD/$1-long-$STAMP.txt" -max_total_time="$SECONDS_LONG" "$corpus" || return 1
+  "$BUILD/fuzz_$1" -runs=0 "$corpus" > "$BUILD/$1-again-$STAMP.txt" 2>&1 \
+    || { cat "$BUILD/$1-again-$STAMP.txt"; echo "NG $1：たまった入力の流し直しで止まった"; return 1; }
+  echo "OK $1 流し直し：$(find "$corpus" -type f | wc -l) 件 $(grep '^SUMMARY ' "$BUILD/$1-again-$STAMP.txt" | cut -d' ' -f3-)"
+}
+
+case "$mode" in
+  short)
+    if [ $# -gt 0 ]; then short "$1"; else both short; fi ;;
+  long)
+    STAMP=$(date +%Y%m%d-%H%M%S)
+    both long ;;
+  replay)
+    ecu=$1; shift
+    "$BUILD/fuzz_$ecu" -timeout=10 "$@" ;;
+  base64)
+    file=$(mktemp) && printf '%s' "$2" | base64 -d > "$file" && "$BUILD/fuzz_$1" -timeout=10 "$file" ;;
+  *)
+    echo "使い方：このファイルの先頭を見る"; exit 2 ;;
+esac

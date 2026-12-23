@@ -29,6 +29,8 @@ run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run integration python -m pytest tests/integration -p no:cacheprovider
+# でたらめな入力の短い版（種と件数は固定）。長い版は tools/fuzz.sh long
+run fuzz sh tools/fuzz.sh short
 run ruff ruff check --no-cache .
 run ruff-format ruff format --no-cache --check .
 run mypy mypy --cache-dir=/tmp/mypy
