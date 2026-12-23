@@ -78,6 +78,21 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 生成器だけを手元で動かすときは、[uv](https://docs.astral.sh/uv/) を使います：`uv run vecugen generate`、`uv run pytest`。
 
+### 部品の脆弱性を調べる
+
+使っている部品（wolfSSL・Unity・Python・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL と Unity だけを調べるときは、次を流します。
+
+```sh
+uv run python tools/audit_native.py
+```
+
+赤になったら：
+
+1. 出てきた番号のリンクを開き、使っている機能に当たるかを見る
+2. 当たるなら、直した版に上げる。その PR が入れたものでなければ、別の課題にする
+3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity だけ）
+4. 「調べられない」と出たら、脆弱性の有無は分かっていない。通信の失敗なら流し直す
+
 ### VS Code で C のコードを読む
 
 ヘッダーの一部（wolfSSL・Unity・Linux）はイメージの中だけにあるので、そのまま開くと「ソース ファイルを開けません」と出ます。次のコマンドを1回流すと消えます（Docker と [uv](https://docs.astral.sh/uv/)、VS Code の拡張機能「C/C++」が要ります）。
@@ -135,7 +150,7 @@ flowchart LR
 | テスト | Unity（C の単体）、pytest（生成器・結合・攻撃）、libFuzzer（でたらめな入力）、ASan・UBSan |
 | 静的解析 | cppcheck（MISRA C の一部を含む）、clang-format、ruff、mypy |
 | 環境 | Docker、docker compose、uv |
-| CI | GitHub Actions、CodeQL、Dependabot |
+| CI | GitHub Actions、CodeQL、Dependabot、Trivy・OSV・uv audit（部品の脆弱性） |
 | 進め方 | Jira（スクラム、2日で1スプリント）、Claude Code |
 
 後半に、FreeRTOS（Linux 版）・Rust・Simulink との比較を予定しています。Simulink は、無料で使えると確かめてから始めます。

@@ -28,6 +28,7 @@ run() { # run 名前 コマンド…
 run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
+run ci-config python -m pytest tests/ci -p no:cacheprovider
 run integration python -m pytest tests/integration -p no:cacheprovider
 # でたらめな入力の短い版（種と件数は固定）。長い版は tools/fuzz.sh long
 # 優先度を下げる（nice）：CPU を取り合って、10秒を本当の時計で測る結合テストを遅らせないため
