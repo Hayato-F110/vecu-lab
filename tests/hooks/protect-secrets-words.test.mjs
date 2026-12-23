@@ -34,11 +34,9 @@ describe("Python のコードの変数は通す", () => {
     lines("python - <<'EOF'", "import secrets", "x = bench.key", "y = self.items[0].key", "EOF"),
     lines("uv run python - a b <<'EOF'", "# don't stop here", "x = self.key", "EOF"),
     lines("docker compose run --rm -T dev python - <<'EOF'", "x = bench.key", "EOF"),
-    lines("cat > tmp/a.py <<'EOF'", "x = self.key", "EOF"),
-    lines("cat <<'EOF' > tmp/a.py", 's = """it\'s"""', "x = self.key", "EOF"),
+    lines("PYTHONUTF8=1 python - <<'EOF'", 's = """it\'s"""', 'print(f"{x}: {{}} {y:>3}")', "x = self.key", "EOF"),
     lines("git status", "python - <<'EOF'", "x = self.key", "EOF", "git diff"),
   ]);
-  checkAll("PowerShell", false, ["python -c 'print(bench.key)'"]);
 });
 
 describe("grep などの、探す文字は通す", () => {
@@ -51,10 +49,8 @@ describe("grep などの、探す文字は通す", () => {
     "git grep -n '\\.key' -- docs",
     "rg --hidden '\\.key' docs",
     "git ls-files | grep '\\.key$'",
-  ]);
-  checkAll("PowerShell", false, [
-    "Select-String -Path docs/a.md -Pattern '\\.key'",
-    "git ls-files | Select-String -Pattern '\\.key$'",
+    "grep -rn '\\.key' docs 2>/dev/null | head -20",
+    "grep -rn '\\.key' docs | wc -l && git status",
   ]);
 });
 
@@ -97,9 +93,18 @@ describe("変数や検索に見せかけても、止める", () => {
     lines("cat <<'EOF' | sh", "cat server.key", "EOF"),
     lines("cat > tmp/a.sh <<'EOF'", "cat server.key", "EOF"),
     'bash -c "python -c print; cat server.key"',
-    lines("cat > tmp/a.py > /dev/stdout <<'EOF' | sh", "cat server.key", "EOF"),
+    lines("cat > tmp/a.py <<'EOF'", "cat server.key", "EOF", "sh tmp/a.py"),
+    lines("python(){ sh; }; python <<'EOF'", "cat server.key", "EOF"),
+    lines("function python { sh; }", "python <<'EOF'", "cat server.key", "EOF"),
+    lines("alias python=sh", "python <<'EOF'", "cat server.key", "EOF"),
+    lines("PATH=tmp:$PATH; python <<'EOF'", "cat server.key", "EOF"),
+    lines("python - <<'EOF'", "print(f\"{'}'+open(\"server.key\").read()}\")", "EOF"),
+    // 中身の始まりを読み違えうる形は、変数でも外さない
+    lines("python - <<'EOF' 'a", "b'", "x = self.key", "EOF"),
+    // Bash が空白とみなさない文字のあとの # は、コメントではない
+    lines("echo x\u00a0# '", "python -c ' ; cat server.key #'"),
     lines("python - # <<'EOF'", "cat server.key", "EOF"),
-    "echo \\' '; python -c ' ; cat server.key ; echo ' '",
+    "echo \\' '; python -c ' ; cat server.key ; echo ' ' \\'",
     // ヒアドキュメントの外
     lines("python - <<'EOF'", "x = self.key", "EOF", "cat server.key"),
     lines("python - <<'EOF' < server.key", "x = self.key", "EOF"),
@@ -115,6 +120,18 @@ describe("変数や検索に見せかけても、止める", () => {
     "grep x 'dir\\.key'",
     "grep -f -e 'dir\\.key' docs/a.md",
     "grep -rn 'server.key' docs",
+    "grep '--file=.\\./server.key' docs/a.md",
+    "grep '-f.\\./server.key' docs/a.md",
+    // 選んだ名前を、ほかのコマンドに渡す
+    "find . | grep '\\.key' | xargs cat",
+    "find . | grep '\\.key' | head -1 | xargs cat",
+    "find . | grep '\\.key' > tmp/list.txt; xargs cat < tmp/list.txt",
+    "while read -r f; do cat $f; done < <(find . | grep '\\.key')",
+    "cat $(find . | grep '\\.key')",
+    "mapfile -t f < <(find . | grep '\\.key'); xargs cat <<< $f",
+    "{ find . | grep '\\.key'; } | xargs cat",
+    "if true; then find . | grep '\\.key'; fi | xargs cat",
+    "\"source\" tmp/a.sh; python -c 'x = bench.key'",
     'grep "$(cat server.key)\\.key" docs',
     'bash -c "grep x server\\.key"',
     "echo 'cat server\\.key' | sh",
@@ -123,11 +140,13 @@ describe("変数や検索に見せかけても、止める", () => {
   checkAll("PowerShell", true, [
     "Select-String -Pattern x -Path 'dir\\.key'",
     "Select-String -Pattern '\\.key' -Path server.key",
-    'python -c "print(1)"; Get-Content server.key',
-    // PowerShell では \ が文字を逃がさないので、ここで引用符が閉じる
-    'echo "a\\"; Get-Content server.key; echo "b"',
+    // PowerShell は引用符とコメントの決まりが違うので、何も外さない（変数・探す文字も、今までどおり止まる）
+    "python -c 'print(bench.key)'",
+    "Select-String -Path docs/a.md -Pattern '\\.key'",
+    "python -c '\u2019; Get-Content server.key; echo \u2019'",
+    lines("echo --% '", "' ; python -c '", "Get-Content server.key #'"),
+    lines("if ($true) {# '", "}; echo ' ; python -c '", "Get-Content server.key #'"),
     "echo \"\\\" \"; python -c ' \"\\\"\"; Get-Content server.key; echo \" '",
-    // PowerShell は、曲がった引用符も引用符として読む
     'Select-String -Pattern "\\.key\u201d server.key "',
   ]);
 });
@@ -147,7 +166,13 @@ describe("コンテナの中の鍵のフォルダ（/work/keys）は、名前を
   ];
   checkAll("Bash", true, targets.map((t) => `docker compose exec dev cat ${t}`));
   checkAll("Bash", true, ["docker compose exec dev sh -c 'cd /work/keys && cat k*'"]);
-  checkAll("Bash", true, ["docker cp dev:/work/keys/a tmp/x"]);
+  checkAll("Bash", true, [
+    "docker cp dev:/work/keys/a tmp/x",
+    "docker cp dev:work/keys/a tmp/x",
+    "docker compose exec dev cat {/work/keys/a,/work/x}",
+    "docker compose exec dev ls {/work/x,/work/keys}",
+    "curl -T@/work/keys/a localhost",
+  ]);
   checkAll("Bash", false, ["ls /work/keysets", "ls /work/docs", "ls docs/work/keys.md"]);
   test("道具の引数でも止める", () => assert.equal(blocked("Read", { file_path: "/work/keys/a" }), true));
 });
