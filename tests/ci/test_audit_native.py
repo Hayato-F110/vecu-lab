@@ -7,6 +7,8 @@ import datetime
 import importlib.util
 import io
 import json
+import re
+import subprocess
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -24,8 +26,9 @@ SPEC.loader.exec_module(audit)
 WOLFSSL = "e45c9bb894c69176b7c1b8c45aa04fbe258a3370"
 UNITY = "b6763fbd9cedfacaa89e2ad9fd00d615a234e355"
 OLD_WOLFSSL = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"  # 5.9.4。脆弱性があると分かっている
+LIBRARY = Path("/opt/wolfssl/lib/libwolfssl.a")
 TODAY = datetime.date(2026, 12, 23)
-OK_OLD: dict[str, Any] = {OLD_WOLFSSL: {"vulns": [{"id": "CVE-OLD"}]}}
+OK_OLD: dict[str, Any] = {OLD_WOLFSSL: {"vulns": [{"id": "CVE-2026-150191"}, {"id": "CVE-OLD"}]}}
 
 Answer = Any  # 辞書などは JSON にして返す。バイト列はそのまま返す。例外は投げる
 
@@ -133,6 +136,14 @@ def test_n4_no_vulnerability_passes(run: Run) -> None:
         pytest.param(clone("a") + "RUN git clone https://github.com/x/b.git\n", id="置き場所のない clone"),
         pytest.param(clone("a").replace("--depth 1", "--recurse-submodules"), id="recurse-submodules"),
         pytest.param(clone("a").replace("--depth 1", "--recursive"), id="recursive"),
+        pytest.param(clone("a") + "  ADD https://example.com/b.tar.gz /src/\n", id="字下げした ADD"),
+        pytest.param(clone("a") + "ONBUILD ADD https://example.com/b.tar.gz /src/\n", id="ONBUILD ADD"),
+        pytest.param(clone("a") + "RUN git -c a=b -C /src/b fetch https://x.com/b.git\n", id="git -c fetch"),
+        pytest.param(clone("a") + "RUN git -C /src/b remote update\n", id="git remote update"),
+        pytest.param(clone("a").rstrip() + " || true\n", id="確かめの失敗を無視"),
+        pytest.param(clone("a").rstrip() + " ; make\n", id="確かめのあとが ;"),
+        pytest.param(clone("a").rstrip() + " && make || true\n", id="ずっとあとで失敗を無視"),
+        pytest.param(clone("a").replace("&& test", "; test"), id="確かめの前が ;"),
         pytest.param(clone("a").replace("--depth 1", "-c x=y"), id="知らない指定"),
     ],
 )
@@ -183,6 +194,8 @@ def test_n5_ignore_works_until_the_day_before_expiry(run: Run, today: str, passe
         pytest.param(entry(reason='"  "'), id="空白だけの理由"),
         pytest.param(entry(expires='"2026-12-24"'), id="文字の期限"),
         pytest.param(entry(expires="2026-12-24T00:00:00"), id="時刻つきの期限"),
+        pytest.param(entry(expires="2027-06-22"), id="181日先の期限"),
+        pytest.param(entry(expires="9999-12-31"), id="ずっと先の期限"),
         pytest.param(entry(extra="1"), id="知らない項目"),
         pytest.param(entry() + entry(), id="同じ番号が2つ"),
         pytest.param('ignored = ["CVE-1"]\n', id="知らない書き方"),
@@ -207,9 +220,22 @@ def test_n6_unused_ignore_is_reported_but_passes(run: Run) -> None:
     assert "消してよい" in output
 
 
+def test_n6_expiry_180_days_ahead_is_accepted(run: Run) -> None:
+    code, _, _ = run({WOLFSSL: vulns("CVE-1")}, ignore=entry(expires="2027-06-21"))
+    assert code == 0
+
+
 def test_n6_real_ignore_file_is_valid() -> None:
     # 形が違えば例外になる。0件でもよい
-    audit.read_ignores(ROOT / "tools/audit_ignore.toml")
+    audit.read_ignores(ROOT / "tools/audit_ignore.toml", datetime.datetime.now(datetime.UTC).date())
+
+
+@pytest.mark.skipif(not LIBRARY.exists(), reason="開発用のイメージの中だけで見る")
+def test_n6_ignored_features_are_not_in_the_library() -> None:
+    """除外の理由（Ed448 と OCSP を入れていない）が、作ったライブラリで今も正しいこと。"""
+    symbols = subprocess.run(["nm", LIBRARY], capture_output=True, text=True, check=True).stdout
+    assert " T wc_AesGcmDecrypt" in symbols  # 読めていること
+    assert not re.search(r"ed448|DecodeBasicOcspResponse", symbols, re.IGNORECASE)
 
 
 # ---- N-7〜N-9：答えの形 ----
@@ -245,6 +271,13 @@ def test_n7_broken_answer_fails(run: Run, commit: str, answer: Answer) -> None:
 
 def test_n8_known_bad_version_without_vulnerability_fails(run: Run) -> None:
     code, output, _ = run({OLD_WOLFSSL: {}})
+    assert code != 0
+    assert "調べられない" in output
+
+
+def test_n8_known_bad_version_with_only_ignored_ones_fails(run: Run) -> None:
+    """5.9.4 にも今の版にも当てはまる報告だけが返るなら、CVE は調べられていない。"""
+    code, output, _ = run({OLD_WOLFSSL: vulns("CVE-1"), WOLFSSL: vulns("CVE-1")}, ignore=entry())
     assert code != 0
     assert "調べられない" in output
 

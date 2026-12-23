@@ -17,6 +17,9 @@ WORKFLOW = ROOT / ".github/workflows/audit.yml"
 TRIVY = "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz"
 TRIVY_SHA256 = "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
 
+# docker/Dockerfile と同じ版の uv を使う
+[UV_VERSION] = re.findall(r"astral-sh/uv:([\d.]+)@", (ROOT / "docker/Dockerfile").read_text(encoding="utf-8"))
+
 # ジョブごとの、実行する行。完全に同じことを見る（中身が空・失敗を無視する書き方でも通る、を防ぐ）
 COMMANDS = {
     "python": ["uv audit --locked"],
@@ -64,6 +67,13 @@ def test_w2_least_privilege(workflow: dict[Any, Any]) -> None:
                 assert re.fullmatch(r"(actions/checkout|astral-sh/setup-uv)@[0-9a-f]{40}", step["uses"])
             if step.get("uses", "").startswith("actions/checkout"):
                 assert step["with"] == {"persist-credentials": False}
+            if step.get("uses", "").startswith("astral-sh/setup-uv"):
+                assert step["with"] == {
+                    "version": UV_VERSION,
+                    "python-version": "3.13",
+                    "enable-cache": False,
+                    "require-checksums": True,
+                }
 
 
 def test_w3_not_the_required_check(workflow: dict[Any, Any]) -> None:
@@ -77,6 +87,11 @@ def test_w4_commands_are_exact(workflow: dict[Any, Any]) -> None:
 
 def test_w5_failures_are_not_hidden(workflow: dict[Any, Any]) -> None:
     assert set(workflow) == {"name", True, "permissions", "concurrency", "defaults", "jobs"}
+    # 途中で止めるのは、同じ PR の古い実行だけ。週1回と手での起動は止めない
+    assert workflow["concurrency"] == {
+        "group": "audit-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }
     assert workflow["defaults"] == {"run": {"shell": "bash"}}  # 途中（パイプの前）の失敗も失敗にする
     for job in workflow["jobs"].values():
         for step in job["steps"]:

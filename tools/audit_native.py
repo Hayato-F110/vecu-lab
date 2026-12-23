@@ -23,15 +23,20 @@ ROOT = Path(__file__).resolve().parents[1]
 OSV = "https://api.osv.dev/v1/query"
 TIMEOUT_SECONDS = 60
 MAX_PAGES = 100
-# 脆弱性があると分かっている古い版（wolfSSL 5.9.4）。毎回これも聞き、0件なら調べ方が壊れているとみなす
+# 脆弱性があると分かっている古い版（wolfSSL 5.9.4）と、その CVE（5.9.6 で直った）。
+# 毎回これも聞き、この CVE が出なければ、調べ方が壊れているとみなす。
+# 件数では見ない：今の版にも当てはまる古い報告が残り、CVE が全部消えても0件にならないため
 KNOWN_BAD = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"
+KNOWN_CVE = "CVE-2026-150191"
+MAX_IGNORE_DAYS = 180  # 除外の期限は、これより先にできない
 
 # 知らない指定は読めないとみなす（--recurse-submodules は、番号を確かめていない部品も取るため）
 CLONE = re.compile(r"\bgit clone (?:--(?:depth|branch) \S+ )*https://\S+/([\w.-]+?)(?:\.git)? (/\S+)")
-CHECK = re.compile(r'test "\$\(git -C (/\S+) rev-parse HEAD\)" = ([0-9a-f]{40})(?![0-9A-Za-z])')
+CHECK = re.compile(r'&& test "\$\(git -C (/\S+) rev-parse HEAD\)" = ([0-9a-f]{40})(?![0-9A-Za-z])')
 # git clone のほかの取り方。使われたら、調べ漏れになるので止める
 OTHER_WAYS = re.compile(
-    r"^ADD\b|\b(?:curl|wget)\b|\bgit (?:-C \S+ )?(?:fetch|pull|submodule)\b", re.IGNORECASE
+    r"^\s*(?:ONBUILD\s+)?ADD\b|\b(?:curl|wget)\b|\bgit\b[^&|;]*\s(?:fetch|pull|submodule|remote)\b",
+    re.IGNORECASE,
 )
 
 
@@ -50,6 +55,9 @@ def read_parts(dockerfile: Path) -> dict[str, str]:
         clones = CLONE.findall(line)
         if len(clones) != len(re.findall(r"\bgit\b[^&|;]*\bclone\b", line)):
             raise NotExaminedError(f"git clone の行が読めない：{line[:100]}")
+        # ; や || があると、番号が合わなくてもビルドが進みうる
+        if clones and re.search(r";|\|\|", line):
+            raise NotExaminedError(f"git clone の行に ; か || がある：{line[:100]}")
         checks = dict(CHECK.findall(line))
         for name, folder in clones:
             if folder not in checks:
@@ -62,7 +70,7 @@ def read_parts(dockerfile: Path) -> dict[str, str]:
     return parts
 
 
-def read_ignores(path: Path) -> dict[str, datetime.date]:
+def read_ignores(path: Path, today: datetime.date) -> dict[str, datetime.date]:
     """除外する番号 → 期限。番号・理由・期限の3つがそろっていなければ止める。"""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     entries = data.pop("ignore", [])
@@ -77,6 +85,8 @@ def read_ignores(path: Path) -> dict[str, datetime.date]:
             raise NotExaminedError(f"{path.name} の id か reason が空：{item}")
         if type(expires) is not datetime.date:  # 時刻つきの値も断る
             raise NotExaminedError(f"{path.name} の expires が日付でない：{item}")
+        if expires > today + datetime.timedelta(days=MAX_IGNORE_DAYS):
+            raise NotExaminedError(f"{path.name} の expires が、{MAX_IGNORE_DAYS} 日より先：{item}")
         if name in ignores:
             raise NotExaminedError(f"{path.name} に、{name} が2回出てくる")
         ignores[name] = expires
@@ -116,9 +126,9 @@ def ask(commit: str) -> list[str]:
 def examine(dockerfile: Path, ignore_file: Path, today: datetime.date) -> bool:
     """全部を調べて結果を出す。除外していない脆弱性があれば True。"""
     parts = read_parts(dockerfile)
-    ignores = read_ignores(ignore_file)
-    if not ask(KNOWN_BAD):
-        raise NotExaminedError("脆弱性があるはずの古い版（wolfSSL 5.9.4）が0件だった")
+    ignores = read_ignores(ignore_file, today)
+    if KNOWN_CVE not in ask(KNOWN_BAD):
+        raise NotExaminedError(f"古い版（wolfSSL 5.9.4）に、あるはずの {KNOWN_CVE} が出てこない")
     found = {name: ask(commit) for name, commit in parts.items()}
 
     failed = False

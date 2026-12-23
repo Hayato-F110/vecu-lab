@@ -413,7 +413,11 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-4 イメージの部品が0個でも進む": (AUDIT_IMAGE, "if packages == 0:", "if False:"),
     "A-4 赤を握りつぶす": (AUDIT_YML, "run: uv audit --locked", "run: uv audit --locked || true"),
     "A-4 イメージの赤を緑にする": (AUDIT_IMAGE, " --exit-code 1", ""),
-    "A-5 古い版が0件でも進む": (AUDIT, "if not ask(KNOWN_BAD):", "if False:"),
+    "A-5 古い版の答えを、件数だけで見る": (
+        AUDIT,
+        "if KNOWN_CVE not in ask(KNOWN_BAD):",
+        "if not ask(KNOWN_BAD):",
+    ),
     "A-6 期限の当日だけ赤にする": (AUDIT, "today < expires", "today != expires"),
     "A-6 期限の当日も除外する": (AUDIT, "today < expires", "today <= expires"),
     "A-6 1件でも除外があれば全部通す": (
@@ -424,6 +428,16 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-6 空の理由を受け入れる": (AUDIT, "for value in (name, reason)", "for value in (name,)"),
     "A-7 git clone のほかの取り方を見ない": (AUDIT, "if OTHER_WAYS.search(line):", "if False:"),
     "A-7 読めない git clone を飛ばす": (AUDIT, "if len(clones) != len(", "if len(clones) > len("),
+    "A-1 週1回の実行を途中で止める": (
+        AUDIT_YML,
+        "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+        "cancel-in-progress: true",
+    ),
+    "A-6 ずっと先の期限を受け入れる": (AUDIT, "MAX_IGNORE_DAYS = 180", "MAX_IGNORE_DAYS = 9999999"),
+    "A-7 失敗しても進む確かめを信じる": (AUDIT, "if clones and re.search(", "if False and re.search("),
+    "A-7 字下げした ADD を見ない": (AUDIT, r"^\s*(?:ONBUILD", r"^(?:ONBUILD"),
+    "A-7 指定の付いた git fetch を見ない": (AUDIT, r"\bgit\b[^&|;]*\s(?:fetch", r"\bgit (?:fetch"),
+    "A-8 uv のハッシュを確かめない": (AUDIT_YML, "require-checksums: true", "require-checksums: false"),
     "A-7 git clone の知らない指定を受け入れる": (
         AUDIT,
         r"(?:--(?:depth|branch) \S+ )*",
