@@ -23,9 +23,12 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = Path(os.environ.get("VECU_BUILD_DIR", ROOT / "build/cmake"))
 SYSTEM = yaml.safe_load((ROOT / "config/system.yaml").read_text(encoding="utf-8"))
-UNLOCK_CMD = next(m for m in SYSTEM["messages"] if m["name"] == "UnlockCmd")
+MESSAGES = {m["name"]: m for m in SYSTEM["messages"]}
+NAMES = {m["can_id"]: name for name, m in MESSAGES.items()}
+UNLOCK_CMD = MESSAGES["UnlockCmd"]
 KEY_ID = next(k["id"] for k in SYSTEM["keys"] if k["name"] == UNLOCK_CMD["key"])
 UNLOCK_PAYLOAD = bytes([1]) + bytes(7)
+START_PAYLOAD = bytes(8)
 
 
 def protect(
@@ -33,21 +36,26 @@ def protect(
     counter: int,
     payload: bytes = UNLOCK_PAYLOAD,
     *,
+    message: str = "UnlockCmd",
+    challenge: bytes = b"",
     can_id: int | None = None,
     data_id: int | None = None,
 ) -> bytes:
-    """docs/standard/02-requirements.md「フレームの形」から書いた、送り手の独立した実装。"""
-    can_id = UNLOCK_CMD["can_id"] if can_id is None else can_id
-    data_id = UNLOCK_CMD["data_id"] if data_id is None else data_id
+    """docs/standard/02-requirements.md「フレームの形」から書いた、送り手の独立した実装。
+
+    challenge（問い）は、UnlockCmd だけで使う。フレームには入れず、認証の計算にだけ含める。
+    """
+    can_id = MESSAGES[message]["can_id"] if can_id is None else can_id
+    data_id = MESSAGES[message]["data_id"] if data_id is None else data_id
     nonce = struct.pack(">HHQ", data_id, 0, counter)
-    aad = struct.pack(">IH", can_id, data_id)
+    aad = struct.pack(">IH", can_id, data_id) + challenge
     return struct.pack(">Q", counter) + AESGCM(key).encrypt(nonce, payload, aad)
 
 
-def unprotect(key: bytes, frame: bytes) -> tuple[int, bytes]:
+def unprotect(key: bytes, frame: bytes, message: str, challenge: bytes = b"") -> tuple[int, bytes]:
     counter = struct.unpack(">Q", frame[:8])[0]
-    nonce = struct.pack(">HHQ", UNLOCK_CMD["data_id"], 0, counter)
-    aad = struct.pack(">IH", UNLOCK_CMD["can_id"], UNLOCK_CMD["data_id"])
+    nonce = struct.pack(">HHQ", MESSAGES[message]["data_id"], 0, counter)
+    aad = struct.pack(">IH", MESSAGES[message]["can_id"], MESSAGES[message]["data_id"]) + challenge
     return counter, AESGCM(key).decrypt(nonce, frame[8:], aad)
 
 
@@ -130,6 +138,7 @@ class Bench:
             path.mkdir()
         self.bus = can.Bus(interface="socketcan", channel=channel, fd=True)
         self._ecus: list[Ecu] = []
+        self.start_counter = 0
 
     def start(self, name: str, *, manual: bool = True) -> Ecu:
         env = {
@@ -143,11 +152,11 @@ class Bench:
         return ecu
 
     def inject(
-        self, data: bytes, *, can_id: int | None = None, fd: bool = True, extended: bool = False
+        self, data: bytes, message: str = "UnlockCmd", *, fd: bool = True, extended: bool = False
     ) -> None:
         self.bus.send(
             can.Message(
-                arbitration_id=UNLOCK_CMD["can_id"] if can_id is None else can_id,
+                arbitration_id=MESSAGES[message]["can_id"],
                 data=data,
                 is_fd=fd,
                 is_extended_id=extended,
@@ -162,11 +171,39 @@ class Bench:
         self.bus.shutdown()
         self.bus = can.Bus(interface="socketcan", channel=self.channel, fd=True)
 
-    def capture(self) -> bytes:
-        message: Any = self.bus.recv(timeout=2)
-        assert message is not None, "フレームが流れなかった"
-        assert message.arbitration_id == UNLOCK_CMD["can_id"]
-        return bytes(message.data)
+    def capture(self, name: str) -> bytes:
+        """ECU が送った、次の name のフレーム。ほかのメッセージは読み飛ばす。"""
+        while True:
+            message: Any = self.bus.recv(timeout=2)
+            assert message is not None, f"{name} のフレームが流れなかった"
+            if NAMES[message.arbitration_id] == name:
+                return bytes(message.data)
+
+    def sent(self) -> list[str]:
+        """前に読んだあとに、ECU が送ったメッセージの名前。全部読んで捨てる。"""
+        names = []
+        message: Any = self.bus.recv(timeout=0.05)
+        while message is not None:
+            names.append(NAMES[message.arbitration_id])
+            message = self.bus.recv(timeout=0.05)
+        return names
+
+    def start_frame(self) -> bytes:
+        """正規の開始の合図。呼ぶたびにカウンターが進む。"""
+        self.start_counter += 1
+        return protect(self.key, self.start_counter, START_PAYLOAD, message="UnlockStart")
+
+    def request_challenge(self, door: Ecu) -> bytes:
+        """正規の手順で ecu_b に問いを出させ、その値を返す。"""
+        self.sent()
+        self.inject(self.start_frame(), "UnlockStart")
+        door.tick()
+        return unprotect(self.key, self.capture("UnlockChallenge"), "UnlockChallenge")[1]
+
+    def unlock(self, door: Ecu, counter: int = 1000) -> None:
+        """正規の手順で解錠する。"""
+        self.inject(protect(self.key, counter, challenge=self.request_challenge(door)))
+        door.tick()
 
     def close(self) -> None:
         """全部の ECU を止める。kill で切ったもの以外が異常に終わっていたら、テストを落とす。"""
@@ -205,3 +242,12 @@ def door(bench: Bench) -> Ecu:
     ecu.tick()
     assert ecu.io["lock_command"] == 0
     return ecu
+
+
+def press_and_unlock(ecu_a: Ecu, door: Ecu) -> None:
+    """キーを1回操作し、開始の合図 → 問い → 要求 → 解錠まで、2つの ECU の時間を交互に進める。"""
+    ecu_a.send("set key_input 1")
+    ecu_a.tick()
+    door.tick()
+    ecu_a.tick()
+    door.tick()

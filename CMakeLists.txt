@@ -62,7 +62,7 @@ foreach(ecu ecu_a ecu_b)
   file(GLOB SWC_SOURCES CONFIGURE_DEPENDS ${ecu}/swc/*.c)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-    bsw/secpdu/SecPdu.c bsw/csm/Csm.c bsw/os/Os.c
+    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/csm/Csm.c bsw/os/Os.c
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
@@ -89,11 +89,21 @@ add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
 target_link_options(test_nvm PRIVATE -Wl,--wrap=fsync)
 
-add_executable(test_secpdu tests/unit/test_secpdu.c bsw/secpdu/SecPdu.c bsw/csm/Csm.c)
-target_include_directories(test_secpdu PRIVATE bsw/include)
-target_link_libraries(test_secpdu PRIVATE crypto)
+foreach(name test_secpdu test_challenge)
+  add_executable(${name} tests/unit/${name}.c
+    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/csm/Csm.c)
+  target_include_directories(${name} PRIVATE bsw/include)
+  target_link_libraries(${name} PRIVATE crypto)
+endforeach()
+# 乱数の失敗を試すため、テストの中の __wrap_Crypto_Random に差し替える
+target_link_options(test_challenge PRIVATE -Wl,--wrap=Crypto_Random)
 
-foreach(name test_smart_unlock test_smart_unlock_20ms test_nvm test_secpdu)
+# 生成した RTE（ecu_b）
+add_executable(test_rte tests/unit/test_rte.c ${GENERATED}/ecu_b/Rte.c)
+add_dependencies(test_rte generate)
+target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
+
+foreach(name test_smart_unlock test_smart_unlock_20ms test_nvm test_secpdu test_challenge test_rte)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

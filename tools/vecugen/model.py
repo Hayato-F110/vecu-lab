@@ -12,6 +12,8 @@ Config = dict[str, Any]
 
 # bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
 MAX_MESSAGES = 8
+# 同じく CHALLENGE_LENGTH と同じ値
+CHALLENGE_BYTES = 8
 
 
 class ConfigError(Exception):
@@ -103,6 +105,7 @@ def check(config: Config) -> list[str]:
                 problems.append(f"{where}：信号 {s['name']} の型 {s['type']} がない")
             if s["byte"] >= m["payload_bytes"]:
                 problems.append(f"{where}：信号 {s['name']} がペイロードからはみ出す")
+    problems += _check_challenges(config, messages)
 
     for ecu_name, ecu in ecus.items():
         swcs = ecu["swcs"]
@@ -129,6 +132,48 @@ def check(config: Config) -> list[str]:
                 ]
             for port in swc["ports"]:
                 problems += _check_port(f"{where}.{port['name']}", ecu_name, port, types, messages)
+    return problems
+
+
+def _check_challenges(config: Config, messages: Config) -> list[str]:
+    """問い（チャレンジ・レスポンス）で使うメッセージの組を確かめる。"""
+    problems = []
+    used = []
+    for m in config["messages"]:
+        if "challenge" not in m:
+            continue
+        where = f"メッセージ {m['name']} の challenge"
+        part = m["challenge"]
+        if len(m["receivers"]) != 1:
+            # 受け手ごとに問いが違うので、1つのフレームで全部には答えられない
+            problems.append(f"{where}：受け手は1つだけ")
+        if part["timeout_ms"] % config["tick_ms"] != 0:
+            problems.append(f"{where}：timeout_ms が tick_ms の倍数でない")
+        directions = {
+            part["start"]: (m["sender"], m["receivers"]),
+            part["challenge"]: (m["receivers"][0], [m["sender"]]),
+        }
+        used += [part["start"], part["challenge"]]
+        for name, (sender, receivers) in directions.items():
+            other = messages.get(name)
+            if other is None:
+                problems.append(f"{where}：メッセージ {name} がない")
+                continue
+            if (other["sender"], other["receivers"]) != (sender, receivers):
+                problems.append(f"{where}：{name} の送り手・受け手が、{sender} → {receivers[0]} でない")
+            if other["payload_bytes"] != CHALLENGE_BYTES:
+                problems.append(f"{where}：{name} の中身は {CHALLENGE_BYTES} バイトにする")
+            if "challenge" in other:
+                # 役割は1つのメッセージに1つ。重ねると、片方の守りが黙って消える
+                problems.append(f"{where}：{name} は自分の challenge を持てない")
+            if other["signals"]:
+                problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
+    problems += [f"{p}（challenge での使い回し）" for p in _duplicates("メッセージ", used)]
+    problems += [
+        f"メッセージ {m['name']}：信号がない（信号なしは、challenge から使うメッセージだけ）"
+        for m in config["messages"]
+        if not m["signals"] and m["name"] not in used
+    ]
     return problems
 
 

@@ -9,9 +9,13 @@ uint32_t Os_GetTick(void)
     return Tick;
 }
 
-void Os_RunTick(void)
+void Os_AdvanceTick(void)
 {
     Tick++;
+}
+
+void Os_RunTick(void)
+{
     for (uint8_t i = 0U; i < Os_TaskCount; i++)
     {
         if ((Tick % Os_Tasks[i].periodTicks) == 0U)

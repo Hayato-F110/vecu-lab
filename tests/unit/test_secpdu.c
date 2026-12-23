@@ -66,6 +66,12 @@ void Dem_Report(const char *event, const char *source)
     LastEvent = event;
 }
 
+/* 問いを使わないメッセージだけなので、時計は進めない */
+uint32_t Os_GetTick(void)
+{
+    return 0U;
+}
+
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
     const uint32_t i = ReadCalls % 2U; /* 0：送り手の分、1：受け手の分 */

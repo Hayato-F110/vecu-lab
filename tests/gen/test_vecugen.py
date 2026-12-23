@@ -9,7 +9,7 @@ import pytest
 import yaml
 from vecugen import cli
 from vecugen.generate import render, write_all
-from vecugen.model import MAX_MESSAGES, ConfigError, load
+from vecugen.model import CHALLENGE_BYTES, MAX_MESSAGES, ConfigError, load
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config/system.yaml"
@@ -28,9 +28,17 @@ def reload(config: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
 
 
 def second_message(c: dict[str, Any], **changes: Any) -> None:
-    c["messages"].append(
-        {**copy.deepcopy(c["messages"][0]), "name": "Other", "can_id": 1, "data_id": 1, **changes}
-    )
+    plain = {k: v for k, v in copy.deepcopy(c["messages"][0]).items() if k != "challenge"}
+    c["messages"].append({**plain, "name": "Other", "can_id": 1, "data_id": 1, **changes})
+
+
+def message(c: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(m for m in c["messages"] if m["name"] == name)
+
+
+def challenge(c: dict[str, Any]) -> dict[str, Any]:
+    part: dict[str, Any] = message(c, "UnlockCmd")["challenge"]
+    return part
 
 
 def port(c: dict[str, Any], ecu: str, name: str) -> dict[str, Any]:
@@ -59,7 +67,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     ),
     "1つの ECU のメッセージが多すぎる": (
         lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(MAX_MESSAGES)],
-        "メッセージが 9 個",
+        "メッセージが 11 個",
     ),
     "時間の値が Runnable の周期の倍数でない": (
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
@@ -91,13 +99,55 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
 }
 
 
+# 問い（チャレンジ・レスポンス）の書き方の誤り（DTE-13 のテストの一覧 #25・#26）
+BROKEN_CHALLENGE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
+    "ないメッセージ": (lambda c: challenge(c).update(start="Nope"), "メッセージ Nope がない"),
+    "開始の合図の向きが逆": (
+        lambda c: message(c, "UnlockStart").update(sender="ecu_b", receivers=["ecu_a"]),
+        "UnlockStart の送り手・受け手",
+    ),
+    "問いの向きが逆": (
+        lambda c: message(c, "UnlockChallenge").update(sender="ecu_a", receivers=["ecu_b"]),
+        "UnlockChallenge の送り手・受け手",
+    ),
+    "受け手が2つ": (
+        lambda c: (
+            c["ecus"].update(ecu_c=copy.deepcopy(c["ecus"]["ecu_b"])),
+            message(c, "UnlockCmd")["receivers"].append("ecu_c"),
+        ),
+        "受け手は1つだけ",
+    ),
+    "中身が 8 バイトでない": (
+        lambda c: message(c, "UnlockChallenge").update(payload_bytes=24),
+        "UnlockChallenge の中身は 8 バイト",
+    ),
+    "開始の合図と問いが同じ": (lambda c: challenge(c).update(challenge="UnlockStart"), "使い回し"),
+    "2つのメッセージで使い回す": (
+        lambda c: second_message(c, challenge=copy.deepcopy(challenge(c))),
+        "使い回し",
+    ),
+    "自分自身を使う": (lambda c: challenge(c).update(start="UnlockCmd"), "UnlockCmd に信号"),
+    "開始の合図が、自分の challenge を持つ": (
+        lambda c: message(c, "UnlockStart").update(challenge=copy.deepcopy(challenge(c))),
+        "UnlockStart は自分の challenge を持てない",
+    ),
+    "開始の合図に信号がある": (
+        lambda c: message(c, "UnlockStart").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),
+        "UnlockStart に信号",
+    ),
+    "時間が周期の倍数でない": (lambda c: challenge(c).update(timeout_ms=205), "timeout_ms"),
+    "時間が 0": (lambda c: challenge(c).update(timeout_ms=0), "minimum"),
+    "使われない、信号のないメッセージ": (lambda c: second_message(c, signals=[]), "信号がない"),
+}
+
+
 def test_current_config_is_valid(config: dict[str, Any]) -> None:
     assert set(config["ecus"]) == {"ecu_a", "ecu_b"}
 
 
-@pytest.mark.parametrize("name", BROKEN)
+@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE])
 def test_broken_config_is_rejected(name: str, config: dict[str, Any], tmp_path: Path) -> None:
-    breaker, expected = BROKEN[name]
+    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE}[name]
     breaker(config)
     with pytest.raises(ConfigError, match=expected):
         reload(config, tmp_path)
@@ -113,6 +163,7 @@ def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({MAX_MESSAGES}U)" in header
+    assert f"#define CHALLENGE_LENGTH ({CHALLENGE_BYTES}U)" in header
 
 
 def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
@@ -131,9 +182,32 @@ def test_invalid_state_from_can_becomes_unknown(config: dict[str, Any], tmp_path
     assert "Buffer_SmartUnlock_DoorInput = DOORSTATE_UNKNOWN;" in on_message
 
 
+def config_line(config: dict[str, Any], ecu: str, name: str) -> str:
+    return next(line for line in render(config, ecu)["Bsw_Cfg.c"].splitlines() if f'.name = "{name}"' in line)
+
+
 def test_only_sender_transmits(config: dict[str, Any]) -> None:
-    assert ".isTx = true" in render(config, "ecu_a")["Bsw_Cfg.c"]
-    assert ".isTx = false" in render(config, "ecu_b")["Bsw_Cfg.c"]
+    assert ".isTx = true" in config_line(config, "ecu_a", "UnlockCmd")
+    assert ".isTx = false" in config_line(config, "ecu_b", "UnlockCmd")
+    assert ".isTx = false" in config_line(config, "ecu_a", "UnlockChallenge")
+
+
+def test_challenge_reaches_c_code(config: dict[str, Any]) -> None:
+    """SWR-021：200 ms は、10 ms の周期で 20 回。値を YAML から読まずに確かめる。"""
+    for ecu in ("ecu_a", "ecu_b"):
+        for name, role in [
+            ("UnlockCmd", "COMMAND"),
+            ("UnlockStart", "START"),
+            ("UnlockChallenge", "CHALLENGE"),
+        ]:
+            line = config_line(config, ecu, name)
+            assert f".role = BSW_ROLE_{role}" in line
+            assert ".commandIndex = 0U, .startIndex = 1U, .challengeIndex = 2U, .timeoutTicks = 20U" in line
+
+
+def test_message_without_challenge_stays_plain(config: dict[str, Any], tmp_path: Path) -> None:
+    second_message(config)
+    assert ".role = BSW_ROLE_PLAIN" in config_line(reload(config, tmp_path), "ecu_b", "Other")
 
 
 def test_yaml_value_reaches_c_code(config: dict[str, Any]) -> None:

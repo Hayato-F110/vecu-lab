@@ -2,12 +2,14 @@
  * フレーム：[カウンター 8（ビッグエンディアン）][暗号文 n][認証タグ 16]
  * nonce   ：[data_id 2][0 0][カウンター 8]。メッセージごと・送るごとに必ず違う値になる
  * AAD     ：[can_id 4][data_id 2]。別の CAN ID に付け替えたフレームを断るため
+ *           問いを使う要求（BSW_ROLE_COMMAND）は、後ろに [問い 8] を足す。フレームでは送らない
  */
 #include <string.h>
 
 #include "Bsw.h"
 
-#define AAD_LENGTH (6U)
+#define AAD_BASE_LENGTH (6U)
+#define AAD_MAX_LENGTH (AAD_BASE_LENGTH + CHALLENGE_LENGTH)
 /* 送り手は、カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
 #define COUNTER_RESERVE (1024U)
 
@@ -37,14 +39,24 @@ static uint64_t GetCounter(const uint8_t *data)
     return value;
 }
 
-static void BuildNonceAndAad(const Bsw_MessageConfig *message, uint64_t counter, uint8_t *nonce, uint8_t *aad)
+/* AAD の長さを返す。challenge がなければ NULL */
+static uint32_t BuildNonceAndAad(const Bsw_MessageConfig *message, uint64_t counter, const uint8_t *challenge,
+                                 uint8_t *nonce, uint8_t *aad)
 {
+    uint32_t aadLength = AAD_BASE_LENGTH;
+
     PutBigEndian(&nonce[0], message->dataId, 2U);
     nonce[2] = 0U;
     nonce[3] = 0U;
     PutBigEndian(&nonce[4], counter, SECPDU_COUNTER_LENGTH);
     PutBigEndian(&aad[0], message->canId, 4U);
     PutBigEndian(&aad[4], message->dataId, 2U);
+    if (challenge != NULL)
+    {
+        (void)memcpy(&aad[AAD_BASE_LENGTH], challenge, CHALLENGE_LENGTH);
+        aadLength = AAD_MAX_LENGTH;
+    }
+    return aadLength;
 }
 
 Std_ReturnType SecPdu_Init(void)
@@ -52,6 +64,7 @@ Std_ReturnType SecPdu_Init(void)
     Std_ReturnType result = E_OK;
 
     Initialized = false;
+    Challenge_Init();
     if (Bsw_MessageCount > BSW_MAX_MESSAGES)
     {
         result = E_NOT_OK;
@@ -78,6 +91,24 @@ Std_ReturnType SecPdu_Init(void)
 }
 
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
+{
+    Std_ReturnType result = E_NOT_OK;
+
+    if (messageIndex < Bsw_MessageCount)
+    {
+        if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
+        {
+            result = Challenge_Request(messageIndex, payload); /* 問いが届いてから送る */
+        }
+        else
+        {
+            result = SecPdu_Send(messageIndex, payload, NULL);
+        }
+    }
+    return result;
+}
+
+Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const uint8_t *challenge)
 {
     Std_ReturnType result = E_NOT_OK;
 
@@ -114,16 +145,16 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
         {
             uint8_t frame[SECPDU_MAX_FRAME] = {0};
             uint8_t nonce[CSM_NONCE_LENGTH];
-            uint8_t aad[AAD_LENGTH];
+            uint8_t aad[AAD_MAX_LENGTH];
             const uint64_t next = current + 1U;
+            const uint32_t aadLength = BuildNonceAndAad(message, next, challenge, nonce, aad);
             const Csm_AeadInput in = {.nonce = nonce,
                                       .aad = aad,
-                                      .aadLength = AAD_LENGTH,
+                                      .aadLength = aadLength,
                                       .input = payload,
                                       .inputLength = message->payloadLength};
 
             Counter[messageIndex] = next; /* 送信に失敗しても、同じ値は二度と使わない */
-            BuildNonceAndAad(message, next, nonce, aad);
             PutBigEndian(frame, next, SECPDU_COUNTER_LENGTH);
             result = Csm_AeadEncrypt(message->keyId, &in, &frame[SECPDU_COUNTER_LENGTH],
                                      &frame[SECPDU_COUNTER_LENGTH + message->payloadLength]);
@@ -141,45 +172,100 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
     return result;
 }
 
+/* 要求（COMMAND）だけは、有効な問いがなければ false。ほかのメッセージは問いを使わない */
+static bool ReadChallenge(uint8_t messageIndex, uint8_t *challenge)
+{
+    bool ready = true;
+
+    if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
+    {
+        ready = Challenge_GetValid(messageIndex, challenge);
+    }
+    return ready;
+}
+
+/* 認証に通った中身を、役割ごとの行き先に渡す。SWC に届くのは、問いのやり取りでないものだけ */
+static Std_ReturnType Deliver(uint8_t messageIndex, const uint8_t *payload)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+    Std_ReturnType result = E_OK;
+
+    if (message->role == BSW_ROLE_START)
+    {
+        result = Challenge_OnStart(message->commandIndex, payload);
+    }
+    else if (message->role == BSW_ROLE_CHALLENGE)
+    {
+        Challenge_OnChallenge(message->commandIndex, payload);
+    }
+    else
+    {
+        result = Rte_OnMessage(messageIndex, payload);
+    }
+    return result;
+}
+
+static void StoreAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+
+    if (message->role == BSW_ROLE_COMMAND)
+    {
+        /* 認証に通った要求1回で使い終わる。このあと断っても、同じ問いで試し直させない */
+        Challenge_Use(messageIndex);
+    }
+    if (NvM_WriteCounter(message->dataId, counter) != E_OK)
+    {
+        /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
+        Dem_Report("NVM_WRITE_FAILED", message->name);
+    }
+    else
+    {
+        /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
+        Counter[messageIndex] = counter;
+        if (Deliver(messageIndex, payload) != E_OK)
+        {
+            Dem_Report("PAYLOAD_INVALID", message->name);
+        }
+    }
+}
+
 static void VerifyAndDeliver(uint8_t messageIndex, const uint8_t *data)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+    uint8_t challenge[CHALLENGE_LENGTH] = {0};
     const uint64_t counter = GetCounter(data);
 
     if (counter <= Counter[messageIndex])
     {
         Dem_Report("FRESHNESS_FAILED", message->name);
     }
+    else if (!ReadChallenge(messageIndex, challenge))
+    {
+        /* 止めておいた要求は、ここか、次の認証（別の問い）で断る。カウンターは変えない */
+        Dem_Report("CHALLENGE_MISSING", message->name);
+    }
     else
     {
         uint8_t payload[BSW_MAX_PAYLOAD] = {0};
         uint8_t nonce[CSM_NONCE_LENGTH];
-        uint8_t aad[AAD_LENGTH];
+        uint8_t aad[AAD_MAX_LENGTH];
+        const uint32_t aadLength = BuildNonceAndAad(
+            message, counter, (message->role == BSW_ROLE_COMMAND) ? challenge : NULL, nonce, aad);
         const Csm_AeadInput in = {.nonce = nonce,
                                   .aad = aad,
-                                  .aadLength = AAD_LENGTH,
+                                  .aadLength = aadLength,
                                   .input = &data[SECPDU_COUNTER_LENGTH],
                                   .inputLength = message->payloadLength};
 
-        BuildNonceAndAad(message, counter, nonce, aad);
         if (Csm_AeadDecrypt(message->keyId, &in, &data[SECPDU_COUNTER_LENGTH + message->payloadLength],
                             payload) != E_OK)
         {
             Dem_Report("AUTH_FAILED", message->name);
         }
-        else if (NvM_WriteCounter(message->dataId, counter) != E_OK)
-        {
-            /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
-            Dem_Report("NVM_WRITE_FAILED", message->name);
-        }
         else
         {
-            /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
-            Counter[messageIndex] = counter;
-            if (Rte_OnMessage(messageIndex, payload) != E_OK)
-            {
-                Dem_Report("PAYLOAD_INVALID", message->name);
-            }
+            StoreAndDeliver(messageIndex, counter, payload);
         }
         (void)memset(payload, 0, sizeof(payload));
     }

@@ -42,7 +42,9 @@ void Dem_Report(const char *event, const char *source)
 
 static void RunOneTick(void)
 {
+    Os_AdvanceTick(); /* 受信のあとに進めると、SWC から数えた時間が1周期長くなる */
     CanIf_MainFunction();
+    Challenge_MainFunction();
     Os_RunTick();
 }
 

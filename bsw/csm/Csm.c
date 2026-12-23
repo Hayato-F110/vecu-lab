@@ -63,3 +63,8 @@ Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uin
 
     return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, tag, output);
 }
+
+Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length)
+{
+    return Crypto_Random(output, length);
+}

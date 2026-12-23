@@ -36,6 +36,27 @@ messages:
     payload_bytes: 8
     signals:
       - { name: request, type: KeyRequest, byte: 0 }
+    # 止めておいたフレームをあとで流す攻撃を断る（SWR-020〜SWR-023）。送る前に start を送り、返ってきた
+    # challenge の値を認証の計算に含める。timeout_ms は、値の有効期間（受け手）と、待つ時間（送り手）
+    challenge: { start: UnlockStart, challenge: UnlockChallenge, timeout_ms: 200 }
+
+  # 上の challenge が使う2つ。BSW だけが扱うので、信号はない
+  - name: UnlockStart
+    can_id: 0x121
+    data_id: 0x0121
+    key: UNLOCK_CMD
+    sender: ecu_a
+    receivers: [ecu_b]
+    payload_bytes: 8
+    signals: []
+  - name: UnlockChallenge
+    can_id: 0x122
+    data_id: 0x0122
+    key: UNLOCK_CMD
+    sender: ecu_b
+    receivers: [ecu_a]
+    payload_bytes: 8
+    signals: []
 
 ecus:
   ecu_a:
