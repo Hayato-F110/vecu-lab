@@ -24,6 +24,15 @@ RUN git clone --depth 1 --branch v2.7.0 https://github.com/ThrowTheSwitch/Unity.
  && test "$(git -C /src/unity rev-parse HEAD)" = b6763fbd9cedfacaa89e2ad9fd00d615a234e355 \
  && mkdir -p /opt/unity && cp /src/unity/src/*.c /src/unity/src/*.h /opt/unity/
 
+# FreeRTOS：OS の層を差し替えて比べるために使う（MIT ライセンス。LICENSE.md も残す）。使う部分だけを写す
+FROM base AS freertos
+RUN git clone --depth 1 --branch V11.3.3 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /src/freertos \
+ && test "$(git -C /src/freertos rev-parse HEAD)" = 89592801dd8b73329a7583719b7e3567b50910e5 \
+ && mkdir -p /opt/freertos/portable/ThirdParty/GCC \
+ && cp -r /src/freertos/LICENSE.md /src/freertos/include /src/freertos/tasks.c /src/freertos/list.c \
+      /src/freertos/queue.c /opt/freertos/ \
+ && cp -r /src/freertos/portable/ThirdParty/GCC/Posix /opt/freertos/portable/ThirdParty/GCC/
+
 FROM base AS dev
 # ファジング（tools/fuzz.sh）だけが使う。ECU のビルドは gcc のまま。libclang-rt に libFuzzer と ASan・UBSan が入っている
 RUN apt-get update \
@@ -32,6 +41,7 @@ RUN apt-get update \
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=wolfssl /opt/wolfssl /opt/wolfssl
 COPY --from=unity /opt/unity /opt/unity
+COPY --from=freertos /opt/freertos /opt/freertos
 # Python の仮想環境は、手元の .venv（Windows 用）と分けてイメージの中に置く
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_PYTHON=/usr/bin/python3 UV_PYTHON_DOWNLOADS=never
 ENV PATH=/opt/venv/bin:$PATH

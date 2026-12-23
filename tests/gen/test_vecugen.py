@@ -14,6 +14,7 @@ from vecugen.model import (
     KEY_STATUS_BYTES,
     KEY_UPDATE_BYTES,
     MAX_MESSAGES,
+    MAX_RUNNABLES,
     VEHICLE_MOTION,
     ConfigError,
     load,
@@ -100,6 +101,10 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "送り手でない ECU が送る": (
         lambda c: port(c, "ecu_b", "UnlockRequest").update(direction="out"),
         "送り手でない",
+    ),
+    "Runnable が多すぎる": (
+        lambda c: add_runnables(c, MAX_RUNNABLES + 1),
+        "Runnable が 9 個ある",
     ),
     "型の違い": (lambda c: port(c, "ecu_b", "UnlockRequest").update(type="DoorState"), "信号の型"),
     "initial がない": (lambda c: port(c, "ecu_b", "DoorInput").pop("initial"), "initial が要る"),
@@ -388,12 +393,25 @@ def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:
         load(path, SCHEMA)
 
 
+def add_runnables(c: dict[str, Any], total: int) -> None:
+    """ecu_a の Runnable の合計を total にする（2つの SWC に分かれた数を、合わせて数える）。"""
+    swcs = c["ecus"]["ecu_a"]["swcs"]
+    count = sum(len(s["runnables"]) for s in swcs)
+    swcs[0]["runnables"] += [{"name": f"Extra_{i}", "period_ms": 10} for i in range(total - count)]
+
+
+def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path: Path) -> None:
+    add_runnables(config, MAX_RUNNABLES)
+    reload(config, tmp_path)
+
+
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({MAX_MESSAGES}U)" in header
     assert f"#define CHALLENGE_LENGTH ({CHALLENGE_BYTES}U)" in header
     assert f"#define KEYM_UPDATE_LENGTH ({KEY_UPDATE_BYTES}U)" in header
     assert f"#define KEYM_STATUS_LENGTH ({KEY_STATUS_BYTES}U)" in header
+    assert f"#define OS_MAX_TASKS ({MAX_RUNNABLES}U)" in header
     for name, value in VEHICLE_MOTION.items():
         assert f"#define BSWM_MOTION_{name} ({value}U)" in header
 

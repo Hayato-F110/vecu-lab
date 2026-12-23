@@ -1,10 +1,10 @@
-"""git から取ってビルドする部品（wolfSSL・Unity）と、道具の uv に、公開された脆弱性がないかを調べる。
+"""git から取ってビルドする部品（wolfSSL・Unity・FreeRTOS）と uv に、公開された脆弱性がないかを調べる。
 
 流し方：python3 tools/audit_native.py（Python の標準の機能だけで動く）
 docker/Dockerfile からコミットの番号と uv の版を読み、OSV（公開の脆弱性のデータベース。https://osv.dev/）に聞く。
 終わりの番号：0＝なし、1＝脆弱性がある、2＝調べられなかった（「0件」と取り違えないため、必ず赤にする）
 
-wolfSSL・Unity は、名前ではなく番号で聞く。名前だと、大文字・小文字の違いだけで「0件」と返るため
+wolfSSL・Unity・FreeRTOS は、名前ではなく番号で聞く。名前だと、大文字・小文字の違いだけで「0件」と返るため
 （2026-12-23 に実測）。
 uv は、Python の部品（PyPI）として版で聞く。イメージを調べる Trivy は Rust の部品として見るので、
 Python の部品としてだけ載った脆弱性を見逃すため。

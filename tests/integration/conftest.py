@@ -205,14 +205,17 @@ class Bench:
         update = {key_name: self.update_keys[ecu] for ecu, key_name in UPDATE_KEY_NAMES.items()}
         return {"UNLOCK_CMD": self.key, "SPEED": self.speed_key, **update}[MESSAGES[message]["key"]]
 
-    def start(self, name: str, *, manual: bool = True) -> Ecu:
-        env = {
+    def env(self, name: str) -> dict[str, str]:
+        """ECU を動かすときの環境変数。"""
+        return {
             **os.environ,
             "VECU_KEY_DIR": str(self.keys),
             "VECU_NVM_DIR": str(self.nvm[name]),
             "VECU_CAN_IF": self.channel,
         }
-        ecu = Ecu(name, env, manual=manual)
+
+    def start(self, name: str, *, manual: bool = True) -> Ecu:
+        ecu = Ecu(name, self.env(name), manual=manual)
         self._ecus.append(ecu)
         return ecu
 

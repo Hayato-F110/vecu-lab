@@ -182,6 +182,24 @@ static void RunRealTime(void)
     }
 }
 
+/* OS が動き始めてから、終わりの合図まで */
+static void Run(void)
+{
+    (void)printf("ready\n");
+    (void)fflush(stdout);
+    if (Manual)
+    {
+        while (Running)
+        {
+            ReadInput();
+        }
+    }
+    else
+    {
+        RunRealTime();
+    }
+}
+
 int EcuM_Run(int argc, char *const argv[])
 {
     const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";
@@ -209,21 +227,12 @@ int EcuM_Run(int argc, char *const argv[])
     {
         (void)fprintf(stderr, "%s: CAN の口 %s を開けない\n", Bsw_EcuName, interfaceName);
     }
+    else if (Os_Start(Run) != E_OK)
+    {
+        (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);
+    }
     else
     {
-        (void)printf("ready\n");
-        (void)fflush(stdout);
-        if (Manual)
-        {
-            while (Running)
-            {
-                ReadInput();
-            }
-        }
-        else
-        {
-            RunRealTime();
-        }
         status = EXIT_SUCCESS;
     }
     return status;

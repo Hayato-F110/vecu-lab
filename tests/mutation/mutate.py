@@ -836,13 +836,55 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-8 Trivy のハッシュを確かめない": (AUDIT_YML, " | sha256sum --check --strict", ""),
 }
 
+OS = "bsw/os/Os.c"
+OS_OWN = "bsw/os/OsOwn.c"
+OS_FREERTOS = "bsw/os_freertos/OsFreeRtos.c"
+LOW_PRIORITY = (OS_FREERTOS, "#define RUNNABLE_PRIORITY (2U)", "#define RUNNABLE_PRIORITY (0U)")
+NO_WAIT = (
+    OS_FREERTOS,
+    "    (void)xTaskNotifyGive(Tasks[index]);\n    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);\n",
+    "    (void)xTaskNotifyGive(Tasks[index]);\n",
+)
+SHIFTED_PERIOD = (
+    OS,
+    "((Tick % Os_Tasks[i].periodTicks) == 0U)",
+    "(((Tick + 1U) % Os_Tasks[i].periodTicks) == 0U)",
+)
 
-def make_copy(work: Path, change: Change | None) -> str:
-    """写しを作り、change があれば壊す。壊せなければ、その理由を返す。"""
+# OS の層。名前 → （OS の版、結果、変えるもの）。順番の守りは2つあり、片方だけなら、もう片方が守る
+OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
+    "FreeRTOS 何も外さない": ("freertos", "通った", ()),
+    "FreeRTOS 優先度を低くし、終わりも待たない": ("freertos", "落ちた", (LOW_PRIORITY, NO_WAIT)),
+    "FreeRTOS 優先度だけを低くする": ("freertos", "通った", (LOW_PRIORITY,)),
+    "FreeRTOS 終わりを待たないだけ": ("freertos", "通った", (NO_WAIT,)),
+    "FreeRTOS 処理の数の上限を見ない": (
+        "freertos",
+        "落ちた",
+        ((OS_FREERTOS, "bool ready = Os_TaskCount <= OS_MAX_TASKS;", "bool ready = true;"),),
+    ),
+    "FreeRTOS 時計の合図で中断された書き出しを続けない": (
+        "freertos",
+        "落ちた",
+        ((OS_FREERTOS, "action.sa_flags |= SA_RESTART;", "action.sa_flags |= 0;"),),
+    ),
+    "FreeRTOS 周期を1つずらす": ("freertos", "落ちた", (SHIFTED_PERIOD,)),
+    "自作 処理の数の上限を見ない": (
+        "own",
+        "落ちた",
+        ((OS_OWN, "if (Os_TaskCount <= OS_MAX_TASKS)", "if (true)"),),
+    ),
+    "自作 周期を1つずらす": ("own", "落ちた", (SHIFTED_PERIOD,)),
+}
+
+
+def make_copy(work: Path, *changes: Change | None) -> str:
+    """写しを作り、changes があれば壊す。壊せなければ、その理由を返す。"""
     shutil.copytree(
         ROOT, work, ignore=shutil.ignore_patterns("build", ".git", ".venv", "tmp", ".claude", "docs")
     )
-    if change:
+    for change in changes:
+        if change is None:
+            continue
         file, old, new, *rest = change
         text = (work / file).read_text(encoding="utf-8")
         if text.count(old) != (rest[0] if rest else 1):
@@ -907,6 +949,36 @@ def test_copy(name: str, work: Path) -> str:
     return "通った" if integration else "落ちた"
 
 
+def os_copy(name: str, work: Path) -> str:
+    """写しで OS の層を壊し、その版のテスト（単体の test_os*.c と、書き出しの中断の結合1件）の結果を返す。"""
+    version, _, changes = OS_MUTANTS[name]
+    error = make_copy(work, *changes)
+    if error:
+        return error
+    build = str(work / "build/os")
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(work / "tools"),
+        "VECU_BUILD_DIR": build,
+        "VECU_OS": version,
+    }
+
+    def run(*command: str) -> bool:
+        return subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300).returncode == 0
+
+    options = ("-G", "Ninja", "-DPython3_EXECUTABLE=/opt/venv/bin/python", f"-DVECU_OS={version}")
+    if not (
+        run("cmake", "-S", ".", "-B", build, *options)
+        and run("cmake", "--build", build, "--target", "test_os", "test_os_limit", "ecu_b")
+    ):
+        return "ビルドできない"
+    tests = ("ctest", "--test-dir", build, "-R", "^test_os", "--no-tests=error", "--timeout", "60")
+    if not run(*tests):
+        return "落ちた"
+    stalled = ("python", "-m", "pytest", "tests/integration/test_os_version.py", "-q", "-k", "lose_output")
+    return "通った" if version == "own" or run(*stalled) else "落ちた"
+
+
 def audit_copy(name: str, work: Path) -> str:
     """写しで部品の脆弱性の検査を弱め、tests/ci の結果を返す。"""
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
@@ -919,9 +991,9 @@ def audit_copy(name: str, work: Path) -> str:
 
 
 def main() -> int:
-    """引数に fuzz・audit を付けると、その壊し方だけを流す。"""
+    """引数に fuzz・audit・os を付けると、その壊し方だけを流す。"""
     only = sys.argv[1] if len(sys.argv) > 1 else ""
-    if only not in ("", "fuzz", "audit"):
+    if only not in ("", "fuzz", "audit", "os"):
         print(f"知らない引数：{only}")
         return 2
     failed = 0
@@ -932,7 +1004,13 @@ def main() -> int:
             ok = result == ("落ちた" if name else "通った")
             failed += not ok
             print(f"{'OK' if ok else 'NG'} {name or '何も外さない'}：{result}", flush=True)
-        names = [] if only == "fuzz" else ["", *AUDIT_MUTANTS]
+        names = [*OS_MUTANTS] if only in ("", "os") else []
+        results = pool.map(lambda pair: os_copy(pair[1], Path(base) / f"os-{pair[0]}"), enumerate(names))
+        for name, result in zip(names, results, strict=True):
+            ok = result == OS_MUTANTS[name][1]
+            failed += not ok
+            print(f"{'OK' if ok else 'NG'} OS の層 {name}：{result}", flush=True)
+        names = ["", *AUDIT_MUTANTS] if only in ("", "audit") else []
         results = pool.map(
             lambda pair: audit_copy(pair[1], Path(base) / f"audit-{pair[0]}"), enumerate(names)
         )
@@ -941,7 +1019,7 @@ def main() -> int:
             failed += not ok
             print(f"{'OK' if ok else 'NG'} 脆弱性の検査 {name or '何も弱めない'}：{result}", flush=True)
         # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
-        names = [] if only == "audit" else [*FUZZ_MUTANTS]
+        names = [*FUZZ_MUTANTS] if only in ("", "fuzz") else []
         results = pool.map(lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == FUZZ_MUTANTS[name][1]
