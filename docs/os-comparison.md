@@ -82,6 +82,65 @@ FreeRTOS の Linux 版は、1 ms ごとの合図（シグナル）で時計を�
 - **対策**：合図の設定に「中断した読み書きを続ける」（`SA_RESTART`）を足した。6000件がそろう
 - **見落としかけたこと**：はじめの試験（30秒で3000件）は、対策を外しても合格した。読み手が速く、書き出しが待たされなかったため。読み手を3秒止める試験（`test_tick_signal_does_not_lose_output`）に直して、対策を外すと落ちることを確かめた
 
+## RTOS の選定理由
+
+**FreeRTOS の版を作ったあとに整理した理由**で、作る前に比べた記録ではない。公式の資料は 2026-12-24 に読んだ。「不明」は、読んだ資料に書かれていなかった所（できない、という意味ではない）。
+
+| 候補 | Linux の上で動くか | ライセンス | OS の層だけの差し替え | 優先度・排他 | AUTOSAR OS との近さ |
+| --- | --- | --- | --- | --- | --- |
+| [FreeRTOS](https://github.com/FreeRTOS/FreeRTOS-Kernel) | 動く（[Posix 版](https://raw.githubusercontent.com/FreeRTOS/FreeRTOS-Kernel/V11.3.3/portable/ThirdParty/GCC/Posix/port.c)）。このリポジトリの Docker でも動いた | MIT | できた（CMake で取り込める） | 学べた（上の「測った結果」） | 作りが違う |
+| [Zephyr](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html) | 動く（`native_sim`。ふつうの Linux の実行ファイルになる） | [Apache 2.0](https://docs.zephyrproject.org/latest/LICENSING.html) | 不明（ビルドの例は専用の道具 `west`） | 不明 | 不明 |
+| [Eclipse ThreadX](https://github.com/eclipse-threadx/threadx) | Linux 向けの移植がある | MIT | CMake で取り込める | 優先度の細かい制御がある。排他は不明 | OSEK などの API に合わせる層がある |
+| [ERIKA Enterprise](https://www.erika-enterprise.com/) | 不明 | GPL2（リンクの例外つき）と商用 | 不明（設定からカーネルを作る形） | 固定の優先度と、優先度の上限を使う排他がある | OSEK/VDX の認証がある |
+| [Trampoline](https://github.com/TrampolineRTOS/trampoline) | 動く（`posix` の版） | GPL-2.0 | 不明（設定から専用の道具で作る形） | 不明 | API を OSEK/VDX と AUTOSAR OS 4.2 に合わせている |
+
+OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で実際に動かしたのは FreeRTOS だけ。
+
+### 5種類の QCD の比較
+
+「実測」は 2026-12-24 に開発用の PC の Docker で測った値、ほかは公式の資料の値。「―」は、公式の値を見つけられなかった所で、0 という意味ではない。
+
+| 観点 | 見るもの | OSなし（直に呼ぶ） | 自作の OS | 無償の RTOS（FreeRTOS） | 有償の RTOS（embOS・SAFERTOS） | Automotive Linux（AGL・Red Hat） |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q | 長い処理があるときの、10 ms の処理の間隔（99%がこれ以下） | 50 ms（自作と同じ作りなので同じとみなした。測っていない） | 50.0 ms（実測） | 11.2 ms（実測） | ― | ―（[リアルタイム版の Linux](https://ubuntu.com/real-time/docs/latest/how-to/measure-maximum-latency) の起きる遅れは最大 39 µs、ふつうの版は 129 µs。Ubuntu の例） |
+| Q | 処理を1つ動かす手間 | 0.001 µs（実測） | 0.004 µs（実測） | 70 µs（実測。**Linux 版だけの値**で、マイコンの値ではない） | [192 サイクル](https://www.segger.com/products/rtos/embos/technology/performance/)（400 MHz で 0.48 µs） | ― |
+| Q | 機能安全（ISO 26262）の認証 | なし | なし | なし | ASIL D（[SAFERTOS](https://www.highintegritysystems.com/safertos/) は認証ずみの版がある） | ASIL B（[Red Hat](https://www.redhat.com/en/resources/in-vehicle-operating-system-datasheet)。決まった機器の上で）。AGL は ― |
+| C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は ― |
+| C | OS のプログラムの大きさ | 0 | 289 バイト（実測、x86-64） | 約 22 KB（実測、x86-64）。[一般の RTOS は 4〜9 KB](https://docs.aws.amazon.com/freertos/latest/userguide/dev-guide-freertos-kernel.html) | [6〜15 KB](https://www.highintegritysystems.com/safertos/rtos-features/)（SAFERTOS） | ―（ビルドに[空き 100 GB 以上](https://docs.automotivelinux.org/en/master/01_Getting_Started/02_Building_AGL_Image/02_Preparing_Your_Build_Host/)） |
+| D | 使い始めるまでに自分で書く行数 | 0 | 35（実測） | 98（実測。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
+
+**点数**（5がいちばん良い。Q・C は2つの項目の平均）。線引きは、点を付ける前に決めた。「*」は公式の値がなく、仕組みから推定した点。
+
+| 項目 | 線引き | OSなし | 自作 | 無償 RTOS | 有償 RTOS | Linux |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q：急ぐ処理が待たされないか | 割り込める 5／待たされる 1 | 1 | 1 | 5 | 5* | 5* |
+| Q：機能安全の認証 | ASIL D 5／ASIL B 3／なし 1 | 1 | 1 | 1 | 5 | 3 |
+| C：はじめの費用 | 0円 5／有償 1 | 5 | 5 | 5 | 1 | 5 |
+| C：OS の大きさ | 1 KB まで 5／100 KB まで 4／それより上 1 | 5 | 5 | 4 | 4 | 1* |
+| D：使い始めるまで | 0行 5／50行まで 4／200行まで 3／契約も要る 2／OS のイメージ作りも要る 1 | 5 | 4 | 3 | 2* | 1* |
+| **合計（Q・C・D を同じ重さ、15点満点）** | | **11** | 10 | 10.5 | 9.5 | 8 |
+| **合計（Q を2倍、20点満点）** | | 12 | 11 | 13.5 | **14.5** | 12 |
+
+分かること：
+
+- **QCD を同じ重さで見ると、この小さな ECU には「OSなし」がいちばん合う**。短い処理が数個なら、割り込みの良さが効かない
+- 品質を重く見る量産では、認証のある有償の RTOS が上になる
+- 点の差は 0.5〜1 で、重さを変えると順位が入れ替わる。順位そのものより、何を重く見たかを説明できることが大事
+- **FreeRTOS にしたのは、QCD の合計が高いからではない**。優先度と排他を学ぶという目的があり、費用0円の決まりで有償を外したため
+
+FreeRTOS にした理由：
+
+- 優先度と排他を学ぶ目的に合う。OSなし・自作の版では、割り込みも排他も起きない
+- 費用0円の決まりに合う
+- 今の CMake のビルドにそのまま取り込め、OS の層だけを差し替えられる
+- ライセンスが MIT で、利用の条件が軽い
+
+弱点：
+
+- AUTOSAR OS とは作りが違う。車載の OS の設定のしかたを学ぶなら、Trampoline のほうが近い
+- Linux 版は時計の遅れがたまる（上の「測った結果」）。時間の正しさの証拠には使えない
+- ThreadX も MIT で CMake に取り込めるので、読んだ資料の範囲では、FreeRTOS だけが条件を満たすとは言えない
+
 ## 言えないこと
 
 - Linux の上で測ったので、実物の ECU の時間の値としては使えない
