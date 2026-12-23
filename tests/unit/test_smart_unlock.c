@@ -21,6 +21,11 @@ static LockCommand_t Lock;
 static uint32_t LockWrites;
 static FaultState_t FaultOut;
 static uint32_t FaultWrites;
+static VehicleSpeed_t Speed;
+static Std_ReturnType SpeedResult;
+static uint32_t SpeedReads;
+static UnlockDenied_t Denied;
+static uint32_t DeniedCount;
 
 Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
 {
@@ -55,6 +60,20 @@ Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
     return E_OK;
 }
 
+Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
+{
+    *value = Speed;
+    SpeedReads++;
+    return SpeedResult;
+}
+
+Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
+{
+    Denied = value;
+    DeniedCount++;
+    return E_OK;
+}
+
 static void Steps(uint32_t count)
 {
     for (uint32_t i = 0U; i < count; i++)
@@ -82,6 +101,11 @@ void setUp(void)
     LockWrites = 0U;
     FaultOut = FAULTSTATE_NONE;
     FaultWrites = 0U;
+    Speed = 0U;
+    SpeedResult = E_OK;
+    SpeedReads = 0U;
+    Denied = 0U;
+    DeniedCount = 0U;
 }
 
 void tearDown(void)
@@ -243,6 +267,164 @@ static void SWR006_fault_clears_and_timer_still_relocks_when_door_known_again(vo
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, FaultOut);
 }
 
+/* 5 km/h という境目は、設定から読まずに書く */
+static void SWR043_threshold(void)
+{
+    const uint8_t slow[] = {0U, 1U, 4U};
+    const uint8_t fast[] = {5U, 6U, 250U};
+
+    for (uint32_t i = 0U; i < sizeof(slow); i++)
+    {
+        setUp();
+        Steps(1U);
+        Speed = slow[i];
+        RequestUnlock();
+        TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+        TEST_ASSERT_EQUAL_UINT32(0U, DeniedCount);
+    }
+    for (uint32_t i = 0U; i < sizeof(fast); i++)
+    {
+        setUp();
+        Steps(1U);
+        Speed = fast[i];
+        RequestUnlock();
+        TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+        TEST_ASSERT_EQUAL_UINT32(1U, DeniedCount);
+        TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_MOVING, Denied);
+    }
+}
+
+static void SWR043_unknown_speed_is_denied(void)
+{
+    Steps(1U);
+    Speed = VEHICLESPEED_UNKNOWN;
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+    TEST_ASSERT_EQUAL_UINT32(1U, DeniedCount);
+    TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Denied);
+    Speed = 0U;
+    SpeedResult = E_NOT_OK; /* 読めないときは、置かれた値を信じない */
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+    TEST_ASSERT_EQUAL_UINT32(2U, DeniedCount);
+    TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Denied);
+}
+
+static void SWR043_each_denial_is_reported(void)
+{
+    Steps(1U);
+    Speed = 5U;
+    RequestUnlock();
+    Steps(100U); /* 要求がない間は出さない */
+    TEST_ASSERT_EQUAL_UINT32(1U, DeniedCount);
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT32(2U, DeniedCount);
+}
+
+static void SWR043_denied_request_changes_nothing(void)
+{
+    const State states[] = {STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD};
+
+    for (uint32_t i = 0U; i < (sizeof(states) / sizeof(states[0])); i++)
+    {
+        setUp();
+        Door = DOORSTATE_OPEN;
+        if (states[i] == STATE_WAITING)
+        {
+            Door = DOORSTATE_CLOSED;
+        }
+        Current = states[i];
+        Speed = 5U;
+        RequestUnlock();
+        TEST_ASSERT_EQUAL_UINT32(states[i], Current);
+        TEST_ASSERT_EQUAL_UINT32(0U, LockWrites);
+        TEST_ASSERT_EQUAL_UINT32(1U, DeniedCount);
+    }
+}
+
+static void SWR043_denied_request_keeps_timer(void)
+{
+    Steps(1U);
+    RequestUnlock();
+    Steps(900U);
+    Speed = 5U;
+    RequestUnlock();
+    Steps(98U); /* 9.99 秒 */
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+    Steps(1U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+}
+
+static void SWR043_denied_request_is_dropped(void)
+{
+    Steps(1U);
+    Speed = 5U;
+    RequestUnlock();
+    Speed = 0U;
+    Steps(5000U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+}
+
+/* 断った要求は「要求がない」のと同じ。同じ周期の、ほかの処理を飛ばさない */
+static void SWR043_denied_request_does_not_skip_relock(void)
+{
+    Steps(1U);
+    RequestUnlock();
+    Steps(999U);
+    Speed = 5U;
+    RequestUnlock(); /* 10.00 秒 */
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+}
+
+static void SWR043_denied_request_does_not_skip_door_open(void)
+{
+    Steps(1U);
+    RequestUnlock();
+    Steps(500U);
+    Speed = 5U;
+    Door = DOORSTATE_OPEN;
+    RequestUnlock();
+    Door = DOORSTATE_CLOSED;
+    Steps(5000U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+}
+
+static void SWR043_denied_request_does_not_skip_first_lock(void)
+{
+    Speed = 5U;
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+}
+
+static void SWR043_moving_does_not_affect_relock(void)
+{
+    Steps(1U);
+    RequestUnlock();
+    Speed = 100U;
+    Steps(999U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+    Steps(1U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
+    Speed = 0U;
+    RequestUnlock();
+    Speed = 100U;
+    Door = DOORSTATE_OPEN;
+    Steps(5000U);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
+    TEST_ASSERT_EQUAL_UINT32(0U, DeniedCount);
+}
+
+/* RTE は、読まれたときに古い値を書き換える。要求がない周期も読まないと、時計が一周したときに生き返る */
+static void SWR042_speed_is_read_every_step(void)
+{
+    Steps(100U);
+    TEST_ASSERT_EQUAL_UINT32(100U, SpeedReads);
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT32(101U, SpeedReads);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -264,6 +446,17 @@ int main(void)
         RUN_TEST(SWR006_unknown_door_is_not_relocked_and_is_reported);
         RUN_TEST(SWR006_read_failure_is_treated_as_unknown);
         RUN_TEST(SWR006_fault_clears_and_timer_still_relocks_when_door_known_again);
+        RUN_TEST(SWR043_threshold);
+        RUN_TEST(SWR043_unknown_speed_is_denied);
+        RUN_TEST(SWR043_each_denial_is_reported);
+        RUN_TEST(SWR043_denied_request_changes_nothing);
+        RUN_TEST(SWR043_denied_request_keeps_timer);
+        RUN_TEST(SWR043_denied_request_is_dropped);
+        RUN_TEST(SWR043_denied_request_does_not_skip_relock);
+        RUN_TEST(SWR043_denied_request_does_not_skip_door_open);
+        RUN_TEST(SWR043_denied_request_does_not_skip_first_lock);
+        RUN_TEST(SWR043_moving_does_not_affect_relock);
+        RUN_TEST(SWR042_speed_is_read_every_step);
     }
     return UNITY_END();
 }

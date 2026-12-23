@@ -1,6 +1,7 @@
 flowchart TB
     subgraph L1["SWC：機能だけ。CAN も暗号も OS も知らない"]
         kr["KeyReceiver<br/>ecu_a"]:::main
+        ss["SpeedSender<br/>ecu_a"]:::main
         su["SmartUnlock<br/>ecu_b"]:::main
     end
     rte["RTE：生成したつなぎ<br/>口と、値の範囲<br/>の確かめ"]:::ok
@@ -14,7 +15,7 @@ flowchart TB
         other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
     end
     linux["土台<br/>Linux・vcan"]:::base
-    kr & su <-->|"Rte.h だけ"| rte
+    kr & ss & su <-->|"Rte.h だけ"| rte
     rte <--> sec
     rte <--> other
     can <--> linux

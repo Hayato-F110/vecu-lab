@@ -55,6 +55,8 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
                 "has_none": port["kind"] == "event" and "NONE" in values[port["type"]],
                 "has_unknown": port["kind"] == "state" and "UNKNOWN" in values[port["type"]],
             }
+            if "max_age_ms" in port:
+                entry["max_age_ticks"] = port["max_age_ms"] // config["tick_ms"]
             if "io" in port:
                 entry["io_index"] = len(io_names)
                 io_names.append(port["io"])

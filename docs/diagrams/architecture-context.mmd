@@ -1,5 +1,6 @@
 flowchart LR
     key["キーの模擬"] -->|標準入力| a["ecu_a"]:::main
+    speed["車速の模擬"] -->|標準入力| a
     a ==>|暗号化した CAN FD| bus{{"CAN バス<br/>信頼の境界"}}:::warn
     bus ==> b["ecu_b"]:::main
     b -->|標準出力| lock["錠の模擬"]

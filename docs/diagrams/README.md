@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図29個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図30個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -23,6 +23,7 @@
 | [architecture-context.mmd](architecture-context.mmd) | ECU の境界と、信頼できない範囲 | 流れ図 | [standard/01-architecture.md](../standard/01-architecture.md) |
 | [architecture-layers.mmd](architecture-layers.mmd) | ソフトの層（SWC・RTE・BSW） | 流れ図 | [standard/01-architecture.md](../standard/01-architecture.md) |
 | [unlock-sequence.mmd](unlock-sequence.mmd) | 1回の解錠の流れ | シーケンス図 | [standard/01-architecture.md](../standard/01-architecture.md) |
+| [vehicle-speed.mmd](vehicle-speed.mmd) | 車速の流れと、解錠を断る条件 | シーケンス図 | [standard/01-architecture.md](../standard/01-architecture.md) |
 | [requirement-links.mmd](requirement-links.mmd) | システムの要求とソフトの要求のつながり | 流れ図 | [standard/02-requirements.md](../standard/02-requirements.md) |
 | [lock-states.mmd](lock-states.mmd) | 錠の状態の変わり方 | 状態遷移図 | [standard/02-requirements.md](../standard/02-requirements.md) |
 | [five-gates.mmd](five-gates.mmd) | 届いたフレームを確かめる5つの関門 | 流れ図 | [standard/02-requirements.md](../standard/02-requirements.md) |
