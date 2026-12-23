@@ -10,7 +10,7 @@
 | PowerPoint・Word | [Mermaid Live Editor](https://mermaid.live/) に中身を貼り、SVG か PNG で保存して入れる |
 | 図を直したいとき | 上の Live Editor で、見ながら直す |
 
-正本は文書の中の図です。文書の図を直したら、ここのファイルも同じ中身に直します。
+正本は文書の中の図です。文書の図を直したら、ここのファイルも同じ中身に直します。違っていると、検査（[tests/docs/test_diagrams.py](../../tests/docs/test_diagrams.py)）が落ちます。図を足したら、下の一覧にも足します。
 
 形を PowerPoint で直接直したい図は、[学習マニュアル（PowerPoint）](../manual/vecu-lab-manual.pptx)にあります。
 

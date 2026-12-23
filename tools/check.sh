@@ -27,6 +27,7 @@ run() { # run 名前 コマンド…
 }
 run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
+run docs python -m pytest tests/docs -p no:cacheprovider
 run integration python -m pytest tests/integration -p no:cacheprovider
 run ruff ruff check --no-cache .
 run ruff-format ruff format --no-cache --check .

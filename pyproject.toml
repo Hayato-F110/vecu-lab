@@ -22,7 +22,7 @@ build-backend = "hatchling.build"
 packages = ["tools/vecugen"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/gen"]
+testpaths = ["tests/gen", "tests/docs"]
 addopts = "-ra --strict-markers"
 
 [tool.ruff]
