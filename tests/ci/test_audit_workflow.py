@@ -17,6 +17,8 @@ WORKFLOW = ROOT / ".github/workflows/audit.yml"
 TRIVY = "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz"
 TRIVY_SHA256 = "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
 
+# uv 0.14.0（Linux の x86_64 用）の公式のハッシュ。版を上げるときは、一緒に直す
+UV_SHA256 = "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
 # docker/Dockerfile と同じ版の uv を使う
 [UV_VERSION] = re.findall(r"astral-sh/uv:([\d.]+)@", (ROOT / "docker/Dockerfile").read_text(encoding="utf-8"))
 
@@ -70,6 +72,7 @@ def test_w2_least_privilege(workflow: dict[Any, Any]) -> None:
             if step.get("uses", "").startswith("astral-sh/setup-uv"):
                 assert step["with"] == {
                     "version": UV_VERSION,
+                    "checksum": UV_SHA256,
                     "python-version": "3.13",
                     "enable-cache": False,
                     "require-checksums": True,
