@@ -162,6 +162,8 @@ void setUp(void)
     NextCounter = 1U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
     TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Init());
+    BswM_Init();
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
 }
 
 void tearDown(void)
@@ -406,6 +408,49 @@ static void SWR034_status_failure_does_not_undo(void)
     AssertUnlocksWith(NewKey);
 }
 
+static void AssertDenied(const char *event)
+{
+    uint8_t challenge[LENGTH];
+    uint8_t payload[KEYM_UPDATE_LENGTH];
+    const uint32_t before = Deliveries;
+
+    Events[0] = '\0';
+    RequestChallenge(OldKey, challenge);
+    Update();
+    TEST_ASSERT_EQUAL_STRING(event, Events); /* 理由は1つだけ */
+    TEST_ASSERT_EQUAL_UINT32(0U, KeyWrites);
+    TEST_ASSERT_EQUAL_HEX32(0x122U, SentId); /* 返事を送っていない */
+    Command(OldKey, challenge);              /* 前の鍵も、前の問いも、そのまま使える */
+    TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
+    /* E_NOT_OK を返すと、SecPdu が「中身の誤り」も記録してしまう */
+    MakePayload(payload, UNLOCK_KEY, NewKey);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(UPDATE, NextCounter, payload));
+    TEST_ASSERT_EQUAL_UINT32(0U, KeyWrites);
+}
+
+static void SWR036_updates_only_when_stopped(void)
+{
+    BswM_SetVehicleMotion(BSWM_MOTION_MOVING);
+    AssertDenied("KEY_UPDATE_DENIED_MOVING ");
+    BswM_SetVehicleMotion(BSWM_MOTION_UNKNOWN);
+    AssertDenied("KEY_UPDATE_DENIED_SPEED_UNKNOWN ");
+    BswM_Init(); /* 起動の直後 */
+    AssertDenied("KEY_UPDATE_DENIED_SPEED_UNKNOWN ");
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    Update();
+    AssertUnlocksWith(NewKey);
+}
+
+/* 中身が決まりと違うときは、走行中でも、中身の誤りとして断る */
+static void SWR036_payload_is_checked_first(void)
+{
+    uint8_t payload[KEYM_UPDATE_LENGTH];
+
+    BswM_SetVehicleMotion(BSWM_MOTION_MOVING);
+    MakePayload(payload, UPDATE_KEY, NewKey);
+    AssertRejectedPayload(payload);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -417,5 +462,7 @@ int main(void)
     RUN_TEST(SWR031_store_failure_keeps_old_key);
     RUN_TEST(SWR034_status_carries_counter_under_new_key);
     RUN_TEST(SWR034_status_failure_does_not_undo);
+    RUN_TEST(SWR036_updates_only_when_stopped);
+    RUN_TEST(SWR036_payload_is_checked_first);
     return UNITY_END();
 }

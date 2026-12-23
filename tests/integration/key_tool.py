@@ -8,7 +8,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from conftest import KEY_IDS, protect, unprotect
+from conftest import KEY_IDS, Bench, Ecu, protect, unprotect
 from cryptography.exceptions import InvalidTag
 
 UPDATE = {"ecu_a": "KeyUpdateA", "ecu_b": "KeyUpdateB"}
@@ -26,11 +26,15 @@ def update_payload(new_key: bytes, key_id: int = KEY_IDS["UNLOCK_CMD"], rest: by
 
 
 class KeyTool:
-    """update_keys は、ECU の名前 → その ECU の更新専用の鍵。folder に、使ったカウンターを残す。"""
+    """update_keys は、ECU の名前 → その ECU の更新専用の鍵。folder に、使ったカウンターを残す。
 
-    def __init__(self, folder: Path, update_keys: dict[str, bytes]) -> None:
+    speed_key は、送らないように見分けるためだけに持つ。
+    """
+
+    def __init__(self, folder: Path, update_keys: dict[str, bytes], speed_key: bytes) -> None:
         self.folder = folder
         self.update_keys = update_keys
+        self.speed_key = speed_key
 
     @staticmethod
     def initialize(folder: Path) -> None:
@@ -76,9 +80,9 @@ class KeyTool:
         attempts: int = 3,
     ) -> bool:
         """替わった証拠（KeyStatus）が来るまで、同じ新しい鍵で送り直す。exchange は、送って、返事を返す。"""
-        if new_key in self.update_keys.values():
-            # 自分の分は ECU も断るが、相手の分は、道具にしか見分けられない
-            raise ValueError("更新専用の鍵と同じ値は、解錠用の鍵にできない")
+        if new_key in (self.speed_key, *self.update_keys.values()):
+            # ECU も断るが、相手の ECU の更新専用の鍵は、道具にしか見分けられない
+            raise ValueError("ほかの用途の鍵と同じ値は、解錠用の鍵にできない")
         for _ in range(attempts):
             frame = self.frame(ecu, update_payload(new_key))
             reply = exchange(frame)
@@ -96,3 +100,17 @@ class KeyTool:
         except InvalidTag:
             return False
         return payload == frame[:8]
+
+
+def exchange(bench: Bench, ecu: Ecu, frame: bytes) -> bytes | None:
+    """1フレーム送り、1周期進め、返事があれば返す。"""
+    bench.frames()
+    bench.inject(frame, UPDATE[ecu.name])
+    ecu.tick()
+    return dict(bench.frames()).get(STATUS[ecu.name])
+
+
+def update(bench: Bench, tool: KeyTool, ecu: Ecu, new_key: bytes) -> bool:
+    """停車中にしてから、1回だけ更新を送る。"""
+    bench.set_speed(ecu)
+    return tool.update(ecu.name, new_key, lambda frame: exchange(bench, ecu, frame), 1)

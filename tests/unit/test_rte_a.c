@@ -20,6 +20,13 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
     return E_OK;
 }
 
+static uint8_t Motion;
+
+void BswM_SetVehicleMotion(uint8_t motion)
+{
+    Motion = motion;
+}
+
 void setUp(void)
 {
     Transmits = 0U;
@@ -61,11 +68,25 @@ static void SWR015_ecu_a_takes_nothing_from_can(void)
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
 }
 
+/* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
+static void SWR036_motion_reaches_bsw(void)
+{
+    static const uint8_t motions[] = {VEHICLEMOTION_STOPPED, 3U, VEHICLEMOTION_MOVING, VEHICLEMOTION_UNKNOWN};
+
+    for (uint32_t i = 0U; i < sizeof(motions); i++)
+    {
+        Motion = 0xEEU;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_VehicleMotion(motions[i]));
+        TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(SWR015_undefined_value_is_not_sent);
     RUN_TEST(SWR015_undefined_key_operation_is_not_delivered);
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
+    RUN_TEST(SWR036_motion_reaches_bsw);
     return UNITY_END();
 }

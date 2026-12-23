@@ -190,6 +190,7 @@ int EcuM_Run(int argc, char *const argv[])
     uint8_t second = 0U;
 
     Manual = (argc == 2) && (strcmp(argv[1], "--manual") == 0);
+    BswM_Init();
     if (Csm_Init() != E_OK)
     {
         (void)fprintf(stderr, "%s: 鍵を読めない（VECU_KEY_DIR）\n", Bsw_EcuName);

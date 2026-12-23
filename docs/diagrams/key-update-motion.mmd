@@ -1,0 +1,7 @@
+flowchart LR
+    v["車速<br/>（ecu_a は入力、<br/>ecu_b は CAN）"] --> swc["SWC<br/>停車中・走行中・<br/>分からない"]
+    swc -->|"RTE の口"| bswm["BswM（新）<br/>最後の知らせを持つ<br/>起動の直後は<br/>「分からない」"]
+    u["KeyUpdate"] --> sec["SecPdu<br/>長さ → 新しさ →<br/>認証 → 保存"] --> km["KeyM<br/>中身 → 停車中か"]
+    bswm --> km
+    km -->|停車中| ok["鍵を替え、返事をする"]
+    km -->|それ以外| ng["理由を記録する<br/>鍵は変えない"]

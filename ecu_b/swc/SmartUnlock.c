@@ -63,16 +63,36 @@ static void Wait(DoorState_t door)
     }
 }
 
-/* 走行中・車速が分からないときは、解錠の要求を断る（SWR-043）。断るたびに理由を出す */
-static bool IsUnlockAllowed(VehicleSpeed_t speed)
+/* 車速から車の状態を決める。解錠と、BSW への知らせ（SWR-036）が、同じ決め方を使う */
+static VehicleMotion_t ToMotion(VehicleSpeed_t speed)
 {
-    bool allowed = false;
+    VehicleMotion_t motion = VEHICLEMOTION_STOPPED;
 
     if (speed == VEHICLESPEED_UNKNOWN)
     {
-        (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN);
+        motion = VEHICLEMOTION_UNKNOWN;
     }
     else if (speed >= SMARTUNLOCK_MOVING_SPEED_KMH)
+    {
+        motion = VEHICLEMOTION_MOVING;
+    }
+    else
+    {
+        /* 停車中 */
+    }
+    return motion;
+}
+
+/* 走行中・車速が分からないときは、解錠の要求を断る（SWR-043）。断るたびに理由を出す */
+static bool IsUnlockAllowed(VehicleMotion_t motion)
+{
+    bool allowed = false;
+
+    if (motion == VEHICLEMOTION_UNKNOWN)
+    {
+        (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN);
+    }
+    else if (motion == VEHICLEMOTION_MOVING)
     {
         (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);
     }
@@ -88,6 +108,7 @@ void SmartUnlock_Step(void)
     KeyRequest_t request = KEYREQUEST_NONE;
     DoorState_t door = DOORSTATE_UNKNOWN;
     VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
+    VehicleMotion_t motion;
     bool requested;
 
     if (Rte_Read_SmartUnlock_DoorInput(&door) != E_OK)
@@ -101,12 +122,14 @@ void SmartUnlock_Step(void)
     {
         speed = VEHICLESPEED_UNKNOWN;
     }
+    motion = ToMotion(speed);
+    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);
     requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
 
     if (requested)
     {
         /* 断った要求は、要求がないのと同じ。この周期のほかの処理（再施錠など）は、いつもどおり行う */
-        requested = IsUnlockAllowed(speed);
+        requested = IsUnlockAllowed(motion);
     }
 
     if (requested)

@@ -9,6 +9,7 @@ flowchart TB
         sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵と乱数の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
         sec <--> cha["Challenge<br/>問いの管理"]:::warn
         sec <--> km["KeyM<br/>鍵の更新"]:::warn --> csm
+        bswm["BswM<br/>車の状態"] --> km
         sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
         sec --> nvm["NvM<br/>カウンターと<br/>鍵の保存"]
         csm --> nvm
@@ -18,6 +19,7 @@ flowchart TB
     kr & ss & su <-->|"Rte.h だけ"| rte
     rte <--> sec
     rte <--> other
+    rte --> bswm
     can <--> linux
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a

@@ -60,7 +60,7 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
             if "io" in port:
                 entry["io_index"] = len(io_names)
                 io_names.append(port["io"])
-            else:
+            elif "signal" in port:
                 message_name, signal_name = port["signal"].split(".")
                 message = next(m for m in messages if m["name"] == message_name)
                 signal = next(s for s in message["signals"] if s["name"] == signal_name)
@@ -70,12 +70,14 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
 
     # 使わない型は作らない（MISRA C 2.3・2.5。どの ECU が何を知るかも、最小になる）
     used = {p["type"] for p in ports}
+    # 車の状態は、決まりにない値も BSW へ渡し、BSW が「分からない」にする。RTE では確かめない
+    checked = {p["type"] for p in ports if "mode" not in p}
     canonical = json.dumps(config, sort_keys=True, ensure_ascii=False).encode()
     return {
         "ecu_name": ecu_name,
         "config_hash": hashlib.sha256(canonical).hexdigest()[:16],
         "tick_ms": config["tick_ms"],
-        "types": [t for t in config["types"] if t["name"] in used],
+        "types": [{**t, "checked": t["name"] in checked} for t in config["types"] if t["name"] in used],
         "messages": messages,
         "ports": ports,
         "io_names": io_names,
