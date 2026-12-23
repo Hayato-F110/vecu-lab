@@ -19,5 +19,9 @@ python -m pytest tests/integration -p no:cacheprovider
 # 対象は、手で書いた C と生成した C。テスト自体は数えない
 gcovr --root . \
   --filter 'bsw/' --filter 'ecu_[ab]/' --filter "$CMAKE_DIR/generated/" \
-  --txt-metric line --txt-metric branch --txt - --markdown "$CMAKE_DIR/coverage.md" --print-summary \
-  "$CMAKE_DIR"
+  --txt-metric line --txt-metric branch --txt - --markdown "$CMAKE_DIR/coverage.md" --json "$CMAKE_DIR/coverage.json" \
+  --print-summary "$CMAKE_DIR"
+
+# 通っていない行と分岐の一覧を、CI の画面に出す表に足す。仕分け（docs/coverage-gaps.md）にない所は「未仕分け」と出る
+python tools/coverage_gaps.py "$CMAKE_DIR/coverage.json" docs/coverage-gaps.md > "$CMAKE_DIR/gaps.md"
+cat "$CMAKE_DIR/gaps.md" >> "$CMAKE_DIR/coverage.md"

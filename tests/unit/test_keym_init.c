@@ -144,11 +144,22 @@ static void SWR037_one_byte_difference_starts(void)
     }
 }
 
+/* 持っていない鍵どうしを「同じ」と答えない（どちらの順でも） */
+static void SWR037_unknown_key_is_not_equal(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
+    TEST_ASSERT_TRUE(Csm_AreKeysEqual(KeyIds[0], KeyIds[0]));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(KeyIds[0], 200U));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, KeyIds[0]));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, 201U));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(SWR037_different_keys_start);
     RUN_TEST(SWR037_any_same_pair_stops_start);
     RUN_TEST(SWR037_one_byte_difference_starts);
+    RUN_TEST(SWR037_unknown_key_is_not_equal);
     return UNITY_END();
 }

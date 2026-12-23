@@ -122,7 +122,7 @@ target_include_directories(test_nvm PRIVATE bsw/include)
 target_link_options(test_nvm PRIVATE
   -Wl,--wrap=open,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename)
 
-foreach(name test_secpdu test_challenge test_keym test_keym_init)
+foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
   add_executable(${name} tests/unit/${name}.c
     bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
@@ -131,13 +131,20 @@ endforeach()
 # 乱数の失敗を試すため、テストの中の __wrap_Crypto_Random に差し替える
 target_link_options(test_challenge PRIVATE -Wl,--wrap=Crypto_Random)
 
-# 生成した RTE（ecu_b）
+add_executable(test_key_receiver tests/unit/test_key_receiver.c ecu_a/swc/KeyReceiver.c)
+add_dependencies(test_key_receiver generate)
+target_include_directories(test_key_receiver PRIVATE ${GENERATED}/ecu_a bsw/include)
+
+# 生成した RTE（ecu_b と ecu_a）
 add_executable(test_rte tests/unit/test_rte.c ${GENERATED}/ecu_b/Rte.c)
 add_dependencies(test_rte generate)
 target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
+add_executable(test_rte_a tests/unit/test_rte_a.c ${GENERATED}/ecu_a/Rte.c)
+add_dependencies(test_rte_a generate)
+target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
-foreach(name test_smart_unlock test_smart_unlock_20ms test_speed_sender test_nvm test_secpdu test_challenge test_keym
-        test_keym_init test_rte)
+foreach(name test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
+        test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

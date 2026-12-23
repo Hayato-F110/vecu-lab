@@ -6,6 +6,7 @@
 #include "unity.h"
 
 #define TX (0U)
+#define RX (1U)
 #define PAYLOAD_LENGTH (8U)
 #define FRAME_LENGTH (32U)
 #define CAN_ID (0x120U)
@@ -40,6 +41,7 @@ static uint64_t ReadValue[2];
 static Std_ReturnType WriteResult;
 static uint64_t LastWritten;
 static uint32_t Writes;
+static Std_ReturnType KeyResult = E_OK;
 
 static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
 
@@ -96,7 +98,7 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
     (void)memset(key, keyId, CSM_KEY_LENGTH);
-    return E_OK;
+    return KeyResult;
 }
 
 /* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
@@ -236,6 +238,74 @@ static void SWR013_does_not_start_with_broken_counter(void)
     TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
 }
 
+/* 起動に失敗したあとに届いた正しいフレームも、渡さない・カウンターを保存しない */
+static void SWR013_does_not_receive_before_start(void)
+{
+    Send();
+    ReadResult[1] = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Init());
+    Writes = 0U;
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
+    TEST_ASSERT_EQUAL_UINT32(0U, Writes);
+    ReadResult[1] = E_NO_DATA;
+    Restart();
+    Receive();
+    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries); /* 断ったのは、起動していなかったから */
+}
+
+/* 知らない番号・受信だけのメッセージは送らない。カウンターも使わない */
+static void SWR014_does_not_send_unknown_or_receive_only_message(void)
+{
+    const uint8_t wrong[] = {RX, 2U, UINT8_MAX};
+
+    for (uint32_t i = 0U; i < sizeof(wrong); i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(wrong[i], UnlockPayload));
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Send(wrong[i], UnlockPayload, NULL));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+    TEST_ASSERT_EQUAL_UINT32(0U, Writes);
+    Send();
+    TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
+}
+
+/* 読み込んでいない鍵の番号では、暗号化も復号も失敗し、出力に何も書かない。「同じ値」とも答えない */
+static void SWR010_unknown_key_is_never_used(void)
+{
+    const uint8_t zero[CSM_KEY_LENGTH] = {0};
+    uint8_t untouched[CSM_KEY_LENGTH];
+    uint8_t output[CSM_KEY_LENGTH];
+    uint8_t tag[SECPDU_TAG_LENGTH];
+    const Csm_AeadInput in = {
+        .nonce = zero, .aad = zero, .aadLength = 6U, .input = UnlockPayload, .inputLength = PAYLOAD_LENGTH};
+
+    (void)memset(untouched, 0xA5, sizeof(untouched));
+    (void)memset(output, 0xA5, sizeof(output));
+    (void)memset(tag, 0xA5, sizeof(tag));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(9U, &in, output, tag));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(9U, &in, tag, output));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, output, sizeof(output));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
+    TEST_ASSERT_FALSE(Csm_IsKeyEqual(9U, zero));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_KeyUpdate(9U, zero));
+}
+
+/* 暗号化できなかったものを、そのまま CAN に流さない。同じカウンターも、もう使わない */
+static void SWR010_does_not_send_when_encryption_fails(void)
+{
+    KeyResult = E_NOT_OK; /* 鍵が1つもない状態にする */
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_Init());
+    KeyResult = E_OK;
+    LastEvent = "";
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
+    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+    TEST_ASSERT_EQUAL_STRING("TX_FAILED", LastEvent);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
+    Send();
+    TEST_ASSERT_EQUAL_HEX8(0x02U, Sent[7]);
+}
+
 static void SWR014_sender_never_reuses_counter_after_restart(void)
 {
     Send();
@@ -308,6 +378,10 @@ int main(void)
     RUN_TEST(SWR013_replay_is_rejected_after_receiver_restart);
     RUN_TEST(SWR013_not_delivered_when_counter_cannot_be_stored);
     RUN_TEST(SWR013_does_not_start_with_broken_counter);
+    RUN_TEST(SWR013_does_not_receive_before_start);
+    RUN_TEST(SWR014_does_not_send_unknown_or_receive_only_message);
+    RUN_TEST(SWR010_unknown_key_is_never_used);
+    RUN_TEST(SWR010_does_not_send_when_encryption_fails);
     RUN_TEST(SWR014_sender_never_reuses_counter_after_restart);
     RUN_TEST(SWR014_reserves_again_when_range_is_used_up);
     RUN_TEST(SWR014_does_not_send_when_reservation_fails);

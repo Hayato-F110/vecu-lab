@@ -160,13 +160,17 @@ class Ecu:
         self.process.kill()
         self.process.wait()
 
-    def stop(self) -> None:
-        """正常に終わらせる。メモリーの解放もれの検査と、通った行の記録は、正常な終わりでだけ動く。"""
+    def stop(self, timeout: float = 20) -> None:
+        """正常に終わらせる。メモリーの解放もれの検査と、通った行の記録は、正常な終わりでだけ動く。
+
+        終わらないときは、必ず切ってから、失敗を伝える。
+        """
         if self.process.poll() is None:
-            self.send("quit")
             try:
-                self.process.wait(timeout=20)
-            except subprocess.TimeoutExpired:
+                if self.process.stdin is not None and not self.process.stdin.closed:
+                    self.send("quit")
+                self.process.wait(timeout=timeout)
+            except (OSError, subprocess.TimeoutExpired):
                 self.kill()
                 raise
 
