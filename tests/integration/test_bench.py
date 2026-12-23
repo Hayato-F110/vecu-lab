@@ -11,6 +11,7 @@ def test_timeout_shows_what_happened(bench: Bench, door: Ecu) -> None:
     assert door.denials
     for _ in range(3):
         door.send("unknown")
+    door.tick()  # 3回とも届いてから待つ。PC が混んでいても、件数が変わらないように
     with pytest.raises(TimeoutError) as failure:
         door.wait_for("io never", timeout=0.5)
     text = str(failure.value)
