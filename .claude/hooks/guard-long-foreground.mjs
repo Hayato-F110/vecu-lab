@@ -1,6 +1,7 @@
 // PreToolUse の Hook：長い処理（全体の検査・pytest・ビルド・CI の見張り）を、裏で動かす指定（run_in_background）なしに
 // 呼ぼうとしたら、止めずに、裏で動かす指定を足す（updatedInput。https://code.claude.com/docs/en/hooks ）。
-// 検査をパイプにつなぐものと、sleep をくり返す待ちは、書き直しが要るので止める。
+// 書き直しが要るものは止める：検査をパイプにつなぐ、sleep をくり返す待ち、終わらない docker compose up、
+// 状態を変える git・gh（コミットなど）と同じコマンドにあるもの。
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
@@ -13,6 +14,12 @@ const AT_COMMAND = String.raw`(?:^|[;&|({]\s*|\n\s*)`;
 // 前に付く環境変数（CI=1 など）と、命令を包むだけの time・env・command は飛ばす
 const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|time|env|command)\s+)*`;
 
+// up は -d（裏で起動）がなければ、止めるまで終わらない
+const UP_LABEL = "docker compose up（-d なし）";
+const COMPOSE_UP = new RegExp(
+  AT_COMMAND + PREFIX + String.raw`docker\s+compose\b(?![^\n;&|]*\s(?:-d|--detach)\b)[^\n;&|]*\sup\b`,
+);
+
 // このプロジェクトの長い処理：全体の検査（tools/check）、pytest、画面の E2E、docker compose のビルド・前面での起動、
 // C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）
 const LONG_COMMANDS = [
@@ -21,11 +28,7 @@ const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?\b`), "tools/check"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest\b`), "pytest"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`docker\s+compose\b[^\n;&|]*\s(?:build|pull)\b`), "docker compose build"],
-  // up は -d（裏で起動）がなければ、止めるまで終わらない
-  [
-    new RegExp(AT_COMMAND + PREFIX + String.raw`docker\s+compose\b(?![^\n;&|]*\s(?:-d|--detach)\b)[^\n;&|]*\sup\b`),
-    "docker compose up（-d なし）",
-  ],
+  [COMPOSE_UP, UP_LABEL],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`cmake\s+--build\b`), "cmake --build"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:make|ninja|ctest)(?=\s|$)`), "make / ninja / ctest"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`docker\s+compose\b[^\n;&|]*\srun\b`), "docker compose run"],
@@ -153,6 +156,28 @@ const hasSleepLoop = (command, tool) =>
 
 const SLEEP_LOOP = "sleep をくり返す待ち";
 
+// 状態を変える git・gh。長い命令と一緒に裏へ回すと、あとから、別のブランチや変わった中身でコミットされる。
+// 読むだけと分かるもののほかは、変えるものとみなす（止める側に倒す）
+const CHANGES_STATE = new RegExp(
+  String.raw`(?:^|[;&|({\n]|(?<!\S)(?:then|do|else)\s)\s*` +
+    PREFIX +
+    String.raw`(?:git\s+(?!(?:status|log|diff|show|rev-parse|ls-files|merge-base|describe)(?![\w-]))` +
+    String.raw`|gh\s+(?!(?:pr\s+(?:checks|view|list|diff|status)|run\s+(?:view|watch|list|download))(?![\w-])))`,
+);
+
+/** 裏へ回さずに止める理由と直し方（文字列）か、裏へ回してよければ null */
+const findBlockReason = (command, reason) => {
+  const code = normalize(command);
+  if (reason === SLEEP_LOOP) return `${reason} は長い処理です。run_in_background: true で裏で動かしてください`;
+  if (COMPOSE_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
+  if (CHANGES_STATE.test(code))
+    return (
+      `${reason} は長い処理で、同じコマンドに、状態を変える git・gh があります。裏へ回すと、あとから、変わった中身や別のブランチで動きます。` +
+      "長い処理だけを先に流し、結果を見てから、git・gh を別に呼んでください"
+    );
+  return null;
+};
+
 /** 前で流すと長い処理の名前（文字列）か、なければ null。sleep のくり返しは止めるので、長い命令より先に見る */
 export const findLongForeground = (command, background, tool = "Bash") => {
   if (background === true || typeof command !== "string") return null;
@@ -187,8 +212,9 @@ const main = async () => {
   const next =
     "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
     "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
-  if (reason === SLEEP_LOOP) {
-    process.stderr.write(`止めました：${reason} は長い処理です。run_in_background: true で裏で動かしてください。${next}\n`);
+  const block = findBlockReason(input.tool_input.command, reason);
+  if (block !== null) {
+    process.stderr.write(`止めました：${block}。${next}\n`);
     process.exit(BLOCK);
   }
   // permissionDecision は書かない（"allow" にすると、許可の確認を飛ばしてしまう）。
