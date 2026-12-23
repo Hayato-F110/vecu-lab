@@ -1,5 +1,6 @@
 /* 不揮発メモリーの模擬の単体テスト（SWR-013・SWR-014・SWR-031・SWR-032）。
  * ファイルを書く関数を差し替え（リンカーの --wrap）、呼ぶ順番と対象を見る・途中で止める・失敗させる */
+#include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -127,7 +128,7 @@ int __wrap_open(const char *path, int flags, ...)
     }
     else
     {
-        /* 失敗させる */
+        errno = EACCES; /* 失敗させる。「ファイルがない」（ENOENT）とは違う理由にする */
     }
     return file;
 }
@@ -257,6 +258,29 @@ static void SWR013_missing_folder_is_an_error(void)
 
     (void)setenv("VECU_NVM_DIR", "/tmp/nvm_no_such_folder", 1);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+}
+
+/* あるのに読めないファイルを、工場出荷の状態（カウンター 0）とみなすと、再送を受け入れてしまう */
+static void SWR013_unreadable_file_is_not_factory_state(void)
+{
+    uint64_t value = 0U;
+
+    FailAt = 1U;
+    Arm();
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+}
+
+static void SWR013_no_folder_setting_is_an_error(void)
+{
+    uint8_t key[CSM_KEY_LENGTH];
+    uint64_t value = 0U;
+
+    (void)unsetenv("VECU_NVM_DIR");
+    (void)unsetenv("VECU_KEY_DIR");
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteCounter(BLOCK, 1U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
 }
 
 static void SWR013_write_also_syncs_folder(void)
@@ -429,6 +453,8 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(SWR013_missing_block_is_factory_state);
     RUN_TEST(SWR013_missing_folder_is_an_error);
+    RUN_TEST(SWR013_unreadable_file_is_not_factory_state);
+    RUN_TEST(SWR013_no_folder_setting_is_an_error);
     RUN_TEST(SWR013_write_also_syncs_folder);
     RUN_TEST(SWR013_folder_sync_failure_is_reported);
     RUN_TEST(SWR031_store_calls_in_order);

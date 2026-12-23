@@ -8,6 +8,7 @@
 #define DOOR_STATE (1U) /* 同じく、io につなぐ口の順 */
 
 static uint32_t Tick;
+static uint32_t IoWrites;
 
 uint32_t Os_GetTick(void)
 {
@@ -18,6 +19,7 @@ Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
     (void)ioIndex;
     (void)value;
+    IoWrites++;
     return E_OK;
 }
 
@@ -138,6 +140,43 @@ static void SWR042_other_state_does_not_expire(void)
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, door);
 }
 
+/* 決まりにない値は、錠・記録の出力に届かない */
+static void SWR015_undefined_output_is_not_written(void)
+{
+    IoWrites = 0U;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_LockOutput(2U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_DoorFault(2U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_SmartUnlock_UnlockDenied(0U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_SmartUnlock_UnlockDenied(3U));
+    TEST_ASSERT_EQUAL_UINT32(0U, IoWrites);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK));
+    TEST_ASSERT_EQUAL_UINT32(1U, IoWrites);
+}
+
+static void SWR015_undefined_request_is_not_delivered(void)
+{
+    const uint8_t undefined[8] = {2U};
+    KeyRequest_t value = KEYREQUEST_NONE;
+
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(UNLOCK_CMD, undefined));
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+}
+
+/* 知らない番号の値を、別の入力の値として扱わない */
+static void SWR015_unknown_index_is_rejected(void)
+{
+    const uint8_t unlock[8] = {KEYREQUEST_UNLOCK};
+    KeyRequest_t value = KEYREQUEST_NONE;
+    DoorState_t door = DOORSTATE_UNKNOWN;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_OPEN));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(200U, unlock));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(200U, DOORSTATE_CLOSED));
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_OPEN, door);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -148,5 +187,8 @@ int main(void)
     RUN_TEST(SWR042_range_boundaries);
     RUN_TEST(SWR042_other_state_does_not_expire);
     RUN_TEST(SWR002_request_is_not_erased_by_following_none);
+    RUN_TEST(SWR015_undefined_output_is_not_written);
+    RUN_TEST(SWR015_undefined_request_is_not_delivered);
+    RUN_TEST(SWR015_unknown_index_is_rejected);
     return UNITY_END();
 }

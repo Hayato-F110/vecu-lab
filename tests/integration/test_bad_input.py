@@ -6,7 +6,7 @@ DTE-36 で、どのテストも通っていなかった場面に足した（docs
 from pathlib import Path
 
 import pytest
-from conftest import Bench, Ecu, press_and_unlock
+from conftest import SPEED_PERIOD_TICKS, Bench, Ecu, press_and_unlock
 
 LOCKED, UNLOCKED = 0, 1
 
@@ -36,10 +36,11 @@ def test_unknown_line_is_reported_and_ignored(bench: Bench, door: Ecu, line: str
     assert door.io["lock_command"] == UNLOCKED
 
 
-def test_missing_can_interface_stops_start(bench: Bench) -> None:
-    """CAN の口が開けなければ起動しない。口があれば、同じ設定で起動する。"""
-    channel, bench.channel = bench.channel, "nosuch0"
-    with pytest.raises(RuntimeError, match="CAN の口 nosuch0 を開けない"):
+@pytest.mark.parametrize("name", ["nosuch0", "c" * 16])
+def test_missing_can_interface_stops_start(bench: Bench, name: str) -> None:
+    """CAN の口が開けない・口の名前が長すぎるときは起動しない。口があれば、同じ設定で起動する。"""
+    channel, bench.channel = bench.channel, name
+    with pytest.raises(RuntimeError, match=f"CAN の口 {name} を開けない"):
         bench.start("ecu_b")
     bench.channel = channel
     bench.start("ecu_b").tick()
@@ -56,3 +57,37 @@ def test_too_long_nvm_path_stops_start(bench: Bench) -> None:
         bench.start("ecu_b")
     bench.nvm["ecu_b"] = folder
     bench.start("ecu_b").tick()
+
+
+@pytest.mark.parametrize("manual", [True, False])
+def test_closed_input_stops_ecu(bench: Bench, manual: bool) -> None:
+    """入力が閉じたら（つないでいた相手が終わったら）、回り続けずに正常に終わる。"""
+    ecu = bench.start("ecu_b", manual=manual)
+    assert ecu.process.stdin is not None
+    ecu.process.stdin.close()
+    assert ecu.process.wait(timeout=20) == 0
+
+
+def test_lines_after_quit_are_not_run(door: Ecu) -> None:
+    """終わりの命令のあとの行は、同じかたまりで届いても実行しない。"""
+    door.send("quit\nset door_state 1\ntick 5")
+    assert door.process.wait(timeout=20) == 0
+    assert b"done" not in door.output()[0].split(b"done 1\n", 1)[1]
+
+
+def test_request_is_not_sent_later_when_can_is_down(bench: Bench, door: Ecu) -> None:
+    """CAN が止まっている間のキー操作は、記録して捨てる。戻ったあとに、ひとりでに解錠しない。"""
+    ecu_a = bench.start("ecu_a")
+    bench.link("set", bench.channel, "down")
+    ecu_a.send("set key_input 1")
+    ecu_a.tick()
+    assert "TX_FAILED" in ecu_a.events
+    bench.link("set", bench.channel, "up")
+    bench.reconnect()
+    for _ in range(2 * SPEED_PERIOD_TICKS):
+        ecu_a.tick()
+        door.tick()
+    assert bench.sent() == []
+    assert door.io["lock_command"] == LOCKED
+    press_and_unlock(ecu_a, door)
+    assert door.io["lock_command"] == UNLOCKED

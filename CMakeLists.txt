@@ -135,13 +135,16 @@ add_executable(test_key_receiver tests/unit/test_key_receiver.c ecu_a/swc/KeyRec
 add_dependencies(test_key_receiver generate)
 target_include_directories(test_key_receiver PRIVATE ${GENERATED}/ecu_a bsw/include)
 
-# 生成した RTE（ecu_b）
+# 生成した RTE（ecu_b と ecu_a）
 add_executable(test_rte tests/unit/test_rte.c ${GENERATED}/ecu_b/Rte.c)
 add_dependencies(test_rte generate)
 target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
+add_executable(test_rte_a tests/unit/test_rte_a.c ${GENERATED}/ecu_a/Rte.c)
+add_dependencies(test_rte_a generate)
+target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
 foreach(name test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
-        test_challenge test_keym test_message_limit test_rte)
+        test_challenge test_keym test_message_limit test_rte test_rte_a)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()
