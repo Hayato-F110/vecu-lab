@@ -486,9 +486,10 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
         ),
     ),
     "M-11 頼んでいない問いに答える": ("ecu_a", "F-5", MUTANTS["SWR-022 頼んでいない問いに答える"]),
+    # 違う問いで作った車速が通るので F-2。F-4 は、車速の問いが出ていない瞬間に当たった種でしか破れない
     "M-12a 解錠の問いを、車速にも使える": (
         "ecu_b",
-        "F-4",
+        "F-2",
         (
             CHAL,
             "const IssuedChallenge *const issued = &Issued[commandIndex];",
