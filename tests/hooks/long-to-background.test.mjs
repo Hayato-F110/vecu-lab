@@ -1,0 +1,47 @@
+// Hook guard-long-foreground のテスト：長い命令は、止めずに裏へ回す（DTE-30 の H1）
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const HOOK = fileURLToPath(new URL("../../.claude/hooks/guard-long-foreground.mjs", import.meta.url));
+const run = (tool_name, tool_input) => {
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name, tool_input }), encoding: "utf8" });
+  return { status: r.status, output: r.stdout === "" ? null : JSON.parse(r.stdout).hookSpecificOutput };
+};
+
+describe("guard-long-foreground：長い命令を裏へ回す", () => {
+  test("止めずに run_in_background だけを足す。ほかの欄は変えない", () => {
+    const input = { command: "uv run pytest > tmp/a.txt 2>&1", description: "テスト", timeout: 600000 };
+    for (const tool of ["Bash", "PowerShell"]) {
+      const r = run(tool, input);
+      assert.equal(r.status, 0, tool);
+      assert.equal(r.output?.hookEventName, "PreToolUse");
+      assert.deepEqual(r.output.updatedInput, { ...input, run_in_background: true });
+      assert.match(r.output.additionalContext, /裏/);
+    }
+  });
+  test("前で流す指定（false）があっても、裏へ回す", () => {
+    const r = run("Bash", { command: "docker compose run --rm dev sh tools/check.sh", run_in_background: false });
+    assert.equal(r.output?.updatedInput.run_in_background, true);
+  });
+  test("許可は決めない（許可の確認・ほかの Hook の判断を飛ばさない）", () => {
+    const r = run("Bash", { command: "cmake --build build" });
+    assert.ok(r.output);
+    assert.equal("permissionDecision" in r.output, false);
+  });
+  test("もう裏で動かす命令・短い命令には、何も出さない", () => {
+    for (const input of [{ command: "uv run pytest", run_in_background: true }, { command: "git status" }]) {
+      assert.deepEqual(run("Bash", input), { status: 0, output: null });
+    }
+  });
+  test("検査をパイプにつなぐ・sleep をくり返す待ちは、長い命令と一緒でも、今までどおり止める", () => {
+    for (const command of [
+      "uv run pytest | tail -3",
+      "until docker info; do sleep 3; done",
+      "until docker info; do sleep 3; done; docker compose run --rm dev sh tools/check.sh > tmp/a.txt",
+    ]) {
+      assert.deepEqual(run("Bash", { command }), { status: 2, output: null }, command);
+    }
+  });
+});

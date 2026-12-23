@@ -17,7 +17,9 @@ const FILES = new Set([
   "docs",
   "docs/計画 の写し.md",
 ]);
-const find = (text) => findUnlinkedPaths(text, (p) => FILES.has(p));
+const FOLDERS = new Set(["docs", "docs/test-plans"]);
+// リンクを求めるのはファイルだけ（決まりは「開いて確かめるファイル・URL」。DTE-30 の H4）
+const find = (text) => findUnlinkedPaths(text, (p) => FILES.has(p) && !FOLDERS.has(p));
 
 describe("link-paths", () => {
   test("実例：2026-11-26 の返答の形を止める", () => {
@@ -48,7 +50,6 @@ describe("link-paths", () => {
     assert.deepEqual(find("`docs/spec.md#L3`"), ["docs/spec.md"]);
     assert.deepEqual(find("`./docs/spec.md`"), ["docs/spec.md"]);
     assert.deepEqual(find("`docs\\spec.md`"), ["docs/spec.md"]);
-    assert.deepEqual(find("`docs/test-plans/`"), ["docs/test-plans"]);
     assert.deepEqual(find("``docs/spec.md``"), ["docs/spec.md"]);
   });
   test("実在しないパス・コードの識別子・コマンド・URL・スキルの名前は通す", () => {
@@ -144,6 +145,15 @@ describe("link-paths", () => {
       const r = run({ last_assistant_message: "`docs/spec.md` を見てください" });
       assert.equal(r.status, 2);
       assert.match(r.stderr, /\[spec\.md\]\(docs\/spec\.md\)/);
+    });
+    test("フォルダの名前だけなら止めない。同じ返答のファイルと、開けないフォルダのリンクは止める", () => {
+      mkdirSync(`${work}docs/plans`, { recursive: true });
+      assert.equal(run({ last_assistant_message: "`docs/plans`・`docs/plans/` を直した" }).status, 0);
+      const r = run({ last_assistant_message: "`docs/plans` の `docs/spec.md`" });
+      assert.equal(r.status, 2);
+      assert.doesNotMatch(r.stderr, /docs\/plans/);
+      assert.equal(run({ last_assistant_message: "[a](docs/nai/)" }).status, 2);
+      assert.equal(run({ last_assistant_message: "[a](docs/plans/)" }).status, 0);
     });
     test("プロジェクトの場所は CLAUDE_PROJECT_DIR を使い、なければ cwd を使う", () => {
       const text = { last_assistant_message: "`docs/spec.md`" };
