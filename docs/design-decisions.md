@@ -8,7 +8,10 @@
 | DD-002 | 宛先（CAN ID）も認証の対象に入れる | [通信の守り](design/secure-communication.md) |
 | DD-003 | 送り手は、カウンターを先に予約して保存する | [通信の守り](design/secure-communication.md) |
 | DD-004 | 受け手は、カウンターを保存できてから渡す | [通信の守り](design/secure-communication.md) |
+| DD-007 | 解錠は、受け手が毎回出す問いに答えさせる | [通信の守り](design/secure-communication.md) |
+| DD-008 | 鍵の更新は更新専用の鍵で守り、保存し終えたらすぐ替える | [通信の守り](design/secure-communication.md) |
 | SWR-002・SWR-006 | 閉と分かったドアだけを施錠する | [安全と故障](design/safety-and-faults.md) |
 | SWR-013 | 壊れた値では起動しない | [安全と故障](design/safety-and-faults.md) |
 | DD-005 | 時計を OS の外に置く | [作り方と試し方](design/build-and-test.md) |
 | DD-006 | 生成したコードをリポジトリに入れない | [作り方と試し方](design/build-and-test.md) |
+| ファジング | 異常終了だけでなく、守りの決まりも毎回照らし合わせる | [作り方と試し方](design/build-and-test.md) |
