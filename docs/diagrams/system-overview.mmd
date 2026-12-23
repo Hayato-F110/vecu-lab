@@ -1,5 +1,6 @@
 flowchart LR
     key["キーの模擬"] -->|解錠の操作| a["ecu_a<br/>キー受付"]:::main
+    speed["車速の模擬"] -->|0〜250 km/h| a
     a ==>|暗号化した 32 バイト| bus{{"CAN FD<br/>信頼しない"}}:::warn
     bus ==> b["ecu_b<br/>ドア制御"]:::main
     b -->|解錠・施錠| lock["錠の模擬"]

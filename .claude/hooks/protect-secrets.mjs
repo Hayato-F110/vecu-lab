@@ -2,10 +2,20 @@
 // 1) パス：.env・鍵・~/.ssh・~/.aws・secrets/ を読む・書く・コマンドで触る操作を止める
 // 2) 内容：Write/Edit で書き込む文字列に、APIキーやトークンらしい文字列があれば止める
 // 文字列での判定は完全ではない（変数で組み立てたパスは見抜けない）。permissions の deny と併用する。
+// コマンドの文は、1語ずつ場所とみなす。ファイルに触れないと構文から言える部分（Python のコードの変数、
+// grep などの探す文字）だけは、先に inert-text.mjs で外す。
+// 見分けられずに残る場合：
+// - 誤って止める：PowerShell の全部、Python の文字列・コメント・f 文字列の中の「名前.拡張子」の形、
+//   Python 以外のコード（node -e、jq）、コミットの文などの文章、かっこ・知らないコマンドなどのあとにあるもの。
+//   grep の探す文字のうち、引用符がない・バックスラッシュがない・知らない引数のあと・結果をほかのコマンドに渡すもの
+// - 見逃す：コンテナの中の鍵のフォルダを、上のフォルダごと写す・* や波かっこでフォルダの名前を選ぶ・
+//   変数で組み立てる・コンテナの中で相対の場所を使う形
 // Terraform を使うプロジェクト向けに止めるもの：Terraform の状態ファイル（*.tfstate）と変数のファイル（*.tfvars）。
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+
+import { withoutInertText } from "./inert-text.mjs";
 
 // 終了コード2で終わると、Claude Code はツールの実行を止め、標準エラーの文を Claude に渡す
 const BLOCK = 2;
@@ -38,6 +48,8 @@ export const findPathReason = (pathLike, cwd, root) => {
   // 拡張子まで * で選ぶ形（key_*、key_ecu_a_1.*、key_*.b*）
   if (/^key_\w*[*?[][\w*?[\]]*$/.test(base) || /^key_[\w*?[\]]*\.\w*[*?[][\w*?[\]]*$/.test(base))
     return "ECU の鍵のファイル";
+  // コンテナの中の鍵のフォルダ（「dev:/work/keys/…」「-C/work/keys」も）。中のファイルは、名前を問わず止める
+  if (/(^|[^\w.-])work\/keys($|[^\w.-])/.test(path.posix.normalize(expanded).toLowerCase())) return "鍵のフォルダ（/work/keys）";
   if (segments.includes(".ssh") || segments.includes(".aws")) return "SSH・AWSの認証情報";
 
   const relative = toSlash(path.relative(root, path.resolve(cwd, expanded))).toLowerCase();
@@ -289,7 +301,8 @@ export const findSecretInText = (text) => {
 const collectPathCandidates = (toolName, toolInput) => {
   if (toolName === "Bash" || toolName === "PowerShell") {
     // 引用符や区切り記号で分け、1語ずつパスとして調べる
-    return String(toolInput.command ?? "").split(/[\s"'`;|&()<>=,]+/);
+    const command = String(toolInput.command ?? "");
+    return (toolName === "Bash" ? withoutInertText(command) : command).split(/[\s"'`;|&()<>=,]+/);
   }
   // Grep の pattern は探す文字列なので調べない（「.env」という語を文書から探すのは問題ない）
   const keys = toolName === "Grep" ? ["path", "glob"] : ["file_path", "path", "pattern"];

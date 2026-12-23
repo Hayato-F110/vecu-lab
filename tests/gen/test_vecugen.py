@@ -32,6 +32,16 @@ def second_message(c: dict[str, Any], **changes: Any) -> None:
     c["messages"].append({**plain, "name": "Other", "can_id": 1, "data_id": 1, **changes})
 
 
+def without_speed(c: dict[str, Any]) -> None:
+    """車速の3つを外す。ECU のメッセージは8個までなので、試験用のメッセージを足す場所を空ける。"""
+    names = ("VehicleSpeed", "SpeedStart", "SpeedChallenge")
+    c["messages"] = [m for m in c["messages"] if m["name"] not in names]
+    for ecu in c["ecus"].values():
+        ecu["swcs"] = [s for s in ecu["swcs"] if s["name"] != "SpeedSender"]
+        for swc in ecu["swcs"]:
+            swc["ports"] = [p for p in swc["ports"] if p["type"] != "VehicleSpeed"]
+
+
 def message(c: dict[str, Any], name: str) -> dict[str, Any]:
     return next(m for m in c["messages"] if m["name"] == name)
 
@@ -67,7 +77,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     ),
     "1つの ECU のメッセージが多すぎる": (
         lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(MAX_MESSAGES)],
-        "メッセージが 13 個",
+        "メッセージが 16 個",
     ),
     "時間の値が Runnable の周期の倍数でない": (
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
@@ -247,13 +257,63 @@ BROKEN_UPDATE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
 }
 
 
+def speed_type(c: dict[str, Any]) -> dict[str, Any]:
+    return next(t for t in c["types"] if t["name"] == "VehicleSpeed")
+
+
+def speed_port(c: dict[str, Any]) -> dict[str, Any]:
+    return port(c, "ecu_b", "VehicleSpeed")
+
+
+# 数の範囲と、受け取った値の期限の書き方の誤り（DTE-18 のテストの一覧 #23・#24）
+BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
+    "範囲の最小が最大より大きい": (
+        lambda c: speed_type(c).update(range={"min": 9, "max": 8}),
+        "型 VehicleSpeed の range：min が max より大きい",
+    ),
+    "範囲が、読めない値の印（255）を含む": (
+        lambda c: speed_type(c).update(range={"min": 0, "max": 255}),
+        "254",
+    ),
+    "範囲と values の数が重なる": (
+        lambda c: speed_type(c).update(range={"min": 0, "max": 254}),
+        "型 VehicleSpeed：UNKNOWN の値 254 が range と重なる",
+    ),
+    "期限を、送る口に書いた": (
+        lambda c: port(c, "ecu_b", "LockOutput").update(max_age_ms=500),
+        "LockOutput：max_age_ms は、CAN から状態を受ける口だけに書く",
+    ),
+    "期限を、出来事の口に書いた": (
+        lambda c: port(c, "ecu_b", "UnlockRequest").update(max_age_ms=500),
+        "UnlockRequest：max_age_ms は、CAN から状態を受ける口だけに書く",
+    ),
+    "期限を、io の口に書いた": (
+        lambda c: port(c, "ecu_b", "DoorInput").update(max_age_ms=500),
+        "DoorInput：max_age_ms は、CAN から状態を受ける口だけに書く",
+    ),
+    "期限があるのに、型に UNKNOWN がない": (
+        lambda c: (speed_type(c).update(values={"LOST": 254}), speed_port(c).update(initial="LOST")),
+        "型 VehicleSpeed に UNKNOWN が要る",
+    ),
+    "期限があるのに、始めの値が UNKNOWN でない": (
+        lambda c: (speed_type(c)["values"].update(OTHER=253), speed_port(c).update(initial="OTHER")),
+        "initial は UNKNOWN にする",
+    ),
+    "期限が、読む周期の倍数でない": (
+        lambda c: speed_port(c).update(max_age_ms=505),
+        "max_age_ms が、SmartUnlock_Step の周期 10 ms の倍数でない",
+    ),
+    "期限が 0": (lambda c: speed_port(c).update(max_age_ms=0), "minimum"),
+}
+
+
 def test_current_config_is_valid(config: dict[str, Any]) -> None:
     assert set(config["ecus"]) == {"ecu_a", "ecu_b"}
 
 
-@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE, *BROKEN_UPDATE])
+@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE, *BROKEN_UPDATE, *BROKEN_SPEED])
 def test_broken_config_is_rejected(name: str, config: dict[str, Any], tmp_path: Path) -> None:
-    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE, **BROKEN_UPDATE}[name]
+    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE, **BROKEN_UPDATE, **BROKEN_SPEED}[name]
     breaker(config)
     with pytest.raises(ConfigError, match=expected):
         reload(config, tmp_path)
@@ -281,6 +341,7 @@ def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
 
 def test_invalid_state_from_can_becomes_unknown(config: dict[str, Any], tmp_path: Path) -> None:
     """CAN で受ける状態も、読めない値なら前の値を残さず「分からない」にする。"""
+    without_speed(config)
     second_message(config, sender="ecu_a", signals=[{"name": "door", "type": "DoorState", "byte": 0}])
     door = port(config, "ecu_b", "DoorInput")
     del door["io"]
@@ -324,6 +385,7 @@ def test_key_update_reaches_c_code(config: dict[str, Any]) -> None:
 
 
 def test_message_without_challenge_stays_plain(config: dict[str, Any], tmp_path: Path) -> None:
+    without_speed(config)
     second_message(config)
     assert ".role = BSW_ROLE_PLAIN" in config_line(reload(config, tmp_path), "ecu_b", "Other")
 
@@ -332,6 +394,28 @@ def test_yaml_value_reaches_c_code(config: dict[str, Any]) -> None:
     assert "#define SMARTUNLOCK_RELOCK_TIMEOUT_MS ((uint32_t)10000U)" in render(config, "ecu_b")["Rte.h"]
     config["ecus"]["ecu_b"]["swcs"][0]["params"][0]["value"] = 5000
     assert "#define SMARTUNLOCK_RELOCK_TIMEOUT_MS ((uint32_t)5000U)" in render(config, "ecu_b")["Rte.h"]
+
+
+def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-042・SWR-043：5 km/h と 500 ms（10 ms の周期で 50 回）。値を YAML から読まずに確かめる。"""
+    files = render(config, "ecu_b")
+    assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)5U)" in files["Rte.h"]
+    assert ">= 50U" in files["Rte.c"]
+    params = config["ecus"]["ecu_b"]["swcs"][0]["params"]
+    next(p for p in params if p["name"] == "MOVING_SPEED_KMH")["value"] = 7
+    speed_port(config)["max_age_ms"] = 300
+    files = render(config, "ecu_b")
+    assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)7U)" in files["Rte.h"]
+    assert ">= 30U" in files["Rte.c"]
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "expected"),
+    [(0, 250, "valid = (value <= 250U);"), (3, 9, "valid = (value >= 3U) && (value <= 9U);")],
+)
+def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: str) -> None:
+    speed_type(config)["range"] = {"min": low, "max": high}
+    assert expected in render(config, "ecu_b")["Rte.c"]
 
 
 def test_ecu_a_does_not_know_door_or_lock(config: dict[str, Any]) -> None:

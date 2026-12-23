@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
     key["キーの模擬"] -->|標準入力| a["ecu_a"]:::main
+    speed["車速の模擬"] -->|標準入力| a
     a ==>|暗号化した CAN FD| bus{{"CAN バス<br/>信頼の境界"}}:::warn
     bus ==> b["ecu_b"]:::main
     b -->|標準出力| lock["錠の模擬"]
@@ -17,10 +18,10 @@ flowchart LR
 
 | ECU | 役割 | 持たないもの |
 | --- | --- | --- |
-| `ecu_a` キー受付 | キーの操作を受けて `ecu_b` に問いを頼み、返ってきた問いを含めて、解錠の要求を暗号化して送る | 錠の状態、10秒のタイマー |
-| `ecu_b` ドア制御 | 頼まれるたびに問いを作って送る。フレームを確かめ、解錠と10秒の自動再ロックを行う | キーの読み取り |
+| `ecu_a` キー受付 | 車速を 200 ms ごとに `ecu_b` へ送る。キーの操作を受けて `ecu_b` に問いを頼み、返ってきた問いを含めて、解錠の要求を暗号化して送る | 錠の状態、10秒のタイマー |
+| `ecu_b` ドア制御 | 頼まれるたびに問いを作って送る。フレームを確かめ、停車中だけ解錠し、10秒で自動再ロックする | キーと車速の読み取り |
 
-信頼の境界は **CAN バス**。バスには攻撃者が自由に読み書きできると考える。`ecu_a` のキーの入力（標準入力）は、キー自体の認証が済んだものと仮定する（この仮定は [06](06-safety-and-security.md) に残るリスクとして書く）。
+信頼の境界は **CAN バス**。バスには攻撃者が自由に読み書きできると考える。`ecu_a` のキーと車速の入力（標準入力）は、正しいものと仮定する（この仮定は [06](06-safety-and-security.md) に残るリスクとして書く）。
 
 ## 層
 
@@ -28,6 +29,7 @@ flowchart LR
 flowchart TB
     subgraph L1["SWC：機能だけ。CAN も暗号も OS も知らない"]
         kr["KeyReceiver<br/>ecu_a"]:::main
+        ss["SpeedSender<br/>ecu_a"]:::main
         su["SmartUnlock<br/>ecu_b"]:::main
     end
     rte["RTE：生成したつなぎ<br/>口と、値の範囲<br/>の確かめ"]:::ok
@@ -41,7 +43,7 @@ flowchart TB
         other["Os・EcuM<br/>IoHwAb・Dem<br/>周期・入出力ほか"]
     end
     linux["土台<br/>Linux・vcan"]:::base
-    kr & su <-->|"Rte.h だけ"| rte
+    kr & ss & su <-->|"Rte.h だけ"| rte
     rte <--> sec
     rte <--> other
     can <--> linux
@@ -86,6 +88,34 @@ sequenceDiagram
     end
 ```
 
+### 車速の流れ
+
+`ecu_b` は、新しい車速が 5 km/h 未満だと分かるときだけ解錠する。車速にも解錠と同じ「問いと答え」を使う。「停車中」のフレームを録って、または止めておき、走行中に流す攻撃を断るため。
+
+```mermaid
+sequenceDiagram
+    participant S as 車速の入力
+    participant A as ecu_a（SpeedSender）
+    participant B as ecu_b（SmartUnlock）
+    S->>A: 0 km/h
+    loop 200 ms ごと
+        A->>B: SpeedStart（問いを頼む）
+        B->>A: SpeedChallenge（問い）
+        A->>B: VehicleSpeed（問いへの答え。0 km/h）
+        Note over B: 届いた時刻を覚える
+    end
+    A->>B: 解錠の要求（上の図の3フレーム）
+    alt 500 ms より新しく、5 km/h 未満
+        Note over B: 解錠
+    else 5 km/h 以上
+        Note over B: 断る。理由は「走行中」
+    else 古い・届かない・範囲外
+        Note over B: 断る。理由は「分からない」
+    end
+```
+
+「古い」の判断は RTE がする（設定の `max_age_ms`）。SWC は、値が「分からない」かどうかだけを見る。
+
 ### 本物の AUTOSAR との対応
 
 ![本物の AUTOSAR Classic の積み重ね（SWC、RTE、Com、PduR、SecOC、CanIf、Can）と、この教材（SWC、RTE、SecPdu、CanIf）を並べた図。Com と PduR は省き、RTE が値の詰め替えまで行う。暗号は、本物が Csm・CryIf・Crypto（HSM）、教材が Csm・Crypto（wolfSSL）](../images/autosar-stack.png)
@@ -96,6 +126,7 @@ sequenceDiagram
 | Csm / CryIf / Crypto | `bsw/csm`・`bsw/crypto` | CryIf を省いた。同期の呼び出しだけ。乱数は、HSM の真性乱数の代わりに、OS の乱数を種にして wolfSSL で作る |
 | KeyM | `bsw/keym` | 本物は、診断のサービスから呼ばれ、証明書も扱う。ここは CAN の1フレームで鍵を1つ替えるだけ。形は SHE（鍵を安全に持つ部品の仕様）の M1〜M5 の考え方に合わせたが、同じ形ではない |
 | PduR / Com | なし | メッセージが少ないので、RTE が値の詰め替えまで行う。増えたら分ける |
+| RTE の `aliveTimeout`（古くなった値を知らせる） | 生成した RTE（`max_age_ms`） | 本物は「古い」という印を付けて渡し、値は SWC に任せる。ここは値そのものを「分からない」に替え、SWC が見落とせないようにする |
 | NvM / Dem / EcuM / IoHwAb | `bsw/platform` | PC のファイルと標準入出力で真似る |
 | Os | `bsw/os` | 周期の表を順に動かすだけ。優先度と割り込みはない |
 
@@ -122,3 +153,4 @@ sequenceDiagram
 | DD-006 | 生成したコードはリポジトリに入れない | 正本（YAML）とのずれが起きない | 片方だけ直した変更を見逃す |
 | DD-007 | 解錠は、`ecu_b` が毎回出す問いに答えさせる。問いはフレームに入れず、認証の計算にだけ含める | カウンターだけでは、止めておいたフレームが「新しい」ので見分けられない。問いを送らないので 32 バイトのまま | 攻撃者が止めておいた解錠のフレームで、いつでも解錠できる |
 | DD-008 | 鍵の更新は、ECU ごとの更新専用の鍵で守る。保存し終えたらすぐ替え、新しい鍵で返事をする | 1つの鍵は1つの用途にだけ使う（NIST SP 800-57 Part 1 の 5.2）。前の鍵が使える時間を作らない | 解錠用の鍵で守ると、その鍵が漏れたとき、攻撃者が鍵を自分のものに替えられる |
+| DD-009 | 車速も、問いに答えさせて受け取る。500 ms 以上たった・届かない・範囲外なら「分からない」とし、解錠を断る | カウンターだけでは、全部のフレームを少しずつ遅らせて流されると、古い「停車中」を信じ続ける | 攻撃者は車速のフレームを止めるか遅らせるだけで、走行中に解錠できる |

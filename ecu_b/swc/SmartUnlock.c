@@ -63,10 +63,31 @@ static void Wait(DoorState_t door)
     }
 }
 
+/* 走行中・車速が分からないときは、解錠の要求を断る（SWR-043）。断るたびに理由を出す */
+static bool IsUnlockAllowed(VehicleSpeed_t speed)
+{
+    bool allowed = false;
+
+    if (speed == VEHICLESPEED_UNKNOWN)
+    {
+        (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN);
+    }
+    else if (speed >= SMARTUNLOCK_MOVING_SPEED_KMH)
+    {
+        (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);
+    }
+    else
+    {
+        allowed = true;
+    }
+    return allowed;
+}
+
 void SmartUnlock_Step(void)
 {
     KeyRequest_t request = KEYREQUEST_NONE;
     DoorState_t door = DOORSTATE_UNKNOWN;
+    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
     bool requested;
 
     if (Rte_Read_SmartUnlock_DoorInput(&door) != E_OK)
@@ -74,7 +95,19 @@ void SmartUnlock_Step(void)
         door = DOORSTATE_UNKNOWN;
     }
     ReportFault(door);
+    /* 要求がなくても毎周期読む（SWR-042）。
+     * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */
+    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)
+    {
+        speed = VEHICLESPEED_UNKNOWN;
+    }
     requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
+
+    if (requested)
+    {
+        /* 断った要求は、要求がないのと同じ。この周期のほかの処理（再施錠など）は、いつもどおり行う */
+        requested = IsUnlockAllowed(speed);
+    }
 
     if (requested)
     {

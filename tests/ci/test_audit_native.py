@@ -1,4 +1,4 @@
-"""tools/audit_native.py のテスト（docs/test-plans/DTE-16.md の N-1〜N-9）。
+"""tools/audit_native.py のテスト（docs/test-plans/DTE-16.md の N-1〜N-11）。
 
 OSV（公開の脆弱性のデータベース）の代わりに偽の答えを使う。外のデータで結果が変わらないようにするため。
 """
@@ -28,7 +28,13 @@ UNITY = "b6763fbd9cedfacaa89e2ad9fd00d615a234e355"
 OLD_WOLFSSL = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"  # 5.9.4。脆弱性があると分かっている
 LIBRARY = Path("/opt/wolfssl/lib/libwolfssl.a")
 TODAY = datetime.date(2026, 12, 23)
-OK_OLD: dict[str, Any] = {OLD_WOLFSSL: {"vulns": [{"id": "CVE-2026-150191"}, {"id": "CVE-OLD"}]}}
+UV = "0.14.0"
+OLD_UV = "0.8.0"  # 脆弱性があると分かっている
+UV_LINE = f"FROM ghcr.io/astral-sh/uv:{UV}@sha256:{'0' * 64} AS uv\n"
+OK_OLD: dict[str, Any] = {
+    OLD_WOLFSSL: {"vulns": [{"id": "CVE-2026-150191"}, {"id": "CVE-OLD"}]},
+    OLD_UV: {"vulns": [{"id": "PYSEC-2026-2001"}, {"id": "GHSA-OLD"}]},
+}
 
 Answer = Any  # 辞書などは JSON にして返す。バイト列はそのまま返す。例外は投げる
 
@@ -46,7 +52,7 @@ class FakeOsv:
         assert isinstance(request.data, bytes)
         body = json.loads(request.data)
         self.asked.append(body)
-        answer = self.answers.get(body["commit"] + body.get("page_token", ""), {})
+        answer = self.answers.get(body.get("commit", body.get("version")) + body.get("page_token", ""), {})
         if isinstance(answer, Exception):
             raise answer
         return io.BytesIO(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
@@ -61,6 +67,7 @@ def run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureF
         answers: dict[str, Answer],
         ignore: str = "",
         dockerfile: str | None = None,
+        uv_line: str = UV_LINE,
         today: datetime.date = TODAY,
     ) -> tuple[int, str, FakeOsv]:
         osv = FakeOsv(OK_OLD | answers)
@@ -70,7 +77,7 @@ def run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureF
         docker = ROOT / "docker/Dockerfile"
         if dockerfile is not None:
             docker = tmp_path / "Dockerfile"
-            docker.write_text(dockerfile, encoding="utf-8")
+            docker.write_text(uv_line + dockerfile, encoding="utf-8")
         code = audit.main(["--dockerfile", str(docker), "--ignore", str(ignore_file)], today=today)
         captured = capsys.readouterr()
         return code, captured.out + captured.err, osv
@@ -99,11 +106,15 @@ def clone(name: str = "a", sha: str = WOLFSSL, check: bool = True) -> str:
 def test_n1_real_dockerfile_commits_are_asked(run: Run) -> None:
     code, _, osv = run({})
     assert code == 0
-    assert all(set(body) == {"commit"} for body in osv.asked)
-    assert sorted(body["commit"] for body in osv.asked) == sorted([WOLFSSL, UNITY, OLD_WOLFSSL])
+    commits = [body["commit"] for body in osv.asked if set(body) == {"commit"}]
+    assert sorted(commits) == sorted([WOLFSSL, UNITY, OLD_WOLFSSL])
+    # 残りは uv。Python の部品（PyPI）として、版で聞く
+    others = [body for body in osv.asked if "commit" not in body]
+    uv = {"name": "uv", "ecosystem": "PyPI"}
+    assert sorted(others, key=str) == [{"version": v, "package": uv} for v in (UV, OLD_UV)]
 
 
-@pytest.mark.parametrize("commit", [WOLFSSL, UNITY])
+@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, UV])
 def test_n3_one_vulnerability_fails_and_is_shown(run: Run, commit: str) -> None:
     code, output, _ = run({commit: vulns("CVE-2099-1")})
     assert code != 0
@@ -164,6 +175,56 @@ def test_n2_same_form_with_check_passes(run: Run) -> None:
     code, _, osv = run({}, dockerfile="# curl はコメント\n" + clone("a") + clone("b", sha=UNITY))
     assert code == 0
     assert {"commit": UNITY} in osv.asked
+
+
+# ---- N-10・N-11：uv ----
+
+GOOD = UV_LINE.strip()
+
+
+@pytest.mark.parametrize(
+    "uv_line",
+    [
+        pytest.param("", id="uv の行がない"),
+        pytest.param(f"# {GOOD}\n", id="コメントの中だけ"),
+        pytest.param(GOOD.replace(UV, "latest") + "\n", id="版が番号でない"),
+        pytest.param(GOOD.replace(UV, "0.14") + "\n", id="版が2つの数だけ"),
+        pytest.param(GOOD.replace(UV, "0.14.0-alpine") + "\n", id="版のあとに文字"),
+        pytest.param(GOOD.split("@")[0] + " AS uv\n", id="ハッシュがない"),
+        pytest.param(UV_LINE + UV_LINE.replace(UV, "0.8.0"), id="2回出てくる"),
+        pytest.param(UV_LINE + "COPY --from=ghcr.io/astral-sh/uv:0.8.0 /uv /bin/\n", id="別の取り方"),
+        pytest.param(UV_LINE + "RUN pip install uv==0.8.0\n", id="pip で入れる"),
+        pytest.param(UV_LINE + 'RUN pip install "foo;x" uv\n', id="引用符の中の ; のあと"),
+        pytest.param(UV_LINE + "RUN pip download uv==0.8.0\n", id="pip download"),
+        pytest.param(UV_LINE + "RUN uvx uv@0.8.0 sync\n", id="uvx"),
+        pytest.param(UV_LINE + "RUN uvx ruff check\n", id="uvx だけ"),
+        pytest.param(UV_LINE + "RUN uv self update 0.8.0\n", id="uv self update"),
+        pytest.param(
+            UV_LINE + "RUN uv sync --frozen --no-install-project && uv self update\n", id="知っている行の続き"
+        ),
+    ],
+)
+def test_n10_unreadable_uv_version_fails(run: Run, uv_line: str) -> None:
+    code, output, osv = run({}, dockerfile=clone("a"), uv_line=uv_line)
+    assert code != 0
+    assert "調べられない" in output
+    assert "uv" in output
+    assert osv.asked == []
+
+
+def test_n10_version_in_dockerfile_is_asked(run: Run) -> None:
+    line = UV_LINE.replace(UV, "0.13.3")
+    code, output, _ = run({"0.13.3": vulns("PYSEC-1")}, dockerfile=clone("a"), uv_line=line)
+    assert code != 0
+    assert "uv（0.13.3）：1 件" in output
+
+
+@pytest.mark.parametrize("answer", [{}, vulns("GHSA-OLD")])
+def test_n11_known_bad_uv_without_python_vulnerability_fails(run: Run, answer: Answer) -> None:
+    """PYSEC の番号は、Python の部品にだけ付く。出なければ、別の種類の部品として聞いている。"""
+    code, output, _ = run({OLD_UV: answer})
+    assert code != 0
+    assert "調べられない" in output
 
 
 # ---- N-5・N-6：除外 ----
@@ -260,7 +321,7 @@ BROKEN = [
 ]
 
 
-@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, OLD_WOLFSSL])
+@pytest.mark.parametrize("commit", [WOLFSSL, UNITY, OLD_WOLFSSL, UV, OLD_UV])
 @pytest.mark.parametrize("answer", BROKEN)
 def test_n7_broken_answer_fails(run: Run, commit: str, answer: Answer) -> None:
     code, output, _ = run({commit: answer}, ignore=entry())

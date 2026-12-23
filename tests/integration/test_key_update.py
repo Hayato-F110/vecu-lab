@@ -17,6 +17,7 @@ from conftest import (
     key_record,
     press_and_unlock,
     protect,
+    share_speed,
     unprotect,
 )
 from cryptography.exceptions import InvalidTag
@@ -110,6 +111,7 @@ def test_old_key_frames_are_rejected(bench: Bench, tool: KeyTool, key: Ecu, door
     door.tick()
     assert door.events == ["KEY_UPDATED", "AUTH_FAILED"]
 
+    share_speed(key, door)
     key.send("set key_input 1")
     key.tick()
     bench.inject(protect(old_key, 500, bytes(8), message="UnlockChallenge"), "UnlockChallenge")
@@ -122,7 +124,7 @@ def test_old_key_frames_are_rejected(bench: Bench, tool: KeyTool, key: Ecu, door
     door.tick(1000)
     assert door.io["lock_command"] == LOCKED
 
-    bench.start_counter = 100  # ecu_a が使った番号より先
+    bench.start_counter = bench.speed_counter = 100  # ecu_a が使った番号より先
     challenge = bench.request_challenge(door)
     bench.inject(protect(old_key, 500, challenge=challenge))
     door.tick()
@@ -130,6 +132,25 @@ def test_old_key_frames_are_rejected(bench: Bench, tool: KeyTool, key: Ecu, door
     assert door.io["lock_command"] == LOCKED
     bench.inject(protect(new_key, 500, challenge=challenge))
     door.tick()
+    assert door.io["lock_command"] == UNLOCKED
+
+
+def test_old_key_speed_is_rejected(bench: Bench, tool: KeyTool, door: Ecu) -> None:
+    """SWR-033・SWR-042：鍵を替えたら、前の鍵の車速と合図は断る。受け取り済みの車速は、500 ms まで使う。"""
+    old_key, new_key = bench.key, secrets.token_bytes(16)
+    bench.send_speed(door, 60)
+    door.tick()
+    assert update(bench, tool, door, new_key)
+    bench.key = new_key
+    challenge = bench.request_speed_challenge(door)
+    old = protect(old_key, 500, bytes(8), message="VehicleSpeed", challenge=challenge)
+    bench.inject(old, "VehicleSpeed")
+    bench.inject(protect(old_key, 500, START_PAYLOAD, message="SpeedStart"), "SpeedStart")
+    bench.unlock(door, speed=None)
+    assert door.speed_events == ["AUTH_FAILED", "AUTH_FAILED"]
+    assert door.io["lock_command"] == LOCKED
+    assert door.denials == [1]  # 走行中（MOVING）のまま。「分からない」にもなっていない
+    bench.unlock(door, 1001)
     assert door.io["lock_command"] == UNLOCKED
 
 
@@ -389,6 +410,7 @@ def test_rejected_update_changes_nothing(bench: Bench, tool: KeyTool, key: Ecu, 
         for payload in undefined_payloads(bench, ecu.name).values():
             bench.inject(tool.frame(ecu.name, payload), UPDATE[ecu.name])
 
+    share_speed(key, door)
     key.send("set key_input 1")
     key.tick()
     attack(key)
@@ -434,7 +456,7 @@ def test_keys_never_appear_in_output(bench: Bench, tool: KeyTool, key: Ecu, door
         assert reply is not None
         sent.append(reply)
     assert_update_and_unlock(bench, tool, key, door)
-    sent += [frame for _, frame in bench.frames()]
+    sent += [frame for _, frame in bench.frames(speed=None)]
     keys.append(bench.key)
     for ecu in (key, door):
         ecu.stop()

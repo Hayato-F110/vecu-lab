@@ -23,6 +23,7 @@
 #define FAKE_SOCKET (1000)
 #define COUNTER_RESERVE (1024U)
 #define INTERFACE "fuzz0"
+#define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。仕様（02）から書く */
 
 /* ---- 本物から差し替えて呼ばれるもの（CMakeLists.txt で名前を替える） ---- */
 int Fuzz_Socket(int domain, int type, int protocol);
@@ -35,6 +36,7 @@ ssize_t Fuzz_Write(int fd, const void *buffer, size_t size);
 Std_ReturnType Real_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
+void SpeedSender_Step(void);
 void SmartUnlock_Step(void);
 /* libFuzzer が呼ぶ入口 */
 int LLVMFuzzerInitialize(int *argc, char ***argv);
@@ -151,21 +153,17 @@ static uint8_t UpdateKey[CSM_KEY_LENGTH];
 static uint8_t PeerKey[CSM_KEY_LENGTH];
 
 /* 起動のときに、設定から決まる番号 */
-static uint8_t CommandIndex;
+static uint8_t Commands[BSW_MAX_MESSAGES]; /* 問いを使う要求（解錠・車速）の番号 */
+static uint8_t CommandCount;
 static uint8_t UpdateIndex;
 static uint8_t UnlockKeyId;
 static uint8_t UpdateKeyId;
-static bool IsSender; /* ecu_a：解錠の要求の送り手 */
+static bool IsSender; /* ecu_a：要求の送り手 */
 
 /* ---- 模型の状態 ---- */
-static struct
+/* 開始の合図・問い・要求の組。要求の番号ごとに1つで、ほかの組に影響しない */
+typedef struct
 {
-    uint64_t counter[BSW_MAX_MESSAGES];
-    uint64_t reserved[BSW_MAX_MESSAGES];
-    uint64_t stored[BSW_MAX_MESSAGES];
-    uint8_t unlockKey[CSM_KEY_LENGTH];
-    uint8_t previousKey[CSM_KEY_LENGTH];
-    uint32_t keyChanges;
     /* 受け手：出した問い */
     bool issued;
     uint32_t issuedTick;
@@ -175,6 +173,17 @@ static struct
     bool waiting;
     uint32_t waitingTick;
     uint8_t waitingPayload[BSW_MAX_PAYLOAD];
+} Exchange;
+
+static struct
+{
+    uint64_t counter[BSW_MAX_MESSAGES];
+    uint64_t reserved[BSW_MAX_MESSAGES];
+    uint64_t stored[BSW_MAX_MESSAGES];
+    uint8_t unlockKey[CSM_KEY_LENGTH];
+    uint8_t previousKey[CSM_KEY_LENGTH];
+    uint32_t keyChanges;
+    Exchange exchange[BSW_MAX_MESSAGES];
     /* CAN の口 */
     bool open;
     bool readFailed;
@@ -218,9 +227,15 @@ static Sight Sights[] = {
     {"CHALLENGE_SENT", false, true, 0U},
     {"UNLOCK_DELIVERED", false, true, 0U},
     {"STASHED_UNLOCK_REJECTED", false, true, 0U},
+    {"SPEED_DELIVERED", false, true, 0U},
+    {"SPEED_OUT_OF_RANGE", false, true, 0U},
+    {"STASHED_SPEED_REJECTED", false, true, 0U},
+    {"BOTH_CHALLENGES_ACTIVE", false, true, 0U},
     {"CHALLENGE_TIMEOUT", true, false, 0U},
     {"CHALLENGE_UNEXPECTED", true, false, 0U},
     {"COMMAND_SENT", true, false, 0U},
+    {"SPEED_SENT", true, false, 0U},
+    {"BOTH_WAITING", true, false, 0U},
 };
 #define SIGHT_COUNT (sizeof(Sights) / sizeof(Sights[0]))
 
@@ -319,6 +334,28 @@ static uint8_t IndexOfCanId(uint32_t canId, bool isTx)
         }
     }
     return found;
+}
+
+/* 要求・開始の合図・問いの番号から、その組の要求の番号。組に入らないメッセージなら BSW_MAX_MESSAGES */
+static uint8_t CommandOf(uint8_t index)
+{
+    uint8_t found = BSW_MAX_MESSAGES;
+
+    for (uint8_t i = 0U; i < CommandCount; i++)
+    {
+        const Bsw_MessageConfig *const command = &Bsw_Messages[Commands[i]];
+
+        if ((index == Commands[i]) || (index == command->startIndex) || (index == command->challengeIndex))
+        {
+            found = Commands[i];
+        }
+    }
+    return found;
+}
+
+static bool IsSpeed(uint8_t index)
+{
+    return Bsw_Messages[index].dataId == SPEED_DATA_ID;
 }
 
 static void PutNumber(uint8_t *out, uint64_t value, uint32_t length)
@@ -528,6 +565,10 @@ void KeyReceiver_Step(void)
 {
 }
 
+void SpeedSender_Step(void)
+{
+}
+
 void SmartUnlock_Step(void)
 {
 }
@@ -600,9 +641,33 @@ static bool ExpectSend(uint8_t index, const uint8_t *payload, const uint8_t *cha
     return ok;
 }
 
-static bool IsInTime(uint32_t startTick)
+static bool IsIssued(uint8_t command)
 {
-    return (Tick - startTick) < Bsw_Messages[CommandIndex].timeoutTicks;
+    const Exchange *const exchange = &Model.exchange[command];
+
+    return exchange->issued && ((Tick - exchange->issuedTick) < Bsw_Messages[command].timeoutTicks);
+}
+
+static bool IsWaiting(uint8_t command)
+{
+    const Exchange *const exchange = &Model.exchange[command];
+
+    return exchange->waiting && ((Tick - exchange->waitingTick) < Bsw_Messages[command].timeoutTicks);
+}
+
+/* 2つの組が同時に生きている場面まで届いたか（組の取り違えは、ここでしか見つからない） */
+static void SawBoth(bool (*isActive)(uint8_t command), const char *name)
+{
+    uint32_t active = 0U;
+
+    for (uint8_t i = 0U; i < CommandCount; i++)
+    {
+        active += isActive(Commands[i]) ? 1U : 0U;
+    }
+    if (active > 1U)
+    {
+        Saw(name);
+    }
 }
 
 /* フレームの判定。模型の状態は変えない */
@@ -662,12 +727,13 @@ static Judgement Judge(const Incoming *incoming)
         {
             judged.verdict = REJECT_FRESHNESS;
         }
-        else if (isCommand && !(Model.issued && IsInTime(Model.issuedTick)))
+        else if (isCommand && !IsIssued(judged.index))
         {
             judged.verdict = REJECT_CHALLENGE;
         }
-        else if (!Unseal(judged.index, ModelKey(message->keyId), isCommand ? Model.issuedValue : NULL,
-                         frame->data, judged.payload))
+        else if (!Unseal(judged.index, ModelKey(message->keyId),
+                         isCommand ? Model.exchange[judged.index].issuedValue : NULL, frame->data,
+                         judged.payload))
         {
             judged.verdict = REJECT_AUTH;
         }
@@ -688,7 +754,8 @@ static bool IsUpdateValid(const uint8_t *payload)
 static void ExpectDelivery(const Judgement *judged)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[judged->index];
-    const char *const challengeName = Bsw_Messages[Bsw_Messages[CommandIndex].challengeIndex].name;
+    const uint8_t command = CommandOf(judged->index);
+    Exchange *const exchange = &Model.exchange[command % BSW_MAX_MESSAGES];
     bool valid = true;
 
     if (message->role == BSW_ROLE_START)
@@ -696,18 +763,19 @@ static void ExpectDelivery(const Judgement *judged)
         valid = IsZero(judged->payload, message->payloadLength);
         if (valid)
         {
-            Model.issued = false;
+            exchange->issued = false;
             if (FailRandom)
             {
-                ExpectEvent("RANDOM_FAILED", challengeName);
+                ExpectEvent("RANDOM_FAILED", Bsw_Messages[message->challengeIndex].name);
             }
             else if (ExpectSend(message->challengeIndex, LastRandom, NULL))
             {
-                (void)memcpy(Model.previousValue, Model.issuedValue, CHALLENGE_LENGTH);
-                (void)memcpy(Model.issuedValue, LastRandom, CHALLENGE_LENGTH);
-                Model.issuedTick = Tick;
-                Model.issued = true;
+                (void)memcpy(exchange->previousValue, exchange->issuedValue, CHALLENGE_LENGTH);
+                (void)memcpy(exchange->issuedValue, LastRandom, CHALLENGE_LENGTH);
+                exchange->issuedTick = Tick;
+                exchange->issued = true;
                 Saw("CHALLENGE_SENT");
+                SawBoth(IsIssued, "BOTH_CHALLENGES_ACTIVE");
             }
             else
             {
@@ -717,17 +785,17 @@ static void ExpectDelivery(const Judgement *judged)
     }
     else if (message->role == BSW_ROLE_CHALLENGE)
     {
-        if (Model.waiting && IsInTime(Model.waitingTick))
+        if (IsWaiting(command))
         {
-            Model.waiting = false;
-            if (ExpectSend(CommandIndex, Model.waitingPayload, judged->payload))
+            exchange->waiting = false;
+            if (ExpectSend(command, exchange->waitingPayload, judged->payload))
             {
-                Saw("COMMAND_SENT");
+                Saw(IsSpeed(command) ? "SPEED_SENT" : "COMMAND_SENT");
             }
         }
         else
         {
-            ExpectEvent("CHALLENGE_UNEXPECTED", challengeName);
+            ExpectEvent("CHALLENGE_UNEXPECTED", message->name);
         }
     }
     else if (message->role == BSW_ROLE_KEY_UPDATE)
@@ -752,8 +820,12 @@ static void ExpectDelivery(const Judgement *judged)
                 (void)memcpy(Model.previousKey, Model.unlockKey, CSM_KEY_LENGTH);
                 (void)memcpy(Model.unlockKey, &judged->payload[8], CSM_KEY_LENGTH);
                 Model.keyChanges++;
-                Model.issued = false;
-                Model.waiting = false;
+                for (uint8_t i = 0U; i < CommandCount; i++)
+                {
+                    /* どの要求も、替わった鍵を使う。前の鍵のときの問いと待ちは捨てる */
+                    Model.exchange[Commands[i]].issued = false;
+                    Model.exchange[Commands[i]].waiting = false;
+                }
                 ExpectEvent("KEY_UPDATED", message->name);
                 PutNumber(status, judged->counter, KEYM_STATUS_LENGTH);
                 if (ExpectSend(message->statusIndex, status, NULL))
@@ -770,10 +842,19 @@ static void ExpectDelivery(const Judgement *judged)
         item->id = judged->index;
         item->length = message->payloadLength;
         (void)memcpy(item->data, judged->payload, item->length);
-        valid = (judged->payload[0] <= 1U); /* KeyRequest：NONE か UNLOCK */
-        if (valid && (judged->payload[0] == 1U))
+        if (IsSpeed(judged->index))
         {
-            Saw("UNLOCK_DELIVERED");
+            /* VehicleSpeed：0〜250 km/h と、分からない（254） */
+            valid = (judged->payload[0] <= 250U) || (judged->payload[0] == 254U);
+            Saw(valid ? "SPEED_DELIVERED" : "SPEED_OUT_OF_RANGE");
+        }
+        else
+        {
+            valid = (judged->payload[0] <= 1U); /* KeyRequest：NONE か UNLOCK */
+            if (valid && (judged->payload[0] == 1U))
+            {
+                Saw("UNLOCK_DELIVERED");
+            }
         }
     }
     if (!valid)
@@ -789,7 +870,8 @@ static uint32_t AcceptedCount;
 static bool IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[index];
-    const uint8_t *const challenge = (message->role == BSW_ROLE_COMMAND) ? Model.issuedValue : NULL;
+    const uint8_t *const challenge =
+        (message->role == BSW_ROLE_COMMAND) ? Model.exchange[index].issuedValue : NULL;
     uint8_t payload[BSW_MAX_PAYLOAD];
 
     return (message->keyId == UnlockKeyId) && (Model.keyChanges > 0U) &&
@@ -823,7 +905,7 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
             case ACCEPT:
                 if (message->role == BSW_ROLE_COMMAND)
                 {
-                    Model.issued = false; /* 認証に通った要求1回で使い終わる */
+                    Model.exchange[judged->index].issued = false; /* 認証に通った要求1回で使い終わる */
                 }
                 if (ExpectStore(judged->index, judged->counter))
                 {
@@ -849,7 +931,7 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
         if (((judged->verdict == REJECT_CHALLENGE) || (judged->verdict == REJECT_AUTH)) &&
             incoming->wasValid && (message->role == BSW_ROLE_COMMAND))
         {
-            Saw("STASHED_UNLOCK_REJECTED");
+            Saw(IsSpeed(judged->index) ? "STASHED_SPEED_REJECTED" : "STASHED_UNLOCK_REJECTED");
         }
     }
 }
@@ -906,7 +988,7 @@ static void CheckBefore(const Judgement *judged)
     /* F-4 を先に見る。問いのない要求が届くと F-2 も破れるので、あとに見ると F-2 とだけ出る */
     for (uint32_t i = 0U; (i < Actual.count) && (i < MAX_ITEMS); i++)
     {
-        if ((Actual.items[i].kind == ITEM_RTE) && !(Model.issued && IsInTime(Model.issuedTick)))
+        if ((Actual.items[i].kind == ITEM_RTE) && !IsIssued((uint8_t)Actual.items[i].id))
         {
             Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
         }
@@ -928,15 +1010,17 @@ static void CheckBefore(const Judgement *judged)
         {
             Violation("F-3", "カウンターを保存する前に、中身を渡した");
         }
-        if ((item->kind == ITEM_TX) && (item->id == Bsw_Messages[CommandIndex].canId))
+        const uint8_t sent = (item->kind == ITEM_TX) ? IndexOfCanId(item->id, true) : BSW_MAX_MESSAGES;
+
+        if ((sent < BSW_MAX_MESSAGES) && (Bsw_Messages[sent].role == BSW_ROLE_COMMAND))
         {
             uint8_t payload[BSW_MAX_PAYLOAD];
 
-            if (!((role == BSW_ROLE_CHALLENGE) && Model.waiting && IsInTime(Model.waitingTick)))
+            if (!((role == BSW_ROLE_CHALLENGE) && (CommandOf(judged->index) == sent) && IsWaiting(sent)))
             {
                 Violation("F-5", "頼んでいない・期限の切れた・使い終わった問いに答えた");
             }
-            else if (!Unseal(CommandIndex, Model.unlockKey, judged->payload, item->data, payload))
+            else if (!Unseal(sent, Model.unlockKey, judged->payload, item->data, payload))
             {
                 Violation("F-5", "届いた問いと違う値で答えた");
             }
@@ -1128,9 +1212,17 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
         const uint8_t choice = TakeByte();
 
         payload[0] = (role == BSW_ROLE_COMMAND) ? 1U : 0U;
-        if (choice >= 200U)
+        if ((choice >= 150U) && (choice < 200U) && IsSpeed(index))
+        {
+            payload[0] = (uint8_t)(240U + (TakeByte() % 16U)); /* 範囲の境目 */
+        }
+        else if (choice >= 200U)
         {
             payload[choice % 8U] = TakeByte();
+        }
+        else
+        {
+            /* 決まりどおり */
         }
     }
     else
@@ -1140,10 +1232,10 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
 }
 
 /* 問いを使う要求だけ。NULL は、問いを認証の計算に含めない */
-static const uint8_t *ChooseChallenge(uint8_t *space)
+static const uint8_t *ChooseChallenge(uint8_t command, uint8_t *space)
 {
     const uint8_t choice = TakeByte();
-    const uint8_t *challenge = Model.issuedValue;
+    const uint8_t *challenge = Model.exchange[command].issuedValue;
 
     (void)memset(space, 0, CHALLENGE_LENGTH);
     if (choice >= 245U)
@@ -1161,7 +1253,11 @@ static const uint8_t *ChooseChallenge(uint8_t *space)
     }
     else if (choice >= 200U)
     {
-        challenge = Model.previousValue;
+        challenge = Model.exchange[command].previousValue;
+    }
+    else if (choice >= 185U)
+    {
+        challenge = Model.exchange[Commands[choice % CommandCount]].issuedValue; /* ほかの組の問い */
     }
     else
     {
@@ -1173,8 +1269,8 @@ static const uint8_t *ChooseChallenge(uint8_t *space)
 static void BuildFrame(Incoming *incoming)
 {
     const uint8_t choice = TakeByte();
-    const Bsw_MessageConfig *const command = &Bsw_Messages[CommandIndex];
-    uint8_t index = IsSender ? command->challengeIndex : command->startIndex;
+    const uint8_t command = Commands[choice % CommandCount];
+    uint8_t index = IsSender ? Bsw_Messages[command].challengeIndex : Bsw_Messages[command].startIndex;
     uint8_t payload[BSW_MAX_PAYLOAD] = {0};
     uint8_t space[CHALLENGE_LENGTH];
     const uint8_t *challenge = NULL;
@@ -1187,9 +1283,9 @@ static void BuildFrame(Incoming *incoming)
     {
         index = UpdateIndex;
     }
-    else if ((!IsSender) && Model.issued)
+    else if ((!IsSender) && Model.exchange[command].issued)
     {
-        index = CommandIndex;
+        index = command;
     }
     else
     {
@@ -1201,7 +1297,7 @@ static void BuildFrame(Incoming *incoming)
     ChoosePayload(index, payload);
     if (Bsw_Messages[index].role == BSW_ROLE_COMMAND)
     {
-        challenge = ChooseChallenge(space);
+        challenge = ChooseChallenge(index, space);
     }
     incoming->frame.can_id = Bsw_Messages[index].canId;
     incoming->frame.len = (uint8_t)(SECPDU_OVERHEAD + Bsw_Messages[index].payloadLength);
@@ -1482,25 +1578,33 @@ static void RunCycle(void)
 
     Challenge_MainFunction();
     CheckBefore(NULL);
-    if (Model.waiting && !IsInTime(Model.waitingTick))
+    for (uint8_t i = 0U; i < CommandCount; i++)
     {
-        Model.waiting = false;
-        ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[CommandIndex].name);
+        if (Model.exchange[Commands[i]].waiting && !IsWaiting(Commands[i]))
+        {
+            Model.exchange[Commands[i]].waiting = false;
+            ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[Commands[i]].name);
+        }
     }
     CheckAfter();
 }
 
-static void PressKey(void)
+/* SWC が送る：キーの操作か、車速 */
+static void Transmit(void)
 {
     const uint8_t zero[CHALLENGE_LENGTH] = {0};
-    uint8_t payload[BSW_MAX_PAYLOAD] = {1U};
+    const uint8_t choice = TakeByte();
+    const uint8_t command = Commands[choice % CommandCount];
+    Exchange *const exchange = &Model.exchange[command];
+    uint8_t payload[BSW_MAX_PAYLOAD] = {IsSpeed(command) ? choice : 1U};
 
-    ChooseFailure(TakeByte());
-    (void)SecPdu_Transmit(CommandIndex, payload);
+    ChooseFailure(choice);
+    (void)SecPdu_Transmit(command, payload);
     CheckBefore(NULL);
-    Model.waiting = ExpectSend(Bsw_Messages[CommandIndex].startIndex, zero, NULL);
-    Model.waitingTick = Tick;
-    (void)memcpy(Model.waitingPayload, payload, sizeof(payload));
+    exchange->waiting = ExpectSend(Bsw_Messages[command].startIndex, zero, NULL);
+    exchange->waitingTick = Tick;
+    (void)memcpy(exchange->waitingPayload, payload, sizeof(payload));
+    SawBoth(IsWaiting, "BOTH_WAITING");
     CheckAfter();
 }
 
@@ -1512,8 +1616,11 @@ static void Start(void)
         Violation("F-7", "起動しない");
     }
     Tick = StartTick;
-    Model.issued = false;
-    Model.waiting = false;
+    for (uint8_t i = 0U; i < CommandCount; i++)
+    {
+        Model.exchange[Commands[i]].issued = false;
+        Model.exchange[Commands[i]].waiting = false;
+    }
     Model.open = true;
     for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
     {
@@ -1601,7 +1708,7 @@ static void RunInput(const uint8_t *data, size_t size)
         }
         else if ((op == OP_KEY) && IsSender)
         {
-            PressKey();
+            Transmit();
         }
         else
         {
@@ -1619,7 +1726,8 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     {
         if (Bsw_Messages[i].role == BSW_ROLE_COMMAND)
         {
-            CommandIndex = i;
+            Commands[CommandCount] = i;
+            CommandCount++;
             IsSender = Bsw_Messages[i].isTx;
         }
         if (Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE)

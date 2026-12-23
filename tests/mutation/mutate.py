@@ -18,6 +18,7 @@ PARALLEL = 4
 SEC = "bsw/secpdu/SecPdu.c"
 CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
+SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 ECUM = "bsw/platform/EcuM.c"
 NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
@@ -115,7 +116,11 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "SWR-019 CAN の口の停止を記録しない": (CANIF, "if (!Failed)", "if (false)"),
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
-    "SWR-006 読めない値で前の値を使う": (RTE, "_UNKNOWN;", "_CLOSED;"),
+    "SWR-006 読めない値で前の値を使う": (
+        RTE,
+        "_UNKNOWN;",
+        '_{{ "CLOSED" if p.type == "DoorState" else "UNKNOWN" }};',
+    ),
     "SWR-021 問いを認証の計算に入れない": (
         SEC,
         "        (void)memcpy(&aad[AAD_BASE_LENGTH], challenge, CHALLENGE_LENGTH);\n",
@@ -323,6 +328,117 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
         "        record[i] = key[i];\n",
         '        record[i] = key[i];\n        (void)printf("%02x%s", key[i], (i == 15U) ? "\\n" : "");\n',
     ),
+    # 走行中の解錠を断る（DTE-18）
+    "SWR-043 車速を見ずに解錠する": (
+        SWC,
+        "requested = IsUnlockAllowed(speed);",
+        "(void)IsUnlockAllowed(speed);",
+    ),
+    "SWR-043 境目を1つずらす": (
+        SWC,
+        "speed >= SMARTUNLOCK_MOVING_SPEED_KMH",
+        "speed > SMARTUNLOCK_MOVING_SPEED_KMH",
+    ),
+    "SWR-043 分からない車速を停車とみなす": (
+        SWC,
+        "    bool allowed = false;\n",
+        "    bool allowed = false;\n\n    if (speed == VEHICLESPEED_UNKNOWN)\n    {\n"
+        "        return true;\n    }\n",
+    ),
+    "SWR-043 断ったときにタイマーを数え直す": (
+        SWC,
+        "(void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);",
+        "(void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);\n        ElapsedTicks = 0U;",
+    ),
+    "SWR-043 断った要求を持ち越す": (
+        SWC,
+        "    if (requested)\n    {\n        /* 断った要求は、要求がないのと同じ。",
+        "    static bool held = false;\n    requested = requested || held;\n"
+        "    held = requested && (speed >= SMARTUNLOCK_MOVING_SPEED_KMH);\n"
+        "    if (requested)\n    {\n        /* 断った要求は、要求がないのと同じ。",
+    ),
+    "SWR-043 走行中の理由を出さない": (
+        SWC,
+        "(void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);",
+        "allowed = false;",
+    ),
+    "SWR-043 車速が分からない理由を出さない": (
+        SWC,
+        "(void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN);",
+        "allowed = false;",
+    ),
+    "SWR-043 断った周期の残りの処理を飛ばす": (
+        SWC,
+        "requested = IsUnlockAllowed(speed);",
+        "if (!IsUnlockAllowed(speed))\n        {\n            return;\n        }",
+    ),
+    "SWR-042 要求があるときだけ車速を読む": (
+        SWC,
+        "    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)\n    {\n"
+        "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
+        "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
+        "(request == KEYREQUEST_UNLOCK);\n",
+        "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
+        "(request == KEYREQUEST_UNLOCK);\n"
+        "    if (requested && (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK))\n    {\n"
+        "        speed = VEHICLESPEED_UNKNOWN;\n    }\n",
+    ),
+    "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_ticks }}U)", ">= UINT32_MAX)"),
+    "SWR-042 古さの境目を1周期ずらす": (
+        RTE,
+        ">= {{ p.max_age_ticks }}U)",
+        "> {{ p.max_age_ticks }}U)",
+    ),
+    "SWR-042 古くなった値を固定しない": (
+        RTE,
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+        "        *value = {{ p.type | upper }}_{{ p.initial }};\n        return E_OK;\n    }\n",
+    ),
+    "SWR-042 最初の車速を 0 km/h にする": (
+        RTE,
+        "static {{ p.type }}_t Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};",
+        "static {{ p.type }}_t Buffer_{{ p.id }} = "
+        '{{ "0U" if p.type == "VehicleSpeed" else p.type | upper ~ "_" ~ p.initial }};',
+    ),
+    "SWR-042 範囲外の車速が届いたら、前の値を残す": (
+        RTE,
+        "Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        '{{ "" if p.max_age_ticks is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
+    ),
+    "SWR-040 読めない車速の入力で、前の値を送る": (
+        RTE,
+        "Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        '{{ "" if p.type == "VehicleSpeed" and p.io is defined else '
+        '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
+    ),
+    "SWR-040 読めなかった車速をそのまま送る": (
+        SPEED_SENDER,
+        "        speed = VEHICLESPEED_UNKNOWN;\n",
+        "        (void)speed;\n",
+    ),
+    "SWR-042 範囲の上を1つ広げる": (
+        RTE,
+        "valid = (value <= {{ t.range.max }}U);",
+        "valid = (value <= {{ t.range.max + 1 }}U);",
+    ),
+    "SWR-041 車速だけ、問いがなくても受け入れる": (
+        SEC,
+        "        ready = Challenge_GetValid(messageIndex, challenge);",
+        "        ready = Challenge_GetValid(messageIndex, challenge) ||\n"
+        "                (Bsw_Messages[messageIndex].dataId == 0x140U);",
+    ),
+    "SWR-041 車速だけ、問いを含めずに計算したものも受け入れる": (
+        SEC,
+        "                            payload) != E_OK)",
+        "                            payload) != E_OK &&\n"
+        "            ((message->dataId != 0x140U) ||\n"
+        "             (Csm_AeadDecrypt(message->keyId,\n"
+        "                              &(const Csm_AeadInput){.nonce = nonce, .aad = aad,\n"
+        "                                  .aadLength = AAD_BASE_LENGTH, .input = in.input,\n"
+        "                                  .inputLength = in.inputLength},\n"
+        "                              &data[SECPDU_COUNTER_LENGTH + message->payloadLength],\n"
+        "                              payload) != E_OK)))",
+    ),
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
@@ -370,6 +486,26 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
         ),
     ),
     "M-11 頼んでいない問いに答える": ("ecu_a", "F-5", MUTANTS["SWR-022 頼んでいない問いに答える"]),
+    # 違う問いで作った車速が通るので F-2。F-4 は、車速の問いが出ていない瞬間に当たった種でしか破れない
+    "M-12a 解錠の問いを、車速にも使える": (
+        "ecu_b",
+        "F-2",
+        (
+            CHAL,
+            "const IssuedChallenge *const issued = &Issued[commandIndex];",
+            "const IssuedChallenge *const issued = &Issued[0];",
+        ),
+    ),
+    "M-12b 車速の問いで、待っている解錠の要求を送る": (
+        "ecu_a",
+        "F-5",
+        (
+            SEC,
+            "Challenge_OnChallenge(message->commandIndex, payload);",
+            "Challenge_OnChallenge(0U, payload);",
+        ),
+    ),
+    "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     # ここからは、試験の側を弱める。奥まで届いていない・途中で止まったことに気づけるか
     "W-1 前の解錠用の鍵で作ったフレームを入れない": (
         "ecu_b",
@@ -415,8 +551,25 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-4 イメージの赤を緑にする": (AUDIT_IMAGE, " --exit-code 1", ""),
     "A-5 古い版の答えを、件数だけで見る": (
         AUDIT,
-        "if KNOWN_CVE not in ask(KNOWN_BAD):",
-        "if not ask(KNOWN_BAD):",
+        "if known not in ask(query):",
+        "if not ask(query):",
+    ),
+    "A-5 古い uv を聞かない": (AUDIT, '    ("uv 0.8.0", uv_query("0.8.0"), "PYSEC-2026-2001"),\n', ""),
+    "A-7 uv を Rust の部品として聞く": (AUDIT, '"ecosystem": "PyPI"', '"ecosystem": "crates.io"'),
+    "A-7 今の uv を聞かない": (AUDIT, '    parts[f"uv（{uv}）"] = uv_query(uv)\n', ""),
+    "A-7 uv の版を Dockerfile から読まない": (AUDIT, "    return match[1]\n", '    return "0.14.0"\n'),
+    "A-7 uv の2つ目の取り方を見ない": (AUDIT, "if len(found) == 1 else None", "if found else None"),
+    "A-7 uv の知らない使い方を見ない": (AUDIT, r"\buvx?\b(?!\.lock)", r"\bastral-sh/uv\b"),
+    "A-9 直した版があっても、待ちと出す": (AUDIT_IMAGE, "if fixable:", "if False:"),
+    "A-9 CRITICAL の番号と部品を出さない": (
+        AUDIT_IMAGE,
+        """if v["Severity"] == "CRITICAL" or v in fixable:""",
+        "if v in fixable:",
+    ),
+    "A-9 直した版の有無が分からなくても進む": (
+        AUDIT_IMAGE,
+        'v["Status"] == "fixed"',
+        'v.get("Status") == "fixed"',
     ),
     "A-6 期限の当日だけ赤にする": (AUDIT, "today < expires", "today != expires"),
     "A-6 期限の当日も除外する": (AUDIT, "today < expires", "today <= expires"),
@@ -445,7 +598,7 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "A-7 最初の部品だけを聞く": (
         AUDIT,
-        "found = {name: ask(commit) for name, commit in parts.items()}",
+        "found = {name: ask(query) for name, query in parts.items()}",
         "found = {name: ask(next(iter(parts.values()))) for name in parts}",
     ),
     "A-8 Trivy のハッシュを確かめない": (AUDIT_YML, " | sha256sum --check --strict", ""),

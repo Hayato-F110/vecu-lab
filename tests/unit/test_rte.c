@@ -4,6 +4,15 @@
 #include "unity.h"
 
 #define UNLOCK_CMD (0U) /* config/system.yaml の messages の順 */
+#define VEHICLE_SPEED (5U)
+#define DOOR_STATE (1U) /* 同じく、io につなぐ口の順 */
+
+static uint32_t Tick;
+
+uint32_t Os_GetTick(void)
+{
+    return Tick;
+}
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
@@ -34,9 +43,110 @@ static void SWR002_request_is_not_erased_by_following_none(void)
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
 }
 
+static Std_ReturnType Receive(uint8_t speed)
+{
+    const uint8_t payload[8] = {speed};
+
+    return Rte_OnMessage(VEHICLE_SPEED, payload);
+}
+
+static uint8_t ReadSpeed(void)
+{
+    VehicleSpeed_t speed = 0U;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_VehicleSpeed(&speed));
+    return speed;
+}
+
+/* RTE の中の値は戻せないので、いちばん先に流す */
+static void SWR042_never_received(void)
+{
+    Tick = 1U; /* 起動の直後。「0 のときに受け取った」とみなさない */
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+    Tick = 1000U;
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+}
+
+/* 500 ms は、10 ms の周期で 50 回。値を設定から読まずに書く */
+static void SWR042_expires_exactly_at_max_age(void)
+{
+    Tick = 2000U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U));
+    TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
+    Tick = 2049U;
+    TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
+    Tick = 2050U;
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(4U));
+    TEST_ASSERT_EQUAL_UINT8(4U, ReadSpeed());
+    Tick = 2090U; /* 同じ値でも、受け取るたびに数え直す */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(4U));
+    Tick = 2139U;
+    TEST_ASSERT_EQUAL_UINT8(4U, ReadSpeed());
+    Tick = 2140U;
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+}
+
+static void SWR042_tick_wraparound(void)
+{
+    Tick = UINT32_MAX - 9U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U));
+    Tick = 39U; /* 49 回あと */
+    TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
+    Tick = 40U;
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+}
+
+static void SWR042_expired_value_never_revives(void)
+{
+    Tick = 5000U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U));
+    Tick = 5050U;
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+    Tick = 5000U; /* 時計が丸一周した（約497日） */
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+}
+
+static void SWR042_range_boundaries(void)
+{
+    const uint8_t valid[] = {0U, 1U, 249U, 250U, 254U};
+    const uint8_t invalid[] = {251U, 252U, 253U, 255U};
+
+    Tick = 6000U;
+    for (uint32_t i = 0U; i < sizeof(valid); i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(valid[i]));
+        TEST_ASSERT_EQUAL_UINT8(valid[i], ReadSpeed());
+    }
+    for (uint32_t i = 0U; i < sizeof(invalid); i++)
+    {
+        /* 認証に通った範囲外の値では、前の値を残さない */
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Receive(invalid[i]));
+        TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+    }
+}
+
+static void SWR042_other_state_does_not_expire(void)
+{
+    DoorState_t door = DOORSTATE_UNKNOWN;
+
+    Tick = 7000U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
+    Tick = 1000000U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, door);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(SWR042_never_received);
+    RUN_TEST(SWR042_expires_exactly_at_max_age);
+    RUN_TEST(SWR042_tick_wraparound);
+    RUN_TEST(SWR042_expired_value_never_revives);
+    RUN_TEST(SWR042_range_boundaries);
+    RUN_TEST(SWR042_other_state_does_not_expire);
     RUN_TEST(SWR002_request_is_not_erased_by_following_none);
     return UNITY_END();
 }

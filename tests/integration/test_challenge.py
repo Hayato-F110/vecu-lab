@@ -7,7 +7,7 @@
 import secrets
 
 import pytest
-from conftest import MESSAGES, START_PAYLOAD, Bench, Ecu, press_and_unlock, protect
+from conftest import MESSAGES, START_PAYLOAD, Bench, Ecu, press_and_unlock, protect, share_speed
 
 LOCKED, UNLOCKED = 0, 1
 CAN_FD_LENGTHS = [0, 8, 24, 48, 64]
@@ -42,6 +42,7 @@ def test_held_frame_is_rejected_later(bench: Bench, door: Ecu) -> None:
     """SWR-021：届かないように止めた正規のフレームを、あとで初めて流す。"""
     held = protect(bench.key, 1, challenge=bench.request_challenge(door))
     door.tick(100)
+    bench.send_speed(door)
     bench.inject(held)
     assert_rejected(door, "CHALLENGE_MISSING")
     assert_unlocks(bench, door)
@@ -62,7 +63,8 @@ def test_held_frame_does_not_extend_timer(bench: Bench, door: Ecu) -> None:
     """SWR-012・SWR-021：解錠中に期限切れのフレームを流しても、元の時刻に施錠する。"""
     held = protect(bench.key, 2, challenge=bench.request_challenge(door))
     bench.unlock(door, 1)  # 新しい問いで解錠。held は、もっと新しいカウンターを持つ
-    door.tick(899)
+    door.tick(898)
+    bench.send_speed(door)
     bench.inject(held)
     door.tick(100)
     assert door.events == ["CHALLENGE_MISSING"]
@@ -78,6 +80,7 @@ def test_held_frame_is_rejected_after_restart(bench: Bench, door: Ecu) -> None:
     door.kill()
     restarted = bench.start("ecu_b")
     restarted.send("set door_state 0")
+    bench.send_speed(restarted)
     bench.inject(held)
     assert_rejected(restarted, "CHALLENGE_MISSING")
     assert_unlocks(bench, restarted)
@@ -102,8 +105,11 @@ def test_command_without_challenge(bench: Bench, door: Ecu, kind: str) -> None:
     if challenge is None:
         challenge = bench.request_challenge(door)
         bench.inject(protect(bench.key, 1, challenge=challenge))
-        door.tick(1001)
+        door.tick()
+        assert door.io["lock_command"] == UNLOCKED
+        door.tick(1000)
         assert door.io["lock_command"] == LOCKED
+    bench.send_speed(door)
     bench.inject(protect(bench.key, 2, challenge=challenge))
     assert_rejected(door, "CHALLENGE_MISSING")
     assert_unlocks(bench, door)
@@ -229,6 +235,7 @@ def test_challenge_attacks(bench: Bench, door: Ecu, key: Ecu, name: str) -> None
     断った問いでは操作を取り消さず、同じ操作のまま、本物の問いに答えて解錠する。
     """
     frame, event = bad_challenges(bench)[name]
+    share_speed(key, door)
     press(key)
     assert bench.sent() == ["UnlockStart"]
     bench.inject(frame, "UnlockChallenge")
@@ -247,6 +254,7 @@ def test_challenge_replay(bench: Bench, door: Ecu, key: Ecu) -> None:
     replayed = bench.capture("UnlockChallenge")
     door.tick(1000)
     assert door.io["lock_command"] == LOCKED
+    share_speed(key, door)
     press(key)
     bench.sent()
     bench.inject(replayed, "UnlockChallenge")
@@ -327,3 +335,8 @@ def test_new_messages_are_the_expected_ones() -> None:
     ids = {name: (m["can_id"], m["data_id"]) for name, m in MESSAGES.items()}
     assert ids["UnlockStart"] == (0x121, 0x0121)
     assert ids["UnlockChallenge"] == (0x122, 0x0122)
+    assert ids["VehicleSpeed"] == (0x140, 0x0140)
+    assert ids["SpeedStart"] == (0x141, 0x0141)
+    assert ids["SpeedChallenge"] == (0x142, 0x0142)
+    commands = {name for name, m in MESSAGES.items() if "challenge" in m}
+    assert commands == {"UnlockCmd", "VehicleSpeed"}  # 問いで守る要求

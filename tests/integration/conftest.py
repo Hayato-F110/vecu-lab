@@ -31,6 +31,9 @@ KEY_IDS = {k["name"]: k["id"] for k in SYSTEM["keys"]}
 UPDATE_KEY_NAMES = {"ecu_a": "KEY_UPDATE_A", "ecu_b": "KEY_UPDATE_B"}
 UNLOCK_PAYLOAD = bytes([1]) + bytes(7)
 START_PAYLOAD = bytes(8)
+# 車速の3つ。ecu_a が 200 ms ごとに送り続けるので、解錠のテストでは分けて数える
+SPEED_MESSAGES = {"VehicleSpeed", "SpeedStart", "SpeedChallenge"}
+SPEED_PERIOD_TICKS = 20
 
 
 def protect(
@@ -45,7 +48,7 @@ def protect(
 ) -> bytes:
     """docs/standard/02-requirements.md「フレームの形」から書いた、送り手の独立した実装。
 
-    challenge（問い）は、UnlockCmd だけで使う。フレームには入れず、認証の計算にだけ含める。
+    challenge（問い）は、UnlockCmd と VehicleSpeed だけで使う。フレームには入れず、認証の計算にだけ含める。
     """
     can_id = MESSAGES[message]["can_id"] if can_id is None else can_id
     data_id = MESSAGES[message]["data_id"] if data_id is None else data_id
@@ -71,8 +74,10 @@ class Ecu:
 
     def __init__(self, name: str, env: dict[str, str], *, manual: bool = True) -> None:
         self.name = name
+        self.now = 0  # 進めた tick の数
         self.io: dict[str, int] = {}
-        self.events: list[str] = []
+        self.io_log: list[tuple[str, int]] = []
+        self.event_log: list[tuple[str, str]] = []  # （出来事、対象）
         self._lines: queue.Queue[str | None] = queue.Queue()
         # 出たものを、読み飛ばさずに全部残す（鍵が出ていないかを、あとで調べるため）
         self._stdout = bytearray()
@@ -88,6 +93,21 @@ class Ecu:
         for reader in self._readers:
             reader.start()
         self.wait_for("ready")
+
+    @property
+    def events(self) -> list[str]:
+        """車速のやり取りのほかの出来事。"""
+        return [event for event, source in self.event_log if source not in SPEED_MESSAGES]
+
+    @property
+    def speed_events(self) -> list[str]:
+        """車速のやり取りの出来事。"""
+        return [event for event, source in self.event_log if source in SPEED_MESSAGES]
+
+    @property
+    def denials(self) -> list[int]:
+        """解錠の要求を断った理由。1回断るごとに1つ。"""
+        return [value for name, value in self.io_log if name == "unlock_denied"]
 
     def _read(self) -> None:
         assert self.process.stdout is not None
@@ -120,8 +140,9 @@ class Ecu:
             words = line.split()
             if words[0] == "io":
                 self.io[words[1]] = int(words[2])
+                self.io_log.append((words[1], int(words[2])))
             elif words[0] == "event":
-                self.events.append(words[1])
+                self.event_log.append((words[1], words[2]))
             if line.startswith(prefix):
                 return line
 
@@ -132,7 +153,7 @@ class Ecu:
 
     def tick(self, count: int = 1) -> None:
         self.send(f"tick {count}")
-        self.wait_for("done")
+        self.now = int(self.wait_for("done").split()[1])
 
     def kill(self) -> None:
         """電源を急に切るのと同じ（後片付けをさせない）。"""
@@ -168,6 +189,7 @@ class Bench:
         self.bus = can.Bus(interface="socketcan", channel=channel, fd=True)
         self._ecus: list[Ecu] = []
         self.start_counter = 0
+        self.speed_counter = 0
 
     def key_file(self, ecu: str, key_name: str = "UNLOCK_CMD") -> Path:
         return self.keys / f"key_{ecu}_{KEY_IDS[key_name]}.bin"
@@ -211,34 +233,65 @@ class Bench:
             if NAMES[message.arbitration_id] == name:
                 return bytes(message.data)
 
-    def frames(self) -> list[tuple[str, bytes]]:
-        """前に読んだあとに、ECU が送ったフレーム（名前と中身）。全部読んで捨てる。"""
+    def frames(self, *, speed: bool | None = False) -> list[tuple[str, bytes]]:
+        """前に読んだあとに、ECU が送ったフレーム（名前と中身）。全部読んで捨てる。
+
+        speed が真なら車速の3つだけ、偽なら車速のほかだけ、None なら全部を返す。
+        """
         frames = []
         message: Any = self.bus.recv(timeout=0.05)
         while message is not None:
             frames.append((NAMES[message.arbitration_id], bytes(message.data)))
             message = self.bus.recv(timeout=0.05)
-        return frames
+        return [(name, data) for name, data in frames if speed in (None, name in SPEED_MESSAGES)]
 
-    def sent(self) -> list[str]:
+    def sent(self, *, speed: bool = False) -> list[str]:
         """frames と同じで、名前だけを返す。"""
-        return [name for name, _ in self.frames()]
+        return [name for name, _ in self.frames(speed=speed)]
 
     def start_frame(self) -> bytes:
         """正規の開始の合図。呼ぶたびにカウンターが進む。"""
         self.start_counter += 1
         return protect(self.key, self.start_counter, START_PAYLOAD, message="UnlockStart")
 
-    def request_challenge(self, door: Ecu) -> bytes:
-        """正規の手順で ecu_b に問いを出させ、その値を返す。"""
+    def speed_start_frame(self) -> bytes:
+        self.speed_counter += 1
+        return protect(self.key, self.speed_counter, START_PAYLOAD, message="SpeedStart")
+
+    def request_speed_challenge(self, door: Ecu) -> bytes:
+        """正規の手順で、ecu_b に車速の問いを出させ、その値を返す。"""
+        self.sent()
+        self.inject(self.speed_start_frame(), "SpeedStart")
+        door.tick()
+        return unprotect(self.key, self.capture("SpeedChallenge"), "SpeedChallenge")[1]
+
+    def speed_frame(self, challenge: bytes, kmh: int) -> bytes:
+        """問いに答える、正規の車速のフレーム。"""
+        self.speed_counter += 1
+        payload = bytes([kmh]) + bytes(7)
+        return protect(self.key, self.speed_counter, payload, message="VehicleSpeed", challenge=challenge)
+
+    def send_speed(self, door: Ecu, kmh: int = 0) -> bytes:
+        """正規の手順で車速を送り、そのフレームを返す。1周期進む。車速が届くのは、次の周期。"""
+        frame = self.speed_frame(self.request_speed_challenge(door), kmh)
+        self.inject(frame, "VehicleSpeed")
+        return frame
+
+    def request_challenge(self, door: Ecu, speed: int | None = 0) -> bytes:
+        """正規の手順で ecu_b に問いを出させ、その値を返す。先に車速を送る（None なら送らない）。
+
+        車速がないと、どの要求も断られる。攻撃を断ったことにならないので、停車中にしてから攻撃する。
+        """
+        if speed is not None:
+            self.send_speed(door, speed)
         self.sent()
         self.inject(self.start_frame(), "UnlockStart")
         door.tick()
         return unprotect(self.key, self.capture("UnlockChallenge"), "UnlockChallenge")[1]
 
-    def unlock(self, door: Ecu, counter: int = 1000) -> None:
-        """正規の手順で解錠する。"""
-        self.inject(protect(self.key, counter, challenge=self.request_challenge(door)))
+    def unlock(self, door: Ecu, counter: int = 1000, speed: int | None = 0) -> None:
+        """正規の手順で解錠を頼む。speed は、先に送る車速（None なら送らない）。"""
+        self.inject(protect(self.key, counter, challenge=self.request_challenge(door, speed)))
         door.tick()
 
     def close(self) -> None:
@@ -279,8 +332,17 @@ def door(bench: Bench) -> Ecu:
     return ecu
 
 
-def press_and_unlock(ecu_a: Ecu, door: Ecu) -> None:
-    """キーを1回操作し、開始の合図 → 問い → 要求 → 解錠まで、2つの ECU の時間を交互に進める。"""
+def share_speed(ecu_a: Ecu, door: Ecu, kmh: int | str = 0) -> None:
+    """ecu_a が次に車速を送る周期まで進め、2つの ECU のやり取りで ecu_b に届ける。受け取るのは、次の周期。"""
+    ecu_a.send(f"set vehicle_speed {kmh}")
+    ecu_a.tick(SPEED_PERIOD_TICKS - ecu_a.now % SPEED_PERIOD_TICKS)
+    door.tick()
+    ecu_a.tick()
+
+
+def press_and_unlock(ecu_a: Ecu, door: Ecu, kmh: int = 0) -> None:
+    """車速を届けてから、キーを1回操作し、開始の合図 → 問い → 要求 → 解錠まで、時間を交互に進める。"""
+    share_speed(ecu_a, door, kmh)
     ecu_a.send("set key_input 1")
     ecu_a.tick()
     door.tick()

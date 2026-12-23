@@ -14,10 +14,12 @@ flowchart LR
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
     y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜035"]:::main
+    y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
     w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py"]:::ok
+    w7 --> t5["test_rte.c<br/>test_speed_sender.c<br/>test_vehicle_speed.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
@@ -27,22 +29,23 @@ flowchart LR
 
 | ID | 要求 | テスト |
 | --- | --- | --- |
-| SYS-001 | キーの操作で、ドアを解錠する | `test_key_press_unlocks_door_and_relocks_after_10s` |
+| SYS-001 | キーの操作で、ドアを解錠する（SYS-007 で断るときを除く） | `test_key_press_unlocks_door_and_relocks_after_10s` |
 | SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する | 同上、`test_relocks_after_10s_in_real_time` |
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
 | SYS-006 | 解錠用の鍵を、正規の道具だけが、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py` の全部 |
+| SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、キーの操作で解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
 
 ## ソフトウェアの要求：SWC（SWR-001〜）
 
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
 | SWR-001 | `KeyReceiver` は、キーの操作1回につき、解錠の手順（SWR-020〜023）を1回始める。同じ周期に「要求なし」が続いても、操作を失わない | SYS-001 | `test_key_press_unlocks_door_and_relocks_after_10s`、`test_key_input_is_not_erased_by_following_none` |
-| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、どの状態でも解錠する | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` |
+| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、SWR-043 で断るときを除き、どの状態でも解錠する | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` |
 | SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない | SYS-002 | `SWR003_*` |
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` |
-| SWR-005 | 解錠中に正当な要求が来たら、10秒を最初から数える | SYS-002 | `SWR005_*` |
+| SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` |
 
 ### 状態の図と表（SmartUnlock）
@@ -78,14 +81,16 @@ stateDiagram-v2
 
 同じ周期に重なったときの優先：解錠の要求 → ドアが開 → 10秒。
 
+図と表の「解錠の要求」は、車速の条件（SWR-043）を通ったもの。断った要求は、要求がないのと同じで、どの状態でも、状態・錠・タイマーを変えない。
+
 ## ソフトウェアの要求：通信の守り（SWR-010〜）
 
 受け手は、次の順に確かめる。カウンターを進めるのは、認証と保存のあと。
 
 ```mermaid
 flowchart TB
-    f["届いたフレーム"] --> g1["① 長さ：決めた長さか"]:::main -->|合う| g2["② 新しさ：番号が前より大きいか<br/>解錠の要求は、有効な問いもあるか<br/>（比べるだけ）"]:::main
-    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求は、問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
+    f["届いたフレーム"] --> g1["① 長さ：決めた長さか"]:::main -->|合う| g2["② 新しさ：番号が前より大きいか<br/>解錠の要求と車速は、<br/>有効な問いもあるか<br/>（比べるだけ）"]:::main
+    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求と車速は、<br/>問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
     g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ、<br/>鍵の更新は KeyM へ）"]:::ok
     g1 & g2 & g3 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
     g4 -->|断る| n3["錠・タイマー・カウンターは<br/>変えず、理由を記録<br/>（問いは使い終わり）"]:::ng
@@ -103,15 +108,26 @@ flowchart TB
 | SWR-012 | 最後に受け入れたカウンター以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。保存できない・壊れている・保存先のフォルダがないときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start` |
 | SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う場合を含む） | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
-| SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart）は、中身が全部 0 でなければ断り、問いを出さない。鍵の更新の中身は SWR-030 | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
+| SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart・SpeedStart）は、中身が全部 0 でなければ断り、問いを出さない。鍵の更新の中身は SWR-030 | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value` |
 | SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` |
 | SWR-017 | 廃止（DTE-14）。SWR-032 に替えた | — | — |
 | SWR-018 | 断った理由を、出来事として記録する | SYS-005 | `test_attacks.py`・`test_challenge.py`（各テストの `events`） |
 | SWR-019 | CAN の口が止まった・消えたら、続く間に1回だけ記録し、戻ったら受信を再開する | SYS-001 | `test_reports_and_recovers_when_can_goes_down`、`test_reopens_when_can_interface_is_recreated` |
-| SWR-020 | `ecu_b` は、認証に通った開始の合図（UnlockStart）を受けるたびに、予測できない 8 バイトの値（問い）を新しく作って送る。前の問いは無効にする。乱数を作れない・問いを送れないときは記録し、有効な問いがない状態にする。断った開始の合図では、前の問いを変えない | SYS-005 | `SWR020_*`、`test_challenges_differ`、`test_rejected_start_keeps_challenge`、`test_start_*` |
-| SWR-021 | `ecu_b` は、有効な問いがあり、その問いを認証の計算に含めた解錠の要求だけを受け入れる。問いは、送ってから 200 ms の間だけ有効で（200 ms ちょうどは無効）、認証に通った要求1回で使い終わる（保存や値の範囲で断ったときも）。認証に通る前に断った要求では、問いを変えない。電源を入れ直すと無効になる | SYS-005 | `SWR021_*`、`test_held_frame_*`、`test_old_response_is_rejected_under_new_challenge`、`test_command_without_challenge`、`test_challenge_window_is_200ms` |
-| SWR-022 | `ecu_a` は、自分のキー操作から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` |
-| SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` |
+| SWR-020 | `ecu_b` は、認証に通った開始の合図（UnlockStart・SpeedStart）を受けるたびに、予測できない 8 バイトの値（問い）を新しく作って送る。前の問いは無効にする。乱数を作れない・問いを送れないときは記録し、有効な問いがない状態にする。断った開始の合図では、前の問いを変えない。解錠の問いと車速の問いは別で、互いに影響しない | SYS-005 | `SWR020_*`、`test_challenges_differ`、`test_rejected_start_keeps_challenge`、`test_start_*` |
+| SWR-021 | `ecu_b` は、有効な問いがあり、その問いを認証の計算に含めた要求（解錠の要求と車速）だけを受け入れる。問いは、送ってから 200 ms の間だけ有効で（200 ms ちょうどは無効）、認証に通った要求1回で使い終わる（保存や値の範囲で断ったときも）。認証に通る前に断った要求では、問いを変えない。電源を入れ直すと無効になる | SYS-005 | `SWR021_*`、`test_held_frame_*`、`test_old_response_is_rejected_under_new_challenge`、`test_command_without_challenge`、`test_challenge_window_is_200ms` |
+| SWR-022 | `ecu_a` は、自分のキー操作・車速の送信から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` |
+| SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作（車速は、その回の送信）をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` |
+
+## ソフトウェアの要求：車速（SWR-040〜）
+
+流れの図は [01-architecture.md](01-architecture.md)「車速の流れ」。
+
+| ID | 要求 | 上位 | テスト |
+| --- | --- | --- | --- |
+| SWR-040 | `SpeedSender` は、200 ms ごとに、その時点（問いを頼む時点）の車速を送る。読めない・範囲外の入力が来たら、前の値でなく `UNKNOWN` を送る | SYS-007 | `SWR040_*`、`test_speed_is_sent_every_200ms`、`test_invalid_speed_input_denies_unlock` |
+| SWR-041 | `ecu_b` は、認証に通り、有効な問いへの答えである車速だけを使う（確かめ方は SWR-010〜015・020・021、`ecu_a` の側は SWR-022・023 と同じ）。問いが届かないときの記録は、1回の送信ごとに出す | SYS-005・SYS-007 | `test_speed_*`、`test_held_speed_*`、`test_unlock_frame_is_not_speed`、`test_speed_frame_is_not_unlock`、`test_missing_speed_challenge_is_reported_each_time` |
+| SWR-042 | 車速を一度も受け取っていない・最後に受け取ってから 500 ms たった（500 ms ちょうどを含む）・認証に通った範囲外の値が届いた・`UNKNOWN` が届いたときは、車速を「分からない」とする。認証の前や保存で断ったフレームでは、車速も古さも変えない。鍵を替えても、受け取り済みの車速は 500 ms まで使う | SYS-007 | `SWR042_*`、`test_unlock_needs_speed`、`test_speed_age_window_is_500ms`、`test_undefined_speed_becomes_unknown`、`test_rejected_speed_does_not_refresh_age`、`test_unsaved_speed_is_not_used`、`test_old_key_speed_is_rejected` |
+| SWR-043 | 車速が 5 km/h 以上、または分からないときは、解錠の要求を断る。錠・状態・10秒のタイマーを変えず、理由（1 = 走行中、2 = 車速が分からない）を1回出す。断った要求は捨て、あとで停車しても解錠しない。断った要求は「要求がない」のと同じに扱い、同じ周期の残りの処理（10秒の施錠・ドアが開いた・起動のあとの施錠）をする。同じ周期に車速と解錠の要求が届いたら、新しい車速で決める | SYS-007 | `SWR043_*`、`test_denied_request_*`、`test_uses_speed_of_same_tick` |
 
 ## ソフトウェアの要求：鍵の更新（SWR-030〜）
 
@@ -154,12 +170,17 @@ sequenceDiagram
 | UnlockStart | 0x121 | `ecu_a` → `ecu_b` | 全部 0（8） | CAN ID（4）‖ data_id（2） |
 | UnlockChallenge | 0x122 | `ecu_b` → `ecu_a` | 問い（8） | CAN ID（4）‖ data_id（2） |
 | UnlockCmd | 0x120 | `ecu_a` → `ecu_b` | 0 バイト目が要求（1 = 解錠）、残りは 0（合わせて 8） | CAN ID（4）‖ data_id（2）‖ 問い（8） |
+| SpeedStart | 0x141 | `ecu_a` → `ecu_b` | 全部 0（8） | CAN ID（4）‖ data_id（2） |
+| SpeedChallenge | 0x142 | `ecu_b` → `ecu_a` | 問い（8） | CAN ID（4）‖ data_id（2） |
+| VehicleSpeed | 0x140 | `ecu_a` → `ecu_b` | 0 バイト目が車速（0〜250 km/h、254 = 分からない）、残りは 0（合わせて 8） | CAN ID（4）‖ data_id（2）‖ 問い（8） |
 | KeyUpdateA・KeyUpdateB | 0x130・0x131 | 道具 → `ecu_a`・`ecu_b` | 替える鍵の番号（1）‖ 0（7）‖ 新しい鍵（16） | CAN ID（4）‖ data_id（2） |
 | KeyStatusA・KeyStatusB | 0x132・0x133 | `ecu_a`・`ecu_b` → 道具 | 受け入れた KeyUpdate のカウンター（8） | CAN ID（4）‖ data_id（2） |
 
 フレームの長さは「中身＋24 バイト」。KeyUpdate は 48 バイト、ほかは 32 バイト。使う鍵は、KeyUpdate が ECU ごとの更新専用の鍵（KEY_UPDATE_A・KEY_UPDATE_B）、ほかは解錠用の鍵（UNLOCK_CMD。KeyStatus は、替えたあとの新しい値）。
 
-UnlockCmd では、問いを送らない。両方の ECU が知っているので、認証の計算にだけ入れる。下の図は、問いを入れる前の共通の部分。
+UnlockCmd と VehicleSpeed の残りの 7 バイトは、送り手が 0 にする。受け手は確かめない（作れるのは鍵を持つ送り手だけ）。
+
+UnlockCmd と VehicleSpeed では、問いを送らない。両方の ECU が知っているので、認証の計算にだけ入れる。下の図は、問いを入れる前の共通の部分。
 
 ![32 バイトのフレーム。カウンター8、暗号文8、認証タグ16 の順。CAN ID と番号（data_id）、カウンター、暗号文を同じ鍵で計算して、認証タグを作る](../images/secured-frame.png)
 
