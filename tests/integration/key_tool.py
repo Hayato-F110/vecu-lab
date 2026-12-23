@@ -13,6 +13,12 @@ from cryptography.exceptions import InvalidTag
 
 UPDATE = {"ecu_a": "KeyUpdateA", "ecu_b": "KeyUpdateB"}
 STATUS = {"ecu_a": "KeyStatusA", "ecu_b": "KeyStatusB"}
+STATUS_FRAME_LENGTH = 32
+
+
+def counter_text(counter: int) -> str:
+    """値と、符号を反対にした値。数字のまま壊れたことに気づくため。"""
+    return f"{counter} {-counter}"
 
 
 def update_payload(new_key: bytes, key_id: int = KEY_IDS["UNLOCK_CMD"], rest: bytes = bytes(7)) -> bytes:
@@ -28,18 +34,26 @@ class KeyTool:
 
     @staticmethod
     def initialize(folder: Path) -> None:
-        """道具を初めて使うときに1回だけ呼ぶ。もうあれば、例外で止まる。"""
-        for ecu in UPDATE:
-            with (folder / f"counter_{ecu}.txt").open("x", encoding="ascii") as file:
-                file.write("0")
+        """道具を初めて使うときに1回だけ呼ぶ。1つでもあれば、何も作らずに例外で止まる。"""
+        paths = [folder / f"counter_{ecu}.txt" for ecu in UPDATE]
+        # 先に全部を見る。順に作ると、片方だけなくなったときに、なくした方を 0 に戻してしまう
+        if any(path.exists() for path in paths):
+            raise FileExistsError("道具のカウンターが、もうある")
+        for path in paths:
+            with path.open("x", encoding="ascii") as file:
+                file.write(counter_text(0))
 
     def _next_counter(self, ecu: str) -> int:
         path = self.folder / f"counter_{ecu}.txt"
         # ない・壊れているときは、例外で止まる。1 から数え直さない
-        counter = int(path.read_text(encoding="ascii")) + 1
+        text = path.read_text(encoding="ascii")
+        used = int(text.split()[0])
+        if text != counter_text(used):
+            raise ValueError("道具のカウンターが壊れている")
+        counter = used + 1
         temporary = path.with_suffix(".new")
         with temporary.open("w", encoding="ascii") as file:
-            file.write(str(counter))
+            file.write(counter_text(counter))
             file.flush()
             os.fsync(file.fileno())
         temporary.replace(path)
@@ -62,6 +76,9 @@ class KeyTool:
         attempts: int = 3,
     ) -> bool:
         """替わった証拠（KeyStatus）が来るまで、同じ新しい鍵で送り直す。exchange は、送って、返事を返す。"""
+        if new_key in self.update_keys.values():
+            # 自分の分は ECU も断るが、相手の分は、道具にしか見分けられない
+            raise ValueError("更新専用の鍵と同じ値は、解錠用の鍵にできない")
         for _ in range(attempts):
             frame = self.frame(ecu, update_payload(new_key))
             reply = exchange(frame)
@@ -72,6 +89,8 @@ class KeyTool:
     @staticmethod
     def is_proof(ecu: str, new_key: bytes, frame: bytes, reply: bytes) -> bool:
         """新しい鍵で復号でき、今送ったフレームのカウンター（先頭の 8 バイト）が入っているか。"""
+        if len(reply) != STATUS_FRAME_LENGTH:
+            return False
         try:
             _, payload = unprotect(new_key, reply, STATUS[ecu])
         except InvalidTag:

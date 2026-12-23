@@ -478,6 +478,13 @@ def test_tool_never_reuses_counter(bench: Bench, tool: KeyTool, key: Ecu, door: 
     with pytest.raises(FileNotFoundError):
         restarted.update("ecu_b", secrets.token_bytes(16), lost)
     assert len(sent) == 3
+    with pytest.raises(FileExistsError):
+        KeyTool.initialize(tool.folder)  # 片方だけなくなったときも、初期化できない
+    assert not counter.exists()
+    counter.write_text(saved.replace("6", "2", 1), encoding="ascii")  # 数字のまま壊れた
+    with pytest.raises(ValueError, match="壊れている"):
+        restarted.update("ecu_b", secrets.token_bytes(16), lost)
+    assert len(sent) == 3
     counter.write_text(saved, encoding="ascii")
     with pytest.raises(FileExistsError):
         KeyTool.initialize(tool.folder)  # 使い始めたあとは、初期化できない
@@ -493,7 +500,17 @@ def test_tool_rejects_false_proof(bench: Bench, tool: KeyTool, door: Ecu) -> Non
     assert not tool.update(
         "ecu_b", new_key, lambda frame: protect(bench.key, 9, frame[:8], message="KeyStatusB"), 1
     )
+    for length in (0, 7, 8, 31, 33):  # 長さの違う偽の返事で、道具を止めさせない
+        assert not tool.update("ecu_b", new_key, lambda _, n=length: bytes(n), 1)
     assert update(bench, tool, door, new_key)
+
+
+@pytest.mark.parametrize("target", ECUS)
+def test_tool_refuses_update_only_keys(bench: Bench, tool: KeyTool, target: str) -> None:
+    """SWR-035：どちらかの ECU の更新専用の鍵と同じ値は、送らない。相手の分は、ECU には見分けられない。"""
+    for value in bench.update_keys.values():
+        with pytest.raises(ValueError, match="更新専用の鍵"):
+            tool.update(target, value, lambda _: pytest.fail("送ってしまった"))
 
 
 def test_key_messages_are_the_expected_ones() -> None:
