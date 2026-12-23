@@ -1,0 +1,247 @@
+"""C の書き方の決まり（docs/standard/03-coding.md）が守られているかを、clang が出す構文の木で確かめる。
+
+使い方：python tools/c_rules.py --generated <生成した C> -I <自分のヘッダー> --outside <外のヘッダー> …
+
+文字の並びで探すと、コメントの中の if や、else if を数え間違える。構文の木なら、マクロの中の関数も見られる。
+例外と、まだ直していない数は config/c_rules.yaml に書く。1つでも破っていれば 1 で終わる。
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections import Counter
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+MAX_PARAMS = 3
+MAX_IF_DEPTH = 3
+MAX_BRANCHES = 10
+
+ELSE = "else の説明がない"
+RETURN = "return が最後でない"
+PARAMS = "引数が多い"
+NEST = "if が深い"
+BRANCH = "分かれ道が多い"
+
+COMMENT = re.compile(r"/\*(.*?)\*/|//([^\n]*)", re.DOTALL)
+BRANCH_KINDS = {"IfStmt", "ForStmt", "WhileStmt", "DoStmt", "CaseStmt", "ConditionalOperator"}
+
+Node = dict[str, Any]
+
+
+class Violation(NamedTuple):
+    file: str
+    line: int
+    function: str
+    rule: str
+
+
+class Place(NamedTuple):
+    """文字がある場所。offset はファイルの先頭からのバイト数。"""
+
+    file: str
+    line: int
+    offset: int
+
+
+def fill_places(tree: Node) -> None:
+    """場所にファイル名と行を入れる。clang は、1つ前に出した場所と同じなら省くので、出した順にたどる。"""
+    file, line = "", 0
+    stack: list[Any] = [tree]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, list):
+            stack.extend(reversed(item))
+        elif isinstance(item, dict):
+            if "offset" in item:
+                file = item.setdefault("file", file)
+                line = item.setdefault("line", line)
+            else:
+                stack.extend(reversed(item.values()))
+
+
+def place(location: Node) -> Place:
+    """マクロの中なら、マクロを書いた所。## でつないだ名前のように書いた所がなければ、使った所。"""
+    spelling = location.get("spellingLoc", location)
+    if str(spelling.get("file", "<")).startswith("<"):
+        spelling = location.get("expansionLoc", spelling)
+    return Place(spelling.get("file", ""), spelling.get("line", 0), spelling.get("offset", 0))
+
+
+def children(node: Node) -> list[Node]:
+    return [child for child in node.get("inner", []) if child]
+
+
+def has_comment(body: Node) -> bool:
+    """中身のない { } の間に、空白でないコメントがあるか。"""
+    begin, end = place(body["range"]["begin"]), place(body["range"]["end"])
+    text = Path(begin.file).read_bytes()[begin.offset : end.offset].decode("utf-8")
+    return any((block or line).strip() for block, line in COMMENT.findall(text))
+
+
+def else_is_explained(node: Node) -> bool:
+    if not node.get("hasElse"):
+        return False
+    body = children(node)[-1]
+    if body["kind"] == "NullStmt":
+        return False
+    return body["kind"] != "CompoundStmt" or bool(children(body)) or has_comment(body)
+
+
+class Checker:
+    """1つの C のファイルと、そこから読んだ自分のヘッダーを見る。"""
+
+    def __init__(self, own: list[Path]) -> None:
+        self.own = own
+        self.found: set[Violation] = set()
+        self.functions: Counter[str] = Counter()
+
+    def is_own(self, file: str) -> bool:
+        path = Path(file).resolve()
+        return any(path.is_relative_to(folder) for folder in self.own)
+
+    def check(self, tree: Node) -> None:
+        for node in children(tree):
+            body = [child for child in children(node) if child["kind"] == "CompoundStmt"]
+            if node["kind"] == "FunctionDecl" and body and self.is_own(place(node["loc"]).file):
+                self.check_function(node, body[0])
+
+    def check_function(self, node: Node, body: Node) -> None:
+        name, start = node["name"], place(node["range"]["begin"])
+        self.functions[start.file] += 1
+
+        def report(rule: str, at: Place) -> None:
+            if self.is_own(at.file):
+                self.found.add(Violation(name_of(at.file), at.line, name, rule))
+
+        if sum(child["kind"] == "ParmVarDecl" for child in children(node)) > MAX_PARAMS:
+            report(PARAMS, start)
+        last = children(body)[-1] if children(body) else None
+        branches = 1
+        for part, depth in walk(body, 0):
+            at = place(part["range"]["begin"])
+            branches += self.is_own(at.file) and is_branch(part)
+            if part["kind"] == "ReturnStmt" and part is not last:
+                report(RETURN, at)
+            if part["kind"] == "IfStmt" and not else_is_explained(part):
+                report(ELSE, at)
+            if part["kind"] == "IfStmt" and depth > MAX_IF_DEPTH:
+                report(NEST, at)
+        if branches > MAX_BRANCHES:
+            report(BRANCH, start)
+
+
+def is_branch(node: Node) -> bool:
+    return node["kind"] in BRANCH_KINDS or node.get("opcode") in ("&&", "||")
+
+
+def walk(node: Node, depth: int) -> Iterator[tuple[Node, int]]:
+    """中の文を順に出す。depth は if の深さ。else if は、深くなったと数えない。"""
+    parts = children(node)
+    for part in parts:
+        chained = node["kind"] == "IfStmt" and node.get("hasElse") and part is parts[-1]
+        inner = depth + (part["kind"] == "IfStmt" and not chained)
+        yield part, inner
+        yield from walk(part, inner)
+
+
+def name_of(file: str) -> str:
+    path = Path(file).resolve()
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
+
+
+def seems_to_have_function(source: Path) -> bool:
+    text = COMMENT.sub("", source.read_text(encoding="utf-8"))
+    return re.search(r"\)\s*\{", text) is not None
+
+
+def apply_config(found: set[Violation], config: dict[str, Any]) -> list[str]:
+    """例外と、まだ直していない数を引いて、残った問題を返す。"""
+    problems, left = [], set(found)
+    for entry in config.get("exceptions") or []:
+        where = f"{entry['file']} {entry['function']}：{entry['rule']}"
+        hits = {
+            v
+            for v in found
+            if (v.file, v.function, v.rule) == (entry["file"], entry["function"], entry["rule"])
+        }
+        if not (entry.get("reason") or "").strip():
+            problems.append(f"例外に理由がない：{where}")
+        elif not hits:
+            problems.append(f"例外に当てはまる所がない（消す）：{where}")
+        else:
+            left -= hits
+    remaining = {
+        (file, rule): count
+        for file, rules in (config.get("remaining") or {}).items()
+        for rule, count in rules.items()
+    }
+    counts = Counter((v.file, v.rule) for v in left)
+    for key in sorted(remaining.keys() | counts.keys()):
+        allowed = remaining.get(key, 0)
+        if counts[key] < allowed:
+            problems.append(
+                f"直した分だけ、config の数を {allowed} から {counts[key]} に減らす：{key[0]} {key[1]}"
+            )
+        elif counts[key] > allowed:
+            problems += [
+                f"{v.file}:{v.line} {v.function}：{v.rule}" for v in sorted(left) if (v.file, v.rule) == key
+            ]
+    return problems
+
+
+def read_tree(source: Path, options: list[str]) -> tuple[Node, str]:
+    command = ["clang-19", "-std=c11", "-D_GNU_SOURCE", "-fsyntax-only", "-Xclang", "-ast-dump=json"]
+    result = subprocess.run(  # noqa: S603  流すのは、いつも clang だけ
+        [*command, *options, str(source)], capture_output=True, text=True, encoding="utf-8"
+    )
+    if result.returncode != 0:
+        return {}, result.stderr
+    tree: Node = json.loads(result.stdout)
+    fill_places(tree)
+    return tree, ""
+
+
+def main(arguments: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="C の書き方の決まりを確かめる")
+    parser.add_argument("--config", type=Path, default=ROOT / "config/c_rules.yaml")
+    parser.add_argument("--generated", type=Path, help="生成した C の場所。下に ecu_a・ecu_b がある")
+    parser.add_argument("-I", dest="own", type=Path, action="append", default=[], help="自分のヘッダーの場所")
+    parser.add_argument("--outside", action="append", default=[], help="外の部品のヘッダーの場所")
+    parser.add_argument("files", type=Path, nargs="+")
+    options = parser.parse_args(arguments)
+
+    problems = []
+    found: set[Violation] = set()
+    total = 0
+    for source in options.files:
+        own = list(options.own)
+        if options.generated:
+            own.append(options.generated / ("ecu_a" if "ecu_a" in source.parts else "ecu_b"))
+        includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
+        tree, error = read_tree(source, includes)
+        if error:
+            problems.append(f"読めない：{name_of(str(source))}\n{error}")
+            continue
+        checker = Checker([path.resolve() for path in [*own, source.parent]])
+        checker.check(tree)
+        found |= checker.found
+        count = checker.functions[str(source)]
+        total += count
+        print(f"{name_of(str(source))}：関数 {count}個")
+        if count == 0 and seems_to_have_function(source):
+            problems.append(f"関数が1つも見つからない：{name_of(str(source))}")
+    problems += apply_config(found, yaml.safe_load(options.config.read_text(encoding="utf-8")) or {})
+    print("\n".join(problems))
+    print(f"ファイル {len(options.files)}個、関数 {total}個、問題 {len(problems)}件")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
