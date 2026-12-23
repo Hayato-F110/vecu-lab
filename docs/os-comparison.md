@@ -106,8 +106,8 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 | Q | 処理を1つ動かす手間 | 0.001 µs（実測） | 0.004 µs（実測） | 70 µs（実測。**Linux 版だけの値**で、マイコンの値ではない） | [192 サイクル](https://www.segger.com/products/rtos/embos/technology/performance/)（400 MHz で 0.48 µs） | ― |
 | Q | 機能安全（ISO 26262）の認証 | なし | なし | なし | ASIL D（[SAFERTOS](https://www.highintegritysystems.com/safertos/) は認証ずみの版がある） | ASIL B（[Red Hat](https://www.redhat.com/en/resources/in-vehicle-operating-system-datasheet)。決まった機器の上で）。AGL は ― |
 | C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は ― |
-| C | OS のプログラムの大きさ | 0 | 289 バイト（実測、x86-64） | 約 22 KB（実測、x86-64）。[一般の RTOS は 4〜9 KB](https://docs.aws.amazon.com/freertos/latest/userguide/dev-guide-freertos-kernel.html) | [6〜15 KB](https://www.highintegritysystems.com/safertos/rtos-features/)（SAFERTOS） | ―（ビルドに[空き 100 GB 以上](https://docs.automotivelinux.org/en/master/01_Getting_Started/02_Building_AGL_Image/02_Preparing_Your_Build_Host/)） |
-| D | 使い始めるまでに自分で書く行数 | 0 | 35（実測） | 98（実測。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
+| C | OS のプログラムの大きさ | 周期を数える分だけ（測っていない） | 289 バイト（実測、x86-64） | 約 22 KB（実測、x86-64）。[一般の RTOS は 4〜9 KB](https://docs.aws.amazon.com/freertos/latest/userguide/dev-guide-freertos-kernel.html) | [6〜15 KB](https://www.highintegritysystems.com/safertos/rtos-features/)（SAFERTOS） | ―（ビルドに[空き 100 GB 以上](https://docs.automotivelinux.org/en/master/01_Getting_Started/02_Building_AGL_Image/02_Preparing_Your_Build_Host/)） |
+| D | 使い始めるまでに自分で書く行数 | 周期を数えるコードが要る（`ecu_a` は 10 ms と 200 ms）。行数は測っていない | 35（実測） | 98（実測。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
 
 **点数**（5がいちばん良い。Q・C は2つの項目の平均）。線引きは、点を付ける前に決めた。「*」は公式の値がなく、仕組みから推定した点。
 
@@ -116,16 +116,18 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 | Q：急ぐ処理が待たされないか | 割り込める 5／待たされる 1 | 1 | 1 | 5 | 5* | 5* |
 | Q：機能安全の認証 | ASIL D 5／ASIL B 3／なし 1 | 1 | 1 | 1 | 5 | 3 |
 | C：はじめの費用 | 0円 5／有償 1 | 5 | 5 | 5 | 1 | 5 |
-| C：OS の大きさ | 1 KB まで 5／100 KB まで 4／それより上 1 | 5 | 5 | 4 | 4 | 1* |
-| D：使い始めるまで | 0行 5／50行まで 4／200行まで 3／契約も要る 2／OS のイメージ作りも要る 1 | 5 | 4 | 3 | 2* | 1* |
-| **合計（Q・C・D を同じ重さ、15点満点）** | | **11** | 10 | 10.5 | 9.5 | 8 |
-| **合計（Q を2倍、20点満点）** | | 12 | 11 | 13.5 | **14.5** | 12 |
+| C：OS の大きさ | 1 KB まで 5／100 KB まで 4／それより上 1 | 5* | 5 | 4 | 4 | 1* |
+| D：使い始めるまで | 0行 5／50行まで 4／200行まで 3／契約も要る 2／OS のイメージ作りも要る 1 | 4* | 4 | 3 | 2* | 1* |
+| **合計（Q・C・D を同じ重さ、15点満点）** | | 10 | 10 | **10.5** | 9.5 | 8 |
+| **合計（Q を2倍、20点満点）** | | 11 | 11 | 13.5 | **14.5** | 12 |
+
+**OSなしと自作の OS の違い**：どちらも処理を1つずつ、終わるまで動かすので、割り込みはできない。違いは、周期の決め方をどこに書くか。OSなしは、呼ぶ側の C に処理ごとに書く。自作の OS は、生成した表（`Os_Tasks`）を共通のコードが見て動かし、時計（`Os_GetTick`）も1つにまとめる。
 
 分かること：
 
-- **QCD を同じ重さで見ると、この小さな ECU には「OSなし」がいちばん合う**。短い処理が数個なら、割り込みの良さが効かない
+- **QCD を同じ重さで見ると、OSなし・自作・FreeRTOS はほぼ横並び**（差は 0.5 点）。点数だけでは決まらない
 - 品質を重く見る量産では、認証のある有償の RTOS が上になる
-- 点の差は 0.5〜1 で、重さを変えると順位が入れ替わる。順位そのものより、何を重く見たかを説明できることが大事
+- 重さや線引きを変えると、順位が入れ替わる。順位そのものより、何を重く見たかを説明できることが大事
 - **FreeRTOS にしたのは、QCD の合計が高いからではない**。優先度と排他を学ぶという目的があり、費用0円の決まりで有償を外したため
 
 FreeRTOS にした理由：
