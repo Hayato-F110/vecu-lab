@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -32,6 +33,10 @@ YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
+GENERATE = "tools/vecugen/generate.py"
+MODEL = "tools/vecugen/model.py"
+BSW_CFG = "tools/vecugen/templates/Bsw_Cfg.c.j2"
+CHECK = "tools/check.sh"
 AUDIT = "tools/audit_native.py"
 AUDIT_IMAGE = "tools/audit_image.sh"
 AUDIT_YML = ".github/workflows/audit.yml"
@@ -129,8 +134,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
     "SWR-006 読めない値で前の値を使う": (
         RTE,
-        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
-        "            Buffer_{{ p.id }} = {{ p.type | upper }}"
+        "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "\n        Buffer_{{ p.id }} = {{ p.type | upper }}"
         '_{{ "CLOSED" if p.type == "DoorState" else "UNKNOWN" }};',
     ),
     "SWR-021 問いを認証の計算に入れない": (
@@ -555,11 +560,11 @@ MUTANTS: dict[str, Change] = {
         "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
         "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n",
     ),
-    "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_ticks }}U)", ">= UINT32_MAX)"),
+    "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_macro }})", ">= UINT32_MAX)"),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,
-        ">= {{ p.max_age_ticks }}U)",
-        "> {{ p.max_age_ticks }}U)",
+        ">= {{ p.max_age_macro }})",
+        "> {{ p.max_age_macro }})",
     ),
     "SWR-042 古くなった値を固定しない": (
         RTE,
@@ -574,12 +579,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
-        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
-        '{{ "" if p.max_age_ticks is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
+        "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        '{{ "" if p.max_age_macro is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
     "SWR-040 読めない車速の入力で、前の値を送る": (
         RTE,
-        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
         '{{ "" if p.type == "VehicleSpeed" and p.io is defined else '
         '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
@@ -589,9 +594,9 @@ MUTANTS: dict[str, Change] = {
         "        (void)speed;\n",
     ),
     "SWR-042 範囲の上を1つ広げる": (
-        RTE,
-        "valid = (value <= {{ t.range.max }}U);",
-        "valid = (value <= {{ t.range.max + 1 }}U);",
+        GENERATE,
+        'low, high = value_type["range"]["min"], value_type["range"]["max"]',
+        'low, high = value_type["range"]["min"], value_type["range"]["max"] + 1',
     ),
     "SWR-041 車速だけ、問いがなくても受け入れる": (
         SEC,
@@ -768,8 +773,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-042 渡せなかった車速を「分からない」にしない": (
         RTE,
-        '{% set lost = received | selectattr("has_unknown") | list %}',
-        "{% set lost = [] %}",
+        "{% if lost %}",
+        "{% if false %}",
     ),
     "SWR-012 捨てたフレームの番号と比べない": (
         SEC,
@@ -1017,6 +1022,51 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     ),
 }
 
+# 生成器が悪い C を出す・生成した C の検査を外す。GEN_TESTS が落ちれば OK
+GEN_TESTS = ("tests/ci/test_check_script.py", "tests/gen/test_generated_code.py")
+GEN_MUTANTS: dict[str, Change] = {
+    "else を出さない": (
+        RTE,
+        "    else\n    {\n        /* 新しいものはない。*value は変えない */\n    }\n",
+        "",
+    ),
+    "else の理由を書かない": (RTE, "        /* 型の決まりにない値。外へ出さない */\n", ""),
+    "振り分けの default に、理由を書かずに return する": (
+        RTE,
+        "            /* 入力でない番号 */\n            break;\n",
+        "            return result;\n",
+    ),
+    "字下げを崩す": (BSW_CFG, "     .canId = ", "  .canId = "),
+    "1件を長い1行で出す": (BSW_CFG, "U,\n     .", "U, .", 8),
+    "番号をじかに書く": (
+        RTE,
+        "IoHwAb_Write({{ p.io_macro }}, value)",
+        "IoHwAb_Write({{ p.io_index }}U, value)",
+    ),
+    "使わない定数を出す": (
+        RTE,
+        "#define {{ p.byte_macro }} ({{ p.byte }}U)\n",
+        "#define {{ p.byte_macro }} ({{ p.byte }}U)\n#define UNUSED_{{ p.byte_macro }} (0U)\n",
+    ),
+    "メッセージのない ECU を断らない": (MODEL, "    if count == 0:\n", "    if count < 0:\n"),
+    "io のない ECU を断らない": (
+        MODEL,
+        '    if not any("io" in p for p in ports):\n',
+        "    if ports is None:\n",
+    ),
+    "定数の名前の重なりを断らない": (
+        MODEL,
+        '    problems += _duplicates(f"{ecu_name} の C の定数", names.macros(config, ecu_name))\n',
+        "",
+    ),
+    "C の決まりの検査から、生成した C を外す": (
+        CHECK,
+        """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name""",
+        "$(find bsw ecu_a ecu_b -name",
+    ),
+    "整形の検査から、生成した C を外す": (CHECK, "tests build/cmake/generated -name", "tests -name"),
+}
+
 # 部品の脆弱性の検査を弱める。tests/ci が落ちれば OK。番号は docs/test-plans/DTE-16.md の A-1〜A-8
 AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-4 調べられなくても緑にする": (AUDIT, "        return 2\n", "        return 0\n"),
@@ -1261,52 +1311,58 @@ def os_copy(name: str, work: Path) -> str:
     return "通った" if version == "own" or run(*stalled) else "落ちた"
 
 
-def audit_copy(name: str, work: Path) -> str:
-    """写しで部品の脆弱性の検査を弱め、tests/ci の結果を返す。"""
-    error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
-    if error:
-        return error
-    command = ["python", "-m", "pytest", "tests/ci", "-x", "-q", "-p", "no:cacheprovider"]
-    run = subprocess.run(command, cwd=work, capture_output=True, timeout=300)
+def run_tests(work: Path, *tests: str) -> str:
+    """写しで、ビルドの要らないテストだけを流す。"""
+    command = ["python", "-m", "pytest", *tests, "-x", "-q", "-p", "no:cacheprovider"]
+    env = {**os.environ, "PYTHONPATH": str(work / "tools")}
+    run = subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300)
     # 1 は「落ちたテストがある」。ほかの番号は、テストを読めないなどの別の失敗
     return {0: "通った", 1: "落ちた"}.get(run.returncode, f"テストを流せない（{run.returncode}）")
 
 
+def audit_copy(name: str, work: Path) -> str:
+    """部品の脆弱性の検査を弱め、tests/ci の結果を返す（C の決まりの道具のテストは、関係がないので除く）。"""
+    error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
+    return error or run_tests(work, "tests/ci", "--ignore=tests/ci/test_c_rules.py")
+
+
+def gen_copy(name: str, work: Path) -> str:
+    """写しで生成器を壊し、生成した C を確かめるテストの結果を返す。"""
+    error = make_copy(work, GEN_MUTANTS[name] if name else None)
+    return error or run_tests(work, *GEN_TESTS)
+
+
+def fell(names: Iterable[str]) -> dict[str, str]:
+    """何も壊さない版は通り、壊した版は全部落ちる、という期待。"""
+    return {"": "通った", **dict.fromkeys(names, "落ちた")}
+
+
+# 引数の名前 → （表示の頭、何も壊さない版の表示、写しを試す関数、壊し方の名前 → 期待する結果）。
+# ファジングの何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
+GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] = {
+    "guard": ("", "何も外さない", test_copy, fell(MUTANTS)),
+    "gen": ("生成した C ", "何も壊さない", gen_copy, fell(GEN_MUTANTS)),
+    "os": ("OS の層 ", "", os_copy, {name: case[1] for name, case in OS_MUTANTS.items()}),
+    "audit": ("脆弱性の検査 ", "何も弱めない", audit_copy, fell(AUDIT_MUTANTS)),
+    "fuzz": ("ファジング ", "", fuzz_copy, {name: case[1] for name, case in FUZZ_MUTANTS.items()}),
+}
+
+
 def main() -> int:
-    """引数に fuzz・audit・os を付けると、その壊し方だけを流す。"""
-    only = sys.argv[1] if len(sys.argv) > 1 else ""
-    if only not in ("", "fuzz", "audit", "os"):
-        print(f"知らない引数：{only}")
+    """引数に GROUPS の名前を付けると、その壊し方だけを流す。"""
+    only = sys.argv[1:] or [*GROUPS]
+    if not set(only) <= set(GROUPS):
+        print(f"知らない引数：{only}。使えるのは {[*GROUPS]}")
         return 2
     failed = 0
     with tempfile.TemporaryDirectory() as base, ThreadPoolExecutor(PARALLEL) as pool:
-        names = [] if only else ["", *MUTANTS]
-        results = pool.map(lambda pair: test_copy(pair[1], Path(base) / str(pair[0])), enumerate(names))
-        for name, result in zip(names, results, strict=True):
-            ok = result == ("落ちた" if name else "通った")
-            failed += not ok
-            print(f"{'OK' if ok else 'NG'} {name or '何も外さない'}：{result}", flush=True)
-        names = [*OS_MUTANTS] if only in ("", "os") else []
-        results = pool.map(lambda pair: os_copy(pair[1], Path(base) / f"os-{pair[0]}"), enumerate(names))
-        for name, result in zip(names, results, strict=True):
-            ok = result == OS_MUTANTS[name][1]
-            failed += not ok
-            print(f"{'OK' if ok else 'NG'} OS の層 {name}：{result}", flush=True)
-        names = ["", *AUDIT_MUTANTS] if only in ("", "audit") else []
-        results = pool.map(
-            lambda pair: audit_copy(pair[1], Path(base) / f"audit-{pair[0]}"), enumerate(names)
-        )
-        for name, result in zip(names, results, strict=True):
-            ok = result == ("落ちた" if name else "通った")
-            failed += not ok
-            print(f"{'OK' if ok else 'NG'} 脆弱性の検査 {name or '何も弱めない'}：{result}", flush=True)
-        # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
-        names = [*FUZZ_MUTANTS] if only in ("", "fuzz") else []
-        results = pool.map(lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(names))
-        for name, result in zip(names, results, strict=True):
-            ok = result == FUZZ_MUTANTS[name][1]
-            failed += not ok
-            print(f"{'OK' if ok else 'NG'} ファジング {name}：{result}", flush=True)
+        for group in only:
+            label, nothing, copy, expected = GROUPS[group]
+            works = [Path(base) / f"{group}-{number}" for number in range(len(expected))]
+            for name, result in zip(expected, pool.map(copy, expected, works), strict=True):
+                ok = result == expected[name]
+                failed += not ok
+                print(f"{'OK' if ok else 'NG'} {label}{name or nothing}：{result}", flush=True)
     return 1 if failed else 0
 
 

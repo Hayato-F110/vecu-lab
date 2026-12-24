@@ -1,6 +1,7 @@
 """生成器のテスト：正しい設定は通り、誤った設定は理由つきで断る。"""
 
 import copy
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -120,7 +121,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
 }
 
 
-# 問い（チャレンジ・レスポンス）の書き方の誤り（DTE-13 のテストの一覧 #25・#26）
+# 問い（チャレンジ・レスポンス）の書き方の誤り
 BROKEN_CHALLENGE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "ないメッセージ": (lambda c: challenge(c).update(start="Nope"), "メッセージ Nope がない"),
     "開始の合図の向きが逆": (
@@ -167,7 +168,7 @@ def update(c: dict[str, Any]) -> dict[str, Any]:
     return part
 
 
-# 鍵の更新の書き方の誤り（DTE-14 のテストの一覧 #22〜#24a）
+# 鍵の更新の書き方の誤り
 BROKEN_UPDATE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "同じ ECU の同じ鍵に、更新の道が2つ": (
         lambda c: (
@@ -276,7 +277,7 @@ def speed_port(c: dict[str, Any]) -> dict[str, Any]:
     return port(c, "ecu_b", "VehicleSpeed")
 
 
-# 数の範囲と、受け取った値の期限の書き方の誤り（DTE-18 のテストの一覧 #23・#24）
+# 数の範囲と、受け取った値の期限の書き方の誤り
 BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "範囲の最小が最大より大きい": (
         lambda c: speed_type(c).update(range={"min": 9, "max": 8}),
@@ -331,7 +332,7 @@ def motion_port(c: dict[str, Any], ecu: str = "ecu_b") -> dict[str, Any]:
     return next(p for p in motion_ports(c, ecu) if "mode" in p)
 
 
-# 車の状態を BSW に知らせる口の書き方の誤り（DTE-38 のテストの一覧 #25）
+# 車の状態を BSW に知らせる口の書き方の誤り
 BROKEN_MODE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "ecu_a に状態の口がない": (
         lambda c: motion_ports(c, "ecu_a").remove(motion_port(c, "ecu_a")),
@@ -416,6 +417,15 @@ def test_message_limit_matches_c_code() -> None:
         assert f"#define BSWM_MOTION_{name} ({value}U)" in header
 
 
+def test_payload_limit_matches_c_code() -> None:
+    """設定で許す長さが C の配列より大きいと、RTE が配列の外に書く。"""
+    header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
+    message = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["messages"]["items"]["properties"]
+    limit = max(message["payload_bytes"]["enum"])
+    assert f"#define BSW_MAX_PAYLOAD ({limit}U)" in header
+    assert message["signals"]["items"]["properties"]["byte"]["maximum"] == limit - 1
+
+
 def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
     config["ecus"]["ecu_b"]["swcs"][0]["runnables"][0]["period_ms"] = 20
     assert "#define SMARTUNLOCK_STEP_PERIOD_MS ((uint32_t)20U)" in render(config, "ecu_b")["Rte.h"]
@@ -429,12 +439,15 @@ def test_invalid_state_from_can_becomes_unknown(config: dict[str, Any], tmp_path
     del door["io"]
     door["signal"] = "Other.door"
     code = render(reload(config, tmp_path), "ecu_b")["Rte.c"]
-    on_message = code[code.index("Rte_OnMessage(") : code.index("Rte_OnIo(")]
-    assert "Buffer_SmartUnlock_DoorInput = DOORSTATE_UNKNOWN;" in on_message
+    store = code[code.index("Store_SmartUnlock_DoorInput(uint8_t") : code.index("Rte_OnMessage(")]
+    assert "Buffer_SmartUnlock_DoorInput = DOORSTATE_UNKNOWN;" in store
+    assert "result = Store_SmartUnlock_DoorInput(payload[BYTE_OTHER_DOOR]);" in code
 
 
 def config_line(config: dict[str, Any], ecu: str, name: str) -> str:
-    return next(line for line in render(config, ecu)["Bsw_Cfg.c"].splitlines() if f'.name = "{name}"' in line)
+    """Bsw_Messages の1件分を、1行にまとめて返す。"""
+    entries = render(config, ecu)["Bsw_Cfg.c"].split("    {")
+    return next(" ".join(entry.split()) for entry in entries if f'.name = "{name}"' in entry)
 
 
 def test_only_sender_transmits(config: dict[str, Any]) -> None:
@@ -482,13 +495,13 @@ def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
     """SWR-042・SWR-043：5 km/h と 500 ms（10 ms の周期で 50 回）。値を YAML から読まずに確かめる。"""
     files = render(config, "ecu_b")
     assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)5U)" in files["Rte.h"]
-    assert ">= 50U" in files["Rte.c"]
+    assert "#define MAX_AGE_TICKS_SMART_UNLOCK_VEHICLE_SPEED (50U)" in files["Rte.c"]
     params = config["ecus"]["ecu_b"]["swcs"][0]["params"]
     next(p for p in params if p["name"] == "MOVING_SPEED_KMH")["value"] = 7
     speed_port(config)["max_age_ms"] = 300
     files = render(config, "ecu_b")
     assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)7U)" in files["Rte.h"]
-    assert ">= 30U" in files["Rte.c"]
+    assert "#define MAX_AGE_TICKS_SMART_UNLOCK_VEHICLE_SPEED (30U)" in files["Rte.c"]
 
 
 def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
@@ -498,7 +511,7 @@ def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
 
 
 def test_speed_messages_use_their_own_key(config: dict[str, Any]) -> None:
-    """DTE-38 の D2：車速の鍵を解錠用に戻すと、片方の ECU だけ鍵を替えた間に、車速が届かなくなる。"""
+    """車速には専用の鍵を使う。解錠用と同じにすると、片方の ECU だけ鍵を替えた間に、車速が届かなくなる。"""
     ids = {k["name"]: k["id"] for k in config["keys"]}
     assert ids["SPEED"] == 4
     for name in ("VehicleSpeed", "SpeedStart", "SpeedChallenge"):

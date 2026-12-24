@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "vecu-lab system configuration",
+  "title": "2つの仮想 ECU の設定（config/system.yaml）の形",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "tick_ms", "types", "keys", "messages", "ecus"],
