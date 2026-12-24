@@ -182,15 +182,42 @@ static void RunRealTime(void)
     }
 }
 
+/* OS が動き始めてから、終わりの合図まで */
+static void Run(void)
+{
+    (void)printf("ready\n");
+    (void)fflush(stdout);
+    if (Manual)
+    {
+        while (Running)
+        {
+            ReadInput();
+        }
+    }
+    else
+    {
+        RunRealTime();
+    }
+}
+
 int EcuM_Run(int argc, char *const argv[])
 {
     const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";
     int status = EXIT_FAILURE;
+    uint8_t first = 0U;
+    uint8_t second = 0U;
 
     Manual = (argc == 2) && (strcmp(argv[1], "--manual") == 0);
+    BswM_Init();
     if (Csm_Init() != E_OK)
     {
         (void)fprintf(stderr, "%s: 鍵を読めない（VECU_KEY_DIR）\n", Bsw_EcuName);
+    }
+    else if (KeyM_Init(&first, &second) != E_OK)
+    {
+        /* どのファイルを書き直すかが分かるように、番号を出す。値は出さない */
+        (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_EcuName, (unsigned int)first,
+                      (unsigned int)second);
     }
     else if (SecPdu_Init() != E_OK)
     {
@@ -200,21 +227,12 @@ int EcuM_Run(int argc, char *const argv[])
     {
         (void)fprintf(stderr, "%s: CAN の口 %s を開けない\n", Bsw_EcuName, interfaceName);
     }
+    else if (Os_Start(Run) != E_OK)
+    {
+        (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);
+    }
     else
     {
-        (void)printf("ready\n");
-        (void)fflush(stdout);
-        if (Manual)
-        {
-            while (Running)
-            {
-                ReadInput();
-            }
-        }
-        else
-        {
-            RunRealTime();
-        }
         status = EXIT_SUCCESS;
     }
     return status;

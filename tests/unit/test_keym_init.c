@@ -1,0 +1,191 @@
+/* 起動のとき、同じ値の鍵がないかの確かめの単体テスト（SWR-037）。
+ * 新しい鍵を、持っている鍵の全部と比べること（SWR-030）も、鍵が3つ要るのでここで見る */
+#include <string.h>
+
+#include "Bsw.h"
+#include "unity.h"
+
+#define KEYS (3U)
+#define MESSAGES (4U)
+#define NOT_REPORTED (0xEEU)
+
+#define MESSAGE(id, key)                                                                                     \
+    {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = true}
+
+/* 鍵の番号は、並びの番号と取り違えると分かるように、続きでない値にする。
+ * 番号 4 は2回使う。同じ鍵を2つのメッセージで使うのは誤りではない */
+static const uint8_t KeyIds[KEYS] = {4U, 7U, 9U};
+const char *const Bsw_EcuName = "test";
+const uint32_t Bsw_TickMs = 10U;
+const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, 4U),
+                                                  MESSAGE(0x101U, 4U),
+                                                  {.name = "UPDATE",
+                                                   .canId = 0x102U,
+                                                   .dataId = 0x102U,
+                                                   .keyId = 7U,
+                                                   .role = BSW_ROLE_KEY_UPDATE,
+                                                   .targetKeyId = 4U},
+                                                  MESSAGE(0x103U, 9U)};
+const uint8_t Bsw_MessageCount = MESSAGES;
+
+static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
+static uint8_t First;
+static uint8_t Second;
+
+uint32_t Os_GetTick(void)
+{
+    return 0U;
+}
+
+Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
+{
+    (void)canId;
+    (void)data;
+    (void)length;
+    TEST_FAIL_MESSAGE("起動の確かめで送った");
+    return E_NOT_OK;
+}
+
+Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
+{
+    (void)messageIndex;
+    (void)payload;
+    return E_NOT_OK;
+}
+
+void Dem_Report(const char *event, const char *source)
+{
+    (void)event;
+    (void)source;
+}
+
+Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
+{
+    (void)blockId;
+    (void)value;
+    return E_NO_DATA;
+}
+
+Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
+{
+    (void)blockId;
+    (void)value;
+    return E_OK;
+}
+
+Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
+{
+    Std_ReturnType result = E_NOT_OK;
+
+    for (uint32_t i = 0U; i < KEYS; i++)
+    {
+        if (KeyIds[i] == keyId)
+        {
+            (void)memcpy(key, Keys[i], CSM_KEY_LENGTH);
+            result = E_OK;
+        }
+    }
+    return result;
+}
+
+Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
+{
+    (void)keyId;
+    (void)key;
+    return E_NOT_OK;
+}
+
+void setUp(void)
+{
+    for (uint32_t i = 0U; i < KEYS; i++)
+    {
+        (void)memset(Keys[i], (int)(0x11U * (i + 1U)), CSM_KEY_LENGTH);
+    }
+    First = NOT_REPORTED;
+    Second = NOT_REPORTED;
+}
+
+void tearDown(void)
+{
+}
+
+static Std_ReturnType Start(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
+    return KeyM_Init(&First, &Second);
+}
+
+static void SWR037_different_keys_start(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
+    TEST_ASSERT_EQUAL_UINT8(NOT_REPORTED, First);
+    TEST_ASSERT_EQUAL_UINT8(NOT_REPORTED, Second);
+}
+
+static void SWR037_any_same_pair_stops_start(void)
+{
+    for (uint32_t i = 0U; i < KEYS; i++)
+    {
+        for (uint32_t j = i + 1U; j < KEYS; j++)
+        {
+            setUp();
+            (void)memcpy(Keys[j], Keys[i], CSM_KEY_LENGTH);
+            TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Start());
+            TEST_ASSERT_EQUAL_UINT8(KeyIds[i], First);
+            TEST_ASSERT_EQUAL_UINT8(KeyIds[j], Second);
+        }
+    }
+    setUp();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
+}
+
+/* 16 バイトの全部を見ている。1バイトでも違えば、同じ値ではない */
+static void SWR037_one_byte_difference_starts(void)
+{
+    for (uint32_t i = 0U; i < CSM_KEY_LENGTH; i++)
+    {
+        setUp();
+        (void)memcpy(Keys[1], Keys[0], CSM_KEY_LENGTH);
+        Keys[1][i] ^= 0x01U;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
+    }
+}
+
+/* 持っていない鍵どうしを「同じ」と答えない（どちらの順でも） */
+static void SWR037_unknown_key_is_not_equal(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
+    TEST_ASSERT_TRUE(Csm_AreKeysEqual(KeyIds[0], KeyIds[0]));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(KeyIds[0], 200U));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, KeyIds[0]));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, 201U));
+}
+
+/* 新しい鍵は、替える鍵のほかの、どの鍵とも違う値にする。保存を必ず失敗させ、鍵は替えずに見る */
+static void SWR030_new_key_differs_from_all_other_keys(void)
+{
+    uint8_t payload[KEYM_UPDATE_LENGTH] = {4U};
+    static const Std_ReturnType expected[KEYS] = {E_OK, E_NOT_OK, E_NOT_OK};
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    for (uint32_t i = 0U; i < KEYS; i++)
+    {
+        /* 替える鍵の今の値（0番目）は、道具が送り直したときに届くので、断らない */
+        (void)memcpy(&payload[8], Keys[i], CSM_KEY_LENGTH);
+        TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(2U, 1U, payload));
+        payload[23] ^= 0x01U;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(2U, 1U, payload));
+    }
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(SWR037_different_keys_start);
+    RUN_TEST(SWR037_any_same_pair_stops_start);
+    RUN_TEST(SWR037_one_byte_difference_starts);
+    RUN_TEST(SWR037_unknown_key_is_not_equal);
+    RUN_TEST(SWR030_new_key_differs_from_all_other_keys);
+    return UNITY_END();
+}

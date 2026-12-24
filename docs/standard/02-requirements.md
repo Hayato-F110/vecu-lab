@@ -13,12 +13,12 @@ flowchart LR
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
-    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜035"]:::main
+    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜037"]:::main
     y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
-    w6 --> t4["test_keym.c・test_nvm.c<br/>test_key_update.py"]:::ok
+    w6 --> t4["test_keym.c・test_nvm.c<br/>test_keym_init.c<br/>test_key_update.py<br/>test_update_motion.py<br/>test_same_key.py"]:::ok
     w7 --> t5["test_rte.c<br/>test_speed_sender.c<br/>test_vehicle_speed.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -34,7 +34,7 @@ flowchart LR
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
-| SYS-006 | 解錠用の鍵を、正規の道具だけが、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py` の全部 |
+| SYS-006 | 解錠用の鍵を、正規の道具だけが、停車中にだけ、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py`・`test_update_motion.py` の全部、`test_same_key.py` |
 | SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、キーの操作で解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
 
 ## ソフトウェアの要求：SWC（SWR-001〜）
@@ -125,8 +125,8 @@ flowchart TB
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
 | SWR-040 | `SpeedSender` は、200 ms ごとに、その時点（問いを頼む時点）の車速を送る。読めない・範囲外の入力が来たら、前の値でなく `UNKNOWN` を送る | SYS-007 | `SWR040_*`、`test_speed_is_sent_every_200ms`、`test_invalid_speed_input_denies_unlock` |
-| SWR-041 | `ecu_b` は、認証に通り、有効な問いへの答えである車速だけを使う（確かめ方は SWR-010〜015・020・021、`ecu_a` の側は SWR-022・023 と同じ）。問いが届かないときの記録は、1回の送信ごとに出す | SYS-005・SYS-007 | `test_speed_*`、`test_held_speed_*`、`test_unlock_frame_is_not_speed`、`test_speed_frame_is_not_unlock`、`test_missing_speed_challenge_is_reported_each_time` |
-| SWR-042 | 車速を一度も受け取っていない・最後に受け取ってから 500 ms たった（500 ms ちょうどを含む）・認証に通った範囲外の値が届いた・`UNKNOWN` が届いたときは、車速を「分からない」とする。認証の前や保存で断ったフレームでは、車速も古さも変えない。鍵を替えても、受け取り済みの車速は 500 ms まで使う | SYS-007 | `SWR042_*`、`test_unlock_needs_speed`、`test_speed_age_window_is_500ms`、`test_undefined_speed_becomes_unknown`、`test_rejected_speed_does_not_refresh_age`、`test_unsaved_speed_is_not_used`、`test_old_key_speed_is_rejected` |
+| SWR-041 | `ecu_b` は、認証に通り、有効な問いへの答えである車速だけを使う（確かめ方は SWR-010〜015・020・021、`ecu_a` の側は SWR-022・023 と同じ）。問いが届かないときの記録は、1回の送信ごとに出す | SYS-005・SYS-007 | `test_speed_*`、`test_held_speed_*`、`test_unlock_frame_is_not_speed`、`test_speed_frame_is_not_unlock`、`test_unlock_key_cannot_make_speed*`、`test_missing_speed_challenge_is_reported_each_time` |
+| SWR-042 | 車速を一度も受け取っていない・最後に受け取ってから 500 ms たった（500 ms ちょうどを含む）・認証に通った範囲外の値が届いた・`UNKNOWN` が届いたときは、車速を「分からない」とする。認証の前や保存で断ったフレームでは、車速も古さも変えない。鍵を替えても、受け取り済みの車速は 500 ms まで使う | SYS-007 | `SWR042_*`、`test_unlock_needs_speed`、`test_speed_age_window_is_500ms`、`test_undefined_speed_becomes_unknown`、`test_rejected_speed_does_not_refresh_age`、`test_unsaved_speed_is_not_used`、`test_speed_before_update_is_still_used` |
 | SWR-043 | 車速が 5 km/h 以上、または分からないときは、解錠の要求を断る。錠・状態・10秒のタイマーを変えず、理由（1 = 走行中、2 = 車速が分からない）を1回出す。断った要求は捨て、あとで停車しても解錠しない。断った要求は「要求がない」のと同じに扱い、同じ周期の残りの処理（10秒の施錠・ドアが開いた・起動のあとの施錠）をする。同じ周期に車速と解錠の要求が届いたら、新しい車速で決める | SYS-007 | `SWR043_*`、`test_denied_request_*`、`test_uses_speed_of_same_tick` |
 
 ## ソフトウェアの要求：鍵の更新（SWR-030〜）
@@ -140,7 +140,7 @@ sequenceDiagram
     participant F as 鍵のファイル
     Note over T: カウンターを保存してから、<br/>更新専用の鍵で、新しい鍵を守る
     T->>E: KeyUpdate（新しい鍵）
-    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身
+    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身<br/>→ 停車中か
     E->>F: 別名のファイルに書き、名前を置き換える
     alt 保存できた
         Note over E: 使う鍵を替え、<br/>出した問い・待っている操作を取り消す
@@ -154,14 +154,18 @@ sequenceDiagram
 
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
-| SWR-030 | ECU は、自分の更新専用の鍵で認証に通り、再送でなく、中身が決まりどおり（替える鍵の番号が正しく、残りが 0 で、新しい鍵が自分の更新専用の鍵と同じ値でない）の KeyUpdate だけで、解錠用の鍵を替える。更新専用の鍵は ECU ごとに別で、ほかの用途に使わない。断ったときは、鍵・問い・待っている操作・錠・タイマーを変えない | SYS-006 | `SWR030_*`、`test_update_attacks`、`test_update_undefined_payload`、`test_update_replay_does_not_roll_back`、`test_rejected_update_changes_nothing`、生成器の `BROKEN_UPDATE` |
+| SWR-030 | ECU は、自分の更新専用の鍵で認証に通り、再送でなく、中身が決まりどおり（替える鍵の番号が正しく、残りが 0 で、新しい鍵が、その ECU が持つ、替える対象以外のどの鍵とも違う値）の KeyUpdate だけで、解錠用の鍵を替える。更新専用の鍵は ECU ごとに別で、ほかの用途に使わない。断ったときは、鍵・問い・待っている操作・錠・タイマーを変えない | SYS-006 | `SWR030_*`、`test_update_attacks`、`test_update_undefined_payload`、`test_update_replay_does_not_roll_back`、`test_rejected_update_changes_nothing`、生成器の `BROKEN_UPDATE` |
 | SWR-031 | 新しい鍵は、保存し終えてから使い始める。保存のどの段階で止まっても、次の起動では、前の鍵か新しい鍵のどちらか一方で動く。保存の失敗が返ったら、前の鍵のまま動き、記録し、KeyStatus を返さない。ただし、名前を置き換えたあとのフォルダの確定だけが失敗したときは、次の起動で新しい鍵になりうる | SYS-006 | `SWR031_*`、`test_new_key_survives_restart`、`test_store_failure_then_retry`、`test_kill_during_update_then_retry` |
 | SWR-032 | 鍵のファイルが、ない・長さが違う・1ビットでも変わっているときは、起動しない | SYS-006 | `SWR032_*`、`test_broken_key_stops_start` |
-| SWR-033 | 鍵を替えたら、すぐに前の鍵のフレームを断る。出していた問いと待っている操作は取り消す。カウンターは 0 に戻さない。錠と 10 秒のタイマーは変えない | SYS-005・SYS-006 | `SWR033_*`、`test_old_key_frames_are_rejected`、`test_challenge_before_update_is_dead`、`test_update_keeps_counters`、`test_update_does_not_change_lock_or_timer` |
+| SWR-033 | 解錠用の鍵を替えたら、すぐに前の鍵のフレームを断る（車速の鍵は替わらないので、車速は届き続ける）。出していた問いと待っている操作は取り消す。カウンターは 0 に戻さない。錠と 10 秒のタイマーは変えない | SYS-005・SYS-006 | `SWR033_*`、`test_old_key_frames_are_rejected`、`test_challenge_before_update_is_dead`、`test_update_keeps_counters`、`test_update_does_not_change_lock_or_timer`、`test_speed_flows_between_updates` |
 | SWR-034 | 鍵を替え終えたら、受け入れた KeyUpdate のカウンターを、新しい鍵で守って返す（KeyStatus）。鍵の値は、出来事の記録・標準出力・標準エラー・KeyStatus に出さない | SYS-006 | `SWR034_*`、`test_status_proves_new_key`、`test_keys_never_appear_in_output`、`test_no_key_files_in_repository` |
-| SWR-035 | 更新の道具は、送る前にカウンターを保存し、送り直すときも新しいカウンターで作り直す。保存できない・前の値がない・壊れているときは送らない（最初の1回だけ、明示して 0 にする）。どちらかの ECU の更新専用の鍵と同じ値は送らない。KeyStatus が来るまで、同じ新しい鍵で送り直す。途中でやめるなら、別の更新を1回成功させて、届いていないフレームを無効にする（最後の文は、使う人の決まり） | SYS-006 | `test_tool_never_reuses_counter`、`test_tool_rejects_false_proof`、`test_tool_refuses_update_only_keys` |
+| SWR-035 | 更新の道具は、送る前にカウンターを保存し、送り直すときも新しいカウンターで作り直す。保存できない・前の値がない・壊れているときは送らない（最初の1回だけ、明示して 0 にする）。車速の鍵・どちらかの ECU の更新専用の鍵と同じ値は送らない。KeyStatus が来るまで、同じ新しい鍵で送り直す。途中でやめるなら、別の更新を1回成功させて、届いていないフレームを無効にする（最後の文は、使う人の決まり） | SYS-006 | `test_tool_never_reuses_counter`、`test_tool_rejects_false_proof`、`test_tool_refuses_keys_for_other_uses`、`test_resend_after_lost_status` |
+| SWR-036 | ECU は、KeyUpdate を受けた時点で SWC の最後の知らせが「走行中」（車速 5 km/h 以上）か「車速が分からない」なら、正しい KeyUpdate でも鍵を替えない。SWC は 10 ms ごとに車の状態を知らせる。受信はその周期の SWC より先なので、**使うのは前の周期の知らせ**（同じ周期に届いた車速はまだ使わない）。起動してから SWC が初めて知らせるまでは「分からない」とする。断ったときは、理由を1回だけ記録し、KeyStatus を返さず、鍵・出した問い・待っている操作・錠・タイマーを変えない。カウンターだけ進める。断った更新は捨て、停車しても替えない | SYS-006・SYS-007 | `SWR036_*`、`test_update_motion.py` の全部、生成器の `BROKEN_MODE` |
+| SWR-037 | ECU が持つ鍵のうち、どれか2つが同じ値なら、起動しない。カウンターを読む前・CAN の口を開く前に比べ、CAN には何も送らない。理由と、その2つの鍵の番号を標準エラーに出し、鍵の値は出さない | SYS-006 | `SWR037_*`、`test_same_keys_stop_start`、`test_same_keys_are_found_first`、`test_restart_after_rejected_same_key` |
 
-片方の ECU だけ替わった間は、解錠できない（`test_one_side_updated_then_recovers`）。道具がもう一度送れば直る。
+片方の ECU だけ替わった間は、解錠できない（`test_one_side_updated_then_recovers`）。停車中に、道具がもう一度送れば直る。
+
+`ecu_b` の車速は、最後の受信から 500 ms で「分からない」になる（SWR-042）。前の周期の知らせを使うので、更新は 500 ms に届いたものまで通り、510 ms から断る。解錠より1周期（10 ms）遅い。
 
 ### フレームの形
 
@@ -176,7 +180,7 @@ sequenceDiagram
 | KeyUpdateA・KeyUpdateB | 0x130・0x131 | 道具 → `ecu_a`・`ecu_b` | 替える鍵の番号（1）‖ 0（7）‖ 新しい鍵（16） | CAN ID（4）‖ data_id（2） |
 | KeyStatusA・KeyStatusB | 0x132・0x133 | `ecu_a`・`ecu_b` → 道具 | 受け入れた KeyUpdate のカウンター（8） | CAN ID（4）‖ data_id（2） |
 
-フレームの長さは「中身＋24 バイト」。KeyUpdate は 48 バイト、ほかは 32 バイト。使う鍵は、KeyUpdate が ECU ごとの更新専用の鍵（KEY_UPDATE_A・KEY_UPDATE_B）、ほかは解錠用の鍵（UNLOCK_CMD。KeyStatus は、替えたあとの新しい値）。
+フレームの長さは「中身＋24 バイト」。KeyUpdate は 48 バイト、ほかは 32 バイト。使う鍵は、KeyUpdate が ECU ごとの更新専用の鍵（KEY_UPDATE_A・KEY_UPDATE_B）、車速の3つ（SpeedStart・SpeedChallenge・VehicleSpeed）が車速専用の鍵（SPEED。CAN からは替えられない）、ほかは解錠用の鍵（UNLOCK_CMD。KeyStatus は、替えたあとの新しい値）。
 
 UnlockCmd と VehicleSpeed の残りの 7 バイトは、送り手が 0 にする。受け手は確かめない（作れるのは鍵を持つ送り手だけ）。
 

@@ -1,6 +1,8 @@
 /* 小さな周期スケジューラ。1 tick ごとに呼ばれ、周期の来た Runnable を表の順に動かす。
- * 時計は持たない（だれが tick を進めるかは EcuM が決める）ので、試験で10秒を待たずに進められる。 */
-#include "Bsw.h"
+ * 時計は、だれが進めるかを EcuM が決めるので、試験で10秒を待たずに進められる。
+ * Runnable の動かし方（Os_RunTask）と始め方（Os_Start）だけが、OS の版ごとに違う：
+ *   自作の版 bsw/os/OsOwn.c、FreeRTOS の版 bsw/os_freertos/OsFreeRtos.c */
+#include "Os_Port.h"
 
 static uint32_t Tick = 0U;
 
@@ -20,7 +22,7 @@ void Os_RunTick(void)
     {
         if ((Tick % Os_Tasks[i].periodTicks) == 0U)
         {
-            Os_Tasks[i].entry();
+            Os_RunTask(i);
         }
     }
 }

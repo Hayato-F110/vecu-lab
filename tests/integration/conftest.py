@@ -11,6 +11,7 @@ import signal
 import struct
 import subprocess
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -72,8 +73,9 @@ def key_record(key: bytes) -> bytes:
 class Ecu:
     """1つの仮想 ECU のプロセス。manual なら、tick を進めた分だけ時間が進む。"""
 
-    def __init__(self, name: str, env: dict[str, str], *, manual: bool = True) -> None:
+    def __init__(self, name: str, env: dict[str, str], bench: "Bench", *, manual: bool = True) -> None:
         self.name = name
+        self.bench = bench
         self.now = 0  # 進めた tick の数
         self.io: dict[str, int] = {}
         self.io_log: list[tuple[str, int]] = []
@@ -134,17 +136,37 @@ class Ecu:
     def wait_for(self, prefix: str, timeout: float = 20.0) -> str:
         """prefix で始まる行が来るまで読む。途中の io・event の行は覚える。"""
         while True:
-            line = self._lines.get(timeout=timeout)
+            try:
+                line = self._lines.get(timeout=timeout)
+            except queue.Empty:
+                raise TimeoutError(
+                    f"{self.name}：「{prefix}」が {timeout} 秒来なかった。{self.bench.history(self)}"
+                ) from None
             if line is None:
                 raise RuntimeError(f"{self.name} が終わった：{self.errors()}")
-            words = line.split()
-            if words[0] == "io":
-                self.io[words[1]] = int(words[2])
-                self.io_log.append((words[1], int(words[2])))
-            elif words[0] == "event":
-                self.event_log.append((words[1], words[2]))
+            self._remember(line)
             if line.startswith(prefix):
                 return line
+
+    def _remember(self, line: str) -> None:
+        words = line.split()
+        if words[0] == "io":
+            self.io[words[1]] = int(words[2])
+            self.io_log.append((words[1], int(words[2])))
+        elif words[0] == "event":
+            self.event_log.append((words[1], words[2]))
+
+    def history(self) -> str:
+        """今までの出来事の件数と、断った理由。まだ読んでいない行も読む。"""
+        while not self._lines.empty():
+            line = self._lines.get()
+            if line is None:
+                self._lines.put(None)  # 終わった印は、次に待つ人のために戻す
+                break
+            self._remember(line)
+        counts = Counter(self.event_log).items()
+        events = "、".join(f"{event} {source} {n}回" for (event, source), n in counts)
+        return f"{self.name} の出来事：{events or 'なし'}／断った理由：{self.denials}"
 
     def send(self, line: str) -> None:
         assert self.process.stdin is not None
@@ -178,14 +200,17 @@ class Ecu:
 class Bench:
     """試験台：CAN のバス1本、鍵、不揮発メモリーの置き場所、攻撃者の口。"""
 
-    def __init__(self, channel: str, work: Path) -> None:
+    def __init__(self, channel: str, work: Path, *, realtime: bool = False) -> None:
         self.channel = channel
+        self.realtime = realtime  # テストに realtime の印があるか
         self.key = secrets.token_bytes(16)
+        self.speed_key = secrets.token_bytes(16)
         self.keys = work / "keys"
         self.keys.mkdir()
         self.update_keys = {name: secrets.token_bytes(16) for name in UPDATE_KEY_NAMES}
         for name, update_key in self.update_keys.items():
             self.key_file(name).write_bytes(key_record(self.key))
+            self.key_file(name, "SPEED").write_bytes(key_record(self.speed_key))
             self.key_file(name, UPDATE_KEY_NAMES[name]).write_bytes(key_record(update_key))
         self.nvm = {name: work / f"nvm_{name}" for name in ("ecu_a", "ecu_b")}
         for path in self.nvm.values():
@@ -198,16 +223,33 @@ class Bench:
     def key_file(self, ecu: str, key_name: str = "UNLOCK_CMD") -> Path:
         return self.keys / f"key_{ecu}_{KEY_IDS[key_name]}.bin"
 
-    def start(self, name: str, *, manual: bool = True) -> Ecu:
-        env = {
+    def key_for(self, message: str) -> bytes:
+        """そのメッセージを守る鍵の、今の値。"""
+        update = {key_name: self.update_keys[ecu] for ecu, key_name in UPDATE_KEY_NAMES.items()}
+        return {"UNLOCK_CMD": self.key, "SPEED": self.speed_key, **update}[MESSAGES[message]["key"]]
+
+    def env(self, name: str) -> dict[str, str]:
+        """ECU を動かすときの環境変数。"""
+        return {
             **os.environ,
             "VECU_KEY_DIR": str(self.keys),
             "VECU_NVM_DIR": str(self.nvm[name]),
             "VECU_CAN_IF": self.channel,
         }
-        ecu = Ecu(name, env, manual=manual)
+
+    def start(self, name: str, *, manual: bool = True) -> Ecu:
+        assert manual or self.realtime, "本当の時計で動かすテストには、@pytest.mark.realtime を付ける"
+        ecu = Ecu(name, self.env(name), self, manual=manual)
         self._ecus.append(ecu)
         return ecu
+
+    def history(self, waiting: Ecu) -> str:
+        """全部の ECU の記録。待っている相手でないほうが、先にあきらめていることがある。
+
+        waiting は、起動の途中だと、まだ _ecus に入っていない。
+        """
+        others = [ecu for ecu in self._ecus if ecu is not waiting]
+        return "。".join(ecu.history() for ecu in [waiting, *others])
 
     def inject(
         self, data: bytes, message: str = "UnlockCmd", *, fd: bool = True, extended: bool = False
@@ -260,26 +302,43 @@ class Bench:
 
     def speed_start_frame(self) -> bytes:
         self.speed_counter += 1
-        return protect(self.key, self.speed_counter, START_PAYLOAD, message="SpeedStart")
+        return protect(self.speed_key, self.speed_counter, START_PAYLOAD, message="SpeedStart")
 
     def request_speed_challenge(self, door: Ecu) -> bytes:
         """正規の手順で、ecu_b に車速の問いを出させ、その値を返す。"""
         self.sent()
         self.inject(self.speed_start_frame(), "SpeedStart")
         door.tick()
-        return unprotect(self.key, self.capture("SpeedChallenge"), "SpeedChallenge")[1]
+        return unprotect(self.speed_key, self.capture("SpeedChallenge"), "SpeedChallenge")[1]
 
     def speed_frame(self, challenge: bytes, kmh: int) -> bytes:
         """問いに答える、正規の車速のフレーム。"""
         self.speed_counter += 1
         payload = bytes([kmh]) + bytes(7)
-        return protect(self.key, self.speed_counter, payload, message="VehicleSpeed", challenge=challenge)
+        return protect(
+            self.speed_key, self.speed_counter, payload, message="VehicleSpeed", challenge=challenge
+        )
 
     def send_speed(self, door: Ecu, kmh: int = 0) -> bytes:
         """正規の手順で車速を送り、そのフレームを返す。1周期進む。車速が届くのは、次の周期。"""
         frame = self.speed_frame(self.request_speed_challenge(door), kmh)
         self.inject(frame, "VehicleSpeed")
         return frame
+
+    def set_speed(self, ecu: Ecu, kmh: int | str = 0) -> None:
+        """ecu に車速を知らせる。次の周期に届く鍵の更新から、この車速で決まる（SWR-036）。
+
+        ecu_a は入力から、ecu_b は CAN から車速を知る。ecu_b には、ecu_a が動いていれば
+        ecu_a が送り、いなければ試験が送る（両方が送ると、カウンターが食い違う）。ecu_b は2周期進む。
+        """
+        ecu_a = next((e for e in self._ecus if e.name == "ecu_a" and e.process.poll() is None), None)
+        if ecu.name == "ecu_a":
+            ecu.send(f"set vehicle_speed {kmh}")
+        elif ecu_a is not None:
+            share_speed(ecu_a, ecu, kmh)
+        else:
+            self.send_speed(ecu, int(kmh))
+        ecu.tick()
 
     def request_challenge(self, door: Ecu, speed: int | None = 0) -> bytes:
         """正規の手順で ecu_b に問いを出させ、その値を返す。先に車速を送る（None なら送らない）。
@@ -313,12 +372,12 @@ class Bench:
 
 
 @pytest.fixture
-def bench(tmp_path: Path) -> Iterator[Bench]:
+def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
     channel = f"vc{secrets.token_hex(4)}"
     ip = ["ip", "link"]
     subprocess.run([*ip, "add", channel, "mtu", "72", "type", "vcan"], check=True)
     subprocess.run([*ip, "set", channel, "up"], check=True)
-    bench = Bench(channel, tmp_path)
+    bench = Bench(channel, tmp_path, realtime=request.node.get_closest_marker("realtime") is not None)
     yield bench
     try:
         bench.close()

@@ -35,6 +35,7 @@ flowchart LR
 | cppcheck の MISRA の追加機能 | MISRA C:2012 の一部 | `tools/check.sh` |
 | `tools/fuzz.sh`（libFuzzer。でたらめな入力を大量に入れる） | **人が思いつかなかった入力**での異常終了と、守りの決まりの違反 | 短い版は `tools/check.sh`（種と件数が固定で、毎回同じ結果）。長い版は、受信の処理を変えたとき |
 | `audit.yml`（OSV・Trivy・`uv audit`） | 使っている部品に、**あとから公開された脆弱性** | 毎週と PR のとき。マージの条件にはしない |
+| `versions.yml` | git から取る部品（wolfSSL・Unity・FreeRTOS）の**新しい版** | 毎週。PR では動かない |
 | `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき |
 | `tools/coverage.sh`（gcovr） | **テストが一度も通っていない行と分岐** | テストを足したとき。CI では毎回、実行の画面の「Summary」に出る |
 
@@ -62,8 +63,9 @@ flowchart LR
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/csm`・`bsw/os`）。
+**適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/bswm`・`bsw/csm`・`bsw/os`・`bsw/os_freertos`）。
 `bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）、テストは範囲の外とし、cppcheck の一般の検査だけをかける。
+`bsw/os_freertos` は、自分で書いた所だけを見る。FreeRTOS の中身は、直せない外の部品なので見ない（自分の誤りが、大量の指摘に埋もれないように）。
 
 無料の cppcheck が見るのは、ルールの一部だけ。**通っても「MISRA C に適合」とは言えない**。ルールの本文は自由に配れないので、このリポジトリには番号と、自分の言葉の説明だけを書く。
 
@@ -74,6 +76,8 @@ flowchart LR
 | DEV-001 | 8.11（外から見える配列に長さを書く） | `bsw/include/Bsw.h` の設定の配列 | 長さは ECU ごとに違い、生成した側が決める | 長さの変数（`Bsw_MessageCount` など）を一緒に生成し、使う側は必ずそれで止まる |
 | DEV-002 | 8.7（1つのファイルでしか使わないものを外に見せない） | BSW の口 | 呼ぶ側の `bsw/platform` が検査の範囲の外にあり、使われていないように見える | なし（検査の範囲の都合） |
 | DEV-003 | 8.9（1つの関数でしか使わない変数は、関数の中に置く） | `SmartUnlock.c` の `Fault` | 単体テストが、テストごとに状態を戻すため | `static` で、ほかのファイルからは見えない |
+| DEV-004 | 11.5（`void *` を、ほかの型のポインターに変えない） | `OsFreeRtos.c` の `RunnableLoop` | タスクに渡す値の型を、FreeRTOS が `void *` と決めている | 渡すのは `Os_Start` だけで、いつも `uint8_t` の配列の要素 |
+| DEV-005 | 21.5（`signal.h` を使わない） | `OsFreeRtos.c` | FreeRTOS の Linux 版が、時計にシグナルを使う。中断した読み書きを続ける設定を足すのに要る | 自分では、シグナルの処理を書かない。設定を1つ足すだけ |
 
 逸脱を足すときは、[config/misra-suppressions.txt](../../config/misra-suppressions.txt) か、その行のコメントに ID を書き、この表に足す。
 

@@ -61,7 +61,7 @@ def test_too_long_nvm_path_stops_start(bench: Bench) -> None:
     bench.start("ecu_b").tick()
 
 
-@pytest.mark.parametrize("manual", [True, False])
+@pytest.mark.parametrize("manual", [True, pytest.param(False, marks=pytest.mark.realtime)])
 def test_closed_input_stops_ecu(bench: Bench, manual: bool) -> None:
     """入力が閉じたら（つないでいた相手が終わったら）、回り続けずに正常に終わる。"""
     ecu = bench.start("ecu_b", manual=manual)

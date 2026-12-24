@@ -30,5 +30,6 @@
 | bsw/platform/EcuM.c | RunRealTime | `if ((poll(&input, 1U, wait) > 0) && (input.revents != 0))` | 分岐 1/4 | 通らなくてよい | `poll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
 | bsw/platform/EcuM.c | EcuM_Run | `const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
 | bsw/platform/EcuM.c | EcuM_Run | `Manual = (argc == 2) && (strcmp(argv[1], "--manual") == 0);` | 分岐 1/4 | 通らなくてよい | 知らない引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
+| bsw/platform/EcuM.c | EcuM_Run | `else if (Os_Start(Run) != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜2個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
 | bsw/platform/NvM.c | CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
 | bsw/platform/NvM.c | Replace | `if (MakePath(path, variable, kind, id, ".bin") && MakePath(temporary, variable, kind, id, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
