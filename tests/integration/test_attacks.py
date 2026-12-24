@@ -139,7 +139,10 @@ def test_authenticated_but_undefined_value(bench: Bench, door: Ecu) -> None:
     assert_still_accepts_valid(bench, door)
 
 
-@pytest.mark.parametrize("content", [b"", bytes(16), bytes(17)])
+OLD_FORMAT = (7).to_bytes(8, "little") + bytes([0xF8]) + b"\xff" * 7  # 欄が1つだけの、前の版の形
+
+
+@pytest.mark.parametrize("content", [b"", OLD_FORMAT, bytes(17), bytes(4096 + 16)])
 def test_broken_counter_file_stops_start(bench: Bench, content: bytes) -> None:
     """TS-005・SWR-013：保存したカウンターが壊れていたら、0 から始めずに起動をやめる。"""
     (bench.nvm["ecu_b"] / f"counter_ecu_b_{UNLOCK_CMD['data_id']}.bin").write_bytes(content)

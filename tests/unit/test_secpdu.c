@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "nvm_inline.h"
 #include "unity.h"
 
 #define TX (0U)
@@ -40,6 +41,7 @@ static Std_ReturnType ReadResult[2];
 static uint64_t ReadValue[2];
 static Std_ReturnType WriteResult;
 static uint64_t LastWritten;
+static uint64_t Reserved; /* 送り手の予約（保存した値のうち、いちばん大きいもの） */
 static uint32_t Writes;
 static Std_ReturnType KeyResult = E_OK;
 
@@ -52,6 +54,11 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     SentLength = length;
     Transmits++;
     return E_OK;
+}
+
+void Rte_OnMessageLost(uint8_t messageIndex)
+{
+    (void)messageIndex;
 }
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
@@ -91,6 +98,7 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
     if (WriteResult == E_OK)
     {
         LastWritten = value;
+        Reserved = (value > Reserved) ? value : Reserved;
     }
     return WriteResult;
 }
@@ -140,6 +148,7 @@ void setUp(void)
     ReadValue[1] = 0U;
     WriteResult = E_OK;
     LastWritten = 0U;
+    Reserved = 0U;
     Writes = 0U;
     Restart();
 }
@@ -258,6 +267,7 @@ static void SWR013_does_not_receive_before_start(void)
 static void SWR014_does_not_send_unknown_or_receive_only_message(void)
 {
     const uint8_t wrong[] = {RX, 2U, UINT8_MAX};
+    const uint32_t before = Writes;
 
     for (uint32_t i = 0U; i < sizeof(wrong); i++)
     {
@@ -265,7 +275,7 @@ static void SWR014_does_not_send_unknown_or_receive_only_message(void)
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Send(wrong[i], UnlockPayload, NULL));
     }
     TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
-    TEST_ASSERT_EQUAL_UINT32(0U, Writes);
+    TEST_ASSERT_EQUAL_UINT32(before, Writes);
     Send();
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
 }
@@ -309,41 +319,61 @@ static void SWR010_does_not_send_when_encryption_fails(void)
 static void SWR014_sender_never_reuses_counter_after_restart(void)
 {
     Send();
-    TEST_ASSERT_EQUAL_UINT64(1024U, LastWritten); /* 送る前に、先の分まで保存している */
+    TEST_ASSERT_EQUAL_UINT64(1024U, Reserved); /* 送る前に、先の分まで保存している */
     ReadResult[0] = E_OK;
-    ReadValue[0] = LastWritten;
+    ReadValue[0] = Reserved;
     Restart();
     Send();
     TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[6]); /* 1025 = 0x0401 */
     TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[7]);
 }
 
-static void SWR014_reserves_again_when_range_is_used_up(void)
+/* 残りが半分になったら、使い切る前に次を予約する */
+static void SWR014_reserves_again_when_half_is_used(void)
 {
+    const uint32_t before = Writes;
+
+    for (uint32_t i = 0U; i < 512U; i++)
+    {
+        Send();
+    }
+    TEST_ASSERT_EQUAL_UINT32(before, Writes);
+    Send();
+    TEST_ASSERT_EQUAL_UINT32(before + 1U, Writes);
+    TEST_ASSERT_EQUAL_UINT64(1536U, Reserved);
+}
+
+static void SWR014_does_not_send_beyond_failed_reservation(void)
+{
+    WriteResult = E_NOT_OK;
     for (uint32_t i = 0U; i < 1024U; i++)
     {
         Send();
     }
-    TEST_ASSERT_EQUAL_UINT32(1U, Writes);
-    Send();
-    TEST_ASSERT_EQUAL_UINT32(2U, Writes);
-    TEST_ASSERT_EQUAL_UINT64(2048U, LastWritten);
-}
-
-static void SWR014_does_not_send_when_reservation_fails(void)
-{
-    WriteResult = E_NOT_OK;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
-    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+    TEST_ASSERT_EQUAL_UINT32(1024U, Transmits);
+    TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED", LastEvent);
 }
 
+/* 予約の計算が一周すると、小さな値を保存し、再起動のあとに同じ値を使う。保存も書き換えない */
 static void SWR014_does_not_send_when_counter_is_exhausted(void)
 {
-    ReadResult[0] = E_OK;
-    ReadValue[0] = UINT64_MAX - 10U;
-    Restart();
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
-    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+    static const uint64_t values[] = {UINT64_MAX - 1023U, UINT64_MAX - 10U, UINT64_MAX};
+
+    for (uint32_t i = 0U; i < (sizeof(values) / sizeof(values[0])); i++)
+    {
+        uint32_t before;
+
+        ReadResult[0] = E_OK;
+        ReadValue[0] = values[i];
+        Restart();
+        before = Writes;
+        LastEvent = "";
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
+        TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+        TEST_ASSERT_EQUAL_UINT32(before, Writes);
+        TEST_ASSERT_EQUAL_STRING("COUNTER_EXHAUSTED", LastEvent);
+    }
 }
 
 static void SWR015_wrong_lengths_are_rejected(void)
@@ -383,8 +413,8 @@ int main(void)
     RUN_TEST(SWR010_unknown_key_is_never_used);
     RUN_TEST(SWR010_does_not_send_when_encryption_fails);
     RUN_TEST(SWR014_sender_never_reuses_counter_after_restart);
-    RUN_TEST(SWR014_reserves_again_when_range_is_used_up);
-    RUN_TEST(SWR014_does_not_send_when_reservation_fails);
+    RUN_TEST(SWR014_reserves_again_when_half_is_used);
+    RUN_TEST(SWR014_does_not_send_beyond_failed_reservation);
     RUN_TEST(SWR014_does_not_send_when_counter_is_exhausted);
     RUN_TEST(SWR015_wrong_lengths_are_rejected);
     RUN_TEST(SWR015_other_can_id_is_ignored);
