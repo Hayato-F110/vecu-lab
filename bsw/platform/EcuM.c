@@ -18,8 +18,8 @@
 #define NS_PER_S (1000000000L)
 
 #define DECIMAL (10)
-/* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。sscanf の %32s と同じ数
- */
+/* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。
+ * sscanf の %32s と同じ数 */
 #define WORD_LENGTH (32U)
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
 #define ARGC_WITH_OPTION (2)
@@ -270,7 +270,7 @@ static bool Prepare(void)
     if (Csm_Init() != E_OK)
     {
         /* 直す場所は、環境変数の示すフォルダ */
-        (void)fprintf(stderr, "%s: 鍵を読めない（VECU_KEY_DIR）\n", Bsw_EcuName);
+        (void)fprintf(stderr, "%s: 鍵を読めない（" NVM_KEY_FOLDER "）\n", Bsw_EcuName);
     }
     else if (KeyM_Init(&first, &second) != E_OK)
     {
@@ -281,7 +281,7 @@ static bool Prepare(void)
     else if (SecPdu_Init() != E_OK)
     {
         /* 同上 */
-        (void)fprintf(stderr, "%s: カウンターを読めない（VECU_NVM_DIR）\n", Bsw_EcuName);
+        (void)fprintf(stderr, "%s: カウンターを読めない（" NVM_FOLDER "）\n", Bsw_EcuName);
     }
     else if (CanIf_Init(interfaceName) != E_OK)
     {

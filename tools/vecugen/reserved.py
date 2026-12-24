@@ -33,19 +33,20 @@ BSW_NAMES = frozenset(
     CHALLENGE_LENGTH Challenge_GetValid Challenge_Init Challenge_MainFunction Challenge_OnArrival
     Challenge_OnChallenge Challenge_OnLost Challenge_OnStart Challenge_Request Challenge_Use
     Crypto_Decrypt Crypto_Encrypt Crypto_Random
-    CSM_KEY_LENGTH CSM_NONCE_LENGTH Csm_AeadDecrypt Csm_AeadEncrypt Csm_AeadInput Csm_AreKeysEqual Csm_Init
+    CSM_KEY_LENGTH CSM_NONCE_LENGTH Csm_AeadDecrypt Csm_AeadEncrypt Csm_AeadInput Csm_AeadOutput
+    Csm_AreKeysEqual Csm_Init
     Csm_IsKeyEqual Csm_KeyUpdate Csm_RandomGenerate
     Dem_Report
     E_NOT_OK E_NO_DATA E_OK
     EcuM_Run
     IoHwAb_Write
     KEYM_STATUS_LENGTH KEYM_UPDATE_LENGTH KeyM_Init KeyM_OnArrival KeyM_OnUpdate
-    NVM_BUSY NVM_DONE NVM_FAILED NvM_GetStatus NvM_ReadCounter NvM_ReadKey NvM_RequestCounter NvM_Start
-    NvM_Status NvM_Stop NvM_WriteCounter NvM_WriteKey
+    NVM_BUSY NVM_DONE NVM_FAILED NVM_FOLDER NVM_KEY_FOLDER NvM_GetStatus NvM_ReadCounter NvM_ReadKey
+    NvM_RequestCounter NvM_Start NvM_Status NvM_Stop NvM_WriteCounter NvM_WriteKey
     OS_MAX_TASKS Os_AdvanceTick Os_GetTick Os_RunTick Os_Start Os_TaskConfig Os_TaskCount Os_Tasks
     Rte_OnIo Rte_OnMessage Rte_OnMessageLost
     SECPDU_COUNTER_LENGTH SECPDU_MAX_FRAME SECPDU_OVERHEAD SECPDU_TAG_LENGTH SecPdu_DropHeld SecPdu_Init
     SecPdu_MainFunction SecPdu_RxIndication SecPdu_Send SecPdu_Transmit
-    STD_TYPES_H Std_ReturnType
+    BITS_PER_BYTE BYTE_MASK STD_TYPES_H Std_ReturnType
     """.split()
 )

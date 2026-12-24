@@ -68,7 +68,9 @@ static void Wait(DoorState_t door)
     }
 }
 
-/* 車速から車の状態を決める。解錠と、BSW への知らせ（SWR-036）が、同じ決め方を使う */
+/* 車速から車の状態を決める。解錠と、BSW への知らせ（SWR-036）が、同じ決め方を使う。
+ * ecu_a の SpeedSender_ReportMotion も同じ決め方。別の ECU の SWC なので、部品を共用しない。
+ * 決め方を変えるときは、両方を直す */
 static VehicleMotion_t ToMotion(VehicleSpeed_t speed)
 {
     VehicleMotion_t motion = VEHICLEMOTION_STOPPED;

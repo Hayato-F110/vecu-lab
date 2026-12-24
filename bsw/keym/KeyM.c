@@ -75,6 +75,8 @@ static void SendStatus(uint8_t statusIndex, uint64_t counter)
     uint8_t status[KEYM_STATUS_LENGTH];
     uint64_t rest = counter;
 
+    /* 大きい桁から並べる。SecPdu_PutBigEndian と同じ書き方だが、寄せない。
+     * あちらはフレームの並び、こちらは更新の道具と決めた中身の並びで、片方だけ変えることがある */
     for (uint32_t i = KEYM_STATUS_LENGTH; i > 0U; i--)
     {
         status[i - 1U] = (uint8_t)(rest & BYTE_MASK);

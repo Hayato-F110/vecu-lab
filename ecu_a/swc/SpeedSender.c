@@ -18,7 +18,8 @@ void SpeedSender_Step(void)
     (void)Rte_Write_SpeedSender_SpeedOutput(speed);
 }
 
-/* 車速の送信（200 ms ごと）と分けるのは、走り出したことを早く知らせるため */
+/* 車速の送信（200 ms ごと）と分けるのは、走り出したことを早く知らせるため。
+ * 決め方は、ecu_b の SmartUnlock.c の ToMotion と同じにする。変えるときは、両方を直す */
 void SpeedSender_ReportMotion(void)
 {
     VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;

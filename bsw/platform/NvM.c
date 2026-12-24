@@ -14,8 +14,6 @@
 #include "Bsw.h"
 
 #define PATH_LENGTH (512U)
-#define NVM_FOLDER "VECU_NVM_DIR"
-#define KEY_FOLDER "VECU_KEY_DIR"
 /* 値と、その反転を続けて書く（壊れたことに気づくため） */
 #define INVERTED_AT (sizeof(uint64_t))
 #define RECORD_LENGTH (2U * sizeof(uint64_t))
@@ -148,7 +146,8 @@ static Std_ReturnType Replace(const FileName *name, const uint8_t *record, size_
             }
             else
             {
-                /* 途中で失敗した。前のファイルは、そのまま残っている */
+                /* 名前を替える前の失敗なら、前のファイルが残っている。フォルダを書き込めなかっただけなら、
+                 * もう新しいファイルに替わっていて、次の起動では新しい値になりうる */
             }
         }
         else
@@ -420,7 +419,7 @@ void NvM_Stop(void)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
-    const FileName name = {.variable = KEY_FOLDER, .kind = "key", .id = keyId};
+    const FileName name = {.variable = NVM_KEY_FOLDER, .kind = "key", .id = keyId};
     char path[PATH_LENGTH];
     uint8_t record[KEY_RECORD_LENGTH] = {0};
     Std_ReturnType result = E_NOT_OK;
@@ -453,7 +452,7 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
-    const FileName name = {.variable = KEY_FOLDER, .kind = "key", .id = keyId};
+    const FileName name = {.variable = NVM_KEY_FOLDER, .kind = "key", .id = keyId};
     uint8_t record[KEY_RECORD_LENGTH];
     Std_ReturnType result;
 

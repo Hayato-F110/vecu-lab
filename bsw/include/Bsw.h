@@ -155,6 +155,10 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */
+/* 置き場所のフォルダを示す、環境変数の名前 */
+#define NVM_FOLDER "VECU_NVM_DIR"
+#define NVM_KEY_FOLDER "VECU_KEY_DIR"
+
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value); /* 工場出荷の状態（なし）は E_NO_DATA */
 /* 終わるまで待つ保存。起動のときに使う。ファイルがなければ作る */
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value);

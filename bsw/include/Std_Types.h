@@ -1,4 +1,4 @@
-/* 全層で使う戻り値の型 */
+/* 全層で使う戻り値の型と、1バイトを扱う定数 */
 #ifndef STD_TYPES_H
 #define STD_TYPES_H
 
