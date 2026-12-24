@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "nvm_inline.h"
 #include "unity.h"
 
 #define UNLOCK_KEY (1U)

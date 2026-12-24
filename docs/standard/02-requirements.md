@@ -12,7 +12,7 @@ flowchart LR
     y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005"]:::main
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
-    y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022"]:::main
+    y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022・024"]:::main
     y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜037"]:::main
     y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
@@ -87,13 +87,16 @@ stateDiagram-v2
 
 受け手は、次の順に確かめる。カウンターを進めるのは、認証と保存のあと。
 
+**届いた時点で決めること**と、**保存できたあとで決めること**を分ける。届いた時点：長さ・新しさ・問い・認証と、`ecu_a` の「問いが 200 ms の間に届いたか」。保存できたあと：値の範囲と、SWC へ渡すこと。鍵の更新の「停車中か」は、両方で見る。
+
 ```mermaid
 flowchart TB
     f["届いたフレーム"] --> g1["① 長さ：決めた長さか"]:::main -->|合う| g2["② 新しさ：番号が前より大きいか<br/>解錠の要求と車速は、<br/>有効な問いもあるか<br/>（比べるだけ）"]:::main
-    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求と車速は、<br/>問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか"]:::main
-    g4 -->|できた| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ、<br/>鍵の更新は KeyM へ）"]:::ok
+    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求と車速は、<br/>問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか<br/>（裏で進め、周期は<br/>止めない）"]:::main
+    g4 -->|"200 ms 未満でできた<br/>（届いた順に渡す）"| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ、<br/>鍵の更新は KeyM へ）"]:::ok
     g1 & g2 & g3 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
     g4 -->|断る| n3["錠・タイマー・カウンターは<br/>変えず、理由を記録<br/>（問いは使い終わり）"]:::ng
+    g4 -->|"できたが 200 ms 以上<br/>・待つ間に鍵が替わった"| n2
     g5 -->|断る| n2["錠とタイマーは変えず<br/>理由を記録<br/>（カウンターは進み、<br/>問いは使い終わり）"]:::ng
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -105,9 +108,9 @@ flowchart TB
 | --- | --- | --- | --- |
 | SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
 | SWR-011 | フレームのどの1ビットが変わっても断る | SYS-005 | `SWR011_*`、`test_tampering` |
-| SWR-012 | 最後に受け入れたカウンター以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
-| SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。保存できない・壊れている・読めない・保存先のフォルダがない・設定（メッセージの数）が上限を超えるときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`、`test_too_long_nvm_path_stops_start`、`test_message_limit.c` |
-| SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う場合を含む） | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
+| SWR-012 | 最後に受け入れたカウンター（保存を待っている分を含む）以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
+| SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。値は2つの欄に交互に書き、途中で止まっても、前の値か新しい値のどちらかを読む。読むときは、壊れていない欄の大きいほうを使う。鍵の更新のカウンターは、両方の欄に書いてから渡す。保存できない・両方の欄が壊れている・読めない・保存先のフォルダがない・設定（メッセージの数）が上限を超えるときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`、`test_too_long_nvm_path_stops_start`、`test_message_limit.c` |
+| SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う・保存した欄の片方が壊れる場合を含む）。使う範囲は、起動のときと、残りが半分になったときに、先に両方の欄へ保存しておく。保存した範囲を使い切ったら送らない | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
 | SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart・SpeedStart）は、中身が全部 0 でなければ断り、問いを出さない。鍵の更新の中身は SWR-030 | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value`、`test_unknown_line_is_reported_and_ignored`（模擬の入力） |
 | SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` |
 | SWR-017 | 廃止（DTE-14）。SWR-032 に替えた | — | — |
@@ -117,6 +120,7 @@ flowchart TB
 | SWR-021 | `ecu_b` は、有効な問いがあり、その問いを認証の計算に含めた要求（解錠の要求と車速）だけを受け入れる。問いは、送ってから 200 ms の間だけ有効で（200 ms ちょうどは無効）、認証に通った要求1回で使い終わる（保存や値の範囲で断ったときも）。認証に通る前に断った要求では、問いを変えない。電源を入れ直すと無効になる | SYS-005 | `SWR021_*`、`test_held_frame_*`、`test_old_response_is_rejected_under_new_challenge`、`test_command_without_challenge`、`test_challenge_window_is_200ms` |
 | SWR-022 | `ecu_a` は、自分のキー操作・車速の送信から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` |
 | SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作（車速は、その回の送信）をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` |
+| SWR-024 | カウンターの保存を待つ間も、周期を止めない。認証に通ったフレームは保存できるまで渡さずに持ち、**届いた順に**渡す。持つのはメッセージごとに1つで、待つ間に届いた次のフレームは捨て、1回だけ `NVM_BUSY` を記録する。届いてから 200 ms 以上たって保存できたときは、カウンターだけを進め、渡さずに `NVM_LATE` を記録する | SYS-001・SYS-002・SYS-005 | `SWR024_*`、`test_slow_save.py` の全部 |
 
 ## ソフトウェアの要求：車速（SWR-040〜）
 
@@ -126,7 +130,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | SWR-040 | `SpeedSender` は、200 ms ごとに、その時点（問いを頼む時点）の車速を送る。読めない・範囲外の入力が来たら、前の値でなく `UNKNOWN` を送る | SYS-007 | `SWR040_*`、`test_speed_is_sent_every_200ms`、`test_invalid_speed_input_denies_unlock` |
 | SWR-041 | `ecu_b` は、認証に通り、有効な問いへの答えである車速だけを使う（確かめ方は SWR-010〜015・020・021、`ecu_a` の側は SWR-022・023 と同じ）。問いが届かないときの記録は、1回の送信ごとに出す | SYS-005・SYS-007 | `test_speed_*`、`test_held_speed_*`、`test_unlock_frame_is_not_speed`、`test_speed_frame_is_not_unlock`、`test_unlock_key_cannot_make_speed*`、`test_missing_speed_challenge_is_reported_each_time` |
-| SWR-042 | 車速を一度も受け取っていない・最後に受け取ってから 500 ms たった（500 ms ちょうどを含む）・認証に通った範囲外の値が届いた・`UNKNOWN` が届いたときは、車速を「分からない」とする。認証の前や保存で断ったフレームでは、車速も古さも変えない。鍵を替えても、受け取り済みの車速は 500 ms まで使う | SYS-007 | `SWR042_*`、`test_unlock_needs_speed`、`test_speed_age_window_is_500ms`、`test_undefined_speed_becomes_unknown`、`test_rejected_speed_does_not_refresh_age`、`test_unsaved_speed_is_not_used`、`test_speed_before_update_is_still_used` |
+| SWR-042 | 車速を一度も受け取っていない・最後に受け取ってから 500 ms たった（500 ms ちょうどを含む）・認証に通った範囲外の値が届いた・`UNKNOWN` が届いたときは、車速を「分からない」とする。500 ms は、SWC に渡したときから数える（保存を待つ時間は、SWR-024 で別に 200 ms 未満に抑える）。認証の前や保存で断ったフレームでは、車速も古さも変えない。鍵を替えても、受け取り済みの車速は 500 ms まで使う | SYS-007 | `SWR042_*`、`test_unlock_needs_speed`、`test_speed_age_window_is_500ms`、`test_undefined_speed_becomes_unknown`、`test_rejected_speed_does_not_refresh_age`、`test_unsaved_speed_is_not_used`、`test_speed_before_update_is_still_used` |
 | SWR-043 | 車速が 5 km/h 以上、または分からないときは、解錠の要求を断る。錠・状態・10秒のタイマーを変えず、理由（1 = 走行中、2 = 車速が分からない）を1回出す。断った要求は捨て、あとで停車しても解錠しない。断った要求は「要求がない」のと同じに扱い、同じ周期の残りの処理（10秒の施錠・ドアが開いた・起動のあとの施錠）をする。同じ周期に車速と解錠の要求が届いたら、新しい車速で決める | SYS-007 | `SWR043_*`、`test_denied_request_*`、`test_uses_speed_of_same_tick` |
 
 ## ソフトウェアの要求：鍵の更新（SWR-030〜）
@@ -140,7 +144,7 @@ sequenceDiagram
     participant F as 鍵のファイル
     Note over T: カウンターを保存してから、<br/>更新専用の鍵で、新しい鍵を守る
     T->>E: KeyUpdate（新しい鍵）
-    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身<br/>→ 停車中か
+    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身<br/>→ 停車中か（届いた時点と今）
     E->>F: 別名のファイルに書き、名前を置き換える
     alt 保存できた
         Note over E: 使う鍵を替え、<br/>出した問い・待っている操作を取り消す
@@ -157,10 +161,10 @@ sequenceDiagram
 | SWR-030 | ECU は、自分の更新専用の鍵で認証に通り、再送でなく、中身が決まりどおり（替える鍵の番号が正しく、残りが 0 で、新しい鍵が、その ECU が持つ、替える対象以外のどの鍵とも違う値）の KeyUpdate だけで、解錠用の鍵を替える。更新専用の鍵は ECU ごとに別で、ほかの用途に使わない。断ったときは、鍵・問い・待っている操作・錠・タイマーを変えない | SYS-006 | `SWR030_*`、`test_update_attacks`、`test_update_undefined_payload`、`test_update_replay_does_not_roll_back`、`test_rejected_update_changes_nothing`、生成器の `BROKEN_UPDATE` |
 | SWR-031 | 新しい鍵は、保存し終えてから使い始める。保存のどの段階で止まっても、次の起動では、前の鍵か新しい鍵のどちらか一方で動く。保存の失敗が返ったら、前の鍵のまま動き、記録し、KeyStatus を返さない。ただし、名前を置き換えたあとのフォルダの確定だけが失敗したときは、次の起動で新しい鍵になりうる | SYS-006 | `SWR031_*`、`test_new_key_survives_restart`、`test_store_failure_then_retry`、`test_kill_during_update_then_retry` |
 | SWR-032 | 鍵のファイルが、ない・長さが違う・1ビットでも変わっているときは、起動しない | SYS-006 | `SWR032_*`、`test_broken_key_stops_start` |
-| SWR-033 | 解錠用の鍵を替えたら、すぐに前の鍵のフレームを断る（車速の鍵は替わらないので、車速は届き続ける）。出していた問いと待っている操作は取り消す。カウンターは 0 に戻さない。錠と 10 秒のタイマーは変えない | SYS-005・SYS-006 | `SWR033_*`、`test_old_key_frames_are_rejected`、`test_challenge_before_update_is_dead`、`test_update_keeps_counters`、`test_update_does_not_change_lock_or_timer`、`test_speed_flows_between_updates` |
+| SWR-033 | 解錠用の鍵を替えたら、すぐに前の鍵のフレームを断る（車速の鍵は替わらないので、車速は届き続ける）。出していた問いと待っている操作は取り消す。保存を待っている、前の鍵で守ったフレームは渡さず、`KEY_REPLACED` を記録する。カウンターは 0 に戻さない。錠と 10 秒のタイマーは変えない | SYS-005・SYS-006 | `SWR033_*`、`test_old_key_frames_are_rejected`、`test_challenge_before_update_is_dead`、`test_update_keeps_counters`、`test_update_does_not_change_lock_or_timer`、`test_speed_flows_between_updates` |
 | SWR-034 | 鍵を替え終えたら、受け入れた KeyUpdate のカウンターを、新しい鍵で守って返す（KeyStatus）。鍵の値は、出来事の記録・標準出力・標準エラー・KeyStatus に出さない | SYS-006 | `SWR034_*`、`test_status_proves_new_key`、`test_keys_never_appear_in_output`、`test_no_key_files_in_repository` |
 | SWR-035 | 更新の道具は、送る前にカウンターを保存し、送り直すときも新しいカウンターで作り直す。保存できない・前の値がない・壊れているときは送らない（最初の1回だけ、明示して 0 にする）。車速の鍵・どちらかの ECU の更新専用の鍵と同じ値は送らない。KeyStatus が来るまで、同じ新しい鍵で送り直す。途中でやめるなら、別の更新を1回成功させて、届いていないフレームを無効にする（最後の文は、使う人の決まり） | SYS-006 | `test_tool_never_reuses_counter`、`test_tool_rejects_false_proof`、`test_tool_refuses_keys_for_other_uses`、`test_resend_after_lost_status` |
-| SWR-036 | ECU は、KeyUpdate を受けた時点で SWC の最後の知らせが「走行中」（車速 5 km/h 以上）か「車速が分からない」なら、正しい KeyUpdate でも鍵を替えない。SWC は 10 ms ごとに車の状態を知らせる。受信はその周期の SWC より先なので、**使うのは前の周期の知らせ**（同じ周期に届いた車速はまだ使わない）。起動してから SWC が初めて知らせるまでは「分からない」とする。断ったときは、理由を1回だけ記録し、KeyStatus を返さず、鍵・出した問い・待っている操作・錠・タイマーを変えない。カウンターだけ進める。断った更新は捨て、停車しても替えない | SYS-006・SYS-007 | `SWR036_*`、`test_update_motion.py` の全部、生成器の `BROKEN_MODE` |
+| SWR-036 | ECU は、KeyUpdate を受けた時点か、そのカウンターを保存できた時点で、SWC の最後の知らせが「走行中」（車速 5 km/h 以上）か「車速が分からない」なら、正しい KeyUpdate でも鍵を替えない。SWC は 10 ms ごとに車の状態を知らせる。受信はその周期の SWC より先なので、**使うのは前の周期の知らせ**（同じ周期に届いた車速はまだ使わない）。起動してから SWC が初めて知らせるまでは「分からない」とする。断ったときは、理由を1回だけ記録し、KeyStatus を返さず、鍵・出した問い・待っている操作・錠・タイマーを変えない。カウンターだけ進める。断った更新は捨て、停車しても替えない | SYS-006・SYS-007 | `SWR036_*`、`test_update_motion.py` の全部、生成器の `BROKEN_MODE` |
 | SWR-037 | ECU が持つ鍵のうち、どれか2つが同じ値なら、起動しない。カウンターを読む前・CAN の口を開く前に比べ、CAN には何も送らない。理由と、その2つの鍵の番号を標準エラーに出し、鍵の値は出さない | SYS-006 | `SWR037_*`、`test_same_keys_stop_start`、`test_same_keys_are_found_first`、`test_restart_after_rejected_same_key` |
 
 片方の ECU だけ替わった間は、解錠できない（`test_one_side_updated_then_recovers`）。停車中に、道具がもう一度送れば直る。

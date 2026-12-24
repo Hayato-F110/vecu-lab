@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "nvm_inline.h"
 #include "unity.h"
 
 #define TOO_MANY (BSW_MAX_MESSAGES + 1U)

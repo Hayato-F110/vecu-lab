@@ -14,4 +14,5 @@
 | SWR-013 | 壊れた値では起動しない | [安全と故障](design/safety-and-faults.md) |
 | DD-005 | 時計を OS の外に置く | [作り方と試し方](design/build-and-test.md) |
 | DD-006 | 生成したコードをリポジトリに入れない | [作り方と試し方](design/build-and-test.md) |
+| DD-013 | カウンターは裏で保存し、周期を止めない | [通信の守り](design/secure-communication.md) |
 | ファジング | 異常終了だけでなく、守りの決まりも毎回照らし合わせる | [作り方と試し方](design/build-and-test.md) |

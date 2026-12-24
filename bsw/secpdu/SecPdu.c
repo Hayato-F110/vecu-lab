@@ -12,9 +12,28 @@
 #define AAD_MAX_LENGTH (AAD_BASE_LENGTH + CHALLENGE_LENGTH)
 /* 送り手は、カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
 #define COUNTER_RESERVE (1024U)
+/* 保存がこれより長くかかったフレームは渡さない。古い車速を、新しい値と信じないため（SWR-024） */
+#define HOLD_LIMIT_MS (200U)
+
+/* 認証に通り、カウンターの保存を待っているフレーム。メッセージごとに1つまで */
+typedef struct
+{
+    uint64_t counter;
+    uint32_t tick; /* 届いた時刻 */
+    uint8_t payload[BSW_MAX_PAYLOAD];
+    bool active;
+    bool keyReplaced; /* 待っている間に、守っていた鍵が替わった */
+    bool busyReported;
+} HeldFrame;
 
 static uint64_t Counter[BSW_MAX_MESSAGES];    /* 送り手：最後に使った値、受け手：最後に受け入れた値 */
 static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 送り手だけ：保存ずみの予約の上限 */
+static bool Reserving[BSW_MAX_MESSAGES];      /* 送り手だけ：次の予約を保存している */
+static uint64_t ReservingTo[BSW_MAX_MESSAGES];
+static HeldFrame Held[BSW_MAX_MESSAGES];
+static uint8_t Order[BSW_MAX_MESSAGES]; /* Held の番号を、届いた順に並べる */
+static uint8_t HeldCount = 0U;
+static bool DataDelivered = false; /* 起動してから、普通のメッセージ（車速など）を渡したことがある */
 static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、外側の解析に要る欄だけを写す */
 static bool Initialized = false;
 
@@ -61,11 +80,52 @@ static uint32_t BuildNonceAndAad(const Bsw_MessageConfig *message, uint64_t coun
     return aadLength;
 }
 
+/* 起動のとき、保存した値を読む。送り手の予約と、ない時のファイルは、ここで保存しておく。
+ * 動き始めてからだと、最初の解錠で、問いの期限の中の保存が増える */
+static Std_ReturnType LoadCounter(uint8_t messageIndex)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+    uint64_t stored = 0U;
+    const Std_ReturnType read = NvM_ReadCounter(message->dataId, &stored);
+    Std_ReturnType result = E_OK;
+
+    Counter[messageIndex] = stored;
+    ReservedTo[messageIndex] = stored;
+    Reserving[messageIndex] = false;
+    if (read == E_NOT_OK)
+    {
+        /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
+        Dem_Report("NVM_COUNTER_INVALID", message->name);
+        result = E_NOT_OK;
+    }
+    else if (message->isTx && (stored <= (UINT64_MAX - COUNTER_RESERVE)))
+    {
+        ReservedTo[messageIndex] = stored + COUNTER_RESERVE;
+        result = NvM_WriteCounter(message->dataId, ReservedTo[messageIndex]);
+    }
+    else if (read == E_NO_DATA)
+    {
+        result = NvM_WriteCounter(message->dataId, stored);
+    }
+    else
+    {
+        /* 受け手の値を読めた。または、送り手が使い切っている（送るときに断る） */
+    }
+    if ((result != E_OK) && (read != E_NOT_OK))
+    {
+        Dem_Report("NVM_WRITE_FAILED", message->name);
+    }
+    return result;
+}
+
 Std_ReturnType SecPdu_Init(void)
 {
     Std_ReturnType result = E_OK;
 
     Initialized = false;
+    HeldCount = 0U;
+    DataDelivered = false;
+    Wipe((uint8_t *)Held, sizeof(Held));
     Challenge_Init();
     if (Bsw_MessageCount > BSW_MAX_MESSAGES)
     {
@@ -73,23 +133,10 @@ Std_ReturnType SecPdu_Init(void)
     }
     for (uint8_t i = 0U; (i < Bsw_MessageCount) && (result == E_OK); i++)
     {
-        uint64_t stored = 0U;
-        const Std_ReturnType read = NvM_ReadCounter(Bsw_Messages[i].dataId, &stored);
-
-        if (read == E_NOT_OK)
-        {
-            /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
-            Dem_Report("NVM_COUNTER_INVALID", Bsw_Messages[i].name);
-            result = E_NOT_OK;
-        }
-        else
-        {
-            Counter[i] = stored;
-            ReservedTo[i] = stored;
-            ParseTable[i].canId = Bsw_Messages[i].canId;
-            ParseTable[i].payloadLength = Bsw_Messages[i].payloadLength;
-            ParseTable[i].isTx = Bsw_Messages[i].isTx;
-        }
+        result = LoadCounter(i);
+        ParseTable[i].canId = Bsw_Messages[i].canId;
+        ParseTable[i].payloadLength = Bsw_Messages[i].payloadLength;
+        ParseTable[i].isTx = Bsw_Messages[i].isTx;
     }
     Initialized = (result == E_OK);
     return result;
@@ -113,6 +160,37 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
     return result;
 }
 
+/* 頼んだ予約の保存が終わっていれば、使える範囲を広げる */
+static void CollectReservation(uint8_t messageIndex)
+{
+    if (Reserving[messageIndex])
+    {
+        const NvM_Status status = NvM_GetStatus(Bsw_Messages[messageIndex].dataId);
+
+        Reserving[messageIndex] = (status == NVM_BUSY);
+        if (status == NVM_DONE)
+        {
+            ReservedTo[messageIndex] = ReservingTo[messageIndex];
+        }
+    }
+}
+
+/* 残りが半分になったら、次の予約を頼む。使い切る前に終わるので、送信は保存を待たない */
+static void KeepReserved(uint8_t messageIndex)
+{
+    const uint64_t current = Counter[messageIndex];
+
+    CollectReservation(messageIndex);
+    if ((!Reserving[messageIndex]) && ((ReservedTo[messageIndex] - current) <= (COUNTER_RESERVE / 2U)))
+    {
+        Reserving[messageIndex] = true;
+        ReservingTo[messageIndex] = current + COUNTER_RESERVE;
+        /* 前の予約の値に戻ると nonce を使い回すので、両方の欄に書く */
+        NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, ReservingTo[messageIndex], true);
+        CollectReservation(messageIndex);
+    }
+}
+
 Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const uint8_t *challenge)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -128,22 +206,15 @@ Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const u
             Dem_Report("COUNTER_EXHAUSTED", message->name);
             result = E_NOT_OK;
         }
-        else if (current >= ReservedTo[messageIndex])
-        {
-            /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
-            result = NvM_WriteCounter(message->dataId, current + COUNTER_RESERVE);
-            if (result == E_OK)
-            {
-                ReservedTo[messageIndex] = current + COUNTER_RESERVE;
-            }
-            else
-            {
-                Dem_Report("NVM_WRITE_FAILED", message->name);
-            }
-        }
         else
         {
-            /* 予約の範囲の中。保存は要らない */
+            KeepReserved(messageIndex);
+            if (current >= ReservedTo[messageIndex])
+            {
+                /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
+                Dem_Report("NVM_WRITE_FAILED", message->name);
+                result = E_NOT_OK;
+            }
         }
 
         if (result == E_OK)
@@ -214,37 +285,152 @@ static Std_ReturnType Deliver(uint8_t messageIndex, uint64_t counter, const uint
     return result;
 }
 
-static void StoreAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
+/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える */
+static void Discard(uint8_t messageIndex, const char *reason)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+
+    Dem_Report(reason, message->name);
+    if (message->role == BSW_ROLE_CHALLENGE)
+    {
+        Challenge_OnLost(message->commandIndex);
+    }
+}
+
+/* 保存が終わったフレームを片付ける。渡すのは、保存できたときだけ */
+static void Finish(uint8_t messageIndex, bool stored)
+{
+    HeldFrame *const held = &Held[messageIndex];
+
+    held->active = false;
+    if (!stored)
+    {
+        /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
+        Discard(messageIndex, "NVM_WRITE_FAILED");
+    }
+    else
+    {
+        /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
+        Counter[messageIndex] = held->counter;
+        if (held->keyReplaced)
+        {
+            Discard(messageIndex, "KEY_REPLACED");
+        }
+        else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_TickMs))
+        {
+            Discard(messageIndex, "NVM_LATE");
+        }
+        else if (Deliver(messageIndex, held->counter, held->payload) != E_OK)
+        {
+            Dem_Report("PAYLOAD_INVALID", Bsw_Messages[messageIndex].name);
+        }
+        else
+        {
+            /* 渡した */
+        }
+    }
+    Wipe(held->payload, sizeof(held->payload));
+}
+
+/* 保存が終わった分を、届いた順に渡す。後から届いた解錠の要求が、先に届いた車速や鍵の更新を追い越さない。
+ * 車速などを渡した周期では、鍵の更新は次の周期まで待つ。SWC が新しい車速で、車の状態を知らせ直すため。
+ * 1周期に何度も呼ばれる（フレームが届くたび）ので、渡したことは周期の番号で覚える */
+void SecPdu_MainFunction(void)
+{
+    static uint32_t deliveredTick = 0U; /* 最後に渡した周期 */
+    bool ready = true;
+
+    while ((HeldCount > 0U) && ready)
+    {
+        const uint8_t first = Order[0];
+        const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);
+        const bool sameTick = DataDelivered && (deliveredTick == Os_GetTick());
+
+        ready = (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[first].role != BSW_ROLE_KEY_UPDATE));
+        if (ready)
+        {
+            HeldCount--;
+            for (uint8_t i = 0U; i < HeldCount; i++)
+            {
+                Order[i] = Order[i + 1U];
+            }
+            Finish(first, status == NVM_DONE);
+            if (Bsw_Messages[first].role == BSW_ROLE_PLAIN)
+            {
+                DataDelivered = true;
+                deliveredTick = Os_GetTick();
+            }
+        }
+    }
+}
+
+void SecPdu_DropHeld(uint8_t keyId)
+{
+    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    {
+        if (Held[i].active && (Bsw_Messages[i].keyId == keyId))
+        {
+            Held[i].keyReplaced = true;
+        }
+    }
+}
+
+/* 届いた時点で決めることを決めてから、カウンターの保存を頼む */
+static void Hold(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+    HeldFrame *const held = &Held[messageIndex];
 
     if (message->role == BSW_ROLE_COMMAND)
     {
         /* 認証に通った要求1回で使い終わる。このあと断っても、同じ問いで試し直させない */
         Challenge_Use(messageIndex);
     }
-    if (NvM_WriteCounter(message->dataId, counter) != E_OK)
+    if (held->active)
     {
-        /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
-        Dem_Report("NVM_WRITE_FAILED", message->name);
+        /* 前のフレームの保存が終わっていない。ためると、古い値があとから届くので捨てる */
+        if (!held->busyReported)
+        {
+            Dem_Report("NVM_BUSY", message->name);
+        }
+        held->busyReported = true;
     }
     else
     {
-        /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
-        Counter[messageIndex] = counter;
-        if (Deliver(messageIndex, counter, payload) != E_OK)
+        if (message->role == BSW_ROLE_CHALLENGE)
         {
-            Dem_Report("PAYLOAD_INVALID", message->name);
+            Challenge_OnArrival(message->commandIndex);
         }
+        else if (message->role == BSW_ROLE_KEY_UPDATE)
+        {
+            KeyM_OnArrival(messageIndex);
+        }
+        else
+        {
+            /* 届いた時点で決めることはない */
+        }
+        held->counter = counter;
+        held->tick = Os_GetTick();
+        held->active = true;
+        held->keyReplaced = false;
+        held->busyReported = false;
+        (void)memcpy(held->payload, payload, sizeof(held->payload));
+        Order[HeldCount] = messageIndex;
+        HeldCount++;
+        /* 鍵の更新は問いで守られていない。前の値に戻ると再送が通るので、両方の欄に書く */
+        NvM_RequestCounter(message->dataId, counter, message->role == BSW_ROLE_KEY_UPDATE);
+        SecPdu_MainFunction();
     }
 }
 
 static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_t *data)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
+    const HeldFrame *const held = &Held[messageIndex];
+    const uint64_t last = held->active ? held->counter : Counter[messageIndex]; /* 保存中の値とも比べる */
     uint8_t challenge[CHALLENGE_LENGTH] = {0};
 
-    if (counter <= Counter[messageIndex])
+    if (counter <= last)
     {
         Dem_Report("FRESHNESS_FAILED", message->name);
     }
@@ -273,7 +459,7 @@ static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8
         }
         else
         {
-            StoreAndDeliver(messageIndex, counter, payload);
+            Hold(messageIndex, counter, payload);
         }
         Wipe(payload, sizeof(payload));
     }

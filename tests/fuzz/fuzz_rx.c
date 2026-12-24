@@ -14,6 +14,7 @@
 #include <sys/types.h>
 
 #include "SecPdu_Parse.h"
+#include "nvm_inline.h"
 
 #define MAX_OPS (48U) /* CanIf が1周期に読む上限（64）より小さくする */
 #define MAX_ITEMS (16U)
@@ -187,6 +188,7 @@ static struct
     uint64_t counter[BSW_MAX_MESSAGES];
     uint64_t reserved[BSW_MAX_MESSAGES];
     uint64_t stored[BSW_MAX_MESSAGES];
+    bool exists[BSW_MAX_MESSAGES]; /* カウンターのファイルがある */
     uint8_t unlockKey[CSM_KEY_LENGTH];
     uint8_t previousKey[CSM_KEY_LENGTH];
     uint32_t keyChanges;
@@ -615,6 +617,7 @@ static void ExpectEvent(const char *event, const char *source)
     Saw(event);
 }
 
+/* 失敗したときの記録は、頼んだ側ごとに違うので、ここでは並べない */
 static bool ExpectStore(uint8_t index, uint64_t value)
 {
     Item *const item = Add(&Expected, ITEM_COUNTER);
@@ -625,10 +628,7 @@ static bool ExpectStore(uint8_t index, uint64_t value)
     if (item->ok)
     {
         Model.stored[index] = value;
-    }
-    else
-    {
-        ExpectEvent("NVM_WRITE_FAILED", Bsw_Messages[index].name);
+        Model.exists[index] = true;
     }
     return item->ok;
 }
@@ -643,17 +643,19 @@ static bool ExpectSend(uint8_t index, const uint8_t *payload, const uint8_t *cha
         ExpectEvent("COUNTER_EXHAUSTED", message->name);
         ok = false;
     }
-    else if (Model.counter[index] >= Model.reserved[index])
+    else
     {
-        ok = ExpectStore(index, Model.counter[index] + COUNTER_RESERVE);
-        if (ok)
+        /* 残りが半分になったら、次を予約する。失敗しても、今の予約の中なら送れる */
+        if (((Model.reserved[index] - Model.counter[index]) <= (COUNTER_RESERVE / 2U)) &&
+            ExpectStore(index, Model.counter[index] + COUNTER_RESERVE))
         {
             Model.reserved[index] = Model.counter[index] + COUNTER_RESERVE;
         }
-    }
-    else
-    {
-        /* 予約の範囲の中 */
+        if (Model.counter[index] >= Model.reserved[index])
+        {
+            ExpectEvent("NVM_WRITE_FAILED", message->name);
+            ok = false;
+        }
     }
     if (ok)
     {
@@ -958,6 +960,10 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
                         Saw("NEW_KEY_ACCEPTED");
                     }
                     ExpectDelivery(judged);
+                }
+                else
+                {
+                    ExpectEvent("NVM_WRITE_FAILED", message->name);
                 }
                 break;
             case REJECT_SILENT:
@@ -1646,11 +1652,12 @@ ssize_t Fuzz_Write(int fd, const void *buffer, size_t size)
 
 /* ---- 操作の実行 ---- */
 
-/* 本物（EcuM.c）と同じ順番：時計 → CanIf → Challenge */
+/* 本物（EcuM.c）と同じ順番：時計 → SecPdu → CanIf → Challenge */
 static void RunCycle(void)
 {
     Tick++;
-    Model.open = true; /* 閉じていれば、CanIf が開き直す */
+    Model.open = true;     /* 閉じていれば、CanIf が開き直す */
+    SecPdu_MainFunction(); /* 保存はその場で終わるので、渡し残しはない */
     CanIf_MainFunction();
     FinishFrame();
     HasNext = false;
@@ -1735,6 +1742,19 @@ static void Start(void)
     {
         Model.counter[i] = Model.stored[i];
         Model.reserved[i] = Model.stored[i];
+        if (Bsw_Messages[i].isTx && (Model.stored[i] <= (UINT64_MAX - COUNTER_RESERVE)))
+        {
+            Model.reserved[i] = Model.counter[i] + COUNTER_RESERVE;
+            (void)ExpectStore(i, Model.reserved[i]);
+        }
+        else if (!Model.exists[i])
+        {
+            (void)ExpectStore(i, 0U);
+        }
+        else
+        {
+            /* 受け手の値がある。または、使い切っている */
+        }
     }
     CheckBefore(NULL);
     CheckAfter();
@@ -1770,6 +1790,7 @@ static void Reset(void)
         Stored[index] = Edges[TakeByte() % (sizeof(Edges) / sizeof(Edges[0]))];
         HasStored[index] = true;
         Model.stored[index] = Stored[index];
+        Model.exists[index] = true;
     }
     Start();
     CanIf_MainFunction(); /* 前の入力で口が止まったままなら、戻す */
