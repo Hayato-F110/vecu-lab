@@ -28,7 +28,7 @@ static uint64_t Counter[BSW_MAX_MESSAGES]; /* 受けるメッセージだけ：�
 static HeldFrame Held[BSW_MAX_MESSAGES];
 static uint8_t Order[BSW_MAX_MESSAGES]; /* Held の番号を、届いた順に並べる */
 static uint8_t HeldCount = 0U;
-static bool DataDelivered = false; /* 起動してから、届いた周期より後で、SWC に渡したことがある */
+static bool DataDelivered = false; /* 起動してから、届いた周期より後で、SWC に渡した（捨てた）ことがある */
 static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、外側の解析に要る欄だけを写す */
 static bool Initialized = false;
 
@@ -233,7 +233,8 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
 }
 
 /* カウンターを保存できたフレームを渡す。遅すぎて渡さなかったら false。
- * 時計が一周しても、待った時間は正しい（符号なしの引き算の折り返しを、わざと使う） */
+ * 時計が一周しても、待った時間は正しい（符号なしの引き算の折り返しを、わざと使う）。
+ * 例外は、保存が一周の時間より長く止まったとき（docs/standard/06-safety-and-security.md の「残るリスク」） */
 static bool Release(uint8_t messageIndex)
 {
     const HeldFrame *const held = &Held[messageIndex];
@@ -320,12 +321,13 @@ static void Finish(uint8_t messageIndex, bool stored)
 }
 
 /* 保存が終わった分を、届いた順に渡す。後から届いた解錠の要求が、先に届いた車速や鍵の更新を追い越さない。
- * 前の周期までに届いた車速などを渡した周期では、鍵の更新は次の周期まで待つ。SWC が新しい車速で、
+ * 前の周期までに届いた車速などを渡した（捨てた）周期では、鍵の更新は次の周期まで待つ。SWC が新しい車速で、
  * 車の状態を知らせ直すため（同じ周期に届いた車速は、まだ使わない。SWR-036）。
  * 1周期に何度も呼ばれる（フレームが届くたび）ので、渡したことは周期の番号で覚える */
 void SecPdu_MainFunction(void)
 {
-    static uint32_t deliveredTick = 0U; /* 最後に渡した周期 */
+    /* 最後に渡した（捨てた）周期。時計が一周して同じ番号になっても、鍵の更新が1周期遅れるだけ */
+    static uint32_t deliveredTick = 0U;
     bool ready = true;
 
     while ((HeldCount > 0U) && ready)

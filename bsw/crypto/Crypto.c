@@ -75,7 +75,7 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8
 
 /* 真性乱数ではない。OS の乱数を種にして、wolfSSL の Hash_DRBG（NIST SP 800-90A）で作る擬似乱数。
  * HSM のある実機では、この関数の中身を HSM の乱数に替える。
- * 状態を持ち続けず、毎回 OS から種を取る。呼ぶのは開始の合図が届くたび（車速の分は 200 ms ごと）。
+ * 状態を持ち続けず、毎回 OS から種を取る。呼ぶのは開始の合図が届くたびで、周期は設定で決まる。
  * 遅い乱数に替えるときは、この回数に間に合うかを確かめる */
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
 {

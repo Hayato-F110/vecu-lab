@@ -20,7 +20,7 @@
 
 #define DECIMAL (10)
 /* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。
- * sscanf の %32s と同じ数 */
+ * sscanf の %32s と同じ数。31文字は設定のスキーマの上限で、tests/gen/test_vecugen.py が突き合わせる */
 #define WORD_LENGTH (32U)
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
 #define ARGC_WITH_OPTION (2)
@@ -262,7 +262,8 @@ static void Run(void)
  * 標準エラーに書けなくても、終了コードで分かる */
 static bool Prepare(void)
 {
-    const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";
+    const char *const given = getenv("VECU_CAN_IF");
+    const char *const interfaceName = (given != NULL) ? given : "vcan0";
     bool ready = false;
     uint8_t first = 0U;
     uint8_t second = 0U;

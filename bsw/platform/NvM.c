@@ -1,4 +1,4 @@
-/* 不揮発メモリーの真似（PC の上のファイル）。置き場所は環境変数 VECU_NVM_DIR・VECU_KEY_DIR。
+/* 不揮発メモリーの真似（PC の上のファイル）。置き場所を示す環境変数の名前は NvM_Folder.h。
  * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」）。 */
 #include <errno.h>
 #include <fcntl.h>
@@ -25,15 +25,17 @@
 #define SLOT_DISTANCE (4096U)
 #define COUNTER_FILE_LENGTH (SLOT_DISTANCE + RECORD_LENGTH)
 #define KEY_RECORD_LENGTH (CSM_KEY_LENGTH * 2U) /* 鍵 16 バイトと、その反転 16 バイト */
+#define STORED ".bin"                           /* 保存した値のファイルの、名前の終わり */
 
 /* 保存の頼みごと1つ。メッセージごとに1つ持ち、裏の処理（スレッド）も1つずつ */
 typedef struct
 {
     uint16_t blockId;
     uint32_t next; /* 次に書く欄。書けた欄の反対。失敗したら変えない（確かな欄を残すため） */
+    /* value と both は、頼む側が status を NVM_BUSY にする前に書き、NVM_BUSY の間は裏の処理だけが読む */
     uint64_t value;
     bool both;
-    atomic_int status; /* NvM_Status。ここだけを、2つのスレッドで見る */
+    atomic_int status; /* NvM_Status。2つのスレッドが同時に触るのは、ここだけ */
     sem_t wake;
     pthread_t worker;
 } Job;
@@ -51,6 +53,22 @@ static uint32_t JobCount = 0U;
 static uint32_t WorkerCount = 0U;
 static bool Background = false;
 static atomic_bool Stopping = false;
+
+/* 読む側と書く側で、名前の部品を1か所にそろえる。違うと「ファイルなし＝工場出荷」と読み違え、再送を断れない
+ */
+static FileName CounterFile(uint16_t blockId)
+{
+    const FileName name = {.variable = NVM_FOLDER, .kind = "counter", .id = blockId};
+
+    return name;
+}
+
+static FileName KeyFile(uint8_t keyId)
+{
+    const FileName name = {.variable = NVM_KEY_FOLDER, .kind = "key", .id = keyId};
+
+    return name;
+}
 
 /* 名前に ECU の名前を入れる。2つの ECU が同じ置き場所を使っても、互いの値を上書きしない */
 static bool MakePath(char *path, const FileName *name, const char *suffix)
@@ -131,7 +149,7 @@ static Std_ReturnType Replace(const FileName *name, const uint8_t *record, size_
     char temporary[PATH_LENGTH];
     Std_ReturnType result = E_NOT_OK;
 
-    if (MakePath(path, name, ".bin") && MakePath(temporary, name, ".new"))
+    if (MakePath(path, name, STORED) && MakePath(temporary, name, ".new"))
     {
         const int file = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, OWNER_ONLY);
 
@@ -236,13 +254,13 @@ static Std_ReturnType PickNewest(const uint8_t *content, Job *job, uint64_t *val
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
-    const FileName name = {.variable = NVM_FOLDER, .kind = "counter", .id = blockId};
+    const FileName name = CounterFile(blockId);
     char path[PATH_LENGTH];
     static uint8_t content[COUNTER_FILE_LENGTH];
     Job *const job = FindJob(blockId);
     Std_ReturnType result = E_NOT_OK;
 
-    if ((job != NULL) && MakePath(path, &name, ".bin"))
+    if ((job != NULL) && MakePath(path, &name, STORED))
     {
         result = ReadExact(path, content, sizeof(content));
         if (result == E_OK)
@@ -269,7 +287,7 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 /* 両方の欄が同じ値の、新しいファイルに置き換える */
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 {
-    const FileName name = {.variable = NVM_FOLDER, .kind = "counter", .id = blockId};
+    const FileName name = CounterFile(blockId);
     static uint8_t content[COUNTER_FILE_LENGTH];
 
     for (uint32_t i = 0U; i < SLOT_COUNT; i++)
@@ -282,13 +300,13 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 /* 1つの欄に上書きし、記憶装置まで書き込む */
 static bool WriteSlot(uint16_t blockId, uint32_t slot, uint64_t value)
 {
-    const FileName name = {.variable = NVM_FOLDER, .kind = "counter", .id = blockId};
+    const FileName name = CounterFile(blockId);
     char path[PATH_LENGTH];
     uint8_t record[RECORD_LENGTH];
     bool ok = false;
 
     MakeRecord(record, value);
-    if (MakePath(path, &name, ".bin"))
+    if (MakePath(path, &name, STORED))
     {
         const int file = open(path, O_WRONLY | O_CLOEXEC);
 
@@ -420,12 +438,12 @@ void NvM_Stop(void)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
-    const FileName name = {.variable = NVM_KEY_FOLDER, .kind = "key", .id = keyId};
+    const FileName name = KeyFile(keyId);
     char path[PATH_LENGTH];
     uint8_t record[KEY_RECORD_LENGTH] = {0};
     Std_ReturnType result = E_NOT_OK;
 
-    if (MakePath(path, &name, ".bin") && (ReadExact(path, record, sizeof(record)) == E_OK))
+    if (MakePath(path, &name, STORED) && (ReadExact(path, record, sizeof(record)) == E_OK))
     {
         uint8_t wrong = 0U;
 
@@ -453,7 +471,7 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
-    const FileName name = {.variable = NVM_KEY_FOLDER, .kind = "key", .id = keyId};
+    const FileName name = KeyFile(keyId);
     uint8_t record[KEY_RECORD_LENGTH];
     Std_ReturnType result;
 

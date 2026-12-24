@@ -120,6 +120,17 @@ def test_longest_tick_matches_c_code() -> None:
     assert int(limit[1]) // 3 == MAX_TICK_MS
 
 
+def test_io_name_limit_matches_c_code() -> None:
+    """C は、io の名前を上限より1文字多く読む。スキーマの上限だけを延ばすと、長い io を受け取れない。"""
+    code = (ROOT / "bsw/platform/EcuM.c").read_text(encoding="utf-8")
+    schema = SCHEMA.read_text(encoding="utf-8")
+    limit = re.search(r'"io": \{ "type": "string", "pattern": "\^\[a-z\]\[a-z0-9_\]\{0,(\d+)\}', schema)
+    assert limit
+    longest = int(limit[1]) + 1
+    assert f"#define WORD_LENGTH ({longest + 1}U)" in code
+    assert f'"set %{longest + 1}s %{longest + 1}s %c"' in code
+
+
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({BSW_MAX_MESSAGES}U)" in header
