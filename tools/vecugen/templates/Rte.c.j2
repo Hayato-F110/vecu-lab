@@ -1,4 +1,6 @@
-/* 生成したファイル。手で直さない。正本：config/system.yaml（{{ config_hash }}）、ECU：{{ ecu_name }} */
+{# Rte.c のひな形。SWC と BSW の間で、値を受け渡しする関数を作る。形を直すのはここ。値は generate.py が渡す #}
+/* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
+/* SWC と BSW の間で、値を受け渡しする */
 #include "Rte.h"
 
 #include "Bsw.h"
@@ -36,12 +38,16 @@ static bool IsValid_{{ t.name }}(uint8_t value)
 
 {% endfor %}
 {% for p in ports if p.direction == "in" %}
+{% if loop.first %}
+/* 受け取った値をしまう所。出来事は1回だけ渡すので、新しいかどうかも持つ */
+{% endif %}
 {% if p.kind == "event" %}
 static {{ p.type }}_t Buffer_{{ p.id }};
 static bool Fresh_{{ p.id }} = false;
 {% else %}
 static {{ p.type }}_t Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
 {% if p.max_age_ticks is defined %}
+/* 受け取った時刻。時計は一周するので、差だけを使う */
 static uint32_t ReceivedTick_{{ p.id }} = 0U;
 {% endif %}
 {% endif %}
@@ -70,6 +76,7 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 {
 {% if p.max_age_ticks is defined %}
+    /* 時計が一周しても差は正しい。符号なしの引き算の折り返しを、わざと使う */
     if ((Os_GetTick() - ReceivedTick_{{ p.id }}) >= {{ p.max_age_macro }})
     {
         /* 古い値を信じ続けない。書き換えておくので、時計が一周しても生き返らない */

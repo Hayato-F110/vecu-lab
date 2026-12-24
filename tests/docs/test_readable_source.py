@@ -35,7 +35,7 @@ def has_introduction(name: str, text: str) -> bool:
     if name.endswith(".json"):
         return bool(re.match(r'\s*\{\s*("\$\w+":\s*"[^"]*",\s*)*"(title|description)":\s*"[^"]+"', text))
     body = re.sub(r"\A#!.*\n", "", text).lstrip()
-    return bool(re.match(r'"""\s*[^\s"]|/\*+\s*[^\s*]|//\s*\S|#(?!\w)\s*\S', body))
+    return bool(re.match(r'\{#\s*\S|"""\s*[^\s"]|/\*+\s*[^\s*]|//\s*\S|#(?!\w)\s*\S', body))
 
 
 def is_trace(line: str) -> bool:

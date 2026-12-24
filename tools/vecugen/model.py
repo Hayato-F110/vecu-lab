@@ -12,18 +12,20 @@ from vecugen import names
 from vecugen.names import Config
 
 # bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
-MAX_MESSAGES = 8
+BSW_MAX_MESSAGES = 8
 # bsw/include/Bsw.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
-MAX_RUNNABLES = 8
-# io から受ける口の上限。RTE の振り分けの分かれ道が、C の決まり（1つの関数に10まで）を超えないようにする
+OS_MAX_TASKS = 8
+# io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの10を超えないようにする
 MAX_INPUTS = 9
-# 同じく CHALLENGE_LENGTH と同じ値
-CHALLENGE_BYTES = 8
-# 同じく KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
-KEY_UPDATE_BYTES = 24
-KEY_STATUS_BYTES = 8
-# 同じく BSWM_MOTION_* と同じ値。0 を「分からない」にするのは、初期化を忘れても断る側に倒れるため
-VEHICLE_MOTION = {"UNKNOWN": 0, "MOVING": 1, "STOPPED": 2}
+# io につなぐ口の上限。番号と数が uint8_t に収まる
+MAX_IO = 255
+# bsw/include/Bsw.h の CHALLENGE_LENGTH と同じ値
+CHALLENGE_LENGTH = 8
+# bsw/include/Bsw.h の KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
+KEYM_UPDATE_LENGTH = 24
+KEYM_STATUS_LENGTH = 8
+# bsw/include/Bsw.h の BSWM_MOTION_* と同じ値。0 が「分からない」なのは、初期化を忘れても断る側に倒れるため
+BSWM_MOTION = {"UNKNOWN": 0, "MOVING": 1, "STOPPED": 2}
 
 
 class ConfigError(Exception):
@@ -41,6 +43,8 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict[Any, Any]:
     seen: set[Any] = set()
     for key_node, _ in node.value:
+        if not isinstance(key_node, yaml.ScalarNode):
+            raise ConfigError([f"{key_node.start_mark.line + 1}行目：キーに、並びは書けない"])
         key = loader.construct_object(key_node)
         if key in seen:
             raise ConfigError([f"{key_node.start_mark.line + 1}行目：キー {key} が2回ある"])
@@ -49,7 +53,13 @@ def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict[An
     return dict(loader.construct_pairs(node, deep=True))
 
 
+def _no_float(_: _UniqueKeyLoader, node: yaml.ScalarNode) -> None:
+    """小数を断る。JSON Schema は 10.0 を整数とみなすので、通すと C に 10.0U と書いてしまう。"""
+    raise ConfigError([f"{node.start_mark.line + 1}行目：小数 {node.value} は書けない"])
+
+
 _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+_UniqueKeyLoader.add_constructor("tag:yaml.org,2002:float", _no_float)
 
 
 def nodes(message: Config) -> list[str]:
@@ -69,12 +79,15 @@ def _duplicates(label: str, values: Iterable[Any]) -> list[str]:
 
 def load(config_path: Path, schema_path: Path) -> Config:
     """設定を読み、確かめて返す。誤りがあれば ConfigError。"""
-    text = config_path.read_text(encoding="utf-8")
     try:
+        text = config_path.read_text(encoding="utf-8")
         # _UniqueKeyLoader は SafeLoader を継いでいるので、任意のオブジェクトは作られない
         config = yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506
+    except UnicodeDecodeError as error:
+        raise ConfigError([f"UTF-8 で読めない：{error}"]) from error
     except yaml.YAMLError as error:
         raise ConfigError([f"YAML として読めない：{error}"]) from error
+    # 形が違うと、check が欄を読めない。だから、形の誤りがあれば、そこで止まる
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(config), key=lambda e: e.json_path)
     if errors:
@@ -173,13 +186,16 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
     runnables = [r["name"] for s in swcs for r in s["runnables"]]
     count = sum(ecu_name in nodes(m) for m in config["messages"])
     problems = []
-    if count > MAX_MESSAGES:
-        problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {MAX_MESSAGES} 個）")
-    if len(runnables) > MAX_RUNNABLES:
-        problems.append(f"{ecu_name}：Runnable が {len(runnables)} 個ある（上限は {MAX_RUNNABLES} 個）")
+    if count > BSW_MAX_MESSAGES:
+        problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {BSW_MAX_MESSAGES} 個）")
+    if len(runnables) > OS_MAX_TASKS:
+        problems.append(f"{ecu_name}：Runnable が {len(runnables)} 個ある（上限は {OS_MAX_TASKS} 個）")
     inputs = sum(p["direction"] == "in" and "io" in p for p in ports)
     if inputs > MAX_INPUTS:
         problems.append(f"{ecu_name}：io から受ける口が {inputs} 個ある（上限は {MAX_INPUTS} 個）")
+    outside = sum("io" in p for p in ports)
+    if outside > MAX_IO:
+        problems.append(f"{ecu_name}：io につなぐ口が {outside} 個ある（上限は {MAX_IO} 個）")
     problems += _duplicates(f"{ecu_name} の SWC", (s["name"] for s in swcs))
     problems += _duplicates(f"{ecu_name} の Runnable", runnables)
     problems += _duplicates(f"{ecu_name} の io", (p["io"] for p in ports if "io" in p))
@@ -250,8 +266,8 @@ def _check_challenge_part(
     problems = []
     if (part["sender"], part["receivers"]) != direction:
         problems.append(f"{where}{name} の送り手・受け手が、{direction[0]} → {direction[1][0]} でない")
-    if part["payload_bytes"] != CHALLENGE_BYTES:
-        problems.append(f"{where}{name} の中身は {CHALLENGE_BYTES} バイトにする")
+    if part["payload_bytes"] != CHALLENGE_LENGTH:
+        problems.append(f"{where}{name} の中身は {CHALLENGE_LENGTH} バイトにする")
     if "challenge" in part:
         # 役割は1つのメッセージに1つ。重ねると、片方の守りが黙って消える
         problems.append(f"{where}{name} は自分の challenge を持てない")
@@ -295,14 +311,14 @@ def _check_update_message(config: Config, m: Config, where: str) -> list[str]:
     if m["sender"] not in config.get("externals", []):
         # ECU を送り手にすると、その ECU が、別の ECU の更新専用の鍵を持ってしまう
         problems.append(f"{where}：送り手は externals の道具だけ")
-    if m["payload_bytes"] != KEY_UPDATE_BYTES:
-        problems.append(f"{where}：中身は {KEY_UPDATE_BYTES} バイトにする")
+    if m["payload_bytes"] != KEYM_UPDATE_LENGTH:
+        problems.append(f"{where}：中身は {KEYM_UPDATE_LENGTH} バイトにする")
     if m["signals"]:
         problems.append(f"{where}：{m['name']} に信号は書けない（BSW だけが扱う）")
     if "challenge" in m:
         problems.append(f"{where}：{m['name']} は challenge と一緒に使えない")
     if sum(other["key"] == m["key"] for other in config["messages"]) != 1:
-        # 用途を分けないと、解錠用の鍵の漏れで、鍵を替えられてしまう
+        # 用途を分けないと、ほかの用途の鍵の漏れで、鍵を替えられてしまう
         problems.append(f"{where}：更新専用の鍵 {m['key']} を、ほかのメッセージでも使っている")
     return problems
 
@@ -312,6 +328,7 @@ def _check_update_target(config: Config, m: Config, where: str, keys: set[str]) 
     target, status_name, ecu = m["key_update"]["target"], m["key_update"]["status"], m["receivers"][0]
     if target not in keys:
         return [f"{where}：鍵 {target} がない"]
+    # 更新専用の鍵まで替えられると、その鍵を知る人が、正しい道具を締め出せる
     if target in {other["key"] for other in config["messages"] if "key_update" in other}:
         return [f"{where}：更新専用の鍵 {target} は替えられない"]
     is_used = any(
@@ -333,8 +350,8 @@ def _check_update_status(m: Config, where: str, messages: Config) -> list[str]:
     if status["key"] != target:
         # 新しい鍵で返事を作れることが、替わった証拠になる
         problems.append(f"{where}：{name} の鍵は {target} にする")
-    if status["payload_bytes"] != KEY_STATUS_BYTES:
-        problems.append(f"{where}：{name} の中身は {KEY_STATUS_BYTES} バイトにする")
+    if status["payload_bytes"] != KEYM_STATUS_LENGTH:
+        problems.append(f"{where}：{name} の中身は {KEYM_STATUS_LENGTH} バイトにする")
     if status["signals"]:
         problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
     if "challenge" in status or "key_update" in status:
@@ -394,8 +411,8 @@ def _check_mode(where: str, port: Config, port_type: Config) -> list[str]:
     problems = []
     if (port["direction"], port["kind"]) != ("out", "state"):
         problems.append(f"{where}：mode は、状態を送る口だけに書く")
-    if port_type["values"] != VEHICLE_MOTION or "range" in port_type:
-        problems.append(f"{where}：型 {port['type']} の値が、BSW の決まり {VEHICLE_MOTION} と違う")
+    if port_type["values"] != BSWM_MOTION or "range" in port_type:
+        problems.append(f"{where}：型 {port['type']} の値が、BSW の決まり {BSWM_MOTION} と違う")
     return problems
 
 

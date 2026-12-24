@@ -15,6 +15,7 @@ from vecugen.model import nodes
 from vecugen.names import Config
 
 TEMPLATES = Path(__file__).parent / "templates"
+HASH_LENGTH = 16  # 設定の指紋の長さ。違いに気づければよいので、SHA-256 の先頭だけ
 OUTPUTS = ("Rte.h", "Rte.c", "Bsw_Cfg.c")
 
 # 口の向きと種類 → RTE の関数の名前（AUTOSAR の呼び方に合わせる）
@@ -137,7 +138,7 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
     canonical = json.dumps(config, sort_keys=True, ensure_ascii=False).encode()
     return {
         "ecu_name": ecu_name,
-        "config_hash": hashlib.sha256(canonical).hexdigest()[:16],
+        "config_hash": hashlib.sha256(canonical).hexdigest()[:HASH_LENGTH],
         "tick_ms": config["tick_ms"],
         "types": _types(config, ports),
         "messages": messages,

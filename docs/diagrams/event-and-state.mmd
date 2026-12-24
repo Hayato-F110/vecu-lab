@@ -8,7 +8,7 @@ sequenceDiagram
         S->>R: 読む
         R-->>S: UNLOCK
         S->>R: 次の周期に読む
-        R-->>S: NONE（もう消えている）
+        R-->>S: E_NO_DATA（もう消えている。値は変えない）
     end
     rect rgba(217, 232, 247, 0.4)
         Note over I,S: state（ドアの開閉）

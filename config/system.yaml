@@ -145,7 +145,7 @@ messages:
 
 ecus:
   ecu_a:
-    role: キー受付。解錠の要求と車速を受け、暗号化して送る
+    # 役割：キー受付。解錠の要求と車速を受け、暗号化して送る
     swcs:
       - name: KeyReceiver
         runnables:
@@ -168,7 +168,7 @@ ecus:
           - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }
 
   ecu_b:
-    role: ドア制御。確かめに通った要求だけで、停車中に解錠し、10秒で自動再ロックする
+    # 役割：ドア制御。確かめに通った要求だけで、停車中に解錠し、10秒で自動再ロックする
     swcs:
       - name: SmartUnlock
         params:

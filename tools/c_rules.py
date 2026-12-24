@@ -21,7 +21,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 MAX_PARAMS = 3
 MAX_IF_DEPTH = 3
-MAX_BRANCHES = 10
+MAX_COMPLEXITY = 10  # 分かれ道の数＋1
 
 ELSE = "else の説明がない"
 RETURN = "return が最後でない"
@@ -138,7 +138,7 @@ class Checker:
                 report(ELSE, at)
             if part["kind"] == "IfStmt" and depth > MAX_IF_DEPTH:
                 report(NEST, at)
-        if branches > MAX_BRANCHES:
+        if branches > MAX_COMPLEXITY:
             report(BRANCH, start)
 
 

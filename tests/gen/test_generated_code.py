@@ -24,6 +24,10 @@ from vecugen.names import macros
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config/system.yaml"
 SCHEMA = ROOT / "config/schema/system.schema.json"
+ECUS = 2
+# 1つの ECU につき、Rte.c・Bsw_Cfg.c と、Rte.h を作る
+C_SOURCES = 2 * ECUS
+GENERATED_FILES = 3 * ECUS
 
 # イメージの中（/opt/wolfssl がある）では飛ばさない。道具がなければ、テストが落ちて気づける
 only_in_image = pytest.mark.skipif(
@@ -59,7 +63,7 @@ def test_generated_code_follows_c_rules(
     rules = tmp_path / "rules.yaml"
     rules.write_text("{}", encoding="utf-8")
     sources = sorted(str(path) for path in out.glob("*/*.c"))
-    assert len(sources) == 4
+    assert len(sources) == C_SOURCES
     code = c_rules.main([f"--config={rules}", f"--generated={out}", f"-I{ROOT / 'bsw/include'}", *sources])
     assert code == 0, capsys.readouterr().out
 
@@ -83,7 +87,7 @@ def test_generated_code_is_formatted(config: dict[str, Any], tmp_path: Path) -> 
     style = yaml.safe_load((ROOT / ".clang-format").read_text(encoding="utf-8")) | {"ColumnLimit": 0}
     (tmp_path / ".clang-format").write_text(yaml.safe_dump(style), encoding="utf-8")
     files = sorted(str(path) for path in tmp_path.glob("*/*.[ch]"))
-    assert len(files) == 6
+    assert len(files) == GENERATED_FILES
     done = subprocess.run(
         ["clang-format", "--dry-run", "--Werror", *files], capture_output=True, text=True, encoding="utf-8"
     )
@@ -91,9 +95,10 @@ def test_generated_code_is_formatted(config: dict[str, Any], tmp_path: Path) -> 
 
 
 def test_current_config_fits_in_line_limit() -> None:
+    limit = yaml.safe_load((ROOT / ".clang-format").read_text(encoding="utf-8"))["ColumnLimit"]
     for ecu in ("ecu_a", "ecu_b"):
         for name, text in render(load(CONFIG, SCHEMA), ecu).items():
-            assert max(len(line) for line in text.splitlines()) <= 110, name
+            assert max(len(line) for line in text.splitlines()) <= limit, name
 
 
 def test_every_template_branch_is_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -144,7 +149,7 @@ def only_ports(c: dict[str, Any], key: str) -> None:
 def add_ecu_without_message(c: dict[str, Any]) -> None:
     port = {"name": "In", "direction": "in", "kind": "event", "type": "KeyRequest", "io": "in"}
     step = {"name": "Step", "period_ms": 10}
-    c["ecus"]["ecu_c"] = {"role": "試験", "swcs": [{"name": "Part", "runnables": [step], "ports": [port]}]}
+    c["ecus"]["ecu_c"] = {"swcs": [{"name": "Part", "runnables": [step], "ports": [port]}]}
 
 
 def add_port(c: dict[str, Any], name: str, io: str, direction: str = "out") -> None:

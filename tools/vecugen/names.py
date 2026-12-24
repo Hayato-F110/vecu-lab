@@ -1,14 +1,17 @@
-"""生成する C の定数の名前。名前の重なりを、コンパイラーより先に見つけるため、1か所で決める。"""
+"""生成する C の定数の名前の一覧。重なりを、コンパイラーより先に見つけるために使う。
 
-import re
+Rte.h の定数（型の値・SWC の値・周期）は、ひな形（Rte.h.j2）が同じ書き方で組み立てる。
+この一覧と生成した C が食い違わないことは、tests/gen/test_generated_code.py が確かめる。
+"""
+
 from typing import Any
 
 Config = dict[str, Any]
 
 
 def _upper(name: str) -> str:
-    """VehicleSpeed も vehicle_speed も VEHICLE_SPEED にする。"""
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).upper()
+    """Rte.h の定数（VEHICLESPEED_UNKNOWN など）と同じ書き方。VehicleSpeed は VEHICLESPEED にする。"""
+    return name.upper()
 
 
 def io_macro(io: str) -> str:

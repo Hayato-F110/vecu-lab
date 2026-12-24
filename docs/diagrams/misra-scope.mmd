@@ -7,8 +7,8 @@ flowchart LR
     subgraph OUT["一般の検査だけ"]
         plat["bsw/platform<br/>Linux の口"]:::base
         cry["bsw/crypto<br/>wolfSSL の口"]:::base
-        test["テスト"]:::base
     end
+    test["テスト<br/>どちらもかけない"]:::base
     swc --> rte --> bsw --> plat
     bsw --> cry
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a

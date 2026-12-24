@@ -322,3 +322,14 @@ def test_labels_with_the_same_body_are_one_branch(run: Run) -> None:
     )
     code, output = run(source)
     assert code == 0, output
+
+
+def test_limits_match_the_standard() -> None:
+    """標準（03-coding.md）に書いた上限と、検査の上限が同じ。片方だけ変えると落ちる。"""
+    text = (ROOT / "docs/standard/03-coding.md").read_text(encoding="utf-8")
+    assert f"引数は{c_rules.MAX_PARAMS}つまで" in text
+    assert f"`if` の中の `if` は{c_rules.MAX_IF_DEPTH}段まで" in text
+    assert f"複雑さ（分かれ道の数＋1）は{c_rules.MAX_COMPLEXITY}まで" in text
+    # Python の側（ruff の C901）も、同じ上限にする
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f"max-complexity = {c_rules.MAX_COMPLEXITY}\n" in project

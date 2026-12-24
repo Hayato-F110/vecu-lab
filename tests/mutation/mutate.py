@@ -1321,9 +1321,11 @@ def run_tests(work: Path, *tests: str) -> str:
 
 
 def audit_copy(name: str, work: Path) -> str:
-    """部品の脆弱性の検査を弱め、tests/ci の結果を返す（C の決まりの道具のテストは、関係がないので除く）。"""
+    """部品の脆弱性の検査を弱め、tests/ci の結果を返す（C の決まりと観点の判定のテストは除く）。"""
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
-    return error or run_tests(work, "tests/ci", "--ignore=tests/ci/test_c_rules.py")
+    return error or run_tests(
+        work, "tests/ci", "--ignore=tests/ci/test_c_rules.py", "--ignore=tests/ci/test_judge.py"
+    )
 
 
 def gen_copy(name: str, work: Path) -> str:

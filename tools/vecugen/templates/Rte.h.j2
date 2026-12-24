@@ -1,4 +1,6 @@
-/* 生成したファイル。手で直さない。正本：config/system.yaml（{{ config_hash }}）、ECU：{{ ecu_name }} */
+{# Rte.h のひな形。SWC が使う型・定数・関数の宣言を作る。形を直すのはここ。値は generate.py が渡す #}
+/* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
+/* SWC は、このヘッダーだけを読む */
 #ifndef RTE_H
 #define RTE_H
 
