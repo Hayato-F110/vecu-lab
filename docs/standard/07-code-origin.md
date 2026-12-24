@@ -64,6 +64,7 @@
 | GitHub のアクション（checkout など） | CI | GitHub が実行のたびに取る | コミットの番号 | PR が自動で作られる | `.github/workflows/` の呼び出し |
 | Trivy（イメージの脆弱性の検査） | CI | CI が実行のたびに取る | 版＋ハッシュ（SHA-256） | 手作業 | `.github/workflows/audit.yml` |
 | スクラムガイド 2020 の写し（CC BY-SA 4.0） | 進め方の根拠 | [docs/reference/scrum-guide/](../reference/scrum-guide/README.md)（**リポジトリの中**） | 2020年版 | しない | なし |
+| SEI CERT C Coding Standard の写し（本文 CC BY 4.0、コードの例 MIT） | C のコードを決まりと照らす | [docs/reference/cert-c/](../reference/cert-c/README.md)（**リポジトリの中**） | コミットの番号 | 手作業 | [README](../reference/cert-c/README.md) だけ |
 
 正本は [docker/Dockerfile](../../docker/Dockerfile)・[pyproject.toml](../../pyproject.toml) と `uv.lock`・`.github/workflows/`。この表と違うときは、そちらが正しい。
 

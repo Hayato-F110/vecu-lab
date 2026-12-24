@@ -35,7 +35,7 @@ RUN git clone --depth 1 --branch V11.3.3 https://github.com/FreeRTOS/FreeRTOS-Ke
 
 FROM base AS dev
 # rustc：受信の解析を C と比べる試験だけが使う。言語の版だけ固定し、Debian の修正版は受け入れる（古い修正版は配布元から消えるため）
-# clang：ファジング（tools/fuzz.sh）だけが使う。ECU のビルドは gcc のまま。libclang-rt に libFuzzer と ASan・UBSan が入っている
+# clang：ファジング（tools/fuzz.sh）と、C の決まりの検査（tools/c_rules.py）と、生成器のテストが使う。ECU のビルドは gcc のまま。libclang-rt に libFuzzer と ASan・UBSan が入っている
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev 'rustc=1.85.1+*' \
  && rm -rf /var/lib/apt/lists/*

@@ -1,4 +1,4 @@
-"""VS Code の設定を作る道具（tools/ide_setup.py）。Docker を使わない部分だけを確かめる。"""
+"""VS Code の設定を作る道具（tools/ide_setup.py）。docker のコマンドは呼ばない。"""
 
 import importlib.util
 import io
@@ -160,10 +160,7 @@ def test_output_is_ignored_by_git() -> None:
     assert ide.OUTPUT.parts[0] == ".vscode"
 
 
-in_image = pytest.mark.skipif(not Path("/opt/wolfssl").exists(), reason="開発用のイメージの中だけで流す")
-
-
-@in_image
+@pytest.mark.only_in_image
 def test_every_c_file_finds_its_headers_in_the_copy(tmp_path: Path) -> None:
     """写したヘッダーと書いた設定だけで（gcc がもとから持つ場所を使わずに）、全部の C ファイルを読める。"""
     script = [sys.executable, str(ROOT / "tools/ide_setup.py"), "--export"]
@@ -188,7 +185,7 @@ def test_every_c_file_finds_its_headers_in_the_copy(tmp_path: Path) -> None:
     assert listed == written
 
 
-@in_image
+@pytest.mark.only_in_image
 def test_failure_in_image_shows_the_cause(tmp_path: Path) -> None:
     """集める途中で失敗したら、そのコマンドの出力（本当の原因）を出す。"""
     # 例外の表示には、このコードの文字も出る。取り違えないように、出力の文字は2つに分けて書く

@@ -3,9 +3,17 @@
 #include "Rte.h"
 #include "unity.h"
 
+#include <string.h>
+
 #define KEY_INPUT (0U) /* config/system.yaml の、io につなぐ口の順 */
+#define SPEED_INPUT (1U)
+#define UNLOCK_CMD (0U) /* 同じく、messages の順 */
+#define VEHICLE_SPEED (5U)
 
 static uint32_t Transmits;
+static uint8_t SentIndex;
+static uint8_t SentPayload[BSW_MAX_PAYLOAD];
+static Std_ReturnType TransmitResult;
 
 uint32_t Os_GetTick(void)
 {
@@ -14,10 +22,10 @@ uint32_t Os_GetTick(void)
 
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 {
-    (void)messageIndex;
-    (void)payload;
+    SentIndex = messageIndex;
+    (void)memcpy(SentPayload, payload, sizeof(SentPayload));
     Transmits++;
-    return E_OK;
+    return TransmitResult;
 }
 
 static uint8_t Motion;
@@ -30,6 +38,7 @@ void BswM_SetVehicleMotion(uint8_t motion)
 void setUp(void)
 {
     Transmits = 0U;
+    TransmitResult = E_OK;
 }
 
 void tearDown(void)
@@ -43,6 +52,42 @@ static void SWR015_undefined_value_is_not_sent(void)
     TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
+}
+
+/* 番号・値を取り違えない。信号のない所は 0 で送り、前の値や、ごみを漏らさない */
+static void SWR015_value_goes_to_its_own_message(void)
+{
+    uint8_t expected[BSW_MAX_PAYLOAD] = {KEYREQUEST_UNLOCK};
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
+    TEST_ASSERT_EQUAL_UINT8(UNLOCK_CMD, SentIndex);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, sizeof(expected));
+    expected[0] = 77U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_SpeedOutput(77U));
+    TEST_ASSERT_EQUAL_UINT8(VEHICLE_SPEED, SentIndex);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, sizeof(expected));
+}
+
+/* 送れなかったことを、SWC に隠さない */
+static void SWR015_send_failure_is_returned(void)
+{
+    TransmitResult = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
+}
+
+/* 2つの入力を取り違えない。読めない車速は「分からない」にする */
+static void SWR015_input_goes_to_its_own_port(void)
+{
+    KeyRequest_t key = KEYREQUEST_NONE;
+    VehicleSpeed_t speed = 0U;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, 1U));
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&key));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
+    TEST_ASSERT_EQUAL_UINT8(1U, speed);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(SPEED_INPUT, 251U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, speed);
 }
 
 static void SWR015_undefined_key_operation_is_not_delivered(void)
@@ -85,6 +130,9 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(SWR015_undefined_value_is_not_sent);
+    RUN_TEST(SWR015_value_goes_to_its_own_message);
+    RUN_TEST(SWR015_send_failure_is_returned);
+    RUN_TEST(SWR015_input_goes_to_its_own_port);
     RUN_TEST(SWR015_undefined_key_operation_is_not_delivered);
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
     RUN_TEST(SWR036_motion_reaches_bsw);

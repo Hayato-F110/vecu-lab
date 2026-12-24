@@ -1,4 +1,7 @@
-"""確かめた設定から、ECU ごとに C のコード（RTE と BSW の設定）を作る。"""
+"""確かめた設定から、ECU ごとに C のコード（RTE と BSW の設定）を作る。
+
+判断はここで済ませる。テンプレート（templates/）は、渡された値を並べるか、渡された種類で書き分けるだけにする。
+"""
 
 import hashlib
 import json
@@ -7,25 +10,35 @@ from typing import Any
 
 import jinja2
 
-from vecugen.model import Config
+from vecugen import names
+from vecugen.model import nodes
+from vecugen.names import Config
 
 TEMPLATES = Path(__file__).parent / "templates"
+HASH_LENGTH = 16  # 設定の指紋の長さ。違いに気づければよいので、SHA-256 の先頭だけ
 OUTPUTS = ("Rte.h", "Rte.c", "Bsw_Cfg.c")
 
+# 口の向きと種類 → RTE の関数の名前（AUTOSAR の呼び方に合わせる）
+PORT_VERBS = {
+    ("in", "event"): "Receive",
+    ("in", "state"): "Read",
+    ("out", "event"): "Send",
+    ("out", "state"): "Write",
+}
 
-def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
-    """1つの ECU の分だけを取り出し、テンプレートに渡す形にする（AUTOSAR の「ECU の抽出」に当たる）。"""
+Items = list[dict[str, Any]]
+
+
+def _messages(config: Config, ecu_name: str) -> Items:
+    """この ECU が送る・受けるメッセージ。並び順が、C のコードでの番号になる。"""
     key_ids = {k["name"]: k["id"] for k in config["keys"]}
-    ecu = config["ecus"][ecu_name]
-
     messages = [
-        {**m, "key_id": key_ids[m["key"]], "is_tx": m["sender"] == ecu_name}
+        {"role": "PLAIN", **m, "key_id": key_ids[m["key"]], "is_tx": m["sender"] == ecu_name}
         for m in config["messages"]
-        if ecu_name == m["sender"] or ecu_name in m["receivers"]
+        if ecu_name in nodes(m)
     ]
     index = {m["name"]: i for i, m in enumerate(messages)}
     for m in messages:
-        m.setdefault("role", "PLAIN")
         if "challenge" in m:
             part = m["challenge"]
             group = {
@@ -34,6 +47,7 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
                 "challenge_index": index[part["challenge"]],
                 "timeout_ticks": part["timeout_ms"] // config["tick_ms"],
             }
+            # 組の3つは、どれからでも残りの2つをたどれるように、同じ番号を持つ
             for role in ("command", "start", "challenge"):
                 messages[group[f"{role}_index"]].update(group, role=role.upper())
         if "key_update" in m:
@@ -42,53 +56,102 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
                 target_key_id=key_ids[m["key_update"]["target"]],
                 status_index=index[m["key_update"]["status"]],
             )
+    return messages
 
+
+def _port_form(port: Config) -> str:
+    """テンプレートの、どの形の関数を出すか。"""
+    if port["direction"] == "in":
+        return "receive" if port["kind"] == "event" else "read"
+    if "mode" in port:
+        return "tell_mode"
+    return "write_io" if "io" in port else "send_can"
+
+
+def _ports(config: Config, ecu_name: str, messages: Items) -> Items:
+    """SWC の口に、つなぎ先の番号と、出すコードの形を足す。"""
     values = {t["name"]: t["values"] for t in config["types"]}
-    ports: list[dict[str, Any]] = []
-    io_names: list[str] = []
-    for swc in ecu["swcs"]:
-        for port in swc["ports"]:
-            entry = {
-                **port,
-                "swc": swc["name"],
-                "id": f"{swc['name']}_{port['name']}",
-                "has_none": port["kind"] == "event" and "NONE" in values[port["type"]],
-                "has_unknown": port["kind"] == "state" and "UNKNOWN" in values[port["type"]],
-            }
-            if "max_age_ms" in port:
-                entry["max_age_ticks"] = port["max_age_ms"] // config["tick_ms"]
-            if "io" in port:
-                entry["io_index"] = len(io_names)
-                io_names.append(port["io"])
-            elif "signal" in port:
-                message_name, signal_name = port["signal"].split(".")
-                message = next(m for m in messages if m["name"] == message_name)
-                signal = next(s for s in message["signals"] if s["name"] == signal_name)
-                entry["message_index"] = index[message_name]
-                entry["byte"] = signal["byte"]
-            ports.append(entry)
+    message_index = {m["name"]: i for i, m in enumerate(messages)}
+    signal_bytes = {f"{m['name']}.{s['name']}": s["byte"] for m in messages for s in m["signals"]}
+    ports: Items = []
+    io_count = 0
+    for swc, port in ((s["name"], p) for s in config["ecus"][ecu_name]["swcs"] for p in s["ports"]):
+        port_id = names.port_id(swc, port["name"])
+        entry = {
+            **port,
+            "id": port_id,
+            "form": _port_form(port),
+            "function": f"Rte_{PORT_VERBS[port['direction'], port['kind']]}_{port_id}",
+            "has_none": port["kind"] == "event" and "NONE" in values[port["type"]],
+            "has_unknown": port["kind"] == "state" and "UNKNOWN" in values[port["type"]],
+        }
+        # つなぎ先と期限は、数字のままでは読めないので、名前と値を組で渡す
+        if "max_age_ms" in port:
+            entry["max_age_macro"] = names.max_age_macro(swc, port["name"])
+            entry["max_age_ticks"] = port["max_age_ms"] // config["tick_ms"]
+        if "io" in port:
+            entry["io_macro"] = names.io_macro(port["io"])
+            entry["io_index"] = io_count
+            io_count += 1
+        if "signal" in port:
+            message, signal = port["signal"].split(".")
+            entry["message_macro"] = names.message_macro(message)
+            entry["message_index"] = message_index[message]
+            entry["byte_macro"] = names.byte_macro(message, signal)
+            entry["byte"] = signal_bytes[port["signal"]]
+        ports.append(entry)
+    return ports
 
-    # 使わない型は作らない（MISRA C 2.3・2.5。どの ECU が何を知るかも、最小になる）
+
+def _range_check(value_type: Config) -> str:
+    """values にない数を受け入れる条件（C の式）。"""
+    if "range" not in value_type:
+        return "false"
+    low, high = value_type["range"]["min"], value_type["range"]["max"]
+    # 符号なしの数で「0 以上」を確かめると、いつも真になり、コンパイラーが警告する
+    return f"(value <= {high}U)" if low == 0 else f"(value >= {low}U) && (value <= {high}U)"
+
+
+def _types(config: Config, ports: Items) -> Items:
+    """この ECU が使う型だけ（MISRA C 2.3・2.5。どの ECU が何を知るかも、最小になる）。"""
     used = {p["type"] for p in ports}
     # 車の状態は、決まりにない値も BSW へ渡し、BSW が「分からない」にする。RTE では確かめない
     checked = {p["type"] for p in ports if "mode" not in p}
+    return [
+        {**t, "checked": t["name"] in checked, "range_check": _range_check(t)}
+        for t in config["types"]
+        if t["name"] in used
+    ]
+
+
+def _swcs(config: Config, ecu_name: str) -> Items:
+    """SWC の値と Runnable。周期の定数がいるかを足す。"""
+    return [{**s, "has_time": names.has_time(s)} for s in config["ecus"][ecu_name]["swcs"]]
+
+
+def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
+    """1つの ECU の分だけを取り出し、テンプレートに渡す形にする（AUTOSAR の「ECU の抽出」に当たる）。"""
+    messages = _messages(config, ecu_name)
+    ports = _ports(config, ecu_name, messages)
+    swcs = _swcs(config, ecu_name)
+    received = [p for p in ports if p["direction"] == "in" and "signal" in p]
     canonical = json.dumps(config, sort_keys=True, ensure_ascii=False).encode()
     return {
         "ecu_name": ecu_name,
-        "config_hash": hashlib.sha256(canonical).hexdigest()[:16],
+        "config_hash": hashlib.sha256(canonical).hexdigest()[:HASH_LENGTH],
         "tick_ms": config["tick_ms"],
-        "types": [{**t, "checked": t["name"] in checked} for t in config["types"] if t["name"] in used],
+        "types": _types(config, ports),
         "messages": messages,
         "ports": ports,
-        "io_names": io_names,
-        # 周期の定数は、時間の値（_MS）を持つ SWC にだけ作る（使わない定数を作らない。MISRA C 2.5）
-        "swcs": [
-            {**s, "has_time": any(p["name"].endswith("_MS") for p in s.get("params", []))}
-            for s in ecu["swcs"]
-        ],
+        # CAN から受ける口、そのうち「分からない」にできる口、io から受ける口
+        "received": received,
+        "lost": [p for p in received if p["has_unknown"]],
+        "inputs": [p for p in ports if p["direction"] == "in" and "io" in p],
+        "io_names": [p["io"] for p in ports if "io" in p],
+        "swcs": swcs,
         "tasks": [
             {"name": r["name"], "period_ticks": r["period_ms"] // config["tick_ms"]}
-            for swc in ecu["swcs"]
+            for swc in swcs
             for r in swc["runnables"]
         ],
     }

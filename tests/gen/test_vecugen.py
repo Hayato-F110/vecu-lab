@@ -1,28 +1,42 @@
 """生成器のテスト：正しい設定は通り、誤った設定は理由つきで断る。"""
 
-import copy
-from collections.abc import Callable
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+from broken import (
+    ALL_BROKEN,
+    CONFIG,
+    ROOT,
+    SCHEMA,
+    add_outputs,
+    add_runnables,
+    message,
+    port,
+    reload,
+    second_message,
+    speed_port,
+    value_type,
+    without_speed,
+)
 from vecugen import cli
 from vecugen.generate import render, write_all
 from vecugen.model import (
-    CHALLENGE_BYTES,
-    KEY_STATUS_BYTES,
-    KEY_UPDATE_BYTES,
-    MAX_MESSAGES,
-    MAX_RUNNABLES,
-    VEHICLE_MOTION,
+    BSW_MAX_MESSAGES,
+    BSWM_MOTION,
+    CHALLENGE_LENGTH,
+    KEYM_STATUS_LENGTH,
+    KEYM_UPDATE_LENGTH,
+    MAX_INPUTS,
+    MAX_IO,
+    OS_MAX_TASKS,
     ConfigError,
     load,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
-CONFIG = ROOT / "config/system.yaml"
-SCHEMA = ROOT / "config/schema/system.schema.json"
+SPEED_KEY_ID = 4
+GENERATED_FILES = 6  # 2つの ECU に、Rte.c・Rte.h・Bsw_Cfg.c を1つずつ
 
 
 @pytest.fixture
@@ -30,357 +44,14 @@ def config() -> dict[str, Any]:
     return load(CONFIG, SCHEMA)
 
 
-def reload(config: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
-    path = tmp_path / "system.yaml"
-    path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
-    return load(path, SCHEMA)
-
-
-def second_message(c: dict[str, Any], **changes: Any) -> None:
-    plain = {k: v for k, v in copy.deepcopy(c["messages"][0]).items() if k != "challenge"}
-    c["messages"].append({**plain, "name": "Other", "can_id": 1, "data_id": 1, **changes})
-
-
-def without_speed(c: dict[str, Any]) -> None:
-    """車速の3つを外す。ECU のメッセージは8個までなので、試験用のメッセージを足す場所を空ける。"""
-    names = ("VehicleSpeed", "SpeedStart", "SpeedChallenge")
-    c["messages"] = [m for m in c["messages"] if m["name"] not in names]
-    for swc in (s for ecu in c["ecus"].values() for s in ecu["swcs"]):
-        swc["ports"] = [p for p in swc["ports"] if p.get("signal") != "VehicleSpeed.speed"]
-
-
-def message(c: dict[str, Any], name: str) -> dict[str, Any]:
-    return next(m for m in c["messages"] if m["name"] == name)
-
-
-def challenge(c: dict[str, Any]) -> dict[str, Any]:
-    part: dict[str, Any] = message(c, "UnlockCmd")["challenge"]
-    return part
-
-
-def port(c: dict[str, Any], ecu: str, name: str) -> dict[str, Any]:
-    return next(p for p in c["ecus"][ecu]["swcs"][0]["ports"] if p["name"] == name)
-
-
-# 名前 → （設定の壊し方、誤りの文に入るはずの言葉）
-BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
-    "知らない項目": (lambda c: c.update(extra=1), "extra"),
-    "鍵の値を書いた": (lambda c: c["keys"][0].update(value="00"), "value"),
-    "鍵の指定がない": (lambda c: c["messages"][0].pop("key"), "key"),
-    "知らない鍵": (lambda c: c["messages"][0].update(key="NOPE"), "鍵 NOPE がない"),
-    "標準の範囲を超える CAN ID": (lambda c: c["messages"][0].update(can_id=0x800), "2047"),
-    "CAN ID の重なり": (lambda c: second_message(c, can_id=0x120), "can_id 288 が重なっている"),
-    "data_id の重なり": (lambda c: second_message(c, data_id=0x120), "data_id 288 が重なっている"),
-    "送り手が受け手にもある": (lambda c: c["messages"][0]["receivers"].append("ecu_a"), "受け手にもある"),
-    "いない ECU": (lambda c: c["messages"][0].update(receivers=["ecu_z"]), "ECU ecu_z がない"),
-    "信号がはみ出す": (lambda c: c["messages"][0]["signals"][0].update(byte=8), "はみ出す"),
-    "周期が tick の倍数でない": (
-        lambda c: c["ecus"]["ecu_b"]["swcs"][0]["runnables"][0].update(period_ms=15),
-        "倍数でない",
-    ),
-    "1つのメッセージに複数の信号": (
-        lambda c: c["messages"][0]["signals"].append({"name": "x", "type": "KeyRequest", "byte": 1}),
-        "信号は1つだけ",
-    ),
-    "1つの ECU のメッセージが多すぎる": (
-        lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(MAX_MESSAGES)],
-        "メッセージが 16 個",
-    ),
-    "時間の値が Runnable の周期の倍数でない": (
-        lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
-        "RELOCK_TIMEOUT_MS",
-    ),
-    "読めない値の印（255）を型の値に使った": (
-        lambda c: c["types"][0]["values"].update(OTHER=255),
-        "254",
-    ),
-    "受け手でない ECU が受ける": (
-        lambda c: port(c, "ecu_a", "UnlockRequest").update(direction="in"),
-        "受け手でない",
-    ),
-    "送り手でない ECU が送る": (
-        lambda c: port(c, "ecu_b", "UnlockRequest").update(direction="out"),
-        "送り手でない",
-    ),
-    "Runnable が多すぎる": (
-        lambda c: add_runnables(c, MAX_RUNNABLES + 1),
-        "Runnable が 9 個ある",
-    ),
-    "型の違い": (lambda c: port(c, "ecu_b", "UnlockRequest").update(type="DoorState"), "信号の型"),
-    "initial がない": (lambda c: port(c, "ecu_b", "DoorInput").pop("initial"), "initial が要る"),
-    "型にない initial": (lambda c: port(c, "ecu_b", "DoorInput").update(initial="HALF"), "HALF"),
-    "io と signal の両方": (
-        lambda c: port(c, "ecu_b", "DoorInput").update(signal="UnlockCmd.request"),
-        "ports",
-    ),
-    "C の名前にならない名前": (
-        lambda c: c["ecus"]["ecu_b"]["swcs"][0].update(name="Bad; int x"),
-        "Bad; int x",
-    ),
-}
-
-
-# 問い（チャレンジ・レスポンス）の書き方の誤り（DTE-13 のテストの一覧 #25・#26）
-BROKEN_CHALLENGE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
-    "ないメッセージ": (lambda c: challenge(c).update(start="Nope"), "メッセージ Nope がない"),
-    "開始の合図の向きが逆": (
-        lambda c: message(c, "UnlockStart").update(sender="ecu_b", receivers=["ecu_a"]),
-        "UnlockStart の送り手・受け手",
-    ),
-    "問いの向きが逆": (
-        lambda c: message(c, "UnlockChallenge").update(sender="ecu_a", receivers=["ecu_b"]),
-        "UnlockChallenge の送り手・受け手",
-    ),
-    "受け手が2つ": (
-        lambda c: (
-            c["ecus"].update(ecu_c=copy.deepcopy(c["ecus"]["ecu_b"])),
-            message(c, "UnlockCmd")["receivers"].append("ecu_c"),
-        ),
-        "受け手は1つだけ",
-    ),
-    "中身が 8 バイトでない": (
-        lambda c: message(c, "UnlockChallenge").update(payload_bytes=24),
-        "UnlockChallenge の中身は 8 バイト",
-    ),
-    "開始の合図と問いが同じ": (lambda c: challenge(c).update(challenge="UnlockStart"), "使い回し"),
-    "2つのメッセージで使い回す": (
-        lambda c: second_message(c, challenge=copy.deepcopy(challenge(c))),
-        "使い回し",
-    ),
-    "自分自身を使う": (lambda c: challenge(c).update(start="UnlockCmd"), "UnlockCmd に信号"),
-    "開始の合図が、自分の challenge を持つ": (
-        lambda c: message(c, "UnlockStart").update(challenge=copy.deepcopy(challenge(c))),
-        "UnlockStart は自分の challenge を持てない",
-    ),
-    "開始の合図に信号がある": (
-        lambda c: message(c, "UnlockStart").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),
-        "UnlockStart に信号",
-    ),
-    "時間が周期の倍数でない": (lambda c: challenge(c).update(timeout_ms=205), "timeout_ms"),
-    "時間が 0": (lambda c: challenge(c).update(timeout_ms=0), "minimum"),
-    "使われない、信号のないメッセージ": (lambda c: second_message(c, signals=[]), "信号がない"),
-}
-
-
-def update(c: dict[str, Any]) -> dict[str, Any]:
-    part: dict[str, Any] = message(c, "KeyUpdateA")["key_update"]
-    return part
-
-
-# 鍵の更新の書き方の誤り（DTE-14 のテストの一覧 #22〜#24a）
-BROKEN_UPDATE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
-    "同じ ECU の同じ鍵に、更新の道が2つ": (
-        lambda c: (
-            c["keys"].append({"id": 9, "name": "KEY_UPDATE_C"}),
-            c["messages"].append(
-                {**message(c, "KeyUpdateB"), "name": "U2", "can_id": 1, "data_id": 1, "key": "KEY_UPDATE_C"}
-                | {"key_update": {"target": "UNLOCK_CMD", "status": "S2"}}
-            ),
-            c["messages"].append({**message(c, "KeyStatusB"), "name": "S2", "can_id": 2, "data_id": 2}),
-        ),
-        "ecu_b の UNLOCK_CMD の更新 が重なっている",
-    ),
-    "更新の送り手が ECU": (
-        lambda c: (
-            message(c, "KeyUpdateB").update(sender="ecu_a"),
-            message(c, "KeyStatusB").update(receivers=["ecu_a"]),
-        ),
-        "KeyUpdateB の key_update：送り手は externals の道具だけ",
-    ),
-    "片方の ECU だけに更新がある": (
-        lambda c: c.update(
-            messages=[m for m in c["messages"] if m["name"] not in ("KeyUpdateA", "KeyStatusA")]
-        ),
-        "ecu_a に、鍵 UNLOCK_CMD の更新がない",
-    ),
-    "書いていない道具": (lambda c: c.pop("externals"), "ECU key_tool がない"),
-    "道具の名前が ECU と重なる": (
-        lambda c: c["externals"].append("ecu_a"),
-        "externals の ecu_a が ECU と重なる",
-    ),
-    "ECU が使わないメッセージ": (
-        lambda c: (
-            c["externals"].append("logger"),
-            second_message(c, sender="key_tool", receivers=["logger"]),
-        ),
-        "Other：ECU が送り手にも受け手にもない",
-    ),
-    "ない鍵を替える": (lambda c: update(c).update(target="NOPE"), "鍵 NOPE がない"),
-    "自分自身を替える": (
-        lambda c: update(c).update(target="KEY_UPDATE_A"),
-        "更新専用の鍵 KEY_UPDATE_A は替えられない",
-    ),
-    "ほかの更新専用の鍵を替える": (
-        lambda c: update(c).update(target="KEY_UPDATE_B"),
-        "更新専用の鍵 KEY_UPDATE_B は替えられない",
-    ),
-    "その ECU が使っていない鍵を替える": (
-        lambda c: (
-            c["keys"].append({"id": 9, "name": "UNUSED"}),
-            update(c).update(target="UNUSED"),
-            message(c, "KeyStatusA").update(key="UNUSED"),
-        ),
-        "ecu_a は、鍵 UNUSED を使っていない",
-    ),
-    "ない返事": (lambda c: update(c).update(status="Nope"), "メッセージ Nope がない"),
-    "返事の送り手が、更新を受ける ECU でない": (
-        lambda c: message(c, "KeyStatusA").update(sender="ecu_b"),
-        "KeyStatusA の送り手・受け手",
-    ),
-    "2つの更新が同じ返事を使う": (lambda c: update(c).update(status="KeyStatusB"), "使い回し"),
-    "返事が、替える鍵を使っていない": (
-        lambda c: message(c, "KeyStatusA").update(key="KEY_UPDATE_A"),
-        "KeyStatusA の鍵は UNLOCK_CMD",
-    ),
-    "返事の中身が 8 バイトでない": (
-        lambda c: message(c, "KeyStatusA").update(payload_bytes=24),
-        "KeyStatusA の中身は 8 バイト",
-    ),
-    "更新の中身が 24 バイトでない": (
-        lambda c: message(c, "KeyUpdateA").update(payload_bytes=40),
-        "中身は 24 バイト",
-    ),
-    "更新の受け手が2つ": (
-        lambda c: message(c, "KeyUpdateA")["receivers"].append("ecu_b"),
-        "受け手は1つの ECU だけ",
-    ),
-    "更新に信号がある": (
-        lambda c: message(c, "KeyUpdateA").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),
-        "KeyUpdateA に信号",
-    ),
-    "返事に信号がある": (
-        lambda c: message(c, "KeyStatusA").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),
-        "KeyStatusA に信号",
-    ),
-    "更新が、問いも使う": (
-        lambda c: message(c, "KeyUpdateA").update(challenge=copy.deepcopy(challenge(c))),
-        "KeyUpdateA は challenge と一緒に使えない",
-    ),
-    "問いのメッセージを、返事に使う": (lambda c: update(c).update(status="UnlockStart"), "使い回し"),
-    "更新専用の鍵を、ほかのメッセージでも使う": (
-        lambda c: second_message(c, key="KEY_UPDATE_A"),
-        "更新専用の鍵 KEY_UPDATE_A を、ほかのメッセージでも使っている",
-    ),
-    "2つの ECU で、同じ更新専用の鍵を使う": (
-        lambda c: message(c, "KeyUpdateB").update(key="KEY_UPDATE_A"),
-        "更新専用の鍵 KEY_UPDATE_A を、ほかのメッセージでも使っている",
-    ),
-}
-
-
-def speed_type(c: dict[str, Any]) -> dict[str, Any]:
-    return next(t for t in c["types"] if t["name"] == "VehicleSpeed")
-
-
-def speed_port(c: dict[str, Any]) -> dict[str, Any]:
-    return port(c, "ecu_b", "VehicleSpeed")
-
-
-# 数の範囲と、受け取った値の期限の書き方の誤り（DTE-18 のテストの一覧 #23・#24）
-BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
-    "範囲の最小が最大より大きい": (
-        lambda c: speed_type(c).update(range={"min": 9, "max": 8}),
-        "型 VehicleSpeed の range：min が max より大きい",
-    ),
-    "範囲が、読めない値の印（255）を含む": (
-        lambda c: speed_type(c).update(range={"min": 0, "max": 255}),
-        "254",
-    ),
-    "範囲と values の数が重なる": (
-        lambda c: speed_type(c).update(range={"min": 0, "max": 254}),
-        "型 VehicleSpeed：UNKNOWN の値 254 が range と重なる",
-    ),
-    "期限を、送る口に書いた": (
-        lambda c: port(c, "ecu_b", "LockOutput").update(max_age_ms=500),
-        "LockOutput：max_age_ms は、CAN から状態を受ける口だけに書く",
-    ),
-    "期限を、出来事の口に書いた": (
-        lambda c: port(c, "ecu_b", "UnlockRequest").update(max_age_ms=500),
-        "UnlockRequest：max_age_ms は、CAN から状態を受ける口だけに書く",
-    ),
-    "期限を、io の口に書いた": (
-        lambda c: port(c, "ecu_b", "DoorInput").update(max_age_ms=500),
-        "DoorInput：max_age_ms は、CAN から状態を受ける口だけに書く",
-    ),
-    "期限があるのに、型に UNKNOWN がない": (
-        lambda c: (speed_type(c).update(values={"LOST": 254}), speed_port(c).update(initial="LOST")),
-        "型 VehicleSpeed に UNKNOWN が要る",
-    ),
-    "期限があるのに、始めの値が UNKNOWN でない": (
-        lambda c: (speed_type(c)["values"].update(OTHER=253), speed_port(c).update(initial="OTHER")),
-        "initial は UNKNOWN にする",
-    ),
-    "期限が、読む周期の倍数でない": (
-        lambda c: speed_port(c).update(max_age_ms=505),
-        "max_age_ms が、SmartUnlock_Step の周期 10 ms の倍数でない",
-    ),
-    "期限が 0": (lambda c: speed_port(c).update(max_age_ms=0), "minimum"),
-}
-
-
-def motion_type(c: dict[str, Any]) -> dict[str, Any]:
-    return next(t for t in c["types"] if t["name"] == "VehicleMotion")
-
-
-def motion_ports(c: dict[str, Any], ecu: str = "ecu_b") -> list[dict[str, Any]]:
-    """車の状態の口がある SWC の、口の一覧。"""
-    return next(s["ports"] for s in c["ecus"][ecu]["swcs"] if any("mode" in p for p in s["ports"]))
-
-
-def motion_port(c: dict[str, Any], ecu: str = "ecu_b") -> dict[str, Any]:
-    return next(p for p in motion_ports(c, ecu) if "mode" in p)
-
-
-# 車の状態を BSW に知らせる口の書き方の誤り（DTE-38 のテストの一覧 #25）
-BROKEN_MODE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
-    "ecu_a に状態の口がない": (
-        lambda c: motion_ports(c, "ecu_a").remove(motion_port(c, "ecu_a")),
-        "ecu_a：mode が vehicle_motion の口が 0 個ある",
-    ),
-    "ecu_b に状態の口がない": (
-        lambda c: motion_ports(c).remove(motion_port(c)),
-        "ecu_b：mode が vehicle_motion の口が 0 個ある",
-    ),
-    "状態の口が2つ": (
-        lambda c: motion_ports(c).append({**motion_port(c), "name": "Second"}),
-        "ecu_b：mode が vehicle_motion の口が 2 個ある",
-    ),
-    "状態の口が入力": (
-        lambda c: motion_port(c).update(direction="in", initial="UNKNOWN"),
-        "VehicleMotion：mode は、状態を送る口だけに書く",
-    ),
-    "状態の口が出来事": (
-        lambda c: motion_port(c).update(kind="event"),
-        "VehicleMotion：mode は、状態を送る口だけに書く",
-    ),
-    "状態の口が、ほかの型": (
-        lambda c: motion_port(c).update(type="DoorState"),
-        "型 DoorState の値が、BSW の決まり",
-    ),
-    "状態の型の値が足りない": (
-        lambda c: motion_type(c)["values"].pop("STOPPED"),
-        "型 VehicleMotion の値が、BSW の決まり",
-    ),
-    "状態の型の番号が違う": (
-        lambda c: motion_type(c)["values"].update(MOVING=2, STOPPED=1),
-        "型 VehicleMotion の値が、BSW の決まり",
-    ),
-    "状態の型に range がある": (
-        lambda c: motion_type(c).update(range={"min": 10, "max": 20}),
-        "型 VehicleMotion の値が、BSW の決まり",
-    ),
-    "つなぎ先を2つ書いた": (lambda c: motion_port(c).update(io="motion"), "valid under each of"),
-    "知らない mode": (lambda c: motion_port(c).update(mode="door"), "is not one of"),
-}
-
-
 def test_current_config_is_valid(config: dict[str, Any]) -> None:
     assert set(config["ecus"]) == {"ecu_a", "ecu_b"}
 
 
-@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE, *BROKEN_UPDATE, *BROKEN_SPEED, *BROKEN_MODE])
+@pytest.mark.parametrize("name", ALL_BROKEN)
 def test_broken_config_is_rejected(name: str, config: dict[str, Any], tmp_path: Path) -> None:
-    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE, **BROKEN_UPDATE, **BROKEN_SPEED, **BROKEN_MODE}[name]
+    """断るだけでなく、直す人に分かる理由が出ることも見る。"""
+    breaker, expected = ALL_BROKEN[name]
     breaker(config)
     with pytest.raises(ConfigError, match=expected):
         reload(config, tmp_path)
@@ -393,27 +64,82 @@ def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:
         load(path, SCHEMA)
 
 
-def add_runnables(c: dict[str, Any], total: int) -> None:
-    """ecu_a の Runnable の合計を total にする（2つの SWC に分かれた数を、合わせて数える）。"""
-    swcs = c["ecus"]["ecu_a"]["swcs"]
-    count = sum(len(s["runnables"]) for s in swcs)
-    swcs[0]["runnables"] += [{"name": f"Extra_{i}", "period_ms": 10} for i in range(total - count)]
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        # JSON Schema は 10.0 を整数とみなすので、そのまま通すと、C に 10.0U と書いてしまう
+        (b"tick_ms: 10\n", b"tick_ms: 10.0\n", "小数 10.0 は書けない"),
+        (b"tick_ms: 10\n", b"tick_ms: 10\n[a, b]: 1\n", "キーに、並びは書けない"),
+        (b"tick_ms: 10\n", b"tick_ms: 10 # \x83\x65\n", "UTF-8 で読めない"),
+    ],
+)
+def test_unreadable_yaml_is_rejected_with_reason(
+    old: bytes, new: bytes, expected: str, tmp_path: Path
+) -> None:
+    path = tmp_path / "system.yaml"
+    text = CONFIG.read_bytes().replace(b"\r\n", b"\n")
+    assert text.count(old) == 1
+    path.write_bytes(text.replace(old, new))
+    with pytest.raises(ConfigError, match=expected):
+        load(path, SCHEMA)
+
+
+def test_io_up_to_the_limit_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
+    """番号と数が uint8_t に収まる、ちょうど上限の数は通る。"""
+    add_outputs(config, MAX_IO)
+    assert f"Bsw_IoCount = {MAX_IO}U;" in render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
 
 
 def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path: Path) -> None:
-    add_runnables(config, MAX_RUNNABLES)
+    add_runnables(config, OS_MAX_TASKS)
     reload(config, tmp_path)
 
 
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
-    assert f"#define BSW_MAX_MESSAGES ({MAX_MESSAGES}U)" in header
-    assert f"#define CHALLENGE_LENGTH ({CHALLENGE_BYTES}U)" in header
-    assert f"#define KEYM_UPDATE_LENGTH ({KEY_UPDATE_BYTES}U)" in header
-    assert f"#define KEYM_STATUS_LENGTH ({KEY_STATUS_BYTES}U)" in header
-    assert f"#define OS_MAX_TASKS ({MAX_RUNNABLES}U)" in header
-    for name, value in VEHICLE_MOTION.items():
+    assert f"#define BSW_MAX_MESSAGES ({BSW_MAX_MESSAGES}U)" in header
+    assert f"#define CHALLENGE_LENGTH ({CHALLENGE_LENGTH}U)" in header
+    assert f"#define KEYM_UPDATE_LENGTH ({KEYM_UPDATE_LENGTH}U)" in header
+    assert f"#define KEYM_STATUS_LENGTH ({KEYM_STATUS_LENGTH}U)" in header
+    assert f"#define OS_MAX_TASKS ({OS_MAX_TASKS}U)" in header
+    for name, value in BSWM_MOTION.items():
         assert f"#define BSWM_MOTION_{name} ({value}U)" in header
+
+
+def test_limits_match_the_standard() -> None:
+    """標準（04-config-and-generator.md）に書いた上限と、生成器の上限が同じ。片方だけ変えると落ちる。"""
+    text = (ROOT / "docs/standard/04-config-and-generator.md").read_text(encoding="utf-8")
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]
+    port = schema["ecus"]["additionalProperties"]
+    period = port["properties"]["swcs"]["items"]["properties"]["runnables"]["items"]["properties"][
+        "period_ms"
+    ]
+    kind = schema["types"]["items"]["properties"]
+    value = kind["values"]["additionalProperties"]
+    assert {kind["range"]["properties"][end]["maximum"] for end in ("min", "max")} == {value["maximum"]}
+    lengths = schema["messages"]["items"]["properties"]["payload_bytes"]["enum"]
+    for sentence in (
+        f"メッセージは1つの ECU に 1〜{BSW_MAX_MESSAGES} 個",
+        f"1つの ECU のメッセージは{BSW_MAX_MESSAGES}個まで",
+        f"使う2つは、中身が {CHALLENGE_LENGTH} バイト",
+        f"中身は {KEYM_UPDATE_LENGTH} バイト、返事は {KEYM_STATUS_LENGTH} バイト",
+        f"周期（{period['maximum']} ミリ秒まで）",
+        f"Runnable は1つの ECU に合わせて {OS_MAX_TASKS} 個まで",
+        f"受ける口は{MAX_INPUTS}つまで",
+        f"合わせて{MAX_IO}まで",
+        f"`payload_bytes`。{'・'.join(map(str, lengths))} バイトのどれか",
+        f"値の名前と数（0〜{value['maximum']}。{value['maximum'] + 1} は「読めない値」の印）",
+    ):
+        assert sentence in text
+
+
+def test_payload_limit_matches_c_code() -> None:
+    """設定で許す長さが C の配列より大きいと、RTE が配列の外に書く。"""
+    header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
+    message = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["messages"]["items"]["properties"]
+    limit = max(message["payload_bytes"]["enum"])
+    assert f"#define BSW_MAX_PAYLOAD ({limit}U)" in header
+    assert message["signals"]["items"]["properties"]["byte"]["maximum"] == limit - 1
 
 
 def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
@@ -429,12 +155,15 @@ def test_invalid_state_from_can_becomes_unknown(config: dict[str, Any], tmp_path
     del door["io"]
     door["signal"] = "Other.door"
     code = render(reload(config, tmp_path), "ecu_b")["Rte.c"]
-    on_message = code[code.index("Rte_OnMessage(") : code.index("Rte_OnIo(")]
-    assert "Buffer_SmartUnlock_DoorInput = DOORSTATE_UNKNOWN;" in on_message
+    store = code[code.index("Store_SmartUnlock_DoorInput(uint8_t") : code.index("Rte_OnMessage(")]
+    assert "Buffer_SmartUnlock_DoorInput = DOORSTATE_UNKNOWN;" in store
+    assert "result = Store_SmartUnlock_DoorInput(payload[BYTE_OTHER_DOOR]);" in code
 
 
 def config_line(config: dict[str, Any], ecu: str, name: str) -> str:
-    return next(line for line in render(config, ecu)["Bsw_Cfg.c"].splitlines() if f'.name = "{name}"' in line)
+    """Bsw_Messages の1件分を、1行にまとめて返す。"""
+    entries = render(config, ecu)["Bsw_Cfg.c"].split("    {")
+    return next(" ".join(entry.split()) for entry in entries if f'.name = "{name}"' in entry)
 
 
 def test_only_sender_transmits(config: dict[str, Any]) -> None:
@@ -482,13 +211,13 @@ def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
     """SWR-042・SWR-043：5 km/h と 500 ms（10 ms の周期で 50 回）。値を YAML から読まずに確かめる。"""
     files = render(config, "ecu_b")
     assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)5U)" in files["Rte.h"]
-    assert ">= 50U" in files["Rte.c"]
+    assert "#define MAX_AGE_TICKS_SMARTUNLOCK_VEHICLESPEED (50U)" in files["Rte.c"]
     params = config["ecus"]["ecu_b"]["swcs"][0]["params"]
     next(p for p in params if p["name"] == "MOVING_SPEED_KMH")["value"] = 7
     speed_port(config)["max_age_ms"] = 300
     files = render(config, "ecu_b")
     assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)7U)" in files["Rte.h"]
-    assert ">= 30U" in files["Rte.c"]
+    assert "#define MAX_AGE_TICKS_SMARTUNLOCK_VEHICLESPEED (30U)" in files["Rte.c"]
 
 
 def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
@@ -498,13 +227,13 @@ def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
 
 
 def test_speed_messages_use_their_own_key(config: dict[str, Any]) -> None:
-    """DTE-38 の D2：車速の鍵を解錠用に戻すと、片方の ECU だけ鍵を替えた間に、車速が届かなくなる。"""
+    """車速には専用の鍵を使う。解錠用と同じにすると、片方の ECU だけ鍵を替えた間に、車速が届かなくなる。"""
     ids = {k["name"]: k["id"] for k in config["keys"]}
-    assert ids["SPEED"] == 4
+    assert ids["SPEED"] == SPEED_KEY_ID
     for name in ("VehicleSpeed", "SpeedStart", "SpeedChallenge"):
         assert message(config, name)["key"] == "SPEED"
         for ecu in ("ecu_a", "ecu_b"):
-            assert ".keyId = 4U" in config_line(config, ecu, name)
+            assert f".keyId = {SPEED_KEY_ID}U" in config_line(config, ecu, name)
 
 
 def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
@@ -522,7 +251,7 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
     [(0, 250, "valid = (value <= 250U);"), (3, 9, "valid = (value >= 3U) && (value <= 9U);")],
 )
 def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: str) -> None:
-    speed_type(config)["range"] = {"min": low, "max": high}
+    value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
     assert expected in render(config, "ecu_b")["Rte.c"]
 
 
@@ -533,8 +262,21 @@ def test_ecu_a_does_not_know_door_or_lock(config: dict[str, Any]) -> None:
     assert "LockCommand_t" not in header
 
 
+def test_generated_code_uses_one_spelling(config: dict[str, Any]) -> None:
+    """同じ SWC・型・メッセージを、2通りに書かない。"""
+    for ecu in ("ecu_a", "ecu_b"):
+        code = "".join(render(config, ecu).values())
+        assert "SMART_UNLOCK" not in code
+        assert "MESSAGE_VEHICLE_SPEED" not in code
+
+
+def test_generated_code_does_not_name_a_wrong_source(config: dict[str, Any]) -> None:
+    """--config で別のファイルを渡した人に、違う正本を教えない。"""
+    assert "system.yaml" not in "".join(render(config, "ecu_b").values())
+
+
 def test_same_config_gives_same_code_and_is_not_rewritten(config: dict[str, Any], tmp_path: Path) -> None:
-    assert len(write_all(config, tmp_path)) == 6
+    assert len(write_all(config, tmp_path)) == GENERATED_FILES
     assert write_all(config, tmp_path) == []
 
 

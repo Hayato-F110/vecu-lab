@@ -29,6 +29,7 @@ def pairs(argument: str) -> Counter[tuple[str, str]]:
 def test_no_argument_runs_everything() -> None:
     names = {
         "guard": ["", *mutate.MUTANTS],
+        "gen": ["", *mutate.GEN_MUTANTS],
         "os": [*mutate.OS_MUTANTS],
         "audit": ["", *mutate.AUDIT_MUTANTS],
         "fuzz": [*mutate.FUZZ_MUTANTS],

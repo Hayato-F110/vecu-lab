@@ -5,22 +5,29 @@
 
 #define UNLOCK_CMD (0U) /* config/system.yaml の messages の順 */
 #define VEHICLE_SPEED (5U)
-#define DOOR_STATE (1U) /* 同じく、io につなぐ口の順 */
+#define UNLOCK_DENIED (0U) /* 同じく、io につなぐ口の順 */
+#define DOOR_STATE (1U)
+#define LOCK_COMMAND (2U)
+#define DOOR_FAULT (3U)
 
 static uint32_t Tick;
 static uint32_t IoWrites;
+static uint8_t IoIndex;
+static uint8_t IoValue;
 
 uint32_t Os_GetTick(void)
 {
     return Tick;
 }
 
+static Std_ReturnType IoResult = E_OK;
+
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
-    (void)ioIndex;
-    (void)value;
+    IoIndex = ioIndex;
+    IoValue = value;
     IoWrites++;
-    return E_OK;
+    return IoResult;
 }
 
 static uint8_t Motion;
@@ -160,6 +167,54 @@ static void SWR015_undefined_output_is_not_written(void)
     TEST_ASSERT_EQUAL_UINT32(1U, IoWrites);
 }
 
+/* 錠・異常・断った理由を、取り違えずに、それぞれの出力へ書く */
+static void SWR015_output_goes_to_its_own_place(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_UNLOCK));
+    TEST_ASSERT_EQUAL_UINT8(LOCK_COMMAND, IoIndex);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, IoValue);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK));
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, IoValue);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_DoorFault(FAULTSTATE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT8(DOOR_FAULT, IoIndex);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, IoValue);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT8(UNLOCK_DENIED, IoIndex);
+    TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, IoValue);
+}
+
+/* 書けなかったことを、SWC に隠さない */
+static void SWR015_output_failure_is_returned(void)
+{
+    IoResult = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK));
+    IoResult = E_OK;
+}
+
+/* 信号は、中身の決まった位置（0 バイト目）だけから読む */
+static void SWR015_signal_is_read_from_its_byte(void)
+{
+    const uint8_t speed[8] = {7U, 9U, 9U, 9U, 9U, 9U, 9U, 9U};
+    const uint8_t request[8] = {KEYREQUEST_NONE, KEYREQUEST_UNLOCK, KEYREQUEST_UNLOCK};
+    KeyRequest_t value = KEYREQUEST_NONE;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(VEHICLE_SPEED, speed));
+    TEST_ASSERT_EQUAL_UINT8(7U, ReadSpeed());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, request));
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+}
+
+/* 開いているかが読めないドアを、前の「閉」のままにしない */
+static void SWR015_undefined_door_becomes_unknown(void)
+{
+    DoorState_t door = DOORSTATE_CLOSED;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(DOOR_STATE, 3U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, door);
+}
+
 static void SWR015_undefined_request_is_not_delivered(void)
 {
     const uint8_t undefined[8] = {2U};
@@ -227,6 +282,10 @@ int main(void)
     RUN_TEST(SWR042_lost_message_becomes_unknown);
     RUN_TEST(SWR002_request_is_not_erased_by_following_none);
     RUN_TEST(SWR015_undefined_output_is_not_written);
+    RUN_TEST(SWR015_output_goes_to_its_own_place);
+    RUN_TEST(SWR015_output_failure_is_returned);
+    RUN_TEST(SWR015_signal_is_read_from_its_byte);
+    RUN_TEST(SWR015_undefined_door_becomes_unknown);
     RUN_TEST(SWR015_undefined_request_is_not_delivered);
     RUN_TEST(SWR015_unknown_index_is_rejected);
     RUN_TEST(SWR036_motion_reaches_bsw);
