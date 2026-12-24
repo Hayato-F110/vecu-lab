@@ -30,17 +30,17 @@
 | bsw/platform/EcuM.c | IoHwAb_Write | `if (ioIndex < Bsw_IoCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
 | bsw/platform/EcuM.c | ReadInput | `Running = (size < 0) && (errno == EINTR);` | 分岐 3/4 | 通らなくてよい | 標準入力の読み取りの失敗と、割り込み。入力が閉じたとき（通っている）と同じく終わるか、読み直すだけ |
 | bsw/platform/EcuM.c | RunRealTime | `if ((poll(&input, 1U, wait) > 0) && (input.revents != 0))` | 分岐 1/4 | 通らなくてよい | `poll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
-| bsw/platform/EcuM.c | Prepare | `const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
+| bsw/platform/EcuM.c | Prepare | `const char *const interfaceName = (given != NULL) ? given : "vcan0";` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
 | bsw/platform/EcuM.c | EcuM_Run | `Manual = (argc == ARGC_WITH_OPTION) && (strcmp(argv[1], "--manual") == 0);` | 分岐 1/4 | 通らなくてよい | 知らない引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | EcuM_Run | `else if (Os_Start(Run) != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜2個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
 | bsw/platform/NvM.c | CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
-| bsw/platform/NvM.c | Replace | `if (MakePath(path, name, ".bin") && MakePath(temporary, name, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
+| bsw/platform/NvM.c | Replace | `if (MakePath(path, name, STORED) && MakePath(temporary, name, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
 | bsw/platform/EcuM.c | Prepare | `else if ((!Manual) && (NvM_Start() != E_OK))` | 分岐 1/4 | 通らなくてよい | 裏の保存を始められないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
 | bsw/platform/EcuM.c | Prepare | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
 | bsw/platform/NvM.c | FindJob | `if ((found == NULL) && (!Background) && (JobCount < BSW_MAX_MESSAGES))` | 分岐 2/6 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
-| bsw/platform/NvM.c | NvM_ReadCounter | `if ((job != NULL) && MakePath(path, &name, ".bin"))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
-| bsw/platform/NvM.c | WriteSlot | `if (MakePath(path, &name, ".bin"))` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
+| bsw/platform/NvM.c | NvM_ReadCounter | `if ((job != NULL) && MakePath(path, &name, STORED))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
+| bsw/platform/NvM.c | WriteSlot | `if (MakePath(path, &name, STORED))` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
 | bsw/platform/NvM.c | Work | `if ((sem_wait(&job->wake) == 0) && (atomic_load(&job->status) == NVM_BUSY))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、待つ関数の失敗。裏の処理は合図（シグナル）を受けないので、割り込まれて戻ることはない。戻っても、待ち直すだけ |
 | bsw/platform/NvM.c | Work | `running = (!atomic_load(&Stopping)) \|\| (atomic_load(&job->status) == NVM_BUSY);` | 分岐 1/4 | 通らなくてよい | 保存が終わった直後の短い間に、次の頼みごとと、止める合図が重なったとき。狙って起こせない。起きても、もう1回保存してから止まる |
 | bsw/platform/NvM.c | NvM_RequestCounter | `if ((job != NULL) && (atomic_load(&job->status) != NVM_BUSY))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとがないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
