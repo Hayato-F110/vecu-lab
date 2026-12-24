@@ -3,15 +3,21 @@
 BSW_NAMES が bsw/include/ のヘッダーと同じことは、tests/gen/test_reserved_names.py が確かめる。
 """
 
-# C11 の予約語（6.4.1）と、stdbool.h・stddef.h・stdint.h の名前。
+# C11 の予約語（6.4.1）と、stdbool.h・stddef.h の名前と、stdint.h の型（7.20.1）。
+# stdint.h の定数（UINT8_MAX など）は並べない
 # 下線で始まる予約語（_Bool など）は、名前の形の決まり（スキーマ）が断るので、並べない
 C_WORDS = frozenset(
     """
     auto break case char const continue default do double else enum extern float for goto if inline int
     long register restrict return short signed sizeof static struct switch typedef union unsigned void
     volatile while
-    bool true false NULL size_t
+    bool true false NULL offsetof size_t ptrdiff_t wchar_t max_align_t
     int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t
+    int_least8_t int_least16_t int_least32_t int_least64_t
+    uint_least8_t uint_least16_t uint_least32_t uint_least64_t
+    int_fast8_t int_fast16_t int_fast32_t int_fast64_t
+    uint_fast8_t uint_fast16_t uint_fast32_t uint_fast64_t
+    intptr_t uintptr_t intmax_t uintmax_t
     """.split()
 )
 

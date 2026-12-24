@@ -60,7 +60,7 @@ flowchart LR
 | BSW の名前（`bsw/include/` のヘッダーが決める関数・型・定数） | Runnable が `Os_Start`、型 `E` の値が `OK`（生成すると `E_OK` になる） |
 | 末尾に改行のある名前 | `io: "door_state\n"` |
 
-C の言葉と BSW の名前の一覧は、`tools/vecugen/reserved.py` にある。BSW のヘッダーに名前を足したら、ここにも足す（忘れると、テストが落ちる）。標準ライブラリの関数（`printf` など）との重なりは見ない。
+C の言葉と BSW の名前の一覧は、`tools/vecugen/reserved.py` にある。BSW のヘッダーに名前を足したら、ここにも足す（忘れると、テストが落ちる）。標準ライブラリの関数と定数（`printf`・`UINT8_MAX` など）との重なりは見ない。
 
 口の種類は2つ。`event` は1回読むと消える（解錠の要求）。`state` は最後の値が残る（ドアの開閉）。
 

@@ -44,6 +44,8 @@ UNUSABLE: dict[str, tuple[Callable[[Config], Any], str, str]] = {
     "型が予約語": (_type("int"), "型 int", C_WORD),
     "Runnable が標準の型の値": (_runnable("true"), "Runnable true", C_WORD),
     "型に _t を付けると、標準の型": (_type("uint16"), "型 uint16", C_WORD),
+    "型に _t を付けると、ポインターの大きさの型": (_type("uintptr"), "型 uintptr", C_WORD),
+    "型に _t を付けると、stddef.h の型": (_type("ptrdiff"), "型 ptrdiff", C_WORD),
     "Runnable が BSW の関数": (_runnable("Os_Start"), "Runnable Os_Start", BSW_NAME),
     "Runnable が BSW の定数": (_runnable("E_OK"), "Runnable E_OK", BSW_NAME),
     "型が BSW の型": (_type("Std_ReturnType"), "型 Std_ReturnType", BSW_NAME),
