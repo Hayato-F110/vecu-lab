@@ -693,7 +693,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-013 保存に失敗しても渡す": (SEC, "Finish(first, status == NVM_DONE);", "Finish(first, ready);"),
     "SWR-012 保存中のカウンターと比べない": (
         SEC,
-        "held->active ? held->counter : Counter[messageIndex];",
+        "held->active ? held->highest : Counter[messageIndex];",
         "(held == NULL) ? 0U : Counter[messageIndex];",
     ),
     "SWR-024 届いた順でなく、保存できた順に渡す": (
@@ -739,6 +739,26 @@ MUTANTS: dict[str, Change] = {
         SEC,
         "                DataDelivered = true;\n",
         "                DataDelivered = false;\n",
+    ),
+    "SWR-036 問い付きの車速を渡した周期に、鍵の更新も渡す": (
+        SEC,
+        "(role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND)",
+        "role == BSW_ROLE_PLAIN",
+    ),
+    "SWR-012 保存を待つ間に捨てたフレームの番号を覚えない": (
+        SEC,
+        "if (held->highest > held->counter)",
+        "if (held->highest < held->counter)",
+    ),
+    "SWR-012 捨てたフレームの番号と比べない": (
+        SEC,
+        "held->active ? held->highest : Counter[messageIndex]",
+        "held->active ? held->counter : Counter[messageIndex]",
+    ),
+    "SWR-024 捨てたフレームの中身を渡す": (
+        SEC,
+        "        if (held->dropped)\n",
+        "        if (held->dropped && (held->counter == 0U))\n",
     ),
     "SWR-036 渡したことを、呼び出しのたびに忘れる": (
         SEC,
@@ -1125,7 +1145,8 @@ def test_copy(name: str, work: Path) -> str:
     ):
         return "ビルドできない"
     # 単体で落ちたら、もう見つかっているので、時間のかかる結合は流さない
-    if not run("ctest", "--test-dir", str(build)):
+    # 壊した版が固まることもある。固まったら、落ちたと数える
+    if not run("ctest", "--test-dir", str(build), "--timeout", "60"):
         return "落ちた"
     # 本当の時計で10秒待つテストは、ここでは要らない
     integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-m", "not realtime")

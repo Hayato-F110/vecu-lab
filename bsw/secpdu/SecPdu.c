@@ -19,9 +19,11 @@
 typedef struct
 {
     uint64_t counter;
-    uint32_t tick; /* 届いた時刻 */
+    uint64_t highest; /* 認証に通った、いちばん大きい番号。待つ間に捨てたフレームも含む */
+    uint32_t tick;    /* 届いた時刻 */
     uint8_t payload[BSW_MAX_PAYLOAD];
     bool active;
+    bool dropped;     /* 捨てたフレーム。番号を覚えるだけで、中身は渡さない */
     bool keyReplaced; /* 待っている間に、守っていた鍵が替わった */
     bool busyReported;
 } HeldFrame;
@@ -33,7 +35,7 @@ static uint64_t ReservingTo[BSW_MAX_MESSAGES];
 static HeldFrame Held[BSW_MAX_MESSAGES];
 static uint8_t Order[BSW_MAX_MESSAGES]; /* Held の番号を、届いた順に並べる */
 static uint8_t HeldCount = 0U;
-static bool DataDelivered = false; /* 起動してから、普通のメッセージ（車速など）を渡したことがある */
+static bool DataDelivered = false; /* 起動してから、届いた周期より後で、SWC に渡したことがある */
 static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、外側の解析に要る欄だけを写す */
 static bool Initialized = false;
 
@@ -297,6 +299,25 @@ static void Discard(uint8_t messageIndex, const char *reason)
     }
 }
 
+/* 番号の保存を頼み、届いた順の列に並べる。中身は、呼ぶ側が入れる */
+static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
+{
+    HeldFrame *const held = &Held[messageIndex];
+
+    held->counter = counter;
+    held->highest = counter;
+    held->tick = Os_GetTick();
+    held->active = true;
+    held->dropped = dropped;
+    held->keyReplaced = false;
+    held->busyReported = false;
+    Order[HeldCount] = messageIndex;
+    HeldCount++;
+    /* 鍵の更新は問いで守られていない。前の値に戻ると再送が通るので、両方の欄に書く */
+    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, counter,
+                       Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE);
+}
+
 /* 保存が終わったフレームを片付ける。渡すのは、保存できたときだけ */
 static void Finish(uint8_t messageIndex, bool stored)
 {
@@ -312,7 +333,11 @@ static void Finish(uint8_t messageIndex, bool stored)
     {
         /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
         Counter[messageIndex] = held->counter;
-        if (held->keyReplaced)
+        if (held->dropped)
+        {
+            /* 捨てたことは、届いたときに記録した */
+        }
+        else if (held->keyReplaced)
         {
             Discard(messageIndex, "KEY_REPLACED");
         }
@@ -330,10 +355,16 @@ static void Finish(uint8_t messageIndex, bool stored)
         }
     }
     Wipe(held->payload, sizeof(held->payload));
+    if (held->highest > held->counter)
+    {
+        /* 待つ間に捨てたフレームの番号も覚える。録っておいて、あとで流しても通らない */
+        Enqueue(messageIndex, held->highest, true);
+    }
 }
 
 /* 保存が終わった分を、届いた順に渡す。後から届いた解錠の要求が、先に届いた車速や鍵の更新を追い越さない。
- * 車速などを渡した周期では、鍵の更新は次の周期まで待つ。SWC が新しい車速で、車の状態を知らせ直すため。
+ * 前の周期までに届いた車速などを渡した周期では、鍵の更新は次の周期まで待つ。SWC が新しい車速で、
+ * 車の状態を知らせ直すため（同じ周期に届いた車速は、まだ使わない。SWR-036）。
  * 1周期に何度も呼ばれる（フレームが届くたび）ので、渡したことは周期の番号で覚える */
 void SecPdu_MainFunction(void)
 {
@@ -343,19 +374,22 @@ void SecPdu_MainFunction(void)
     while ((HeldCount > 0U) && ready)
     {
         const uint8_t first = Order[0];
+        const Bsw_MessageRole role = Bsw_Messages[first].role;
         const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);
         const bool sameTick = DataDelivered && (deliveredTick == Os_GetTick());
 
-        ready = (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[first].role != BSW_ROLE_KEY_UPDATE));
+        ready = (status != NVM_BUSY) && ((!sameTick) || (role != BSW_ROLE_KEY_UPDATE));
         if (ready)
         {
+            const bool waited = (Held[first].tick != Os_GetTick());
+
             HeldCount--;
             for (uint8_t i = 0U; i < HeldCount; i++)
             {
                 Order[i] = Order[i + 1U];
             }
             Finish(first, status == NVM_DONE);
-            if (Bsw_Messages[first].role == BSW_ROLE_PLAIN)
+            if (waited && ((role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND)))
             {
                 DataDelivered = true;
                 deliveredTick = Os_GetTick();
@@ -394,6 +428,7 @@ static void Hold(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
             Dem_Report("NVM_BUSY", message->name);
         }
         held->busyReported = true;
+        held->highest = counter;
     }
     else
     {
@@ -409,16 +444,8 @@ static void Hold(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
         {
             /* 届いた時点で決めることはない */
         }
-        held->counter = counter;
-        held->tick = Os_GetTick();
-        held->active = true;
-        held->keyReplaced = false;
-        held->busyReported = false;
         (void)memcpy(held->payload, payload, sizeof(held->payload));
-        Order[HeldCount] = messageIndex;
-        HeldCount++;
-        /* 鍵の更新は問いで守られていない。前の値に戻ると再送が通るので、両方の欄に書く */
-        NvM_RequestCounter(message->dataId, counter, message->role == BSW_ROLE_KEY_UPDATE);
+        Enqueue(messageIndex, counter, false);
         SecPdu_MainFunction();
     }
 }
@@ -427,7 +454,7 @@ static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
     const HeldFrame *const held = &Held[messageIndex];
-    const uint64_t last = held->active ? held->counter : Counter[messageIndex]; /* 保存中の値とも比べる */
+    const uint64_t last = held->active ? held->highest : Counter[messageIndex]; /* 保存中の値とも比べる */
     uint8_t challenge[CHALLENGE_LENGTH] = {0};
 
     if (counter <= last)

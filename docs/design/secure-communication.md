@@ -187,7 +187,7 @@ const uint8_t first = Order[0];
 const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);
 const bool sameTick = DataDelivered && (deliveredTick == Os_GetTick());
 
-ready = (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[first].role != BSW_ROLE_KEY_UPDATE));
+ready = (status != NVM_BUSY) && ((!sameTick) || (role != BSW_ROLE_KEY_UPDATE));
 ```
 
 **採らなかったら**：
@@ -196,7 +196,8 @@ ready = (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[first].role != BSW
 - 保存できた順に渡すと：先に届いた車速（走行中）を、あとから届いた解錠の要求が追い越す。1つ前の「停車中」で、走り出した車を解錠しうる
 - 持つ時間に上限がないと：何秒も前の「停車中」を、いま届いた値として使う。だから 200 ms 以上かかったら渡さない
 - 「停車中か」を、渡すときだけ見ると：走行中に届いた鍵の更新が、保存を待つ間に停車して通る
-- 車速を渡した周期に、鍵の更新も渡すと：SWC が新しい車速で「走行中」と知らせる前に、鍵が替わる。だから更新は次の周期まで待たせる（`sameTick`）
+- 待つ間に捨てたフレームの番号を忘れると：走行中に送り直された鍵の更新を録っておき、停車してから流すと通る。だから、捨てた番号も覚えて保存する
+- 前の周期に届いた車速を渡した周期に、鍵の更新も渡すと：SWC が新しい車速で「走行中」と知らせる前に、鍵が替わる。だから更新は次の周期まで待たせる（`sameTick`）
 
 **代わりに受け入れたこと**：動きが「頼む」と「終わったあと」に分かれ、間に起きること（鍵が替わる、次のフレームが届く、操作し直す）を1つずつ決める必要が出た。鍵そのものの保存は、停車中だけなので、今も終わるまで待つ。
 

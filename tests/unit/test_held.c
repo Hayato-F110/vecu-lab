@@ -304,12 +304,19 @@ static void ReceiveCommand(void)
     ReceiveNew(B_CMD, One, challenge);
 }
 
-static void ReceiveUpdate(void)
+static Frame CraftUpdate(void)
 {
     uint8_t payload[KEYM_UPDATE_LENGTH] = {UNLOCK_KEY};
 
     (void)memset(&payload[8], 0x77, CSM_KEY_LENGTH);
-    ReceiveNew(UPDATE, payload, NULL);
+    return Craft(UPDATE, payload, NULL);
+}
+
+static void ReceiveUpdate(void)
+{
+    const Frame update = CraftUpdate();
+
+    Receive(&update);
 }
 
 /* 断ったあとに、正規の要求が通る */
@@ -399,10 +406,18 @@ static void SWR024_frames_while_saving(void)
     Complete(SPEED, true);
     NextTick();
     TEST_ASSERT_EQUAL_STRING("S", Delivered);
+    TEST_ASSERT_EQUAL_UINT32(2U, Blocks[SPEED].requests); /* 捨てた番号も覚える */
+    TEST_ASSERT_EQUAL_UINT64(NextCounter - 1U, Blocks[SPEED].requested);
+    Complete(SPEED, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("S", Delivered); /* 中身は渡さない */
+    TEST_ASSERT_EQUAL_STRING("NVM_BUSY:SPEED ", Events);
     Events[0] = '\0';
     ReceiveNew(SPEED, One, NULL);
     ReceiveNew(SPEED, One, NULL);
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:SPEED ", Events); /* 次の保存では、また記録する */
+    Complete(SPEED, true);
+    NextTick();
     Complete(SPEED, true);
     NextTick();
     AssertStillUnlocks();
@@ -609,20 +624,41 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
     TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
 }
 
-/* 先に届いた車速を渡した周期では、鍵の更新を渡さない。SWC が「走行中」と知らせてから決める */
+/* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
+static const uint8_t ToSwc[] = {SPEED, B_CMD};
+
+static void ReceiveToSwc(uint8_t index)
+{
+    if (index == B_CMD)
+    {
+        ReceiveCommand();
+    }
+    else
+    {
+        ReceiveNew(index, One, NULL);
+    }
+    Delivered[0] = '\0';
+    Events[0] = '\0';
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+}
+
+/* 前の周期に届いた車速を渡した周期では、鍵の更新を渡さない。SWC が「走行中」と知らせてから決める */
 static void SWR036_update_waits_for_speed_delivered_before_it(void)
 {
-    ReceiveNew(SPEED, One, NULL);
-    ReceiveUpdate();
-    Complete(SPEED, true);
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_STRING("S", Delivered);
-    TEST_ASSERT_EQUAL_STRING("", Events);
-    BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
-    NextTick();
-    TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
-    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    for (uint32_t i = 0U; i < sizeof(ToSwc); i++)
+    {
+        ReceiveToSwc(ToSwc[i]);
+        ReceiveUpdate();
+        Complete(ToSwc[i], true);
+        Complete(UPDATE, true);
+        NextTick();
+        TEST_ASSERT_EQUAL_UINT32(1U, strlen(Delivered));
+        TEST_ASSERT_EQUAL_STRING("", Events);
+        BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
+        NextTick();
+        TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
+        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
     ReceiveUpdate();
     Complete(UPDATE, true);
@@ -633,19 +669,56 @@ static void SWR036_update_waits_for_speed_delivered_before_it(void)
 /* 周期の初めに車速を渡したあと、同じ周期に届いた鍵の更新が、すぐ保存できても、次の周期まで渡さない */
 static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void)
 {
-    ReceiveNew(SPEED, One, NULL);
-    Complete(SPEED, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_STRING("S", Delivered);
-    ReceiveUpdate();
+    for (uint32_t i = 0U; i < sizeof(ToSwc); i++)
+    {
+        ReceiveToSwc(ToSwc[i]);
+        Complete(ToSwc[i], true);
+        NextTick();
+        TEST_ASSERT_EQUAL_UINT32(1U, strlen(Delivered));
+        ReceiveUpdate();
+        Complete(UPDATE, true);
+        SecPdu_MainFunction(); /* 同じ周期に次のフレームが届いたときも、保存できた分を見る */
+        TEST_ASSERT_EQUAL_STRING("", Events);
+        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
+        NextTick();
+        TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
+        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    }
+}
+
+/* ---- 保存を待つ間に捨てたフレーム ---- */
+
+/* 走行中に送り直された鍵の更新を録っておき、停車してから流しても、起動し直しても通らない */
+static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
+{
+    const Frame first = CraftUpdate();
+    const Frame retry = CraftUpdate();
+
+    BswM_SetVehicleMotion(BSWM_MOTION_MOVING);
+    Receive(&first);
+    Receive(&retry);
+    TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE ", Events);
+    Receive(&retry); /* 最初の番号の保存中 */
     Complete(UPDATE, true);
-    ReceiveNew(B_START, Zero, NULL); /* 同じ周期の、次のフレーム。ここでも、保存できた分を見る */
-    TEST_ASSERT_EQUAL_STRING("", Events);
-    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
-    BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
     NextTick();
-    TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    Receive(&retry); /* 捨てた番号の保存中 */
+    TEST_ASSERT_TRUE(Blocks[UPDATE].both);
+    Complete(UPDATE, true);
+    NextTick();
+    Receive(&retry);
+    Start();
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    Receive(&retry);
+    TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE FRESHNESS_FAILED:UPDATE KEY_UPDATE_DENIED_MOVING:UPDATE "
+                             "FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE ",
+                             Events);
     TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    ReceiveUpdate(); /* 新しい正規の更新は通る */
+    Complete(UPDATE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
 }
 
 /* ---- 送り手の予約 ---- */
@@ -733,6 +806,7 @@ int main(void)
     RUN_TEST(SWR036_must_be_stopped_at_arrival_and_after_save);
     RUN_TEST(SWR036_update_waits_for_speed_delivered_before_it);
     RUN_TEST(SWR036_update_arriving_in_same_tick_as_delivery_waits);
+    RUN_TEST(SWR012_update_dropped_while_saving_cannot_be_replayed);
     RUN_TEST(SWR014_reserves_at_start);
     RUN_TEST(SWR014_does_not_start_without_reservation);
     RUN_TEST(SWR014_next_reservation_is_made_in_advance);
