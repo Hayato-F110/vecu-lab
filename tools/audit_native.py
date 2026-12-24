@@ -32,12 +32,14 @@ def uv_query(version: str) -> dict[str, Any]:
     return {"version": version, "package": {"name": "uv", "ecosystem": "PyPI"}}
 
 
-# 脆弱性があると分かっている古い版の、名前・聞き方・出るはずの番号（wolfSSL は 5.9.6、uv は 0.8.6 で直った）。
+# 脆弱性があると分かっている古い版の、名前・聞き方・出るはずの番号
+# （wolfSSL は 5.9.6、uv は 0.8.6 で直った。FreeRTOS は 11.0.1 では出ない）。
 # 毎回これも聞き、この番号が出なければ、調べ方が壊れているとみなす。
 # 件数では見ない：今の版にも当てはまる古い報告が残り、CVE が全部消えても0件にならないため。
 # uv の番号は、Python の部品にだけ付く PYSEC のもの。Rust の部品として聞いてしまうと出ない
 KNOWN_BAD: list[tuple[str, dict[str, Any], str]] = [
     ("wolfSSL 5.9.4", {"commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a"}, "CVE-2026-150191"),
+    ("FreeRTOS V10.6.1", {"commit": "0264280230aa6a828247b5f05bf57e33f1994581"}, "CVE-2024-28115"),
     ("uv 0.8.0", uv_query("0.8.0"), "PYSEC-2026-2001"),
 ]
 MAX_IGNORE_DAYS = 180  # 除外の期限は、これより先にできない

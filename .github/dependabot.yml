@@ -2,7 +2,7 @@
 # 書き方：https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 # 新しい版は、公開から3日たってから PR になる（Dependabot の既定。脆弱性の修正は待たない）。
 # 見張れないもの：docker/Dockerfile の中で git から取る wolfSSL・Unity・FreeRTOS と、apt で入れる道具。版は手で上げる
-# それらの脆弱性は .github/workflows/audit.yml が毎週調べる。Trivy の版（同じファイルの中）も手で上げる
+# 前の3つの新しい版は .github/workflows/versions.yml が、脆弱性は audit.yml が毎週調べる。Trivy の版（同じファイルの中）も手で上げる
 version: 2 # 設定ファイルの書式の版（常に 2）
 updates:
   - package-ecosystem: "uv" # pyproject.toml と uv.lock

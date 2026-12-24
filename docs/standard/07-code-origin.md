@@ -73,7 +73,7 @@
 
 ### 版の上げ方
 
-「PR が自動で作られる」ものは [.github/dependabot.yml](../../.github/dependabot.yml) の設定による。**FreeRTOS・wolfSSL・Unity は対象にならない**ので、次の手順で上げる。
+「PR が自動で作られる」ものは [.github/dependabot.yml](../../.github/dependabot.yml) の設定による。**FreeRTOS・wolfSSL・Unity は対象にならない**。新しい版が出ると、週1回の検査（[versions.yml](../../.github/workflows/versions.yml)）が赤になって知らせるので、次の手順で上げる。手元で調べるときは `uv run python tools/new_versions.py`。
 
 1. 公式の変更履歴とセキュリティ情報を読む
 2. `docker/Dockerfile` の版の名前とコミットの番号を、一緒に直す
