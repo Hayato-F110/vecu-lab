@@ -13,7 +13,7 @@ void Swc_Reset(void)
     {
         Real_Rte_OnMessageLost(i);
     }
-    (void)Rte_Receive_SmartUnlock_UnlockRequest(&request);
+    (void)Rte_Receive_SmartUnlock_UnlockRequest(&request); /* 残った要求を捨てる */
 }
 
 SwcResult Swc_Step(void)
@@ -23,7 +23,7 @@ SwcResult Swc_Step(void)
     SwcResult result = {.motion = BSWM_MOTION_STOPPED};
     bool requested;
 
-    (void)Rte_Read_SmartUnlock_VehicleSpeed(&speed);
+    (void)Rte_Read_SmartUnlock_VehicleSpeed(&speed); /* 読めないときは UNKNOWN のまま */
     if (speed == VEHICLESPEED_UNKNOWN)
     {
         result.motion = BSWM_MOTION_UNKNOWN;
@@ -36,7 +36,7 @@ SwcResult Swc_Step(void)
     {
         /* 停車中 */
     }
-    (void)Rte_Write_SmartUnlock_VehicleMotion(result.motion);
+    (void)Rte_Write_SmartUnlock_VehicleMotion(result.motion); /* 決まった値だけを渡す */
     requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
     result.unlocked = requested && (result.motion == BSWM_MOTION_STOPPED);
     result.denied = requested && (result.motion != BSWM_MOTION_STOPPED);

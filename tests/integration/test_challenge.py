@@ -117,12 +117,13 @@ def test_command_without_challenge(bench: Bench, door: Ecu, kind: str) -> None:
 
 def test_challenges_differ(bench: Bench, door: Ecu) -> None:
     """SWR-020：本物の乱数で、問いが毎回ちがう。電源を入れ直しても同じ列にならない。"""
-    values = [bench.request_challenge(door) for _ in range(5)]
+    times = 5
+    values = [bench.request_challenge(door) for _ in range(times)]
     door.kill()
     restarted = bench.start("ecu_b")
     restarted.send("set door_state 0")
-    values += [bench.request_challenge(restarted) for _ in range(5)]
-    assert len(set(values)) == 10
+    values += [bench.request_challenge(restarted) for _ in range(times)]
+    assert len(set(values)) == 2 * times
     assert_unlocks(bench, restarted)
 
 

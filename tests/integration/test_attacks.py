@@ -111,13 +111,14 @@ def test_fake_large_counter_does_not_lock_out(bench: Bench, door: Ecu) -> None:
 
 def test_flood_of_garbage(bench: Bench, door: Ecu) -> None:
     """TS-004：でたらめなフレームを続けて流しても、止まらず、あとの正規の要求が通る。"""
+    garbage = 200
     bench.request_challenge(door)
-    for _ in range(200):
+    for _ in range(garbage):
         bench.inject(secrets.token_bytes(32))
     door.tick(5)  # 1周期に読むのは64個まで
     assert door.io["lock_command"] == LOCKED
     # でたらめな値のカウンターは大きいので、ほとんどが認証で落ちる
-    assert len(door.events) == 200
+    assert len(door.events) == garbage
     assert "CHALLENGE_MISSING" not in door.events  # 問いが有効な間に、認証まで進めて断っている
     assert_still_accepts_valid(bench, door)
 

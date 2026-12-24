@@ -6,24 +6,29 @@
 #include <time.h>
 #include <unistd.h>
 
+#define TEXT_LENGTH (16) /* 遅さの数字（ms）が入る長さ */
+#define DECIMAL (10)
+#define MS_PER_S (1000)
+#define NS_PER_MS (1000000L)
+
 static long Milliseconds(void)
 {
-    char text[16] = {0};
+    char text[TEXT_LENGTH] = {0};
     const char *const path = getenv("SLOW_FSYNC_FILE");
     const int file = (path != NULL) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
 
     if (file >= 0)
     {
         (void)!read(file, text, sizeof(text) - 1U);
-        (void)close(file);
+        (void)close(file); /* 読むだけなので、失う内容はない */
     }
-    return strtol(text, NULL, 10);
+    return strtol(text, NULL, DECIMAL);
 }
 
 int fsync(int file)
 {
     const long ms = Milliseconds();
-    struct timespec rest = {ms / 1000, (ms % 1000) * 1000000L};
+    struct timespec rest = {ms / MS_PER_S, (ms % MS_PER_S) * NS_PER_MS};
 
     while (nanosleep(&rest, &rest) != 0)
     {

@@ -134,7 +134,7 @@ def test_ecus_sharing_nvm_folder_keep_separate_counters(bench: Bench) -> None:
     ecu_a.kill()
     press_key(bench.start("ecu_a"))
     counters = [bench.capture("UnlockStart")[:8] for _ in range(3)]
-    assert len(set(counters)) == 3
+    assert len(set(counters)) == len(counters)
 
 
 def test_reports_and_recovers_when_can_goes_down(bench: Bench, door: Ecu) -> None:

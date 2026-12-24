@@ -19,7 +19,14 @@
 #define BLOCK (7U)
 #define OTHER (8U)
 #define SLOT (4096U)
-#define FILE_LENGTH (SLOT + 16U)
+#define RECORD_LENGTH (16U) /* 1つの欄：番号と、その全ビットを反転した値 */
+#define FILE_LENGTH (SLOT + RECORD_LENGTH)
+#define RECORD_WORDS (2)
+#define BITS_PER_BYTE (8U)
+#define OWNER_ONLY (0600)
+#define WAIT_US (1000U)
+#define PATH_LENGTH (64)
+#define CALLS_LENGTH (256)
 
 const char *const Bsw_EcuName = "ecu_x";
 
@@ -29,7 +36,7 @@ const char *const Bsw_EcuName = "ecu_x";
 
 static char Folder[] = "/tmp/nvm_XXXXXX";
 static char KeyFolder[] = "/tmp/key_XXXXXX";
-static char KeyPath[64];
+static char KeyPath[PATH_LENGTH];
 static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
 static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
 
@@ -40,7 +47,7 @@ static uint32_t FailAt;     /* この番号の呼び出しを失敗させる */
 static uint32_t StopBefore; /* この番号の呼び出しの直前で、プロセスを終わらせる */
 static uint32_t StopAfter;  /* 直後で終わらせる */
 static bool HalfWrite;      /* 書き込みの途中で終わらせる */
-static char Calls[256];
+static char Calls[CALLS_LENGTH];
 static uint32_t FolderSyncs;
 static bool FolderSyncFails;
 static atomic_uint HeldSaves = 0U; /* 止めておく保存の、欄の先頭の値 */
@@ -99,8 +106,8 @@ static const char *Target(int file)
 
 static void Record(const char *call, const char *target)
 {
-    (void)strcat(strcat(strcat(Calls, call), ":"), target);
-    (void)strcat(Calls, " ");
+    (void)strcat(strcat(strcat(Calls, call), ":"), target); /* 失敗を返さない */
+    (void)strcat(Calls, " ");                               /* 同上 */
 }
 
 /* 呼び出しの前に呼ぶ。失敗させるなら true */
@@ -160,7 +167,7 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
     {
         if (HalfWrite)
         {
-            (void)__real_write(file, data, length / 2U);
+            (void)__real_write(file, data, length / 2U); /* 書けた長さは、読む側で確かめる */
             _exit(0);
         }
         Record("write", Target(file));
@@ -185,7 +192,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
         (void)memcpy(&value, data, (length < sizeof(value)) ? length : sizeof(value));
         while (atomic_load(&Holding) && (value == atomic_load(&HeldSaves)))
         {
-            (void)usleep(1000U);
+            (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
         }
         result = __real_pwrite(file, data, length, offset);
     }
@@ -193,7 +200,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     {
         if (HalfWrite)
         {
-            (void)__real_pwrite(file, data, length / 2U, offset);
+            (void)__real_pwrite(file, data, length / 2U, offset); /* 書けた長さは、読む側で確かめる */
             _exit(0);
         }
         Record("pwrite", (offset == 0) ? "0" : "1");
@@ -285,8 +292,8 @@ void setUp(void)
     HalfWrite = false;
     FolderSyncs = 0U;
     FolderSyncFails = false;
-    (void)setenv("VECU_NVM_DIR", Folder, 1);
-    (void)setenv("VECU_KEY_DIR", KeyFolder, 1);
+    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", Folder, 1));
+    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_KEY_DIR", KeyFolder, 1));
 }
 
 void tearDown(void)
@@ -304,7 +311,7 @@ static void SWR013_missing_folder_is_an_error(void)
 {
     uint64_t value = 0U;
 
-    (void)setenv("VECU_NVM_DIR", "/tmp/nvm_no_such_folder", 1);
+    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", "/tmp/nvm_no_such_folder", 1));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
 }
 
@@ -323,8 +330,8 @@ static void SWR013_no_folder_setting_is_an_error(void)
     uint8_t key[CSM_KEY_LENGTH];
     uint64_t value = 0U;
 
-    (void)unsetenv("VECU_NVM_DIR");
-    (void)unsetenv("VECU_KEY_DIR");
+    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_NVM_DIR"));
+    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_KEY_DIR"));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteCounter(BLOCK, 1U));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
@@ -358,7 +365,7 @@ static void WriteKeyFile(const uint8_t *key, size_t length)
         record[i] = key[i];
         record[CSM_KEY_LENGTH + i] = (uint8_t)~key[i];
     }
-    file = open(KeyPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    file = open(KeyPath, O_WRONLY | O_CREAT | O_TRUNC, OWNER_ONLY);
     TEST_ASSERT_TRUE(file >= 0);
     TEST_ASSERT_TRUE(write(file, record, length) == (ssize_t)length);
     TEST_ASSERT_EQUAL_INT(0, close(file));
@@ -385,7 +392,7 @@ static void SWR031_store_calls_in_order(void)
     WriteKeyFile(NewKey, KEY_FILE_LENGTH);
     file = open(KeyPath, O_RDONLY);
     TEST_ASSERT_TRUE(read(file, expected, sizeof(expected)) == (ssize_t)sizeof(expected));
-    (void)close(file);
+    (void)close(file); /* 読むだけなので、失う内容はない */
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     Arm();
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
@@ -395,7 +402,7 @@ static void SWR031_store_calls_in_order(void)
                              Calls);
     file = open(KeyPath, O_RDONLY);
     TEST_ASSERT_TRUE(read(file, actual, sizeof(actual)) == (ssize_t)sizeof(actual));
-    (void)close(file);
+    (void)close(file); /* 読むだけなので、失う内容はない */
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, actual, sizeof(expected));
 }
 
@@ -409,8 +416,8 @@ static int KeyAfterStop(void)
     if (child == 0)
     {
         Arm();
-        (void)NvM_WriteKey(KEY, NewKey);
-        _exit(1); /* 止まらずに終わった */
+        (void)NvM_WriteKey(KEY, NewKey); /* 途中で止まるので、戻らない */
+        _exit(1);                        /* 止まらずに終わった */
     }
     TEST_ASSERT_TRUE(waitpid(child, &status, 0) == child);
     TEST_ASSERT_EQUAL_INT(0, status);
@@ -460,17 +467,17 @@ static void SWR032_any_flipped_bit_is_detected(void)
 {
     uint8_t key[CSM_KEY_LENGTH];
 
-    for (uint32_t bit = 0U; bit < (KEY_FILE_LENGTH * 8U); bit++)
+    for (uint32_t bit = 0U; bit < (KEY_FILE_LENGTH * BITS_PER_BYTE); bit++)
     {
         uint8_t value;
         int file;
 
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         file = open(KeyPath, O_RDWR);
-        TEST_ASSERT_TRUE(pread(file, &value, 1U, (off_t)(bit / 8U)) == 1);
-        value ^= (uint8_t)(1U << (bit % 8U));
-        TEST_ASSERT_TRUE(pwrite(file, &value, 1U, (off_t)(bit / 8U)) == 1);
-        (void)close(file);
+        TEST_ASSERT_TRUE(pread(file, &value, 1U, (off_t)(bit / BITS_PER_BYTE)) == 1);
+        value ^= (uint8_t)(1U << (bit % BITS_PER_BYTE));
+        TEST_ASSERT_TRUE(pwrite(file, &value, 1U, (off_t)(bit / BITS_PER_BYTE)) == 1);
+        (void)close(file); /* 書けたかは、次に読む側で確かめる */
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
@@ -495,7 +502,7 @@ static void SWR032_missing_or_wrong_length_is_detected(void)
 
 static const char *CounterPath(void)
 {
-    static char path[64];
+    static char path[PATH_LENGTH];
 
     TEST_ASSERT_TRUE(snprintf(path, sizeof(path), "%s/counter_ecu_x_%u.bin", Folder, BLOCK) > 0);
     return path;
@@ -504,21 +511,21 @@ static const char *CounterPath(void)
 /* 仕様の形：0 と 4096 バイト目に、値とその反転。NvM.c を使わずに書く */
 static void WriteSlots(uint64_t first, uint64_t second)
 {
-    const uint64_t records[2][2] = {{first, ~first}, {second, ~second}};
-    const int file = open(CounterPath(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    const uint64_t records[2][RECORD_WORDS] = {{first, ~first}, {second, ~second}};
+    const int file = open(CounterPath(), O_WRONLY | O_CREAT | O_TRUNC, OWNER_ONLY);
 
-    TEST_ASSERT_TRUE(pwrite(file, records[0], 16U, 0) == 16);
-    TEST_ASSERT_TRUE(pwrite(file, records[1], 16U, SLOT) == 16);
-    (void)close(file);
+    TEST_ASSERT_TRUE(pwrite(file, records[0], RECORD_LENGTH, 0) == (ssize_t)RECORD_LENGTH);
+    TEST_ASSERT_TRUE(pwrite(file, records[1], RECORD_LENGTH, SLOT) == (ssize_t)RECORD_LENGTH);
+    (void)close(file); /* 書けたかは、次に読む側で確かめる */
 }
 
 static uint64_t SlotValue(off_t offset)
 {
-    uint64_t record[2];
+    uint64_t record[RECORD_WORDS];
     const int file = open(CounterPath(), O_RDONLY);
 
-    TEST_ASSERT_TRUE(pread(file, record, 16U, offset) == 16);
-    (void)close(file);
+    TEST_ASSERT_TRUE(pread(file, record, RECORD_LENGTH, offset) == (ssize_t)RECORD_LENGTH);
+    (void)close(file); /* 読むだけなので、失う内容はない */
     TEST_ASSERT_TRUE(record[0] == ~record[1]);
     return record[0];
 }
@@ -528,10 +535,10 @@ static void FlipBit(off_t offset, uint32_t bit)
     uint8_t value;
     const int file = open(CounterPath(), O_RDWR);
 
-    TEST_ASSERT_TRUE(pread(file, &value, 1U, offset + (off_t)(bit / 8U)) == 1);
-    value ^= (uint8_t)(1U << (bit % 8U));
-    TEST_ASSERT_TRUE(pwrite(file, &value, 1U, offset + (off_t)(bit / 8U)) == 1);
-    (void)close(file);
+    TEST_ASSERT_TRUE(pread(file, &value, 1U, offset + (off_t)(bit / BITS_PER_BYTE)) == 1);
+    value ^= (uint8_t)(1U << (bit % BITS_PER_BYTE));
+    TEST_ASSERT_TRUE(pwrite(file, &value, 1U, offset + (off_t)(bit / BITS_PER_BYTE)) == 1);
+    (void)close(file); /* 書けたかは、次に読む側で確かめる */
 }
 
 static uint64_t Stored(void)
@@ -550,7 +557,7 @@ static void SWR013_reads_larger_valid_slot(void)
     TEST_ASSERT_EQUAL_UINT64(9U, Stored());
     WriteSlots(9U, 5U);
     TEST_ASSERT_EQUAL_UINT64(9U, Stored());
-    for (uint32_t bit = 0U; bit < 128U; bit++)
+    for (uint32_t bit = 0U; bit < (RECORD_LENGTH * BITS_PER_BYTE); bit++)
     {
         WriteSlots(9U, 5U);
         FlipBit(0, bit);
@@ -673,7 +680,7 @@ int __wrap_sem_wait(sem_t *semaphore)
 
     while (atomic_load(&LateWake))
     {
-        (void)usleep(100U);
+        (void)usleep(100U); /* 早く起きても、待つ条件を見直す */
     }
     return result;
 }
@@ -689,7 +696,7 @@ static NvM_Status WaitFor(uint16_t blockId)
 {
     for (uint32_t i = 0U; (i < 5000U) && (NvM_GetStatus(blockId) == NVM_BUSY); i++)
     {
-        (void)usleep(1000U);
+        (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
     }
     return NvM_GetStatus(blockId);
 }

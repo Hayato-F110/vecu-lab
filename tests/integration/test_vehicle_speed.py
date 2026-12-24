@@ -343,8 +343,10 @@ def test_speed_frame_is_not_unlock(bench: Bench, door: Ecu, made_for: str, extra
     assert_unlocks_when_stopped(bench, door)
 
 
-@pytest.mark.parametrize("waited", [5, 6])
-def test_rejected_speed_does_not_refresh_age(bench: Bench, door: Ecu, waited: int) -> None:
+@pytest.mark.parametrize(("waited", "result", "denials"), [(5, UNLOCKED, []), (6, LOCKED, [SPEED_UNKNOWN])])
+def test_rejected_speed_does_not_refresh_age(
+    bench: Bench, door: Ecu, waited: int, result: int, denials: list[int]
+) -> None:
     """SWR-042：断ったフレームは、前に受け取った車速も、その古さも変えない。"""
     recorded = bench.send_speed(door, 0)
     door.tick()  # ここで受け取る
@@ -357,8 +359,8 @@ def test_rejected_speed_does_not_refresh_age(bench: Bench, door: Ecu, waited: in
     assert door.speed_events == ["AUTH_FAILED", "FRESHNESS_FAILED"]
     door.tick(waited)
     bench.unlock(door, next(COUNTERS), speed=None)  # 39 + 1 + 2 + 5 + 2 = 49 周期目に決める
-    assert door.io["lock_command"] == (UNLOCKED if waited == 5 else LOCKED)
-    assert door.denials == ([] if waited == 5 else [SPEED_UNKNOWN])
+    assert door.io["lock_command"] == result
+    assert door.denials == denials
     assert_unlocks_when_stopped(bench, door)
 
 
@@ -393,11 +395,12 @@ def test_speed_flood(bench: Bench, door: Ecu) -> None:
     """TS-008：車速と開始の合図へのでたらめを大量に流しても、車速は変わらず、あとの正規の車速が通る。"""
     drive(bench, door)
     bench.request_speed_challenge(door)
-    for _ in range(100):
+    rounds = 100
+    for _ in range(rounds):
         bench.inject(secrets.token_bytes(32), "VehicleSpeed")
         bench.inject(secrets.token_bytes(32), "SpeedStart")
     door.tick(5)  # 1周期に読むのは64個まで
-    assert len(door.speed_events) == 200
+    assert len(door.speed_events) == 2 * rounds
     assert "CHALLENGE_MISSING" not in door.speed_events  # 問いが有効な間に、認証まで進めて断っている
     assert_denied(bench, door, MOVING)
     assert_unlocks_when_stopped(bench, door)
