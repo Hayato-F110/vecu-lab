@@ -807,8 +807,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 渡したことを、呼び出しのたびに忘れる": (
         SEC,
-        "周期 */\n    bool ready = true;\n",
-        "周期 */\n    bool ready = true;\n    DataDelivered = false;\n",
+        "    static uint32_t deliveredTick = 0U;\n    bool ready = true;\n",
+        "    static uint32_t deliveredTick = 0U;\n    bool ready = true;\n    DataDelivered = false;\n",
     ),
     "SWR-022 操作の前に届いた問いに答える": (
         CHAL,
@@ -1365,10 +1365,17 @@ def run_tests(work: Path, *tests: str) -> str:
 
 
 def audit_copy(name: str, work: Path) -> str:
-    """部品の脆弱性の検査を弱め、tests/ci の結果を返す（C の決まりと観点の判定のテストは除く）。"""
+    """部品の脆弱性の検査を弱め、tests/ci の結果を返す。
+
+    C の決まり・観点の判定・元の文があるかのテストは、壊しただけで落ちるので除く。
+    """
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
     return error or run_tests(
-        work, "tests/ci", "--ignore=tests/ci/test_c_rules.py", "--ignore=tests/ci/test_judge.py"
+        work,
+        "tests/ci",
+        "--ignore=tests/ci/test_c_rules.py",
+        "--ignore=tests/ci/test_judge.py",
+        "--ignore=tests/ci/test_mutation_texts.py",
     )
 
 

@@ -14,8 +14,7 @@
 | bsw/crypto/Crypto.c | Begin | `if (wc_AesInit(aes, NULL, INVALID_DEVID) == 0)` | 分岐 1/2 | 通らなくてよい | wolfSSL の準備の失敗（メモリー不足など）。起こすには、wolfSSL を差し替える仕組みが要る。失敗したら断る側は、`SWR010_does_not_send_when_encryption_fails` と `test_challenge.c`（乱数の失敗）で確かめている |
 | bsw/crypto/Crypto.c | Begin | `if (!ready)` | 分岐 1/2 | 通らなくてよい | 鍵の長さは 16 バイトに決まっているので、鍵の設定は失敗しない。失敗したら、暗号化も復号もせずに断る |
 | bsw/crypto/Crypto.c | Begin | `wc_AesFree(aes);` | 行 | 通らなくてよい | 同上 |
-| bsw/crypto/Crypto.c | Crypto_Encrypt | `if (Begin(&aes, key))` | 分岐 1/2 | 通らなくてよい | 準備の失敗。上と同じ理由で起こせない |
-| bsw/crypto/Crypto.c | Crypto_Encrypt | `result = (error == 0) ? E_OK : E_NOT_OK;` | 分岐 1/2 | 通らなくてよい | 暗号化の計算の失敗も、上と同じ理由で起こせない |
+| bsw/crypto/Crypto.c | Crypto_Encrypt | `if (Begin(&aes, key))` | 分岐 1/2 | 通らなくてよい | 準備の失敗。上と同じ理由で起こせない。暗号化の計算の失敗（次の `wc_AesGcmEncrypt`）も起こせていないが、分岐としては数えられない |
 | bsw/crypto/Crypto.c | Crypto_Decrypt | `if (Begin(&aes, key))` | 分岐 1/2 | 通らなくてよい | 暗号化の側と同じで、起こせない。起きても、戻り値は初めに決めた `E_NOT_OK` のままで、認証の失敗と同じく断る |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (wc_InitRng(&rng) == 0)` | 分岐 1/2 | 通らなくてよい | OS の乱数を読めないとき。上と同じ。乱数を作れないと問いを出さないことは、`test_challenge.c` で確かめている |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (wc_RNG_GenerateBlock(&rng, output, length) == 0)` | 分岐 1/2 | 通らなくてよい | 同上 |
