@@ -1,5 +1,7 @@
 """試験台そのものの確かめ。落ちたときに原因が分かることと、本当の時計のテストに印があること。"""
 
+import time
+
 import pytest
 from conftest import Bench, Ecu
 
@@ -19,6 +21,18 @@ def test_timeout_shows_what_happened(bench: Bench, door: Ecu) -> None:
     assert "io never" in text
     assert "COMMAND_INVALID stdin 3回" in text  # 同じ出来事が何十回も続くことがあるので、件数でまとめる
     assert f"断った理由：{door.denials}" in text
+
+
+def test_timeout_shows_other_ecu(bench: Bench, door: Ecu) -> None:
+    """もう片方の ECU の、まだ読んでいない出来事も出る。先にあきらめるのは、送る側のことがある。"""
+    ecu_a = bench.start("ecu_a")
+    ecu_a.send("unknown")
+    for _ in range(2000):
+        if not ecu_a._lines.empty():
+            break
+        time.sleep(0.01)
+    with pytest.raises(TimeoutError, match="ecu_a の出来事：COMMAND_INVALID stdin 1回"):
+        door.wait_for("io never", timeout=0.5)
 
 
 def test_real_clock_needs_realtime_mark(bench: Bench) -> None:
