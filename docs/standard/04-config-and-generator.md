@@ -1,6 +1,6 @@
 # 設定の正本と生成器
 
-[config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードは、ここから値を取る。試験がここから取るのは、フレームを組み立てるのに要る値（CAN ID・鍵の番号など）だけ。確かめる値（10秒など）は、要求から別に書く。
+[config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードは、ここから値を取る。試験がここから取るのは、フレームを組み立てる値（CAN ID・鍵の番号など）と、周期の数を秒に直す `tick_ms`。確かめる値（10秒など）は、要求から別に書く。
 
 ```mermaid
 flowchart LR
