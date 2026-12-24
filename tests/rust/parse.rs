@@ -14,6 +14,21 @@ pub struct Entry {
     is_tx: bool,
 }
 
+/// C の SecPdu_ParseTable と同じ並び
+#[repr(C)]
+pub struct Table {
+    entries: *const Entry,
+    length: u8,
+}
+
+/// C の SecPdu_Frame と同じ並び
+#[repr(C)]
+pub struct Frame {
+    data: *const u8,
+    can_id: u32,
+    length: u8,
+}
+
 /// C の SECPDU_PARSE_xxx と同じ値
 #[repr(u8)]
 pub enum Status {
@@ -52,24 +67,18 @@ fn parse(table: &[Entry], can_id: u32, data: &[u8]) -> Parsed {
 /// C から呼ぶ入口。言語の守りを外す（unsafe）のは、この関数だけ。
 ///
 /// # Safety
-/// table は table_length 個、data は length バイト読めること。result は書けること。
+/// table と frame は読め、中の entries は length 個、data は length バイト読めること。result は書けること。
 #[no_mangle]
-pub unsafe extern "C" fn Rust_Parse(
-    table: *const Entry,
-    table_length: u8,
-    can_id: u32,
-    data: *const u8,
-    length: u8,
-    result: *mut Parsed,
-) {
+pub unsafe extern "C" fn Rust_Parse(table: *const Table, frame: *const Frame, result: *mut Parsed) {
     // SAFETY: 渡された番地と長さが正しいことは、呼ぶ側（C）が守る
-    let (table, data) = unsafe {
+    let (entries, can_id, data) = unsafe {
         (
-            core::slice::from_raw_parts(table, usize::from(table_length)),
-            core::slice::from_raw_parts(data, usize::from(length)),
+            core::slice::from_raw_parts((*table).entries, usize::from((*table).length)),
+            (*frame).can_id,
+            core::slice::from_raw_parts((*frame).data, usize::from((*frame).length)),
         )
     };
-    let parsed = parse(table, can_id, data);
+    let parsed = parse(entries, can_id, data);
     // SAFETY: 同上
     unsafe { result.write(parsed) };
 }

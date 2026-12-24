@@ -12,13 +12,29 @@
 #include <unistd.h>
 
 #include "Bsw.h"
+#include "NvM_Folder.h"
 
 #define LINE_LENGTH (128U)
 #define NS_PER_MS (1000000L)
 #define NS_PER_S (1000000000L)
 
+#define DECIMAL (10)
+/* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。
+ * sscanf の %32s と同じ数。31文字は設定のスキーマの上限で、tests/gen/test_vecugen.py が突き合わせる */
+#define WORD_LENGTH (32U)
+#define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
+#define ARGC_WITH_OPTION (2)
+#define TICK_COMMAND "tick "
+#define TICK_LENGTH (sizeof(TICK_COMMAND) - 1U)
+
 static bool Running = true;
 static bool Manual = false;
+
+/* 標準出力は試験が読むもの。書けなくても、錠の動きは変えない */
+static void Flush(void)
+{
+    (void)fflush(stdout); /* 同上 */
+}
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
@@ -26,18 +42,24 @@ Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 
     if (ioIndex < Bsw_IoCount)
     {
+        /* 書けないときの扱いは Flush と同じ */
         (void)printf("io %s %u %lu\n", Bsw_IoNames[ioIndex], (unsigned int)value,
                      (unsigned long)Os_GetTick());
-        (void)fflush(stdout);
+        Flush();
         result = E_OK;
+    }
+    else
+    {
+        /* 表にない番号。書き出さない */
     }
     return result;
 }
 
 void Dem_Report(const char *event, const char *source)
 {
+    /* 書けないときの扱いは Flush と同じ */
     (void)printf("event %s %s %lu\n", event, source, (unsigned long)Os_GetTick());
-    (void)fflush(stdout);
+    Flush();
 }
 
 static void RunOneTick(void)
@@ -49,14 +71,22 @@ static void RunOneTick(void)
     Os_RunTick();
 }
 
-/* 0〜254 の10進の数だけを読む。それ以外は、どの型にもない値（255）にして、RTE に断らせる */
-static uint8_t ParseIoValue(const char *text)
+/* 10進の数だけでできた文字を読む。符号・余分な文字・型に入らない大きさは断る */
+static bool ParseNumber(const char *text, unsigned long *value)
 {
     char *end = NULL;
-    const unsigned long value = strtoul(text, &end, 10);
-    const bool ok = (isdigit((unsigned char)text[0]) != 0) && (*end == '\0') && (value < UINT8_MAX);
 
-    return ok ? (uint8_t)value : UINT8_MAX;
+    errno = 0;
+    *value = strtoul(text, &end, DECIMAL);
+    return (isdigit((unsigned char)text[0]) != 0) && (*end == '\0') && (errno == 0);
+}
+
+/* 0〜254 の数だけを読む。それ以外は、どの型にもない値（255）にして、RTE に断らせる */
+static uint8_t ParseIoValue(const char *text)
+{
+    unsigned long value = 0U;
+
+    return (ParseNumber(text, &value) && (value < UINT8_MAX)) ? (uint8_t)value : UINT8_MAX;
 }
 
 static void SetIo(const char *name, uint8_t value)
@@ -72,35 +102,49 @@ static void SetIo(const char *name, uint8_t value)
             {
                 Dem_Report("IO_INVALID", name);
             }
+            else
+            {
+                /* RTE が受け取った */
+            }
+        }
+        else
+        {
+            /* 別の io。次を見る */
         }
     }
     if (!found)
     {
         Dem_Report("IO_UNKNOWN", "stdin");
     }
+    else
+    {
+        /* 上で渡した */
+    }
 }
 
 static void HandleLine(const char *line)
 {
-    char name[33]; /* io の名前は31文字まで。長い名前を切り詰めて、別の io と取り違えない */
-    char text[33];
+    char name[WORD_LENGTH + 1U];
+    char text[WORD_LENGTH + 1U];
     char extra;
-    unsigned long value;
+    unsigned long value = 0U;
     const int fields = sscanf(line, "set %32s %32s %c", name, text, &extra);
 
     if (fields >= 1)
     {
         /* 値がない・後ろに余分があるときも、行ごと捨てない。捨てると、前の値を信じ続けてしまう */
-        SetIo(name, (fields == 2) ? ParseIoValue(text) : UINT8_MAX);
+        SetIo(name, (fields == SET_WITH_VALUE) ? ParseIoValue(text) : UINT8_MAX);
     }
-    else if (Manual && (sscanf(line, "tick %lu", &value) == 1))
+    else if (Manual && (strncmp(line, TICK_COMMAND, TICK_LENGTH) == 0) &&
+             ParseNumber(&line[TICK_LENGTH], &value))
     {
         for (unsigned long i = 0U; i < value; i++)
         {
             RunOneTick();
         }
+        /* 書けないときの扱いは Flush と同じ */
         (void)printf("done %lu\n", (unsigned long)Os_GetTick());
-        (void)fflush(stdout);
+        Flush();
     }
     else if (strcmp(line, "quit") == 0)
     {
@@ -123,6 +167,10 @@ static void ReadInput(void)
     if (size <= 0)
     {
         Running = (size < 0) && (errno == EINTR);
+    }
+    else
+    {
+        /* 届いた分を、下で行に分ける */
     }
     for (ssize_t i = 0; (i < size) && Running; i++)
     {
@@ -150,7 +198,7 @@ static int MillisecondsUntil(const struct timespec *deadline)
     struct timespec now;
     long long ns;
 
-    (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    (void)clock_gettime(CLOCK_MONOTONIC, &now); /* この時計は Linux に必ずある。失敗しない */
     ns = ((long long)(deadline->tv_sec - now.tv_sec) * NS_PER_S) + (deadline->tv_nsec - now.tv_nsec);
     return (ns <= 0) ? 0 : (int)((ns + NS_PER_MS - 1) / NS_PER_MS);
 }
@@ -159,7 +207,7 @@ static void RunRealTime(void)
 {
     struct timespec deadline;
 
-    (void)clock_gettime(CLOCK_MONOTONIC, &deadline);
+    (void)clock_gettime(CLOCK_MONOTONIC, &deadline); /* 同上 */
     while (Running)
     {
         struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
@@ -168,6 +216,10 @@ static void RunRealTime(void)
         if ((poll(&input, 1U, wait) > 0) && (input.revents != 0))
         {
             ReadInput();
+        }
+        else
+        {
+            /* 入力がない。または、時間が来た */
         }
         if (Running && (MillisecondsUntil(&deadline) == 0))
         {
@@ -180,14 +232,19 @@ static void RunRealTime(void)
                 deadline.tv_sec++;
             }
         }
+        else
+        {
+            /* まだ周期の途中か、終わりの合図が来た */
+        }
     }
 }
 
 /* OS が動き始めてから、終わりの合図まで */
 static void Run(void)
 {
+    /* 書けないときの扱いは Flush と同じ */
     (void)printf("ready\n");
-    (void)fflush(stdout);
+    Flush();
     if (Manual)
     {
         while (Running)
@@ -201,18 +258,21 @@ static void Run(void)
     }
 }
 
-int EcuM_Run(int argc, char *const argv[])
+/* 基本ソフトを、下の層が使えるようになった順に準備する。1つでも失敗したら、理由を標準エラーに出して false。
+ * 標準エラーに書けなくても、終了コードで分かる */
+static bool Prepare(void)
 {
-    const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";
-    int status = EXIT_FAILURE;
+    const char *const given = getenv("VECU_CAN_IF");
+    const char *const interfaceName = (given != NULL) ? given : "vcan0";
+    bool ready = false;
     uint8_t first = 0U;
     uint8_t second = 0U;
 
-    Manual = (argc == 2) && (strcmp(argv[1], "--manual") == 0);
     BswM_Init();
     if (Csm_Init() != E_OK)
     {
-        (void)fprintf(stderr, "%s: 鍵を読めない（VECU_KEY_DIR）\n", Bsw_EcuName);
+        /* 直す場所は、環境変数の示すフォルダ */
+        (void)fprintf(stderr, "%s: 鍵を読めない（" NVM_KEY_FOLDER "）\n", Bsw_EcuName);
     }
     else if (KeyM_Init(&first, &second) != E_OK)
     {
@@ -222,10 +282,12 @@ int EcuM_Run(int argc, char *const argv[])
     }
     else if (SecPdu_Init() != E_OK)
     {
-        (void)fprintf(stderr, "%s: カウンターを読めない（VECU_NVM_DIR）\n", Bsw_EcuName);
+        /* 同上 */
+        (void)fprintf(stderr, "%s: カウンターを読めない（" NVM_FOLDER "）\n", Bsw_EcuName);
     }
     else if (CanIf_Init(interfaceName) != E_OK)
     {
+        /* 口がないか、CAN FD を使えない */
         (void)fprintf(stderr, "%s: CAN の口 %s を開けない\n", Bsw_EcuName, interfaceName);
     }
     else if ((!Manual) && (NvM_Start() != E_OK))
@@ -233,8 +295,25 @@ int EcuM_Run(int argc, char *const argv[])
         /* 手で時計を進めるときは、その場で保存を終える。試験の結果が、保存の速さで変わらないため */
         (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);
     }
+    else
+    {
+        ready = true;
+    }
+    return ready;
+}
+
+int EcuM_Run(int argc, char *const argv[])
+{
+    int status = EXIT_FAILURE;
+
+    Manual = (argc == ARGC_WITH_OPTION) && (strcmp(argv[1], "--manual") == 0);
+    if (!Prepare())
+    {
+        /* 理由は、失敗した所で出した。OS を始めずに終わる */
+    }
     else if (Os_Start(Run) != E_OK)
     {
+        /* 書けなくても、終了コードで分かる */
         (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);
     }
     else

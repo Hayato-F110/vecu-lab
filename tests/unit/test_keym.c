@@ -199,6 +199,7 @@ static void Craft(uint8_t *frame, uint32_t id, const uint8_t *key, const uint8_t
                               .aadLength = (challenge != NULL) ? 14U : 6U,
                               .input = payload,
                               .inputLength = length};
+    const Csm_AeadOutput out = {.data = &frame[8], .tag = &frame[8U + length]};
 
     for (uint32_t i = 0U; i < 8U; i++)
     {
@@ -210,19 +211,23 @@ static void Craft(uint8_t *frame, uint32_t id, const uint8_t *key, const uint8_t
     {
         (void)memcpy(&aad[6], challenge, LENGTH);
     }
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(key, &in, &frame[8], &frame[8U + length]));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(key, &in, &out));
 }
 
 static Std_ReturnType ReadSent(uint32_t id, const uint8_t *key, uint8_t *payload)
 {
     uint8_t nonce[CSM_NONCE_LENGTH];
     uint8_t aad[14];
-    const Csm_AeadInput in = {
-        .nonce = nonce, .aad = aad, .aadLength = 6U, .input = &Sent[8], .inputLength = LENGTH};
+    const Csm_AeadInput in = {.nonce = nonce,
+                              .aad = aad,
+                              .aadLength = 6U,
+                              .input = &Sent[8],
+                              .inputLength = LENGTH,
+                              .tag = &Sent[16]};
 
     TEST_ASSERT_EQUAL_HEX32(id, SentId);
     NonceAndAad(id, Sent, nonce, aad);
-    return Crypto_Decrypt(key, &in, &Sent[16], payload);
+    return Crypto_Decrypt(key, &in, payload);
 }
 
 static void MakePayload(uint8_t *payload, uint8_t keyId, const uint8_t *key)

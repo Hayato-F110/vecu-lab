@@ -77,7 +77,7 @@ Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
 Std_ReturnType SecPdu_Init(void);
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload);
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
-void SecPdu_MainFunction(void); /* 1周期に1回。保存できたフレームを、届いた順に渡す */
+void SecPdu_MainFunction(void); /* EcuM から、1周期に1回。保存できたフレームを、届いた順に渡す */
 /* 鍵が替わった。その鍵で守られ、保存を待っているフレームを、渡さずに捨てさせる */
 void SecPdu_DropHeld(uint8_t keyId);
 /* 1フレームを守って送る。challenge は認証の計算にだけ含める値（なければ NULL）。Challenge が使う */
@@ -87,12 +87,15 @@ Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const u
 #define CHALLENGE_LENGTH (8U)
 
 void Challenge_Init(void);
-void Challenge_MainFunction(void); /* 1周期に1回。待ち時間切れを見る */
+/* 1周期に1回、送り手でも受け手でも必ず呼ぶ。送り手の待ち時間切れを見て、受け手の期限の切れた問いを片付ける。
+ * 呼ばないと、時計が一周したあとに、古い問いが有効に戻る */
+void Challenge_MainFunction(void);
 /* 送り手 */
 Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload);
 void Challenge_OnArrival(uint8_t commandIndex); /* 問いが届いた。時間内かは、ここで決める */
 void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge); /* 保存できた。答える */
-void Challenge_OnLost(uint8_t commandIndex); /* 保存できなかった。待ち時間の数え方を戻す */
+/* 届いた問いを渡せなかった（保存の失敗・遅れ、鍵の交換）。待ち時間の数え方を戻す */
+void Challenge_OnLost(uint8_t commandIndex);
 /* 受け手 */
 Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
 bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
@@ -130,11 +133,19 @@ typedef struct
     uint32_t aadLength;
     const uint8_t *input;
     uint32_t inputLength;
+    const uint8_t *tag; /* 復号だけが使う。確かめる認証タグ（SECPDU_TAG_LENGTH バイト） */
 } Csm_AeadInput;
 
+/* 暗号化の結果を書く所 */
+typedef struct
+{
+    uint8_t *data; /* 入力と同じ長さ */
+    uint8_t *tag;  /* SECPDU_TAG_LENGTH バイト */
+} Csm_AeadOutput;
+
 Std_ReturnType Csm_Init(void);
-Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
-Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uint8_t *tag, uint8_t *output);
+Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, const Csm_AeadOutput *out);
+Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output);
 /* 新しい鍵を保存し、保存できてから使い始める。失敗したら、前の鍵のまま */
 Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value);
 bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value);            /* かかる時間から、値を推測させない */
@@ -142,10 +153,8 @@ bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId);      /* 値を�
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length); /* 予測できない値 */
 
 /* ---- Crypto：暗号ドライバー ---- */
-Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
-Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, const uint8_t *tag,
-                              uint8_t *output);
-
+Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out);
+Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output);
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */

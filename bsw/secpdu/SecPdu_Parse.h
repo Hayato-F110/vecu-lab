@@ -11,6 +11,20 @@ typedef struct
     bool isTx;
 } SecPdu_ParseEntry;
 
+typedef struct
+{
+    const SecPdu_ParseEntry *entries;
+    uint8_t length; /* entries の数 */
+} SecPdu_ParseTable;
+
+/* 届いたフレーム。data は length バイト読めること */
+typedef struct
+{
+    const uint8_t *data;
+    uint32_t canId;
+    uint8_t length;
+} SecPdu_Frame;
+
 /* SecPdu_ParseResult.status の値。Rust と同じ1バイトで受け渡すので、enum にしない */
 #define SECPDU_PARSE_IGNORED (0U)    /* 受け取るメッセージではない */
 #define SECPDU_PARSE_BAD_LENGTH (1U) /* 知っている ID だが、長さが違う */
@@ -23,8 +37,7 @@ typedef struct
     uint8_t status;       /* SECPDU_PARSE_xxx */
 } SecPdu_ParseResult;
 
-/* data は length バイト読めること。中身（カウンター）を読むのは、長さが正しいときだけ */
-void SecPdu_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t canId, const uint8_t *data,
-                  uint8_t length, SecPdu_ParseResult *result);
+/* 中身（カウンター）を読むのは、長さが正しいときだけ */
+void SecPdu_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
 
 #endif
