@@ -155,7 +155,7 @@ flowchart LR
 | CI | GitHub Actions、CodeQL、Dependabot、Trivy・OSV・uv audit（部品の脆弱性） |
 | 進め方 | Jira（スクラム、2日で1スプリント）、Claude Code |
 
-後半に、FreeRTOS（Linux 版）・Rust・Simulink との比較を予定しています。Simulink は、無料で使えると確かめてから始めます。
+比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)。Simulink との比較は、進めている途中です。
 
 ## セキュリティ
 

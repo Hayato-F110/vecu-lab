@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PARALLEL = 4
 SEC = "bsw/secpdu/SecPdu.c"
+PARSE = "bsw/secpdu/SecPdu_Parse.c"
+RUST = "tests/rust/parse.rs"
 CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
 SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
@@ -185,10 +187,10 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-020 認証の前に、前の問いを無効にする": (
         SEC,
-        "    const uint64_t counter = GetCounter(data);",
-        "    const uint64_t counter = GetCounter(data);\n\n"
+        "    if (counter <= Counter[messageIndex])",
         "    if (message->role == BSW_ROLE_START)\n    {\n"
-        "        Challenge_Use(message->commandIndex);\n    }",
+        "        Challenge_Use(message->commandIndex);\n    }\n"
+        "    if (counter <= Counter[messageIndex])",
     ),
     "SWR-020 問いを毎回同じ値にする": (
         "bsw/crypto/Crypto.c",
@@ -302,18 +304,18 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 認証の前に見る": (
         SEC,
-        "                    VerifyAndDeliver(i, data);\n",
-        "                    if ((Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE) &&\n"
+        "            VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);\n",
+        "                    if ((Bsw_Messages[parsed.messageIndex].role == BSW_ROLE_KEY_UPDATE) &&\n"
         "                        (BswM_GetVehicleMotion() != BSWM_MOTION_STOPPED))\n"
         "                    {\n"
         "                        Dem_Report((BswM_GetVehicleMotion() == BSWM_MOTION_MOVING)\n"
         '                                       ? "KEY_UPDATE_DENIED_MOVING"\n'
         '                                       : "KEY_UPDATE_DENIED_SPEED_UNKNOWN",\n'
-        "                                   Bsw_Messages[i].name);\n"
+        "                                   Bsw_Messages[parsed.messageIndex].name);\n"
         "                    }\n"
         "                    else\n"
         "                    {\n"
-        "                        VerifyAndDeliver(i, data);\n"
+        "                        VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);\n"
         "                    }\n",
     ),
     "SWR-036 カウンターを保存する前に見る": (
@@ -669,16 +671,45 @@ MUTANTS: dict[str, Change] = {
     ),
     "入力が閉じても終わらない": (ECUM, "Running = (size < 0) && (errno == EINTR);", "Running = true;"),
     "終わりの命令のあとの行も実行する": (ECUM, "(i < size) && Running", "i < size"),
+    "解析（C） 長さを見ない": (
+        PARSE,
+        "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))",
+        "if (length == 255U)",
+    ),
+    "解析（C） 1つ短い長さを受け入れる": (
+        PARSE,
+        "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))",
+        "if ((length + 1U) != (SECPDU_OVERHEAD + table[i].payloadLength))",
+    ),
+    "解析（C） カウンターの並びを逆にする": (PARSE, "| data[i];", "| data[7U - i];"),
+    "解析（C） 送る側の ID も受ける": (PARSE, "(!table[i].isTx) && ", ""),
+    "解析（C） ID を比べない": (PARSE, "(table[i].canId == canId)", "(canId != 0U)"),
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
 # 番号は docs/test-plans/DTE-15.md の F-1〜F-7
 # 守りの名前 → （流す ECU、期待する番号、（ファイル、元の文、外した文））
+# 流す ECU が parse のものは、C と Rust の解析を比べる版（docs/test-plans/DTE-20.md の #9）。単体は流さない
 FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
+    # 専用の版でなく、ECU ごとの版でも、違いを見つけられるか
+    "Rust カウンターの並びを逆にする（ecu_b のフレーム）": (
+        "ecu_b",
+        "C-RUST",
+        (RUST, "from_be_bytes", "from_le_bytes"),
+    ),
+    "Rust 長さを見ない": ("parse", "C-RUST", (RUST, "if data.len() == expected =>", "if expected > 0 =>")),
+    "Rust 1つ短い長さを受け入れる": (
+        "parse",
+        "C-RUST",
+        (RUST, "if data.len() == expected =>", "if data.len() + 1 == expected =>"),
+    ),
+    "Rust カウンターの並びを逆にする": ("parse", "C-RUST", (RUST, "from_be_bytes", "from_le_bytes")),
+    "Rust 送る側の ID も受ける": ("parse", "C-RUST", (RUST, "entry.is_tx || ", "")),
+    "Rust ID を比べない": ("parse", "C-RUST", (RUST, "entry.can_id != can_id", "can_id == 0")),
     "M-1 長さを見ない": (
         "ecu_b",
         "F-2",
-        (SEC, "if (length != (SECPDU_OVERHEAD + Bsw_Messages[i].payloadLength))", "if (length == 255U)"),
+        (PARSE, "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))", "if (length == 255U)"),
     ),
     "M-2 拡張 ID の印を消してから渡す": (
         "ecu_b",
@@ -900,11 +931,15 @@ def fuzz_copy(name: str, work: Path) -> str:
     if error:
         return error
     env = {**os.environ, "FUZZ_BUILD": str(work / "build/fuzz")}
-    if rule.startswith("F-"):
+    if rule.startswith(("F-", "C-RUST")):
         # 期待した決まりだけを見る。ほかの決まりが先に破れた入力は、そこで捨てる
         env["FUZZ_ONLY"] = rule
     run = subprocess.run(
-        ["sh", "tools/fuzz.sh", "short", ecu], cwd=work, env=env, capture_output=True, timeout=600
+        ["sh", "tools/fuzz.sh", *(["parse"] if ecu == "parse" else ["short", ecu])],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        timeout=600,
     )
     output = (run.stdout + run.stderr).decode(errors="replace")
     if run.returncode == 0:

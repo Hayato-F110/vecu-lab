@@ -61,6 +61,15 @@ set_target_properties(wolfssl PROPERTIES
   INTERFACE_INCLUDE_DIRECTORIES /opt/wolfssl/include
   INTERFACE_LINK_LIBRARIES m)
 
+# 受信の解析を Rust で書いたもの。比べる試験だけが使い、ECU には入れない（docs/c-and-rust.md）
+# lto=fat：Rust の標準の部品のうち、使う所だけを残す。ないと、使わない後始末の処理を探してリンクに失敗する
+set(RUST_PARSE ${CMAKE_BINARY_DIR}/librust_parse.a)
+add_custom_command(OUTPUT ${RUST_PARSE}
+  COMMAND rustc --edition 2021 --crate-type staticlib -C panic=abort -C lto=fat -C opt-level=2 -C overflow-checks=on
+    -o ${RUST_PARSE} ${CMAKE_SOURCE_DIR}/tests/rust/parse.rs
+  DEPENDS tests/rust/parse.rs VERBATIM)
+add_custom_target(rust_parse DEPENDS ${RUST_PARSE})
+
 # ---- ファジング：CAN・不揮発メモリー・乱数・時計を偽物に替え、受信の処理だけを動かす ----
 if(VECU_FUZZ)
   if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
@@ -75,14 +84,21 @@ if(VECU_FUZZ)
     # RTE に渡るところを記録してから、本物を呼ぶ
     set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS Rte_OnMessage=Real_Rte_OnMessage)
     add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-      bsw/platform/CanIf.c bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
+      bsw/platform/CanIf.c bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
-    add_dependencies(fuzz_${ecu} generate)
-    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
+    add_dependencies(fuzz_${ecu} generate rust_parse)
+    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu)
     target_compile_options(fuzz_${ecu} PRIVATE -O1 -fsanitize=fuzzer-no-link)
     target_link_options(fuzz_${ecu} PRIVATE -fsanitize=fuzzer)
-    target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl)
+    target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl ${RUST_PARSE})
   endforeach()
+  # C と Rust に同じ入力を入れて比べる
+  add_executable(fuzz_parse tests/fuzz/fuzz_parse.c bsw/secpdu/SecPdu_Parse.c)
+  add_dependencies(fuzz_parse rust_parse)
+  target_include_directories(fuzz_parse PRIVATE bsw/include bsw/secpdu)
+  target_compile_options(fuzz_parse PRIVATE -O1 -fsanitize=fuzzer-no-link)
+  target_link_options(fuzz_parse PRIVATE -fsanitize=fuzzer)
+  target_link_libraries(fuzz_parse PRIVATE vecu_options ${RUST_PARSE})
   return()
 endif()
 
@@ -117,7 +133,7 @@ foreach(ecu ecu_a ecu_b)
   file(GLOB SWC_SOURCES CONFIGURE_DEPENDS ${ecu}/swc/*.c)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
+    bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
@@ -151,12 +167,22 @@ target_link_options(test_nvm PRIVATE
 
 foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
   add_executable(${name} tests/unit/${name}.c
-    bsw/secpdu/SecPdu.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
+    bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE crypto)
 endforeach()
 # 乱数の失敗を試すため、テストの中の __wrap_Crypto_Random に差し替える
 target_link_options(test_challenge PRIVATE -Wl,--wrap=Crypto_Random)
+
+# 同じ試験を、C と Rust の解析に流す
+add_executable(test_parse tests/unit/test_parse.c bsw/secpdu/SecPdu_Parse.c)
+add_executable(test_parse_rust tests/unit/test_parse.c)
+add_dependencies(test_parse_rust rust_parse)
+target_compile_definitions(test_parse_rust PRIVATE PARSE=Rust_Parse)
+target_link_libraries(test_parse_rust PRIVATE ${RUST_PARSE})
+foreach(name test_parse test_parse_rust)
+  target_include_directories(${name} PRIVATE bsw/include bsw/secpdu)
+endforeach()
 
 add_executable(test_key_receiver tests/unit/test_key_receiver.c ecu_a/swc/KeyReceiver.c)
 add_dependencies(test_key_receiver generate)
@@ -181,7 +207,7 @@ foreach(name test_os test_os_limit)
 endforeach()
 
 foreach(name test_os test_os_limit test_bswm test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
-        test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a)
+        test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

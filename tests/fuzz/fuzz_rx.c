@@ -13,7 +13,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
-#include "Bsw.h"
+#include "SecPdu_Parse.h"
 
 #define MAX_OPS (48U) /* CanIf が1周期に読む上限（64）より小さくする */
 #define MAX_ITEMS (16U)
@@ -34,6 +34,9 @@ int Fuzz_Close(int fd);
 ssize_t Fuzz_Read(int fd, void *buffer, size_t size);
 ssize_t Fuzz_Write(int fd, const void *buffer, size_t size);
 Std_ReturnType Real_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
+/* 同じ解析を Rust で書いたもの（tests/rust/parse.rs）。ECU には入れず、結果だけを比べる */
+void Rust_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t canId, const uint8_t *data,
+                uint8_t length, SecPdu_ParseResult *result);
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
 void SpeedSender_Step(void);
@@ -1550,6 +1553,36 @@ int Fuzz_Close(int fd)
     return 0;
 }
 
+/* 受信の処理へ渡すフレームを、C と Rust の解析に入れて比べる */
+static void CompareParsers(const struct canfd_frame *frame)
+{
+    const uint8_t length = (frame->len < CANFD_MAX_DLEN) ? frame->len : CANFD_MAX_DLEN;
+    uint8_t *const exact =
+        malloc((length > 0U) ? length : 1U); /* 長さちょうど。範囲外を読めば ASan が止める */
+    SecPdu_ParseEntry table[BSW_MAX_MESSAGES] = {0};
+    SecPdu_ParseResult c = {0};
+    SecPdu_ParseResult rust = {0};
+
+    if (exact == NULL)
+    {
+        abort();
+    }
+    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    {
+        table[i].canId = Bsw_Messages[i].canId;
+        table[i].payloadLength = Bsw_Messages[i].payloadLength;
+        table[i].isTx = Bsw_Messages[i].isTx;
+    }
+    (void)memcpy(exact, frame->data, length);
+    SecPdu_Parse(table, Bsw_MessageCount, frame->can_id, exact, length, &c);
+    Rust_Parse(table, Bsw_MessageCount, frame->can_id, exact, length, &rust);
+    free(exact);
+    if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
+    {
+        Violation("C-RUST", "C と Rust の解析の結果が違う");
+    }
+}
+
 /* 次に読みに来たら、前のフレームの処理は終わっている。そこで照らし合わせる */
 ssize_t Fuzz_Read(int fd, void *buffer, size_t size)
 {
@@ -1580,6 +1613,11 @@ ssize_t Fuzz_Read(int fd, void *buffer, size_t size)
         if (size < sizeof(Current.frame))
         {
             abort(); /* 受け手の置き場が足りない */
+        }
+        /* ほかの決まりだけを見るときは比べない（先に見つけて、その決まりの確かめを隠すため） */
+        if ((OnlyRule == NULL) || (strcmp(OnlyRule, "C-RUST") == 0))
+        {
+            CompareParsers(&Current.frame);
         }
         (void)memcpy(buffer, &Current.frame, sizeof(Current.frame));
         result = Current.size;
