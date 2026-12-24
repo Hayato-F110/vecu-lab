@@ -9,7 +9,7 @@
 
 **確かめたこと**
 
-1. 同じ入力なら、モデルと C の動きは同じ。41個の入力、のべ133,585周期（約22分ぶん）で、違いは0件
+1. 同じ入力なら、モデルと C の動きは同じ。41個の入力、のべ133,585周期（約22分ぶん）で、違いは0件。入力ごとの結果は[比較結果](#比較結果)
 2. C をわざと17通りに壊すと、16通りで違いが出た。残り1通りは、いまの周期の設定では動きが変わらない壊し方。すべての誤りを見つける保証ではない
 
 **確かめていないこと：モデルを使う開発の効率**。モデルからの C の自動生成、要求から結合までの手間、変更したときの手間は、比べていない。今回は C が先にあり、モデルをあとから足したので、手間は減らずに増えている。自動生成は DTE-45 で試す予定。
@@ -106,6 +106,101 @@
 条件の残り4個は、入力の不足ではなく、**起こりえない組み合わせ**。「要求があり、ドアが開でない」を先に調べるので、次の「要求があり、ドアが開」まで来たときに要求があれば、ドアは必ず開いている。
 
 C を壊した17通りは、[守りを外す確かめ](../tests/mutation/mutate.py)のうち `SmartUnlock.c` を変えるもの。落ちなかった1通りは「周期でなく、OS の刻みで割る」。いまは周期も刻みも 10 ms で、同じ値になる。この誤りは、周期を 20 ms にした単体テストが見つける。
+
+## 比較結果
+
+**41個の入力、のべ133,585周期で、モデルと C の違いは0件**（2026-12-24 に、C を動かして数え直した）。
+
+### どこを見ればよいか
+
+| 見たいもの | 場所 |
+| --- | --- |
+| モデル（Simulink）の出力 | [tests/model/recorded/](../tests/model/recorded/) の CSV。入力1つに1ファイル |
+| C の出力 | ファイルには残していない。検査のたびに、同じ入力で C を動かして作る（[smart_unlock_csv.c](../tests/model/smart_unlock_csv.c)） |
+| 2つを比べる所 | [test_model.py](../tests/model/test_model.py) の `test_c_matches_model`。1周期でも違えば、検査が落ち、最初に違った周期と入力が出る |
+| 自動の検査の結果 | [CI の実行の一覧](https://github.com/Hayato-F110/vecu-lab/actions/workflows/ci.yml) で実行を選び、`check` のログの `OK model` の行。合格なら、違いは0件 |
+
+### 並べて見る例：10秒の再ロック
+
+[SWR003_relocks_at_10s.csv](../tests/model/recorded/SWR003_relocks_at_10s.csv) の入力。ドアは閉、車速は 0 km/h のまま。
+
+| 周期 | 解錠の要求 | モデルの出力 | C の出力 |
+| --- | --- | --- | --- |
+| 1 | なし | 施錠 | 施錠 |
+| 2 | あり | 解錠 | 解錠 |
+| 3〜1001 | なし | 解錠のまま | 解錠のまま |
+| 1002〜1003 | なし | 施錠（2周期目から1000周期＝10.00秒） | 施錠（同じ） |
+
+故障・断った理由・車の状態・中の状態も、全部の周期で同じ。
+
+### 要求から手で書いた入力（21個）
+
+名前の始めの番号は、[要求の表](standard/02-requirements.md)の番号。
+
+| 入力（モデルの出力の記録） | 周期の数 | モデルと C で違った周期 |
+| --- | --- | --- |
+| [SWR002_start_closed](../tests/model/recorded/SWR002_start_closed.csv) | 3 | 0 |
+| [SWR002_start_waits_until_closed](../tests/model/recorded/SWR002_start_waits_until_closed.csv) | 7 | 0 |
+| [SWR002_locked_stays_when_door_changes](../tests/model/recorded/SWR002_locked_stays_when_door_changes.csv) | 7 | 0 |
+| [SWR002_request_at_start_closed](../tests/model/recorded/SWR002_request_at_start_closed.csv) | 2 | 0 |
+| [SWR002_request_at_start_unknown](../tests/model/recorded/SWR002_request_at_start_unknown.csv) | 1 | 0 |
+| [SWR002_request_at_start_open](../tests/model/recorded/SWR002_request_at_start_open.csv) | 1,002 | 0 |
+| [SWR002_request_when_locked_open](../tests/model/recorded/SWR002_request_when_locked_open.csv) | 4 | 0 |
+| [SWR003_relocks_at_10s](../tests/model/recorded/SWR003_relocks_at_10s.csv) | 1,003 | 0 |
+| [SWR003_unknown_in_between_does_not_stop_timer](../tests/model/recorded/SWR003_unknown_in_between_does_not_stop_timer.csv) | 1,002 | 0 |
+| [SWR004_open_cancels](../tests/model/recorded/SWR004_open_cancels.csv) | 1,014 | 0 |
+| [SWR004_open_at_exactly_10s](../tests/model/recorded/SWR004_open_at_exactly_10s.csv) | 1,004 | 0 |
+| [SWR005_request_restarts_10s](../tests/model/recorded/SWR005_request_restarts_10s.csv) | 1,503 | 0 |
+| [SWR005_request_at_exactly_10s](../tests/model/recorded/SWR005_request_at_exactly_10s.csv) | 2,002 | 0 |
+| [SWR005_request_while_waiting_open](../tests/model/recorded/SWR005_request_while_waiting_open.csv) | 1,004 | 0 |
+| [SWR005_request_from_hold](../tests/model/recorded/SWR005_request_from_hold.csv) | 1,005 | 0 |
+| [SWR006_unknown_at_10s](../tests/model/recorded/SWR006_unknown_at_10s.csv) | 1,004 | 0 |
+| [SWR043_speed_boundary](../tests/model/recorded/SWR043_speed_boundary.csv) | 8 | 0 |
+| [SWR043_denied_at_start_still_locks](../tests/model/recorded/SWR043_denied_at_start_still_locks.csv) | 2 | 0 |
+| [SWR043_denied_does_not_restart_10s](../tests/model/recorded/SWR043_denied_does_not_restart_10s.csv) | 1,002 | 0 |
+| [SWR043_denied_and_open](../tests/model/recorded/SWR043_denied_and_open.csv) | 4 | 0 |
+| [SWR043_moving_does_not_stop_relock](../tests/model/recorded/SWR043_moving_does_not_stop_relock.csv) | 1,002 | 0 |
+
+### でたらめな入力（20個）
+
+| 入力（モデルの出力の記録） | 周期の数 | モデルと C で違った周期 |
+| --- | --- | --- |
+| [random_00](../tests/model/recorded/random_00.csv) | 6,000 | 0 |
+| [random_01](../tests/model/recorded/random_01.csv) | 6,000 | 0 |
+| [random_02](../tests/model/recorded/random_02.csv) | 6,000 | 0 |
+| [random_03](../tests/model/recorded/random_03.csv) | 6,000 | 0 |
+| [random_04](../tests/model/recorded/random_04.csv) | 6,000 | 0 |
+| [random_05](../tests/model/recorded/random_05.csv) | 6,000 | 0 |
+| [random_06](../tests/model/recorded/random_06.csv) | 6,000 | 0 |
+| [random_07](../tests/model/recorded/random_07.csv) | 6,000 | 0 |
+| [random_08](../tests/model/recorded/random_08.csv) | 6,000 | 0 |
+| [random_09](../tests/model/recorded/random_09.csv) | 6,000 | 0 |
+| [random_10](../tests/model/recorded/random_10.csv) | 6,000 | 0 |
+| [random_11](../tests/model/recorded/random_11.csv) | 6,000 | 0 |
+| [random_12](../tests/model/recorded/random_12.csv) | 6,000 | 0 |
+| [random_13](../tests/model/recorded/random_13.csv) | 6,000 | 0 |
+| [random_14](../tests/model/recorded/random_14.csv) | 6,000 | 0 |
+| [random_15](../tests/model/recorded/random_15.csv) | 6,000 | 0 |
+| [random_16](../tests/model/recorded/random_16.csv) | 6,000 | 0 |
+| [random_17](../tests/model/recorded/random_17.csv) | 6,000 | 0 |
+| [random_18](../tests/model/recorded/random_18.csv) | 6,000 | 0 |
+| [random_19](../tests/model/recorded/random_19.csv) | 6,000 | 0 |
+
+### CSV の読み方
+
+1行が「同じ入力と出力が続いた周期の数」のまとまり。1周期は 10 ms。
+
+| 列 | 意味 | 値 |
+| --- | --- | --- |
+| `cycles` | 続いた周期の数 | |
+| `request` | 入力：解錠の要求 | 0 = なし、1 = あり |
+| `door` | 入力：ドア | 0 = 分からない、1 = 閉、2 = 開 |
+| `speed` | 入力：車速（km/h） | 254 = 分からない |
+| `lock` | 出力：錠 | 0 = 動かさない、1 = 施錠、2 = 解錠 |
+| `fault` | 出力：ドアの故障 | 0 = なし、1 = あり |
+| `deny` | 出力：断った理由 | 0 = 断っていない、1 = 走行中、2 = 車速が分からない |
+| `motion` | 出力：車の状態 | 0 = 分からない、1 = 停車中、2 = 走行中 |
+| `state` | 中の状態 | 0 = 起動、1 = 施錠、2 = 待ち、3 = 解錠のまま |
 
 ## 使ってみて分かった利点と欠点
 
