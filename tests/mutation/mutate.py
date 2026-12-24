@@ -895,7 +895,12 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "F-1",
         (SEC, "uint8_t payload[BSW_MAX_PAYLOAD] = {0};", "uint8_t payload[23] = {0};"),
     ),
-    "M-8 送る前にカウンターを保存しない": ("ecu_a", "F-3", MUTANTS["SWR-014 送り手が先に保存しない"]),
+    # 予約（1024 回分）は起動のときに取るので、1つの入力の中では使い切れない。使い切る所は test_held で見る
+    "M-8 保存した範囲の外のカウンターで送る": (
+        "ecu_a",
+        "F-3",
+        (SEC, "const uint64_t next = current + 1U;", "const uint64_t next = current + 1U + COUNTER_RESERVE;"),
+    ),
     "M-9 認証の前にカウンターを進める": ("ecu_b", "F-7", MUTANTS["SWR-012 認証の前にカウンターを進める"]),
     "M-10 鍵の保存に失敗しても、新しい鍵を使う": (
         "ecu_a",
@@ -920,11 +925,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-12b 車速の問いで、待っている解錠の要求を送る": (
         "ecu_a",
         "F-5",
-        (
-            SEC,
-            "Challenge_OnChallenge(message->commandIndex, payload);",
-            "Challenge_OnChallenge(0U, payload);",
-        ),
+        # 届いた時点と答える時点の両方で確かめるので、組の番号を全部取り違えさせる
+        (SEC, "(message->commandIndex", "(0U", 4),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),

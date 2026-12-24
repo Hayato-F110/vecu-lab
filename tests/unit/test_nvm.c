@@ -620,6 +620,11 @@ static void SWR013_failure_at_every_step_keeps_a_valid_slot(void)
             if (step <= 4U)
             {
                 TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+                Arm(); /* 続けて失敗しても、確かな欄には書かない */
+                NvM_RequestCounter(BLOCK, 10U, both == 1U);
+                Armed = false;
+                TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
+                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
             }
             NvM_RequestCounter(BLOCK, 11U, both == 1U);
             TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
