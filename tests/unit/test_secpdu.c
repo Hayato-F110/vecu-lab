@@ -355,13 +355,25 @@ static void SWR014_does_not_send_beyond_failed_reservation(void)
     TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED", LastEvent);
 }
 
+/* 予約の計算が一周すると、小さな値を保存し、再起動のあとに同じ値を使う。保存も書き換えない */
 static void SWR014_does_not_send_when_counter_is_exhausted(void)
 {
-    ReadResult[0] = E_OK;
-    ReadValue[0] = UINT64_MAX - 10U;
-    Restart();
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
-    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+    static const uint64_t values[] = {UINT64_MAX - 1023U, UINT64_MAX - 10U, UINT64_MAX};
+
+    for (uint32_t i = 0U; i < (sizeof(values) / sizeof(values[0])); i++)
+    {
+        uint32_t before;
+
+        ReadResult[0] = E_OK;
+        ReadValue[0] = values[i];
+        Restart();
+        before = Writes;
+        LastEvent = "";
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
+        TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+        TEST_ASSERT_EQUAL_UINT32(before, Writes);
+        TEST_ASSERT_EQUAL_STRING("COUNTER_EXHAUSTED", LastEvent);
+    }
 }
 
 static void SWR015_wrong_lengths_are_rejected(void)
