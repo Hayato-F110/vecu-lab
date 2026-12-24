@@ -261,6 +261,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/vecugen/generate.py` | 3・4・5・6・7・16 | — |
 | `tools/vecugen/model.py` | 3・4・5・6・7・8・10・11・15 | `BSWM_MOTION` は BSW との約束の値。`Bsw.h` と突き合わせるので残す |
 | `tools/vecugen/names.py` | 5・6・8・10・11 | この PR で新しく作った |
+| `tools/vecugen/reserved.py` | — | DTE-50 で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/vecugen/templates/Bsw_Cfg.c.j2` | 1・3・10 | 数字は、欄の名前が意味を示すので残す |
 | `tools/vecugen/templates/Rte.c.j2` | 1・3・10・14・15・16・17 | — |
 | `tools/vecugen/templates/Rte.h.j2` | 1・10・14 | — |
@@ -271,6 +272,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/gen/broken.py` | 3・4・5・6・8 | この PR で、`test_vecugen.py` から分けた |
 | `tests/gen/test_generated_code.py` | 5・6・10・14・16 | この PR で新しく作った |
 | `tests/gen/variants.py` | 5・6・10 | この PR で新しく作った |
+| `tests/gen/test_reserved_names.py` | — | DTE-50 で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/gen/test_ide_setup.py` | 5・6 | — |
 | `tests/ci/test_c_rules.py` | 5・6・10・14 | この PR で新しく作った |
 | `tests/ci/test_judge.py` | — | この PR で新しく作った |
