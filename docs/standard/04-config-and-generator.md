@@ -1,6 +1,6 @@
 # 設定の正本と生成器
 
-[config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードと試験は、ここから値を取る。
+[config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードは、ここから値を取る。試験がここから取るのは、フレームを組み立てる値（CAN ID・鍵の番号など）と、周期の数を秒に直す `tick_ms`。確かめる値（10秒など）は、要求から別に書く。
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_RELOCK_TIMEOUT_MS"]:::ok -->|使う| c["SmartUnlock.c<br/>周期の数に<br/>直して数える"]:::main
-    y -->|読む| t["テスト<br/>同じ値で確かめる"]:::warn
+    c -->|動きを見る| t["テスト<br/>要求の10秒を別に書き、<br/>設定の写し間違いも見つける"]:::warn
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
@@ -35,16 +35,20 @@ flowchart LR
 
 | 節 | 書くこと | 生成されるもの |
 | --- | --- | --- |
+| `schema_version` | 設定の形の版。今は 1 だけ | なし |
+| `tick_ms` | OS の基本の周期（ミリ秒）。ほかの時間は、この倍数にする | `RTE_TICK_MS` |
+| `types.*.base` | 値の大きさ。今は `uint8`（1バイト）だけ | なし |
 | `types` | 口を通る値の名前と数（0〜254。255 は「読めない値」の印） | 型と定数。RTE の値の範囲の確かめ |
 | `types.*.range` | 値を1つずつ並べる代わりに、数の範囲を `min`・`max` で書く（車速の 0〜250 など）。`values` に書いた名前つきの値（`UNKNOWN: 254` など）は、範囲の外に置く。255 は使えない | RTE の値の範囲の確かめ |
 | `keys` | 鍵の番号と名前。**値は書けない**（スキーマが断る） | 鍵の番号 |
-| `messages` | CAN ID、data_id、鍵、送り手、受け手、信号の位置。**鍵は必須**（守りのないメッセージは書けない）。信号は1つのメッセージに1つ、メッセージは1つの ECU に 8 個まで | `Bsw_Messages` |
+| `messages` | CAN ID、data_id、鍵、送り手、受け手、中身の長さ（`payload_bytes`。8・24・40 バイトのどれか）、信号の位置。**鍵は必須**（守りのないメッセージは書けない）。信号は1つのメッセージに1つ、メッセージは1つの ECU に 1〜8 個 | `Bsw_Messages` |
 | `messages.*.challenge` | そのメッセージを、問いに答える形にする（SWR-020〜023）。`start`（問いを頼む）・`challenge`（問いを返す）のメッセージの名前と、`timeout_ms`（200 など。tick の倍数）。使う2つは、中身が 8 バイトで `signals: []`。受け手は1つだけ。書かなければ、カウンターだけで守る | `Bsw_Messages` の役割・組になる番号・待ち時間 |
 | `messages.*.key_update` | そのメッセージで鍵を替えられるようにする（SWR-030〜035）。`target`（替える鍵の名前）と `status`（返事のメッセージの名前）。中身は 24 バイト、返事は 8 バイトで、どちらも `signals: []`。送り手は `externals` の道具、受け手は1つの ECU。`target` を使う ECU の全部に、1つずつ要る。使う鍵は、このメッセージだけのものにする（ほかで使うと断る） | `Bsw_Messages` の役割・替える鍵の番号・返事の番号 |
 | `externals` | ECU ではない送り手・受け手の名前（鍵を更新する道具など）。コードは作らない | なし |
-| `ecus.*.swcs.runnables` | 関数の名前と周期。Runnable は1つの ECU に合わせて 8 個まで（超えると、生成の前に断る） | `Os_Tasks` |
+| `ecus.*.swcs.runnables` | 関数の名前と周期（60000 ミリ秒まで）。Runnable は1つの ECU に合わせて 8 個まで（超えると、生成の前に断る） | `Os_Tasks` |
 | `ecus.*.swcs.params` | 調整する値（10秒など）。名前が `_MS` で終わる時間は、Runnable の周期の倍数にする | `SMARTUNLOCK_RELOCK_TIMEOUT_MS`・`SMARTUNLOCK_STEP_PERIOD_MS` のような定数 |
-| `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）・`signal`（CAN）・`mode`（BSW への知らせ）のどれか1つにつなぐ | `Rte_Receive_*` などの関数 |
+| `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）・`signal`（CAN）・`mode`（BSW への知らせ）のどれか1つにつなぐ。`io` の口は、1つの ECU に1つ以上、受ける口は9つまで。受ける・送るを合わせて255まで。大文字にすると定数の名前が重なる io・信号・型の値・期限のある口は断る | `Rte_Receive_*` などの関数 |
+| `ecus.*.swcs.ports.initial` | `state` を受ける口の、はじめの値。まだ何も届いていないときに読むと、これが返る。必ず書く | RTE の変数のはじめの値 |
 | `ecus.*.swcs.ports.max_age_ms` | CAN で受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。Runnable の周期の倍数にする。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |
 | `ecus.*.swcs.ports.mode` | `vehicle_motion` だけ。SWC が車の状態を BSW に知らせる口（SWR-036）。`state` の出力の口に書く。型の値は `UNKNOWN: 0`・`MOVING: 1`・`STOPPED: 2` だけ（BSW の `BSWM_MOTION_*` と同じ）。鍵の更新を受ける ECU に、ちょうど1つ要る | `BswM_SetVehicleMotion` を呼ぶ `Rte_Write_*` |
 
@@ -61,7 +65,7 @@ sequenceDiagram
         S->>R: 読む
         R-->>S: UNLOCK
         S->>R: 次の周期に読む
-        R-->>S: NONE（もう消えている）
+        R-->>S: E_NO_DATA（もう消えている。値は変えない）
     end
     rect rgba(217, 232, 247, 0.4)
         Note over I,S: state（ドアの開閉）

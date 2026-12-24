@@ -8,19 +8,24 @@ from typing import Any
 import jsonschema
 import yaml
 
-Config = dict[str, Any]
+from vecugen import names
+from vecugen.names import Config
 
 # bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
-MAX_MESSAGES = 8
+BSW_MAX_MESSAGES = 8
 # bsw/include/Bsw.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
-MAX_RUNNABLES = 8
-# 同じく CHALLENGE_LENGTH と同じ値
-CHALLENGE_BYTES = 8
-# 同じく KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
-KEY_UPDATE_BYTES = 24
-KEY_STATUS_BYTES = 8
-# 同じく BSWM_MOTION_* と同じ値。0 を「分からない」にするのは、初期化を忘れても断る側に倒れるため
-VEHICLE_MOTION = {"UNKNOWN": 0, "MOVING": 1, "STOPPED": 2}
+OS_MAX_TASKS = 8
+# io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの上限を超えないようにする
+MAX_INPUTS = 9
+# io につなぐ口の上限。番号と数が uint8_t に収まる
+MAX_IO = 255
+# bsw/include/Bsw.h の CHALLENGE_LENGTH と同じ値
+CHALLENGE_LENGTH = 8
+# bsw/include/Bsw.h の KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
+KEYM_UPDATE_LENGTH = 24
+KEYM_STATUS_LENGTH = 8
+# bsw/include/Bsw.h の BSWM_MOTION_* と同じ値。0 が「分からない」なのは、初期化を忘れても断る側に倒れるため
+BSWM_MOTION = {"UNKNOWN": 0, "MOVING": 1, "STOPPED": 2}
 
 
 class ConfigError(Exception):
@@ -38,6 +43,8 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict[Any, Any]:
     seen: set[Any] = set()
     for key_node, _ in node.value:
+        if not isinstance(key_node, yaml.ScalarNode):
+            raise ConfigError([f"{key_node.start_mark.line + 1}行目：キーに、並びは書けない"])
         key = loader.construct_object(key_node)
         if key in seen:
             raise ConfigError([f"{key_node.start_mark.line + 1}行目：キー {key} が2回ある"])
@@ -46,7 +53,18 @@ def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict[An
     return dict(loader.construct_pairs(node, deep=True))
 
 
+def _no_float(_: _UniqueKeyLoader, node: yaml.ScalarNode) -> None:
+    """小数を断る。JSON Schema は 10.0 を整数とみなすので、通すと C に 10.0U と書いてしまう。"""
+    raise ConfigError([f"{node.start_mark.line + 1}行目：小数 {node.value} は書けない"])
+
+
 _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+_UniqueKeyLoader.add_constructor("tag:yaml.org,2002:float", _no_float)
+
+
+def nodes(message: Config) -> list[str]:
+    """メッセージを送る・受ける相手の全部。ECU のほかに、外の道具も入る。"""
+    return [message["sender"], *message["receivers"]]
 
 
 def _duplicates(label: str, values: Iterable[Any]) -> list[str]:
@@ -61,12 +79,15 @@ def _duplicates(label: str, values: Iterable[Any]) -> list[str]:
 
 def load(config_path: Path, schema_path: Path) -> Config:
     """設定を読み、確かめて返す。誤りがあれば ConfigError。"""
-    text = config_path.read_text(encoding="utf-8")
     try:
+        text = config_path.read_text(encoding="utf-8")
         # _UniqueKeyLoader は SafeLoader を継いでいるので、任意のオブジェクトは作られない
         config = yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506
+    except UnicodeDecodeError as error:
+        raise ConfigError([f"UTF-8 で読めない：{error}"]) from error
     except yaml.YAMLError as error:
         raise ConfigError([f"YAML として読めない：{error}"]) from error
+    # 形が違うと、check が欄を読めない。だから、形の誤りがあれば、そこで止まる
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(config), key=lambda e: e.json_path)
     if errors:
@@ -79,13 +100,31 @@ def load(config_path: Path, schema_path: Path) -> Config:
 
 
 def check(config: Config) -> list[str]:
-    """JSON Schema では書けない、項目どうしの関係を確かめる。"""
+    """JSON Schema では書けない、項目どうしの関係を確かめる。最初の1つで止まらず、全部の誤りを返す。"""
     types = {t["name"]: t for t in config["types"]}
     messages = {m["name"]: m for m in config["messages"]}
     keys = {k["name"] for k in config["keys"]}
-    ecus = config["ecus"]
-    externals = config.get("externals", [])
 
+    problems = _check_unique(config)
+    for t in config["types"]:
+        problems += _check_type(t)
+    externals = config.get("externals", [])
+    problems += [f"externals の {e} が ECU と重なる" for e in externals if e in config["ecus"]]
+    for m in config["messages"]:
+        problems += _check_nodes(config, m, keys)
+        problems += _check_signals(m, types)
+    problems += _check_challenges(config, messages)
+    problems += _check_key_updates(config, messages, keys)
+    problems += _check_bsw_only(config)
+    for ecu_name, ecu in config["ecus"].items():
+        problems += _check_ecu(config, ecu_name)
+        for swc in ecu["swcs"]:
+            problems += _check_swc(config, ecu_name, swc, types, messages)
+    return problems
+
+
+def _check_unique(config: Config) -> list[str]:
+    """設定の全体で、1つしかあってはいけない名前と番号。"""
     problems = _duplicates("型", (t["name"] for t in config["types"]))
     problems += _duplicates("鍵の名前", (k["name"] for k in config["keys"]))
     problems += _duplicates("鍵の番号", (k["id"] for k in config["keys"]))
@@ -93,74 +132,106 @@ def check(config: Config) -> list[str]:
     problems += _duplicates("can_id", (m["can_id"] for m in config["messages"]))
     # data_id は nonce（1回しか使ってはいけない値）に入る。鍵の使い回しでも重ならないように、必ず分ける
     problems += _duplicates("data_id", (m["data_id"] for m in config["messages"]))
-    for t in config["types"]:
-        problems += _duplicates(f"型 {t['name']} の値", t["values"].values())
-        if "range" in t:
-            low, high = t["range"]["min"], t["range"]["max"]
-            if low > high:
-                problems.append(f"型 {t['name']} の range：min が max より大きい")
-            problems += [
-                f"型 {t['name']}：{name} の値 {value} が range と重なる"
-                for name, value in t["values"].items()
-                if low <= value <= high
-            ]
+    return problems
 
-    problems += [f"externals の {e} が ECU と重なる" for e in externals if e in ecus]
-    for m in config["messages"]:
-        where = f"メッセージ {m['name']}"
-        if m["key"] not in keys:
-            problems.append(f"{where}：鍵 {m['key']} がない")
-        nodes = [m["sender"], *m["receivers"]]
-        problems += [f"{where}：ECU {e} がない" for e in nodes if e not in ecus and e not in externals]
-        if not any(e in ecus for e in nodes):
-            problems.append(f"{where}：ECU が送り手にも受け手にもない")
-        if m["sender"] in m["receivers"]:
-            problems.append(f"{where}：送り手 {m['sender']} が受け手にもある")
-        problems += _duplicates(f"{where} の信号", (s["name"] for s in m["signals"]))
-        problems += _duplicates(f"{where} の信号の位置", (s["byte"] for s in m["signals"]))
-        # RTE は信号を1つずつ送る。2つ目があると、送っていない方が 0 として届いてしまう
-        if len(m["signals"]) > 1:
-            problems.append(f"{where}：信号は1つだけ（複数の信号をまとめて送る機能はまだない）")
-        for s in m["signals"]:
-            if s["type"] not in types:
-                problems.append(f"{where}：信号 {s['name']} の型 {s['type']} がない")
-            if s["byte"] >= m["payload_bytes"]:
-                problems.append(f"{where}：信号 {s['name']} がペイロードからはみ出す")
-    problems += _check_challenges(config, messages)
-    problems += _check_key_updates(config, messages, keys)
-    problems += _check_bsw_only(config)
 
-    for ecu_name, ecu in ecus.items():
-        swcs = ecu["swcs"]
-        count = sum(ecu_name in (m["sender"], *m["receivers"]) for m in config["messages"])
-        if count > MAX_MESSAGES:
-            problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {MAX_MESSAGES} 個）")
-        runnables = sum(len(s["runnables"]) for s in swcs)
-        if runnables > MAX_RUNNABLES:
-            problems.append(f"{ecu_name}：Runnable が {runnables} 個ある（上限は {MAX_RUNNABLES} 個）")
-        problems += _duplicates(f"{ecu_name} の SWC", (s["name"] for s in swcs))
-        problems += _duplicates(f"{ecu_name} の Runnable", (r["name"] for s in swcs for r in s["runnables"]))
-        problems += _duplicates(f"{ecu_name} の io", (p["io"] for s in swcs for p in s["ports"] if "io" in p))
-        problems += _duplicates(
-            f"{ecu_name} の信号のつなぎ先", (p["signal"] for s in swcs for p in s["ports"] if "signal" in p)
-        )
-        problems += _check_mode_count(config, ecu_name)
-        for swc in swcs:
-            where = f"{ecu_name}.{swc['name']}"
-            problems += _duplicates(f"{where} の口", (p["name"] for p in swc["ports"]))
-            problems += _duplicates(f"{where} の値", (p["name"] for p in swc.get("params", [])))
-            for r in swc["runnables"]:
-                if r["period_ms"] % config["tick_ms"] != 0:
-                    problems.append(f"{where}：{r['name']} の周期が tick_ms の倍数でない")
-                problems += [
-                    f"{where}：{p['name']} が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
-                    for p in swc.get("params", [])
-                    if p["name"].endswith("_MS") and p["value"] % r["period_ms"] != 0
-                ]
-            for port in swc["ports"]:
-                problems += _check_port(f"{where}.{port['name']}", ecu_name, port, types, messages)
-                if "max_age_ms" in port:
-                    problems += _check_max_age(f"{where}.{port['name']}", port, types, swc["runnables"])
+def _check_type(t: Config) -> list[str]:
+    """型の値と、数の範囲。"""
+    problems = _duplicates(f"型 {t['name']} の値", t["values"].values())
+    if "range" in t:
+        low, high = t["range"]["min"], t["range"]["max"]
+        if low > high:
+            problems.append(f"型 {t['name']} の range：min が max より大きい")
+        problems += [
+            f"型 {t['name']}：{name} の値 {value} が range と重なる"
+            for name, value in t["values"].items()
+            if low <= value <= high
+        ]
+    return problems
+
+
+def _check_nodes(config: Config, m: Config, keys: set[str]) -> list[str]:
+    """メッセージの鍵と、送り手・受け手。"""
+    where = f"メッセージ {m['name']}"
+    ecus, externals = config["ecus"], config.get("externals", [])
+    problems = [] if m["key"] in keys else [f"{where}：鍵 {m['key']} がない"]
+    problems += [f"{where}：ECU {e} がない" for e in nodes(m) if e not in ecus and e not in externals]
+    if not any(e in ecus for e in nodes(m)):
+        problems.append(f"{where}：ECU が送り手にも受け手にもない")
+    if m["sender"] in m["receivers"]:
+        problems.append(f"{where}：送り手 {m['sender']} が受け手にもある")
+    return problems
+
+
+def _check_signals(m: Config, types: Config) -> list[str]:
+    """メッセージの中の信号。"""
+    where = f"メッセージ {m['name']}"
+    problems = _duplicates(f"{where} の信号", (s["name"] for s in m["signals"]))
+    problems += _duplicates(f"{where} の信号の位置", (s["byte"] for s in m["signals"]))
+    # RTE は信号を1つずつ送る。2つ目があると、送っていない方が 0 として届いてしまう
+    if len(m["signals"]) > 1:
+        problems.append(f"{where}：信号は1つだけ（複数の信号をまとめて送る機能はまだない）")
+    for s in m["signals"]:
+        if s["type"] not in types:
+            problems.append(f"{where}：信号 {s['name']} の型 {s['type']} がない")
+        if s["byte"] >= m["payload_bytes"]:
+            problems.append(f"{where}：信号 {s['name']} がペイロードからはみ出す")
+    return problems
+
+
+def _check_ecu(config: Config, ecu_name: str) -> list[str]:
+    """1つの ECU の中の数の上限と、名前の重なり。"""
+    swcs = config["ecus"][ecu_name]["swcs"]
+    ports = [p for s in swcs for p in s["ports"]]
+    runnables = [r["name"] for s in swcs for r in s["runnables"]]
+    count = sum(ecu_name in nodes(m) for m in config["messages"])
+    problems = []
+    if count > BSW_MAX_MESSAGES:
+        problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {BSW_MAX_MESSAGES} 個）")
+    if len(runnables) > OS_MAX_TASKS:
+        problems.append(f"{ecu_name}：Runnable が {len(runnables)} 個ある（上限は {OS_MAX_TASKS} 個）")
+    inputs = sum(p["direction"] == "in" and "io" in p for p in ports)
+    if inputs > MAX_INPUTS:
+        problems.append(f"{ecu_name}：io から受ける口が {inputs} 個ある（上限は {MAX_INPUTS} 個）")
+    outside = sum("io" in p for p in ports)
+    if outside > MAX_IO:
+        problems.append(f"{ecu_name}：io につなぐ口が {outside} 個ある（上限は {MAX_IO} 個）")
+    problems += _duplicates(f"{ecu_name} の SWC", (s["name"] for s in swcs))
+    problems += _duplicates(f"{ecu_name} の Runnable", runnables)
+    problems += _duplicates(f"{ecu_name} の io", (p["io"] for p in ports if "io" in p))
+    problems += _duplicates(f"{ecu_name} の信号のつなぎ先", (p["signal"] for p in ports if "signal" in p))
+    # C の名前が重なると、生成したあとのビルドで初めて分かる。設定を書いた人に分かる言葉で、先に断る
+    ids = (names.port_id(s["name"], p["name"]) for s in swcs for p in s["ports"])
+    problems += _duplicates(f"{ecu_name} の口の C の名前", ids)
+    # 1つの信号を2つの口につないだときの重なりは、上の「信号のつなぎ先」で見つけている
+    problems += _duplicates(f"{ecu_name} の C の定数", names.macros(config, ecu_name))
+    # 長さ 0 の配列は、C の決まりにない
+    if count == 0:
+        problems.append(f"{ecu_name}：送る・受けるメッセージが1つもない")
+    if not any("io" in p for p in ports):
+        problems.append(f"{ecu_name}：io につなぐ口が1つもない")
+    problems += _check_mode_count(config, ecu_name)
+    return problems
+
+
+def _check_swc(config: Config, ecu_name: str, swc: Config, types: Config, messages: Config) -> list[str]:
+    """1つの SWC の周期・値・口。"""
+    where = f"{ecu_name}.{swc['name']}"
+    params = swc.get("params", [])
+    problems = _duplicates(f"{where} の口", (p["name"] for p in swc["ports"]))
+    problems += _duplicates(f"{where} の値", (p["name"] for p in params))
+    for r in swc["runnables"]:
+        if r["period_ms"] % config["tick_ms"] != 0:
+            problems.append(f"{where}：{r['name']} の周期が tick_ms の倍数でない")
+        problems += [
+            f"{where}：{p['name']} が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
+            for p in params
+            if names.is_time(p) and p["value"] % r["period_ms"] != 0
+        ]
+    for port in swc["ports"]:
+        problems += _check_port(f"{where}.{port['name']}", ecu_name, port, types, messages)
+        if "max_age_ms" in port:
+            problems += _check_max_age(f"{where}.{port['name']}", port, types, swc["runnables"])
     return problems
 
 
@@ -181,81 +252,103 @@ def _check_challenges(config: Config, messages: Config) -> list[str]:
             part["start"]: (m["sender"], m["receivers"]),
             part["challenge"]: (m["receivers"][0], [m["sender"]]),
         }
-        for name, (sender, receivers) in directions.items():
-            other = messages.get(name)
-            if other is None:
+        for name, direction in directions.items():
+            if name in messages:
+                problems += _check_bsw_part(where, name, messages[name], direction, CHALLENGE_LENGTH)
+            else:
                 problems.append(f"{where}：メッセージ {name} がない")
-                continue
-            if (other["sender"], other["receivers"]) != (sender, receivers):
-                problems.append(f"{where}：{name} の送り手・受け手が、{sender} → {receivers[0]} でない")
-            if other["payload_bytes"] != CHALLENGE_BYTES:
-                problems.append(f"{where}：{name} の中身は {CHALLENGE_BYTES} バイトにする")
-            if "challenge" in other:
-                # 役割は1つのメッセージに1つ。重ねると、片方の守りが黙って消える
-                problems.append(f"{where}：{name} は自分の challenge を持てない")
-            if other["signals"]:
-                problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
+    return problems
+
+
+def _check_bsw_part(
+    where: str, name: str, part: Config, direction: tuple[str, list[str]], length: int
+) -> list[str]:
+    """開始の合図・問い・鍵の更新の返事のどれか1つ。direction は、あるべき送り手と受け手。"""
+    problems = []
+    if (part["sender"], part["receivers"]) != direction:
+        problems.append(f"{where}：{name} の送り手・受け手が、{direction[0]} → {direction[1][0]} でない")
+    if part["payload_bytes"] != length:
+        problems.append(f"{where}：{name} の中身は {length} バイトにする")
+    if "challenge" in part or "key_update" in part:
+        # 役割は1つのメッセージに1つ。重ねると、片方の守りが黙って消える
+        problems.append(f"{where}：{name} は、自分の challenge・key_update を持てない")
+    if part["signals"]:
+        problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
     return problems
 
 
 def _check_key_updates(config: Config, messages: Config, keys: set[str]) -> list[str]:
     """鍵の更新で使うメッセージの組と、更新専用の鍵の使い方を確かめる。"""
     updates = [m for m in config["messages"] if "key_update" in m]
-    update_keys = {m["key"] for m in updates}
+    problems = _check_update_paths(config, updates)
+    for m in updates:
+        where = f"メッセージ {m['name']} の key_update"
+        problems += _check_update_message(config, m, where)
+        problems += _check_update_target(config, m, where, keys)
+        problems += _check_update_status(m, where, messages)
+    return problems
+
+
+def _check_update_paths(config: Config, updates: list[Config]) -> list[str]:
+    """鍵を替える道が、使う ECU の全部に、1つずつあるか。"""
     paths = [(m["receivers"][0], m["key_update"]["target"]) for m in updates]
     # カウンターはメッセージごとなので、道が2つあると、片方で止めておいた古い更新が、いつまでも通る
     problems = _duplicates("鍵の更新", (f"{ecu} の {target} の更新" for ecu, target in paths))
     for target in {target for _, target in paths}:
-        users = {e for m in config["messages"] if m["key"] == target for e in (m["sender"], *m["receivers"])}
+        users = {e for m in config["messages"] if m["key"] == target for e in nodes(m)}
         problems += [
             f"{ecu} に、鍵 {target} の更新がない（使う ECU の全部に要る。片方だけ替わると、通信できなくなる）"
             for ecu in config["ecus"]
             if ecu in users and (ecu, target) not in paths
         ]
-    for m in updates:
-        where = f"メッセージ {m['name']} の key_update"
-        target, status_name = m["key_update"]["target"], m["key_update"]["status"]
-        ecu = m["receivers"][0]
-        if len(m["receivers"]) != 1 or ecu not in config["ecus"]:
-            problems.append(f"{where}：受け手は1つの ECU だけ")
-        if m["sender"] not in config.get("externals", []):
-            # ECU を送り手にすると、その ECU が、別の ECU の更新専用の鍵を持ってしまう
-            problems.append(f"{where}：送り手は externals の道具だけ")
-        if m["payload_bytes"] != KEY_UPDATE_BYTES:
-            problems.append(f"{where}：中身は {KEY_UPDATE_BYTES} バイトにする")
-        if m["signals"]:
-            problems.append(f"{where}：{m['name']} に信号は書けない（BSW だけが扱う）")
-        if "challenge" in m:
-            problems.append(f"{where}：{m['name']} は challenge と一緒に使えない")
-        if sum(other["key"] == m["key"] for other in config["messages"]) != 1:
-            # 用途を分けないと、解錠用の鍵の漏れで、鍵を替えられてしまう
-            problems.append(f"{where}：更新専用の鍵 {m['key']} を、ほかのメッセージでも使っている")
-        if target not in keys:
-            problems.append(f"{where}：鍵 {target} がない")
-        elif target in update_keys:
-            problems.append(f"{where}：更新専用の鍵 {target} は替えられない")
-        elif not any(
-            other["key"] == target
-            and other["name"] != status_name
-            and ecu in (other["sender"], *other["receivers"])
-            for other in config["messages"]
-        ):
-            problems.append(f"{where}：{ecu} は、鍵 {target} を使っていない")
-        status = messages.get(status_name)
-        if status is None:
-            problems.append(f"{where}：メッセージ {status_name} がない")
-            continue
-        if (status["sender"], status["receivers"]) != (ecu, [m["sender"]]):
-            problems.append(f"{where}：{status_name} の送り手・受け手が、{ecu} → {m['sender']} でない")
-        if status["key"] != target:
-            # 新しい鍵で返事を作れることが、替わった証拠になる
-            problems.append(f"{where}：{status_name} の鍵は {target} にする")
-        if status["payload_bytes"] != KEY_STATUS_BYTES:
-            problems.append(f"{where}：{status_name} の中身は {KEY_STATUS_BYTES} バイトにする")
-        if status["signals"]:
-            problems.append(f"{where}：{status_name} に信号は書けない（BSW だけが扱う）")
-        if "challenge" in status or "key_update" in status:
-            problems.append(f"{where}：{status_name} は、自分の challenge・key_update を持てない")
+    return problems
+
+
+def _check_update_message(config: Config, m: Config, where: str) -> list[str]:
+    """更新のメッセージの送り手・受け手・中身と、更新専用の鍵。"""
+    problems = []
+    if len(m["receivers"]) != 1 or m["receivers"][0] not in config["ecus"]:
+        problems.append(f"{where}：受け手は1つの ECU だけ")
+    if m["sender"] not in config.get("externals", []):
+        # ECU を送り手にすると、その ECU が、別の ECU の更新専用の鍵を持ってしまう
+        problems.append(f"{where}：送り手は externals の道具だけ")
+    if m["payload_bytes"] != KEYM_UPDATE_LENGTH:
+        problems.append(f"{where}：中身は {KEYM_UPDATE_LENGTH} バイトにする")
+    if m["signals"]:
+        problems.append(f"{where}：{m['name']} に信号は書けない（BSW だけが扱う）")
+    if "challenge" in m:
+        problems.append(f"{where}：{m['name']} は challenge と一緒に使えない")
+    if sum(other["key"] == m["key"] for other in config["messages"]) != 1:
+        # 用途を分けないと、ほかの用途の鍵の漏れで、鍵を替えられてしまう
+        problems.append(f"{where}：更新専用の鍵 {m['key']} を、ほかのメッセージでも使っている")
+    return problems
+
+
+def _check_update_target(config: Config, m: Config, where: str, keys: set[str]) -> list[str]:
+    """替えられる側の鍵。"""
+    target, status_name, ecu = m["key_update"]["target"], m["key_update"]["status"], m["receivers"][0]
+    if target not in keys:
+        return [f"{where}：鍵 {target} がない"]
+    # 更新専用の鍵まで替えられると、その鍵を知る人が、正しい道具を締め出せる
+    if target in {other["key"] for other in config["messages"] if "key_update" in other}:
+        return [f"{where}：更新専用の鍵 {target} は替えられない"]
+    is_used = any(
+        other["key"] == target and other["name"] != status_name and ecu in nodes(other)
+        for other in config["messages"]
+    )
+    return [] if is_used else [f"{where}：{ecu} は、鍵 {target} を使っていない"]
+
+
+def _check_update_status(m: Config, where: str, messages: Config) -> list[str]:
+    """替わったことを知らせる返事のメッセージ。"""
+    target, name, ecu = m["key_update"]["target"], m["key_update"]["status"], m["receivers"][0]
+    status = messages.get(name)
+    if status is None:
+        return [f"{where}：メッセージ {name} がない"]
+    problems = _check_bsw_part(where, name, status, (ecu, [m["sender"]]), KEYM_STATUS_LENGTH)
+    if status["key"] != target:
+        # 新しい鍵で返事を作れることが、替わった証拠になる
+        problems.append(f"{where}：{name} の鍵は {target} にする")
     return problems
 
 
@@ -311,14 +404,15 @@ def _check_mode(where: str, port: Config, port_type: Config) -> list[str]:
     problems = []
     if (port["direction"], port["kind"]) != ("out", "state"):
         problems.append(f"{where}：mode は、状態を送る口だけに書く")
-    if port_type["values"] != VEHICLE_MOTION or "range" in port_type:
-        problems.append(f"{where}：型 {port['type']} の値が、BSW の決まり {VEHICLE_MOTION} と違う")
+    if port_type["values"] != BSWM_MOTION or "range" in port_type:
+        problems.append(f"{where}：型 {port['type']} の値が、BSW の決まり {BSWM_MOTION} と違う")
     return problems
 
 
 def _check_port(where: str, ecu: str, port: Config, types: Config, messages: Config) -> list[str]:
     if port["type"] not in types:
         return [f"{where}：型 {port['type']} がない"]
+    # 状態は、届く前に読まれることがあるので、はじめの値を必ず決めてもらう
     problems = _check_mode(where, port, types[port["type"]]) if "mode" in port else []
     needs_initial = port["direction"] == "in" and port["kind"] == "state"
     if needs_initial and "initial" not in port:
@@ -335,6 +429,7 @@ def _check_port(where: str, ecu: str, port: Config, types: Config, messages: Con
             return [*problems, f"{where}：信号 {port['signal']} がない"]
         if signal["type"] != port["type"]:
             problems.append(f"{where}：型 {port['type']} が、信号の型 {signal['type']} と違う")
+        # 送り手でない ECU が送ると、受け手は、だれが送ったのか分からなくなる
         allowed = [message["sender"]] if port["direction"] == "out" else message["receivers"]
         if ecu not in allowed:
             role = "送り手" if port["direction"] == "out" else "受け手"

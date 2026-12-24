@@ -43,7 +43,15 @@ run fuzz nice -n 19 sh tools/fuzz.sh short
 run ruff ruff check --no-cache .
 run ruff-format ruff format --no-cache --check .
 run mypy mypy --cache-dir=/tmp/mypy
-run clang-format sh -c 'find bsw ecu_a ecu_b tests -name "*.[ch]" -exec clang-format --dry-run --Werror {} +'
+run clang-format sh -c 'find bsw ecu_a ecu_b tests -name "*.[ch]" -exec clang-format --style=file:.clang-format --dry-run --Werror {} +'
+# 生成した C も見る。破っていたら、生成したファイルではなく、生成器（tools/vecugen/）を直す。
+# 行の長さは、設定に書いた名前の長さで変わり、設定を書く人には直せないので、見ない
+run clang-format-generated sh -c 'sed "s/^ColumnLimit:.*/ColumnLimit: 0/" .clang-format > /tmp/generated.clang-format \
+  && find build/cmake/generated -name "*.[ch]" -exec clang-format --style=file:/tmp/generated.clang-format --dry-run --Werror {} +'
+# C の書き方の決まり（else の説明・return・引数の数・if の深さ・分かれ道の数）。例外は config/c_rules.yaml
+run c-rules python tools/c_rules.py --generated "$CMAKE_DIR/generated" -I bsw/include -I bsw/os -I bsw/os_freertos \
+  --outside /opt/wolfssl/include --outside /opt/freertos/include --outside /opt/freertos/portable/ThirdParty/GCC/Posix \
+  $(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name '*.c' | sort)
 run cppcheck cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --enable=warning,performance,portability \
   --suppress=missingIncludeSystem -I bsw/include -D_GNU_SOURCE bsw ecu_a ecu_b
 # MISRA C の適用の範囲（docs/standard/03-coding.md）：SWC・生成した RTE・PC に頼らない BSW

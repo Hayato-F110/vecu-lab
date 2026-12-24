@@ -1,4 +1,6 @@
-/* 生成したファイル。手で直さない。正本：config/system.yaml（{{ config_hash }}）、ECU：{{ ecu_name }} */
+{# Rte.h のひな形。SWC が使う型・定数・関数の宣言を作る。形を直すのはここ。値は generate.py が渡す #}
+/* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
+/* SWC は、このヘッダーだけを読む */
 #ifndef RTE_H
 #define RTE_H
 
@@ -30,14 +32,13 @@ void {{ r.name }}(void);
 
 /* 口（ポート）。SWC は、ここにある関数だけで外とやり取りする */
 {% for p in ports %}
-{% if p.direction == "in" and p.kind == "event" %}
-Std_ReturnType Rte_Receive_{{ p.id }}({{ p.type }}_t *value); /* 新しいものがなければ E_NO_DATA */
-{% elif p.direction == "in" %}
-Std_ReturnType Rte_Read_{{ p.id }}({{ p.type }}_t *value);
-{% elif p.kind == "event" %}
-Std_ReturnType Rte_Send_{{ p.id }}({{ p.type }}_t value);
+{% if p.form == "receive" %}
+/* 新しいものがなければ E_NO_DATA */
+Std_ReturnType {{ p.function }}({{ p.type }}_t *value);
+{% elif p.form == "read" %}
+Std_ReturnType {{ p.function }}({{ p.type }}_t *value);
 {% else %}
-Std_ReturnType Rte_Write_{{ p.id }}({{ p.type }}_t value);
+Std_ReturnType {{ p.function }}({{ p.type }}_t value);
 {% endif %}
 {% endfor %}
 

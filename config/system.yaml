@@ -34,7 +34,7 @@ types:
     base: uint8
     values: { MOVING: 1, SPEED_UNKNOWN: 2 }
 
-# 鍵は番号だけを書く。値はリポジトリに入れず、起動のたびに keys/ に作る
+# 鍵は番号だけを書く。値はリポジトリに入れない。ECU が、起動のときに環境変数 VECU_KEY_DIR の場所から読む
 keys:
   - { id: 1, name: UNLOCK_CMD }
   # 更新専用の鍵。ECU ごとに分け、鍵の更新のほかには使わない（SWR-030）
@@ -145,7 +145,7 @@ messages:
 
 ecus:
   ecu_a:
-    role: キー受付。解錠の要求と車速を受け、暗号化して送る
+    # 役割：キー受付。解錠の要求と車速を受け、暗号化して送る
     swcs:
       - name: KeyReceiver
         runnables:
@@ -168,7 +168,7 @@ ecus:
           - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }
 
   ecu_b:
-    role: ドア制御。確かめに通った要求だけで、停車中に解錠し、10秒で自動再ロックする
+    # 役割：ドア制御。確かめに通った要求だけで、停車中に解錠し、10秒で自動再ロックする
     swcs:
       - name: SmartUnlock
         params:
