@@ -24,12 +24,14 @@ flowchart LR
 | `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す。設定の退避・検査の飛ばしを止める |
 | `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
 | `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
-| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（検査をパイプにつなぐもの・`sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
+| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
 | `format-and-lint` | 編集の直後に、C は clang-format、Python は ruff をかける |
 | `answer-first`・`answer-in-final` | 途中に届いた質問に、先に、最後の返答で答えさせる |
 | `japanese-reply`・`plain-terms`・`link-paths` | 日本語、用語の説明、開けるリンク |
 | `no-idle-stop`・`wait-needs-next` | 進められる作業があるのに止まらせない |
 | `main-checkout-stale`・`leftover-changes`・`save-agent-report` | 古い作業場所を知らせる。マージ済みと同じ中身の、未コミットの残りを知らせる。サブエージェントの報告を残す |
+
+`guard-long-foreground` が見つけられない、終わらない待ち：スクリプトのファイルの中のくり返し、`sleep` を使わない待ち、終わらないコマンドそのもの。`while`・`until` は、中で回数を数えていても止める（`timeout` で包むか、`for` に書き直す）。
 
 課題キー・Jira の欄の ID は `.claude/hooks/project.json`。`no-idle-stop.mjs` だけは、課題キー（`DTE`）を直に書いている。
 
