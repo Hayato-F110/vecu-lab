@@ -52,16 +52,23 @@ flowchart LR
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**判断**：カウンターを 1024 個先まで保存してから送る。起動したら、保存した値の次から使う。
+**判断**：カウンターを 1024 個先まで保存してから送る。起動したら、保存した値の次から使う。保存するのは起動のときと、残りが半分になったとき（裏で進める）。保存した範囲を使い切ったら、送らない。
 
 ```c
-/* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
-result = NvM_WriteCounter(message->dataId, current + COUNTER_RESERVE);
+KeepReserved(messageIndex);
+if (current >= ReservedTo[messageIndex])
+{
+    /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
+    Dem_Report("NVM_WRITE_FAILED", message->name);
+    result = E_NOT_OK;
+}
 ```
 
 **採らなかったら**：送ったあとに保存すると、その間に電源が切れたとき、次の起動で同じカウンターを使う。カウンターは nonce（1回しか使ってはいけない値）の一部なので、同じ nonce で2つのフレームが作られる。AES-GCM では、2つを録った攻撃者が中身の差を知り、偽のタグを作る手がかりも得る。
 
 逆に、1回ごとに保存すると安全だが、送るたびに書き込みが起きる。1024 個ずつの予約は、再起動で最大 1024 個を捨てる代わりに、書き込みを約1000分の1にする。
+
+ファイルの2つの欄の片方にだけ書くと、その欄があとから壊れたとき、前の予約の値に戻って同じ nonce を使う。だから、予約は両方の欄に書く。
 
 **落ちるテスト**：`test_sender_restart_does_not_reuse_counter`。
 
@@ -72,13 +79,14 @@ result = NvM_WriteCounter(message->dataId, current + COUNTER_RESERVE);
 **判断**：認証 → 保存 → RAM のカウンターを進める → SWC に渡す、の順にする。保存できなければ断る。
 
 ```c
-if (NvM_WriteCounter(message->dataId, counter) != E_OK)
+if (!stored)
 {
-    Dem_Report("NVM_WRITE_FAILED", message->name);
+    /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
+    Discard(messageIndex, "NVM_WRITE_FAILED");
 }
 else
 {
-    Counter[messageIndex] = counter;
+    Counter[messageIndex] = held->counter;
 ```
 
 **採らなかったら**：
@@ -116,7 +124,7 @@ if (challenge != NULL)
 
 `ecu_a` の側にも守りが要る。頼んでいない問いにも答える作りだと、攻撃者は止めておいた開始の合図を流して `ecu_b` に新しい問いを出させ、`ecu_a` に答えを作らせることができる。だから、自分が操作を受けて待っている間に、1回だけ答える。
 
-**代わりに受け入れたこと**：解錠に3つのフレームの往復が要る。1つでも届かないと解錠できず、もう一度の操作が要る。また、開始の合図と答えをそれぞれ期限の直前まで止めれば、解錠を約 0.4 秒までは遅らせられる（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。
+**代わりに受け入れたこと**：解錠に3つのフレームの往復が要る。1つでも届かないと解錠できず、もう一度の操作が要る。また、開始の合図と答えをそれぞれ期限の直前まで止めれば、解錠を約 0.4 秒（保存も遅ければ 0.6 秒）までは遅らせられる（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。
 
 **落ちるテスト**：`test_held_frame_is_rejected_later`（止めておいた解錠のフレーム）、`test_held_start_does_not_make_ecu_a_answer`（止めておいた開始の合図）、`test_challenge_window_is_200ms`（期限の境目）。
 
@@ -153,3 +161,47 @@ if (result == E_OK)
 **車載でいうと**：AUTOSAR の KeyM・Csm の役割。通信に使う鍵と、それを書き換えるための鍵を分けるのは、SHE（車載マイコンの鍵の保管部品）の MASTER_ECU_KEY と同じ考え方。
 
 **ISO/SAE 21434 との対応**：鍵の漏れが見つかったあとの対応（鍵を替えて被害を止める）を可能にする。
+
+## DD-013 カウンターは裏で保存し、周期を止めない
+
+```mermaid
+flowchart LR
+    subgraph 今の形
+        a["認証"]:::main --> b["持っておき、<br/>保存を頼む"]:::main --> c["次の周期へ"]:::ok
+        c --> d["保存できたら、<br/>届いた順に渡す"]:::ok
+    end
+    subgraph 前の形
+        e["認証"]:::main --> f["保存が終わるまで<br/>待つ（周期も<br/>10秒も止まる）"]:::ng --> g["渡す"]:::main
+    end
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+```
+
+**判断**：「保存できてから渡す」（DD-004）は変えずに、待つ場所だけを周期の外に出す。
+
+コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c) と [NvM.c](../../bsw/platform/NvM.c)。
+
+```c
+const uint8_t first = Order[0];
+const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);
+const bool sameTick = DataDelivered && (deliveredTick == Os_GetTick());
+
+ready = (status != NVM_BUSY) && ((!sameTick) || (role != BSW_ROLE_KEY_UPDATE));
+```
+
+**採らなかったら**：
+
+- 周期の中で待つと：保存（fsync）1回に 80 ms かかるとき、再ロックが最大 0.72 秒遅れた。その間は解錠のまま。22 ms 以上では、解錠の手順が 200 ms に間に合わない（2026-12-24 に測った）
+- 保存できた順に渡すと：先に届いた車速（走行中）を、あとから届いた解錠の要求が追い越す。1つ前の「停車中」で、走り出した車を解錠しうる
+- 持つ時間に上限がないと：何秒も前の「停車中」を、いま届いた値として使う。だから 200 ms 以上かかったら渡さない
+- 遅れた車速を、ただ捨てると：「走行中」が届いたと分かっているのに、前の「停車中」で解錠する。だから車速を「分からない」にする
+- 「停車中か」を、渡すときだけ見ると：走行中に届いた鍵の更新が、保存を待つ間に停車して通る
+- 待つ間に捨てたフレームの番号を忘れると：走行中に送り直された鍵の更新を録っておき、停車してから流すと通る。だから、捨てた番号も覚えて保存する
+- 前の周期に届いた車速を渡した周期に、鍵の更新も渡すと：SWC が新しい車速で「走行中」と知らせる前に、鍵が替わる。だから更新は次の周期まで待たせる（`sameTick`）
+
+**代わりに受け入れたこと**：動きが「頼む」と「終わったあと」に分かれ、間に起きること（鍵が替わる、次のフレームが届く、操作し直す）を1つずつ決める必要が出た。鍵そのものの保存は、停車中だけなので、今も終わるまで待つ。
+
+**落ちるテスト**：`test_slow_save.py` の全部（保存だけを遅くする）と、[test_held.c](../../tests/unit/test_held.c)（保存の終わりをテストが決める）。
+
+**車載でいうと**：NvM の `NvM_WriteBlock` で頼み、`NvM_GetErrorStatus` が `NVM_REQ_PENDING` でなくなるのを周期の処理で待つのと同じ形。

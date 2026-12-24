@@ -1,0 +1,11 @@
+flowchart LR
+    subgraph 今の形
+        a["認証"]:::main --> b["持っておき、<br/>保存を頼む"]:::main --> c["次の周期へ"]:::ok
+        c --> d["保存できたら、<br/>届いた順に渡す"]:::ok
+    end
+    subgraph 前の形
+        e["認証"]:::main --> f["保存が終わるまで<br/>待つ（周期も<br/>10秒も止まる）"]:::ng --> g["渡す"]:::main
+    end
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a

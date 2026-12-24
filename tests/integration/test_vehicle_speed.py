@@ -365,12 +365,14 @@ def test_rejected_speed_does_not_refresh_age(bench: Bench, door: Ecu, waited: in
 def test_unsaved_speed_is_not_used(bench: Bench, door: Ecu) -> None:
     """SWR-042：カウンターを保存できなければ、車速も渡さない。保存できるようになれば、また使う。"""
     drive(bench, door)
-    block = bench.nvm["ecu_b"] / f"counter_ecu_b_{0x140}.new"
-    block.mkdir()  # 一時ファイルと同じ名前のフォルダ。コンテナは root なので、権限では失敗させられない
+    counter = bench.nvm["ecu_b"] / f"counter_ecu_b_{0x140}.bin"
+    saved = counter.rename(counter.with_suffix(".saved"))
+    counter.mkdir()  # ファイルの代わりのフォルダ。コンテナは root なので、権限では失敗させられない
     drive(bench, door, 0)
     assert_denied(bench, door, MOVING)
     assert door.speed_events == ["NVM_WRITE_FAILED"]
-    block.rmdir()
+    counter.rmdir()
+    saved.rename(counter)
     assert_unlocks_when_stopped(bench, door)
 
 

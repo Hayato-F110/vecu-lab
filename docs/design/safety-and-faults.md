@@ -41,7 +41,7 @@ else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
 
 ## SWR-013 壊れた値では起動しない
 
-**判断**：保存したカウンターが壊れている、または置き場所のフォルダがなければ、起動しない。カウンターのファイルだけがないときは、工場出荷の状態とみなして 0 から始める。
+**判断**：保存したカウンターが壊れている（2つの欄の両方）、または置き場所のフォルダがなければ、起動しない。カウンターのファイルだけがないときは、工場出荷の状態とみなして 0 から始める。
 
 コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c) と [NvM.c](../../bsw/platform/NvM.c)。
 
@@ -49,7 +49,7 @@ else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
 if (read == E_NOT_OK)
 {
     /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
-    Dem_Report("NVM_COUNTER_INVALID", Bsw_Messages[i].name);
+    Dem_Report("NVM_COUNTER_INVALID", message->name);
     result = E_NOT_OK;
 }
 ```

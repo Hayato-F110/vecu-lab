@@ -42,7 +42,8 @@ void Dem_Report(const char *event, const char *source)
 
 static void RunOneTick(void)
 {
-    Os_AdvanceTick(); /* 受信のあとに進めると、SWC から数えた時間が1周期長くなる */
+    Os_AdvanceTick();      /* 受信のあとに進めると、SWC から数えた時間が1周期長くなる */
+    SecPdu_MainFunction(); /* 前の周期までに保存できた分。新しく届いた分より先に渡す */
     CanIf_MainFunction();
     Challenge_MainFunction();
     Os_RunTick();
@@ -227,6 +228,11 @@ int EcuM_Run(int argc, char *const argv[])
     {
         (void)fprintf(stderr, "%s: CAN の口 %s を開けない\n", Bsw_EcuName, interfaceName);
     }
+    else if ((!Manual) && (NvM_Start() != E_OK))
+    {
+        /* 手で時計を進めるときは、その場で保存を終える。試験の結果が、保存の速さで変わらないため */
+        (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);
+    }
     else if (Os_Start(Run) != E_OK)
     {
         (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);
@@ -235,5 +241,6 @@ int EcuM_Run(int argc, char *const argv[])
     {
         status = EXIT_SUCCESS;
     }
+    NvM_Stop();
     return status;
 }
