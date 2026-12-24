@@ -1,17 +1,12 @@
 """リファクタリングのチェックリスト（docs/refactoring-*.md）に、抜けと、実際の残りとの食い違いがないことを確かめる。"""
 
-import importlib.util
 import re
-import sys
 from pathlib import Path
+
+import judge
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = next((ROOT / "docs").glob("refactoring-*.md"))
-SPEC = importlib.util.spec_from_file_location("judge", ROOT / "tools/judge.py")
-assert SPEC and SPEC.loader
-judge = importlib.util.module_from_spec(SPEC)
-sys.modules["judge"] = judge
-SPEC.loader.exec_module(judge)
 CERT = (
     "ARR30 ARR38 INT30 INT31 INT32 INT34 ERR33 ERR34 POS54 EXP33 EXP34 MSC06 STR31 STR32 FIO47 FIO42".split()
 )

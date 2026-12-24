@@ -1,6 +1,6 @@
 # 設定の正本と生成器
 
-[config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードと試験は、ここから値を取る。
+[config/system.yaml](../../config/system.yaml) が、通信・型・鍵の番号・SWC の口・周期の**ただ1つの正本**。AUTOSAR の ARXML に当たる。C のコードは、ここから値を取る。試験がここから取るのは、フレームを組み立てるのに要る値（CAN ID・鍵の番号など）だけ。確かめる値（10秒など）は、要求から別に書く。
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_RELOCK_TIMEOUT_MS"]:::ok -->|使う| c["SmartUnlock.c<br/>周期の数に<br/>直して数える"]:::main
-    y -->|読む| t["テスト<br/>同じ値で確かめる"]:::warn
+    c -->|動きを見る| t["テスト<br/>要求の10秒を別に書き、<br/>設定の写し間違いも見つける"]:::warn
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
@@ -41,7 +41,7 @@ flowchart LR
 | `types` | 口を通る値の名前と数（0〜254。255 は「読めない値」の印） | 型と定数。RTE の値の範囲の確かめ |
 | `types.*.range` | 値を1つずつ並べる代わりに、数の範囲を `min`・`max` で書く（車速の 0〜250 など）。`values` に書いた名前つきの値（`UNKNOWN: 254` など）は、範囲の外に置く。255 は使えない | RTE の値の範囲の確かめ |
 | `keys` | 鍵の番号と名前。**値は書けない**（スキーマが断る） | 鍵の番号 |
-| `messages` | CAN ID、data_id、鍵、送り手、受け手、信号の位置。**鍵は必須**（守りのないメッセージは書けない）。信号は1つのメッセージに1つ、メッセージは1つの ECU に 1〜8 個 | `Bsw_Messages` |
+| `messages` | CAN ID、data_id、鍵、送り手、受け手、中身の長さ（`payload_bytes`。8・24・40 バイトのどれか）、信号の位置。**鍵は必須**（守りのないメッセージは書けない）。信号は1つのメッセージに1つ、メッセージは1つの ECU に 1〜8 個 | `Bsw_Messages` |
 | `messages.*.challenge` | そのメッセージを、問いに答える形にする（SWR-020〜023）。`start`（問いを頼む）・`challenge`（問いを返す）のメッセージの名前と、`timeout_ms`（200 など。tick の倍数）。使う2つは、中身が 8 バイトで `signals: []`。受け手は1つだけ。書かなければ、カウンターだけで守る | `Bsw_Messages` の役割・組になる番号・待ち時間 |
 | `messages.*.key_update` | そのメッセージで鍵を替えられるようにする（SWR-030〜035）。`target`（替える鍵の名前）と `status`（返事のメッセージの名前）。中身は 24 バイト、返事は 8 バイトで、どちらも `signals: []`。送り手は `externals` の道具、受け手は1つの ECU。`target` を使う ECU の全部に、1つずつ要る。使う鍵は、このメッセージだけのものにする（ほかで使うと断る） | `Bsw_Messages` の役割・替える鍵の番号・返事の番号 |
 | `externals` | ECU ではない送り手・受け手の名前（鍵を更新する道具など）。コードは作らない | なし |

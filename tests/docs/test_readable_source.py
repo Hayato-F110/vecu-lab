@@ -1,25 +1,17 @@
 """コードの先頭に説明があり、流用した先で意味の通じない番号・日付が残っていないことを確かめる。
 
 見る場所は CHECKED。読みやすく直した所から足し、戻らないようにする。
+見分け方は、tools/judge.py のものを使う。
 """
 
-import re
 from pathlib import Path
 
+import judge
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKED = ("config", "tests/gen", "tools/c_rules.py", "tools/check.sh", "tools/vecugen")
 SUFFIXES = {".c", ".h", ".j2", ".json", ".py", ".sh", ".txt", ".yaml"}
-
-# 作業の番号（課題・PR・レビューの指摘）と日付。
-# re.ASCII を付けないと、日本語も文字と数えられ、「ABC-12で直した」のように、すぐ隣に日本語がある番号を見逃す
-DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b", re.ASCII)
-TRACE = re.compile(rf"\b[A-Z][A-Z0-9]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
-# 残すもの：標準でたどれる番号（要求・逸脱・CVE・規則の名前）
-KEPT = re.compile(r"\b(?:SWR|DEV|CVE|AES|UTF|GPL|ISO|SHA|C)-\d+|docs/test-plans/[A-Z]+-\d+\.md", re.ASCII)
-# 期限と出典は、日付がないと意味がない
-DATED = re.compile(r"期限|出典|expires")
 
 
 def sources() -> list[Path]:
@@ -30,26 +22,6 @@ def sources() -> list[Path]:
     return sorted(p for p in found if "__pycache__" not in p.parts)
 
 
-def has_introduction(name: str, text: str) -> bool:
-    """はじめの行（#! を除く）が、説明のコメントか。JSON は title か description を見る。"""
-    if name.endswith(".json"):
-        return bool(re.match(r'\s*\{\s*("\$\w+":\s*"[^"]*",\s*)*"(title|description)":\s*"[^"]+"', text))
-    body = re.sub(r"\A#!.*\n", "", text).lstrip()
-    return bool(re.match(r'\{#\s*\S|"""\s*[^\s"]|/\*+\s*[^\s*]|//\s*\S|#(?!\w)\s*\S', body))
-
-
-def is_trace(line: str) -> bool:
-    rest = KEPT.sub("", line)
-    if DATED.search(line):
-        rest = DATE.sub("", rest)
-    return TRACE.search(rest) is not None
-
-
-def traces(text: str) -> list[str]:
-    """番号・日付が残っている行を「行：文」で返す。"""
-    return [f"{number}：{line.strip()}" for number, line in enumerate(text.splitlines(), 1) if is_trace(line)]
-
-
 def test_sources_are_found() -> None:
     names = {p.relative_to(ROOT).as_posix() for p in sources()}
     assert {"config/system.yaml", "tools/vecugen/generate.py", "tools/vecugen/templates/Rte.c.j2"} <= names
@@ -58,8 +30,8 @@ def test_sources_are_found() -> None:
 @pytest.mark.parametrize("path", sources(), ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_source_can_be_reused(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    assert has_introduction(path.name, text), "先頭に、何をするファイルかの説明がない"
-    assert not traces(text)
+    assert judge.has_introduction(path.name, text), "先頭に、何をするファイルかの説明がない"
+    assert list(judge.traces(path.name, text)) == []
 
 
 @pytest.mark.parametrize(
@@ -76,7 +48,7 @@ def test_source_can_be_reused(path: Path) -> None:
     ],
 )
 def test_missing_introduction_is_found(name: str, text: str) -> None:
-    assert not has_introduction(name, text)
+    assert not judge.has_introduction(name, text)
 
 
 @pytest.mark.parametrize(
@@ -89,7 +61,7 @@ def test_missing_introduction_is_found(name: str, text: str) -> None:
     ],
 )
 def test_introduction_is_accepted(name: str, text: str) -> None:
-    assert has_introduction(name, text)
+    assert judge.has_introduction(name, text)
 
 
 @pytest.mark.parametrize(
@@ -106,7 +78,7 @@ def test_introduction_is_accepted(name: str, text: str) -> None:
     ],
 )
 def test_work_history_is_found(line: str) -> None:
-    assert traces(f"x\n{line}\n") == [f"2：{line}"]
+    assert list(judge.traces("a.py", f"x\n{line}\n")) == [(2, line)]
 
 
 @pytest.mark.parametrize(
@@ -119,7 +91,8 @@ def test_work_history_is_found(line: str) -> None:
         "# AES-128 の鍵",
         "# 鍵はAES-128で作る",
         "# 出典は2020-01-31に確かめた",
+        "# docs/refactoring-2020-01-31.md を見る",
     ],
 )
 def test_lasting_references_are_kept(line: str) -> None:
-    assert traces(line) == []
+    assert list(judge.traces("a.py", line)) == []

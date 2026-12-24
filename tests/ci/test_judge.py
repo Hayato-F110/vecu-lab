@@ -1,18 +1,12 @@
 """残りを数える道具（tools/judge.py）が、線を超えたものを見つけ、超えていないものを数えないことを確かめる。"""
 
-import importlib.util
 import subprocess
-import sys
 from pathlib import Path
 
+import judge
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("judge", ROOT / "tools/judge.py")
-assert SPEC and SPEC.loader
-judge = importlib.util.module_from_spec(SPEC)
-sys.modules["judge"] = judge
-SPEC.loader.exec_module(judge)
 
 HEAD = "/* 説明 */\n"
 COMBINATIONS = 58

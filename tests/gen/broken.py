@@ -36,7 +36,7 @@ def second_message(c: dict[str, Any], **changes: Any) -> None:
 
 
 def without_speed(c: dict[str, Any]) -> None:
-    """車速の3つを外す。ECU のメッセージは8個までなので、試験用のメッセージを足す場所を空ける。"""
+    """車速の3つを外す。ECU のメッセージの数には上限があるので、試験用のメッセージを足す場所を空ける。"""
     names = ("VehicleSpeed", "SpeedStart", "SpeedChallenge")
     c["messages"] = [m for m in c["messages"] if m["name"] not in names]
     for swc in (s for ecu in c["ecus"].values() for s in ecu["swcs"]):

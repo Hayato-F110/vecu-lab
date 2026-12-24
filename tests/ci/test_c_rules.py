@@ -1,20 +1,16 @@
 """C の書き方の検査（tools/c_rules.py）が、決まりを破ったコードを見つけ、守ったコードを通すことを確かめる。
 
-小さな C を作って検査に渡す。clang-19 が要るので、開発用のイメージの中で流す。
+小さな C を作って検査に渡す。clang が要るので、開発用のイメージの中で流す。
 """
 
-import importlib.util
 import re
 from collections.abc import Callable
 from pathlib import Path
 
+import c_rules
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("c_rules", ROOT / "tools/c_rules.py")
-assert SPEC and SPEC.loader
-c_rules = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(c_rules)
 
 Run = Callable[..., tuple[int, str]]
 

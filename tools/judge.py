@@ -93,8 +93,15 @@ SETTINGS = (".yml", ".yaml", ".toml", ".txt")
 
 # 日本語がすぐ隣にある番号も見つけるため、re.ASCII を付ける
 DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b", re.ASCII)
-TRACE = re.compile(rf"\b(?:DTE|SC\d|ABC)-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
-KEPT = re.compile(r"docs/(test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md", re.ASCII)
+# 課題のキーはプロジェクトごとに違うので、決めつけない。「英大文字-数字」は、KEPT のほかを全部見つける
+TRACE = re.compile(rf"\b[A-Z][A-Z\d]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
+# 残すもの：標準でたどれる番号（docs/standard/05-process.md）、外の規格・脆弱性の番号、記録の文書の名前
+KEPT = re.compile(
+    r"\b(?:SWR|SYS|SG|DD|TS|DEV|CVE|OSV|PYSEC|AES|UTF|GPL|ISO|SHA|R\d\d|C)-\d+"
+    r"|docs/(?:test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md",
+    re.ASCII,
+)
+# 期限と出典は、日付がないと意味がない
 DATED = re.compile(r"期限|出典|expires")
 OWN_PATH = re.compile(rf"`((?:{'|'.join(map(re.escape, sorted(FOLDERS)))})/[^`\s*<…]+\.\w+)`")
 LINK = re.compile(r"\]\(([^)#\s]+)[^)]*\)")
@@ -146,15 +153,19 @@ def is_code(name: str) -> bool:
 Found = Iterator[tuple[int, str]]
 
 
-def no_introduction(name: str, text: str) -> Found:
-    if not is_code(name):
-        return
+def has_introduction(name: str, text: str) -> bool:
+    """はじめの行（#! を除く）が、説明のコメントか。JSON は title か description を見る。"""
+    if name.endswith(".json"):
+        return bool(re.match(r'\s*\{\s*("\$\w+":\s*"[^"]*",\s*)*"(title|description)":\s*"[^"]+"', text))
     body = re.sub(r"\A#!.*\n", "", text).lstrip()
-    # ひな形の先頭の C のコメントは、生成したファイルの説明。ひな形の説明は {# #} に書く
-    if name.endswith(".j2") and not re.match(r"\{#\s*\S", body):
-        yield 1, "ひな形の説明がない"
-        return
-    if body and not re.match(r'\{#|"""\s*[^\s"]|/\*+\s*[^\s*]|//[/!]?\s*\S|#(?!\w)\s*\S|%+\s*[^\s%]', body):
+    if name.endswith(".j2"):
+        # ひな形の先頭の C のコメントは、生成したファイルの説明。ひな形の説明は {# #} に書く
+        return bool(re.match(r"\{#\s*\S", body))
+    return bool(re.match(r'"""\s*[^\s"]|/\*+\s*[^\s*]|//[/!]?\s*\S|#(?!\w)\s*\S|%+\s*[^\s%]', body))
+
+
+def no_introduction(name: str, text: str) -> Found:
+    if is_code(name) and text.strip() and not has_introduction(name, text):
         yield 1, "先頭に説明がない"
 
 

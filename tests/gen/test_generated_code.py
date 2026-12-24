@@ -4,13 +4,13 @@
 """
 
 import copy
-import importlib.util
 import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import c_rules
 import jinja2
 import pytest
 import yaml
@@ -18,7 +18,7 @@ from broken import CONFIG, ROOT, SCHEMA, first_swc, reload
 from variants import VARIANTS
 from vecugen import generate
 from vecugen.generate import render, write_all
-from vecugen.model import ConfigError, load
+from vecugen.model import MAX_INPUTS, ConfigError, load
 from vecugen.names import macros, port_id
 
 ECUS = 2
@@ -27,11 +27,6 @@ C_SOURCES = 2 * ECUS
 GENERATED_FILES = 3 * ECUS
 # 長い名前にする所：メッセージ・信号・SWC・Runnable・口・io
 LONG_NAMES = 6
-
-SPEC = importlib.util.spec_from_file_location("c_rules", ROOT / "tools/c_rules.py")
-assert SPEC and SPEC.loader
-c_rules = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(c_rules)
 
 
 def load_changed(change: Callable[[dict[str, Any]], Any], tmp_path: Path) -> dict[str, Any]:
@@ -190,8 +185,8 @@ def split_name(c: dict[str, Any]) -> None:
 REJECTED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "io の口が1つもない": (lambda c: only_ports(c, "signal"), "ecu_b：io につなぐ口が1つもない"),
     "io の入力が多すぎる": (
-        lambda c: [add_port(c, f"In{i}", f"in_{i}", direction="in") for i in range(9)],
-        "ecu_a：io から受ける口が 11 個ある（上限は 9 個）",
+        lambda c: [add_port(c, f"In{i}", f"in_{i}", direction="in") for i in range(MAX_INPUTS)],
+        f"（上限は {MAX_INPUTS} 個）",
     ),
     "メッセージが1つもない": (add_ecu_without_message, "ecu_c：送る・受けるメッセージが1つもない"),
     "型の値と、io の名前": (

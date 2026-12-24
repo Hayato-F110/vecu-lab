@@ -113,6 +113,9 @@ def test_limits_match_the_standard() -> None:
     period = port["properties"]["swcs"]["items"]["properties"]["runnables"]["items"]["properties"][
         "period_ms"
     ]
+    kind = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["types"]["items"]["properties"]
+    value = kind["values"]["additionalProperties"]
+    assert {kind["range"]["properties"][end]["maximum"] for end in ("min", "max")} == {value["maximum"]}
     for sentence in (
         f"メッセージは1つの ECU に 1〜{BSW_MAX_MESSAGES} 個",
         f"1つの ECU のメッセージは{BSW_MAX_MESSAGES}個まで",
@@ -122,6 +125,7 @@ def test_limits_match_the_standard() -> None:
         f"Runnable は1つの ECU に合わせて {OS_MAX_TASKS} 個まで",
         f"受ける口は{MAX_INPUTS}つまで",
         f"合わせて{MAX_IO}まで",
+        f"値の名前と数（0〜{value['maximum']}。{value['maximum'] + 1} は「読めない値」の印）",
     ):
         assert sentence in text
 

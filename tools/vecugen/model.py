@@ -15,7 +15,7 @@ from vecugen.names import Config
 BSW_MAX_MESSAGES = 8
 # bsw/include/Bsw.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
 OS_MAX_TASKS = 8
-# io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの10を超えないようにする
+# io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの上限を超えないようにする
 MAX_INPUTS = 9
 # io につなぐ口の上限。番号と数が uint8_t に収まる
 MAX_IO = 255
