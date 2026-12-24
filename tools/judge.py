@@ -236,6 +236,10 @@ def lost_paths(name: str, text: str) -> Found:
                 yield number, f"ないファイル：{path}"
 
 
+# 失敗を返さないか、返しても見なくてよい C の関数（CERT C の ERR33-C の例外 EX1）。捨てる理由は求めない
+NO_REASON = re.compile(r"\s*\(void\)(memcpy|memset|strcpy|printf)\(")
+
+
 def dropped_errors(name: str, text: str) -> Found:
     lines = text.splitlines()
     for index, line in enumerate(lines):
@@ -243,6 +247,7 @@ def dropped_errors(name: str, text: str) -> Found:
         if (
             name.endswith(C_FILES)
             and re.match(r"\s*\(void\)\w+\(", line)
+            and not NO_REASON.match(line)
             and "/*" not in near
             and "*/" not in near
         ):
@@ -319,6 +324,16 @@ def inspect(name: str, text: str) -> list[Hit]:
     ]
 
 
+def without_empty_else(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """説明のコメントだけの else を除く。必ず書く決まりなので、同じ形でも、まとめられない。"""
+    kept: list[tuple[int, str]] = []
+    for line in lines:
+        kept.append(line)
+        if [text for _, text in kept[-3:]] == ["else", "{", "}"]:
+            del kept[-3:]
+    return kept
+
+
 def repeats(texts: dict[str, str]) -> list[Hit]:
     """同じ種類のファイルの中で、同じ並びが続く所。空の行・コメント・取り込みの行は数えない。"""
     places: dict[tuple[str, ...], list[tuple[str, int, int]]] = defaultdict(list)
@@ -330,6 +345,7 @@ def repeats(texts: dict[str, str]) -> list[Hit]:
             for number, line in enumerate(text.splitlines(), 1)
             if line.strip() and not re.match(r"\s*(#|/\*|\*|//|import |from )", line)
         ]
+        lines = without_empty_else(lines)
         for index in range(len(lines) - SAME_LINES + 1):
             window = lines[index : index + SAME_LINES]
             places[Path(name).suffix, *(line for _, line in window)].append((name, index, window[0][0]))
