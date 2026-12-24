@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+CLANG = "clang-19"  # docker/Dockerfile が入れる版
 MAX_PARAMS = 3
 MAX_IF_DEPTH = 3
 MAX_COMPLEXITY = 10  # 分かれ道の数＋1
@@ -207,7 +208,7 @@ def apply_config(found: set[Violation], config: dict[str, Any]) -> list[str]:
 
 
 def read_tree(source: Path, options: list[str]) -> tuple[Node, str]:
-    command = ["clang-19", "-std=c11", "-D_GNU_SOURCE", "-fsyntax-only", "-Xclang", "-ast-dump=json"]
+    command = [CLANG, "-std=c11", "-D_GNU_SOURCE", "-fsyntax-only", "-Xclang", "-ast-dump=json"]
     result = subprocess.run(  # noqa: S603  流すのは、いつも clang だけ
         [*command, *options, str(source)], capture_output=True, text=True, encoding="utf-8"
     )

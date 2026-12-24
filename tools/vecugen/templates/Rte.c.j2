@@ -24,12 +24,15 @@ static bool IsValid_{{ t.name }}(uint8_t value)
 
     switch (value)
     {
-{% for value in t["values"].values() %}
-        case {{ value }}U:
+{% for value_name in t["values"] %}
+        case {{ t.name | upper }}_{{ value_name }}:
 {% endfor %}
             valid = true;
             break;
         default:
+{% if t.range is defined %}
+            /* 設定の range。範囲の外は断る */
+{% endif %}
             valid = {{ t.range_check }};
             break;
     }

@@ -76,7 +76,7 @@ def _ports(config: Config, ecu_name: str, messages: Items) -> Items:
     ports: Items = []
     io_count = 0
     for swc, port in ((s["name"], p) for s in config["ecus"][ecu_name]["swcs"] for p in s["ports"]):
-        port_id = f"{swc}_{port['name']}"
+        port_id = names.port_id(swc, port["name"])
         entry = {
             **port,
             "id": port_id,

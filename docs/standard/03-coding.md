@@ -86,6 +86,8 @@ flowchart LR
 | DEV-004 | 11.5（`void *` を、ほかの型のポインターに変えない） | `OsFreeRtos.c` の `RunnableLoop` | タスクに渡す値の型を、FreeRTOS が `void *` と決めている | 渡すのは `Os_Start` だけで、いつも `uint8_t` の配列の要素 |
 | DEV-005 | 21.5（`signal.h` を使わない） | `OsFreeRtos.c` | FreeRTOS の Linux 版が、時計にシグナルを使う。中断した読み書きを続ける設定を足すのに要る | 自分では、シグナルの処理を書かない。設定を1つ足すだけ |
 
+逸脱とは別に、FreeRTOS の版の検査だけ、ルール 2.5（使っていないマクロ）を見ない。`Bsw.h` のマクロを使う部品が、この検査に入っていないため（自作の版の検査では見る）。
+
 逸脱を足すときは、[config/misra-suppressions.txt](../../config/misra-suppressions.txt) か、その行のコメントに ID を書き、この表に足す。
 
 ## Python

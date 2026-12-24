@@ -15,23 +15,24 @@ from typing import Any
 import jinja2
 import pytest
 import yaml
+from broken import CONFIG, ROOT, SCHEMA, first_swc, reload
 from variants import VARIANTS
 from vecugen import generate
 from vecugen.generate import render, write_all
 from vecugen.model import ConfigError, load
-from vecugen.names import macros
+from vecugen.names import macros, port_id
 
-ROOT = Path(__file__).resolve().parents[2]
-CONFIG = ROOT / "config/system.yaml"
-SCHEMA = ROOT / "config/schema/system.schema.json"
 ECUS = 2
 # 1つの ECU につき、Rte.c・Bsw_Cfg.c と、Rte.h を作る
 C_SOURCES = 2 * ECUS
 GENERATED_FILES = 3 * ECUS
+# 長い名前にする所：メッセージ・信号・SWC・Runnable・口・io
+LONG_NAMES = 6
 
+CLANG = "clang-19"
 # イメージの中（/opt/wolfssl がある）では飛ばさない。道具がなければ、テストが落ちて気づける
 only_in_image = pytest.mark.skipif(
-    shutil.which("clang-19") is None and not Path("/opt/wolfssl").exists(),
+    shutil.which(CLANG) is None and not Path("/opt/wolfssl").exists(),
     reason="開発用のイメージの中だけで見る",
 )
 
@@ -39,9 +40,7 @@ only_in_image = pytest.mark.skipif(
 def load_changed(change: Callable[[dict[str, Any]], Any], tmp_path: Path) -> dict[str, Any]:
     config = copy.deepcopy(load(CONFIG, SCHEMA))
     change(config)
-    path = tmp_path / "system.yaml"
-    path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
-    return load(path, SCHEMA)
+    return reload(config, tmp_path)
 
 
 @pytest.fixture(params=VARIANTS.values(), ids=VARIANTS.keys())
@@ -69,7 +68,7 @@ def test_generated_code_follows_c_rules(
 
 
 @only_in_image
-@pytest.mark.parametrize("compiler", ["gcc", "clang-19"])
+@pytest.mark.parametrize("compiler", ["gcc", CLANG])
 def test_generated_code_has_no_warning(config: dict[str, Any], tmp_path: Path, compiler: str) -> None:
     write_all(config, tmp_path)
     flags = "-std=c11 -fsyntax-only -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow"
@@ -128,6 +127,39 @@ def test_every_template_branch_is_used(tmp_path: Path, monkeypatch: pytest.Monke
     assert not left
 
 
+def test_values_are_written_with_names(config: dict[str, Any]) -> None:
+    """型の値を確かめる所に、番号をそのまま書かない。範囲には、設定のどの欄かを添える。"""
+    for ecu in config["ecus"]:
+        code = render(config, ecu)["Rte.c"]
+        assert not re.findall(r"case \d+", code)
+        for line in re.findall(r".*\n.*valid = \(value.*", code):
+            assert "設定の range" in line
+
+
+def test_long_names_reach_the_limit(tmp_path: Path) -> None:
+    """名前の長さを試す設定が、スキーマの上限ちょうど。スキーマだけを変えると落ちる。"""
+    text = SCHEMA.read_text(encoding="utf-8")
+    limits = {int(rest) + 1 for rest in re.findall(r"\{0,(\d+)\}\$", text)}
+    config = load_changed(VARIANTS["いちばん長い名前"], tmp_path)
+    swc = first_swc(config, "ecu_b")
+    long = [config["messages"][0]["name"], config["messages"][0]["signals"][0]["name"], swc["name"]]
+    long += [
+        swc["runnables"][0]["name"],
+        *(p[key] for p in swc["ports"] for key in ("name", "io") if key in p),
+    ]
+    assert limits == {max(len(name) for name in long)}
+    assert sum(len(name) in limits for name in long) == LONG_NAMES
+
+
+def test_ports_use_the_checked_names(config: dict[str, Any]) -> None:
+    """関数の名前と、重なりを断る確かめが、同じ組み立て方を使う。"""
+    for ecu in config["ecus"]:
+        header = render(config, ecu)["Rte.h"]
+        for swc in config["ecus"][ecu]["swcs"]:
+            for port in swc["ports"]:
+                assert re.search(rf"Rte_[A-Z][a-z]+_{port_id(swc['name'], port['name'])}\(", header)
+
+
 def test_macro_list_matches_generated_code(config: dict[str, Any]) -> None:
     """名前の重なりを確かめる表（vecugen/names.py）に、出す定数の抜けがない。"""
     for ecu in config["ecus"]:
@@ -135,14 +167,9 @@ def test_macro_list_matches_generated_code(config: dict[str, Any]) -> None:
         assert sorted(re.findall(r"^#define (\w+)", text, re.MULTILINE)) == sorted(macros(config, ecu))
 
 
-def swc(c: dict[str, Any], ecu: str) -> dict[str, Any]:
-    found: dict[str, Any] = c["ecus"][ecu]["swcs"][0]
-    return found
-
-
 def only_ports(c: dict[str, Any], key: str) -> None:
     """ecu_b の口を、つなぎ先が key のものと、車の状態だけにする。"""
-    ports = swc(c, "ecu_b")["ports"]
+    ports = first_swc(c, "ecu_b")["ports"]
     ports[:] = [p for p in ports if key in p or "mode" in p]
 
 
@@ -154,7 +181,7 @@ def add_ecu_without_message(c: dict[str, Any]) -> None:
 
 def add_port(c: dict[str, Any], name: str, io: str, direction: str = "out") -> None:
     port = {"name": name, "direction": direction, "kind": "event", "type": "KeyRequest", "io": io}
-    swc(c, "ecu_a")["ports"].append(port)
+    first_swc(c, "ecu_a")["ports"].append(port)
 
 
 def split_name(c: dict[str, Any]) -> None:
@@ -183,7 +210,7 @@ REJECTED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         "ecu_a の C の定数 IO_NONE が重なっている",
     ),
     "決まった名前（RTE_TICK_MS）": (
-        lambda c: swc(c, "ecu_a").update(name="Rte", params=[{"name": "TICK_MS", "value": 10}]),
+        lambda c: first_swc(c, "ecu_a").update(name="Rte", params=[{"name": "TICK_MS", "value": 10}]),
         "ecu_a の C の定数 RTE_TICK_MS が重なっている",
     ),
     "SWC と口の名前のつなぎ目": (split_name, "ecu_a の口の C の名前 A_B_C が重なっている"),

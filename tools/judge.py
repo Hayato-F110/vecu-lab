@@ -70,7 +70,7 @@ KINDS = re.compile(
 )
 # 対象だが、文字ではないので、この道具では見ないもの（図の画像、ファジングの入力）
 NOT_TEXT = re.compile(r"\.png$|^tests/fuzz/regressions/")
-# 対象にしないもの：道具が作るもの・写し・その時の記録（理由は文書の「対象」）
+# 対象にしないもの：道具が作るもの・写し・その時の記録（理由は文書の「対象のファイル」）
 SKIPPED_FOLDERS = {"build", "worktrees", "agent-reports", "node_modules"}
 OUTSIDE = re.compile(
     r"docs/(devlog|retro|test-plans|manual|reference)/|docs/(handoff|backlog)\.md|tests/model/recorded/"
@@ -184,7 +184,10 @@ def comment_gaps(name: str, text: str) -> Found:
 
 
 def functions(name: str, text: str) -> Iterator[tuple[int, int]]:
-    """関数の（始まりの行、空の行を除いた行数）。C と JavaScript は、行の先頭の { と } で見分ける。"""
+    """関数の（始まりの行、空の行を除いた行数）。
+
+    C は行の先頭の {、JavaScript は function の行から、行の先頭の } まで。
+    """
     lines = text.splitlines()
     if name.endswith(".py"):
         for node in ast.walk(ast.parse(text)):

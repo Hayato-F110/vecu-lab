@@ -86,3 +86,14 @@ def test_cert_c_rules_are_all_checked_for_generated_code() -> None:
     table = rows(section("### PR ① の CERT C の16個"))[2:]
     assert [row[0] for row in table] == [f"{name}-C" for name in CERT]
     assert all(len(row) == 4 and all(row) for row in table)
+
+
+def test_limits_match_the_lines() -> None:
+    """文書に書いた線と、道具が数える線が同じ。片方だけ変えると、古い線で「残り 0」になる。"""
+    lines = section("## 3. 観点と達成の線")
+    for sentence in (
+        f"コメントなしで{judge.COMMENT_GAP}行以上続く所が 0",
+        f"{judge.MAX_FILE_LINES}行を超えるファイルと、{judge.MAX_FUNCTION_LINES}行を超える関数が 0",
+        f"{judge.SAME_LINES}行以上同じ並びが 0",
+    ):
+        assert sentence in lines

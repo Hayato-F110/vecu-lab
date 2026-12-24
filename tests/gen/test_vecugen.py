@@ -5,16 +5,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from broken import (
     ALL_BROKEN,
+    CONFIG,
+    ROOT,
+    SCHEMA,
     add_outputs,
     add_runnables,
     message,
     port,
+    reload,
     second_message,
     speed_port,
-    speed_type,
+    value_type,
     without_speed,
 )
 from vecugen import cli
@@ -25,15 +28,13 @@ from vecugen.model import (
     CHALLENGE_LENGTH,
     KEYM_STATUS_LENGTH,
     KEYM_UPDATE_LENGTH,
+    MAX_INPUTS,
     MAX_IO,
     OS_MAX_TASKS,
     ConfigError,
     load,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
-CONFIG = ROOT / "config/system.yaml"
-SCHEMA = ROOT / "config/schema/system.schema.json"
 SPEED_KEY_ID = 4
 GENERATED_FILES = 6  # 2つの ECU に、Rte.c・Rte.h・Bsw_Cfg.c を1つずつ
 
@@ -41,12 +42,6 @@ GENERATED_FILES = 6  # 2つの ECU に、Rte.c・Rte.h・Bsw_Cfg.c を1つずつ
 @pytest.fixture
 def config() -> dict[str, Any]:
     return load(CONFIG, SCHEMA)
-
-
-def reload(config: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
-    path = tmp_path / "system.yaml"
-    path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
-    return load(path, SCHEMA)
 
 
 def test_current_config_is_valid(config: dict[str, Any]) -> None:
@@ -109,6 +104,26 @@ def test_message_limit_matches_c_code() -> None:
     assert f"#define OS_MAX_TASKS ({OS_MAX_TASKS}U)" in header
     for name, value in BSWM_MOTION.items():
         assert f"#define BSWM_MOTION_{name} ({value}U)" in header
+
+
+def test_limits_match_the_standard() -> None:
+    """標準（04-config-and-generator.md）に書いた上限と、生成器の上限が同じ。片方だけ変えると落ちる。"""
+    text = (ROOT / "docs/standard/04-config-and-generator.md").read_text(encoding="utf-8")
+    port = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["ecus"]["additionalProperties"]
+    period = port["properties"]["swcs"]["items"]["properties"]["runnables"]["items"]["properties"][
+        "period_ms"
+    ]
+    for sentence in (
+        f"メッセージは1つの ECU に 1〜{BSW_MAX_MESSAGES} 個",
+        f"1つの ECU のメッセージは{BSW_MAX_MESSAGES}個まで",
+        f"使う2つは、中身が {CHALLENGE_LENGTH} バイト",
+        f"中身は {KEYM_UPDATE_LENGTH} バイト、返事は {KEYM_STATUS_LENGTH} バイト",
+        f"周期（{period['maximum']} ミリ秒まで）",
+        f"Runnable は1つの ECU に合わせて {OS_MAX_TASKS} 個まで",
+        f"受ける口は{MAX_INPUTS}つまで",
+        f"合わせて{MAX_IO}まで",
+    ):
+        assert sentence in text
 
 
 def test_payload_limit_matches_c_code() -> None:
@@ -229,7 +244,7 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
     [(0, 250, "valid = (value <= 250U);"), (3, 9, "valid = (value >= 3U) && (value <= 9U);")],
 )
 def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: str) -> None:
-    speed_type(config)["range"] = {"min": low, "max": high}
+    value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
     assert expected in render(config, "ecu_b")["Rte.c"]
 
 

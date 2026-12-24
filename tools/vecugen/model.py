@@ -201,7 +201,7 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
     problems += _duplicates(f"{ecu_name} の io", (p["io"] for p in ports if "io" in p))
     problems += _duplicates(f"{ecu_name} の信号のつなぎ先", (p["signal"] for p in ports if "signal" in p))
     # C の名前が重なると、生成したあとのビルドで初めて分かる。設定を書いた人に分かる言葉で、先に断る
-    ids = (f"{s['name']}_{p['name']}" for s in swcs for p in s["ports"])
+    ids = (names.port_id(s["name"], p["name"]) for s in swcs for p in s["ports"])
     problems += _duplicates(f"{ecu_name} の口の C の名前", ids)
     # 1つの信号を2つの口につないだときの重なりは、上の「信号のつなぎ先」で見つけている
     problems += _duplicates(f"{ecu_name} の C の定数", names.macros(config, ecu_name))

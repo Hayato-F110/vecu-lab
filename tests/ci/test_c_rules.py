@@ -18,7 +18,7 @@ SPEC.loader.exec_module(c_rules)
 
 # イメージの中（/opt/wolfssl がある）では飛ばさない。clang がなければ、テストが落ちて気づける
 needs_clang = pytest.mark.skipif(
-    shutil.which("clang-19") is None and not Path("/opt/wolfssl").exists(),
+    shutil.which(c_rules.CLANG) is None and not Path("/opt/wolfssl").exists(),
     reason="開発用のイメージの中だけで見る",
 )
 
@@ -333,3 +333,10 @@ def test_limits_match_the_standard() -> None:
     # Python の側（ruff の C901）も、同じ上限にする
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert f"max-complexity = {c_rules.MAX_COMPLEXITY}\n" in project
+
+
+def test_image_has_what_the_tests_look_for() -> None:
+    """場所や名前が変わると、「イメージの中だけで見る」テストが、黙って飛ばされる。"""
+    dockerfile = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8")
+    assert "COPY --from=wolfssl /opt/wolfssl /opt/wolfssl\n" in dockerfile
+    assert f" {c_rules.CLANG} " in dockerfile

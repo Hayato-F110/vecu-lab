@@ -1,10 +1,33 @@
-"""生成器が断る設定の表と、設定を変える部品。test_vecugen.py が使う。"""
+"""生成器が断る設定の表と、設定を読み、変える部品。tests/gen のテストが使う。"""
 
 import copy
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
-from vecugen.model import BSW_MAX_MESSAGES, MAX_IO, OS_MAX_TASKS
+import yaml
+from vecugen.model import BSW_MAX_MESSAGES, MAX_IO, OS_MAX_TASKS, load
+
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG = ROOT / "config/system.yaml"
+SCHEMA = ROOT / "config/schema/system.schema.json"
+
+
+def reload(config: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
+    """変えた設定を書き出し、生成器の確かめを通して読み直す。"""
+    path = tmp_path / "system.yaml"
+    path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    return load(path, SCHEMA)
+
+
+def first_swc(c: dict[str, Any], ecu: str) -> dict[str, Any]:
+    found: dict[str, Any] = c["ecus"][ecu]["swcs"][0]
+    return found
+
+
+def value_type(c: dict[str, Any], name: str) -> dict[str, Any]:
+    found: dict[str, Any] = next(t for t in c["types"] if t["name"] == name)
+    return found
 
 
 def second_message(c: dict[str, Any], **changes: Any) -> None:
@@ -66,7 +89,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     ),
     "1つの ECU のメッセージが多すぎる": (
         lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(BSW_MAX_MESSAGES)],
-        "メッセージが 16 個",
+        f"メッセージが {2 * BSW_MAX_MESSAGES} 個",  # 今の設定に、上限と同じ数を足した
     ),
     "時間の値が Runnable の周期の倍数でない": (
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
@@ -85,6 +108,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         lambda c: port(c, "ecu_b", "UnlockRequest").update(direction="out"),
         "送り手でない",
     ),
+    # 数と周期の上限と、使わない項目
     "Runnable が多すぎる": (
         lambda c: add_runnables(c, OS_MAX_TASKS + 1),
         "Runnable が 9 個ある",
@@ -98,6 +122,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         f"io につなぐ口が {MAX_IO + 1} 個ある",
     ),
     "使わない項目 role": (lambda c: c["ecus"]["ecu_b"].update(role="ドア制御"), "role"),
+    # 口の書き方：型・はじめの値・つなぎ先が足りない・余分
     "型の違い": (lambda c: port(c, "ecu_b", "UnlockRequest").update(type="DoorState"), "信号の型"),
     "initial がない": (lambda c: port(c, "ecu_b", "DoorInput").pop("initial"), "initial が要る"),
     "型にない initial": (lambda c: port(c, "ecu_b", "DoorInput").update(initial="HALF"), "HALF"),
@@ -264,10 +289,6 @@ BROKEN_UPDATE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
 }
 
 
-def speed_type(c: dict[str, Any]) -> dict[str, Any]:
-    return next(t for t in c["types"] if t["name"] == "VehicleSpeed")
-
-
 def speed_port(c: dict[str, Any]) -> dict[str, Any]:
     return port(c, "ecu_b", "VehicleSpeed")
 
@@ -275,15 +296,15 @@ def speed_port(c: dict[str, Any]) -> dict[str, Any]:
 # 数の範囲と、受け取った値の期限の書き方の誤り
 BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "範囲の最小が最大より大きい": (
-        lambda c: speed_type(c).update(range={"min": 9, "max": 8}),
+        lambda c: value_type(c, "VehicleSpeed").update(range={"min": 9, "max": 8}),
         "型 VehicleSpeed の range：min が max より大きい",
     ),
     "範囲が、読めない値の印（255）を含む": (
-        lambda c: speed_type(c).update(range={"min": 0, "max": 255}),
+        lambda c: value_type(c, "VehicleSpeed").update(range={"min": 0, "max": 255}),
         "254",
     ),
     "範囲と values の数が重なる": (
-        lambda c: speed_type(c).update(range={"min": 0, "max": 254}),
+        lambda c: value_type(c, "VehicleSpeed").update(range={"min": 0, "max": 254}),
         "型 VehicleSpeed：UNKNOWN の値 254 が range と重なる",
     ),
     # 値の期限：古い値を使い続けないための設定。意味のない口に書いたら、効いていると誤解する
@@ -300,11 +321,17 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         "DoorInput：max_age_ms は、CAN から状態を受ける口だけに書く",
     ),
     "期限があるのに、型に UNKNOWN がない": (
-        lambda c: (speed_type(c).update(values={"LOST": 254}), speed_port(c).update(initial="LOST")),
+        lambda c: (
+            value_type(c, "VehicleSpeed").update(values={"LOST": 254}),
+            speed_port(c).update(initial="LOST"),
+        ),
         "型 VehicleSpeed に UNKNOWN が要る",
     ),
     "期限があるのに、始めの値が UNKNOWN でない": (
-        lambda c: (speed_type(c)["values"].update(OTHER=253), speed_port(c).update(initial="OTHER")),
+        lambda c: (
+            value_type(c, "VehicleSpeed")["values"].update(OTHER=253),
+            speed_port(c).update(initial="OTHER"),
+        ),
         "initial は UNKNOWN にする",
     ),
     "期限が、読む周期の倍数でない": (
@@ -313,10 +340,6 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     ),
     "期限が 0": (lambda c: speed_port(c).update(max_age_ms=0), "minimum"),
 }
-
-
-def motion_type(c: dict[str, Any]) -> dict[str, Any]:
-    return next(t for t in c["types"] if t["name"] == "VehicleMotion")
 
 
 def motion_ports(c: dict[str, Any], ecu: str = "ecu_b") -> list[dict[str, Any]]:
@@ -357,15 +380,15 @@ BROKEN_MODE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     ),
     # 型の値：BSW は番号で見分けるので、名前と番号の組が違うと、走行中を停車中と取り違える
     "状態の型の値が足りない": (
-        lambda c: motion_type(c)["values"].pop("STOPPED"),
+        lambda c: value_type(c, "VehicleMotion")["values"].pop("STOPPED"),
         "型 VehicleMotion の値が、BSW の決まり",
     ),
     "状態の型の番号が違う": (
-        lambda c: motion_type(c)["values"].update(MOVING=2, STOPPED=1),
+        lambda c: value_type(c, "VehicleMotion")["values"].update(MOVING=2, STOPPED=1),
         "型 VehicleMotion の値が、BSW の決まり",
     ),
     "状態の型に range がある": (
-        lambda c: motion_type(c).update(range={"min": 10, "max": 20}),
+        lambda c: value_type(c, "VehicleMotion").update(range={"min": 10, "max": 20}),
         "型 VehicleMotion の値が、BSW の決まり",
     ),
     "つなぎ先を2つ書いた": (lambda c: motion_port(c).update(io="motion"), "valid under each of"),

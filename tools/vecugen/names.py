@@ -10,7 +10,7 @@ Config = dict[str, Any]
 
 
 def _upper(name: str) -> str:
-    """Rte.h の定数（VEHICLESPEED_UNKNOWN など）と同じ書き方。VehicleSpeed は VEHICLESPEED にする。"""
+    """Rte.h の定数と同じ書き方。TypeName は TYPENAME にする。"""
     return name.upper()
 
 
@@ -28,6 +28,11 @@ def byte_macro(message: str, signal: str) -> str:
 
 def max_age_macro(swc: str, port: str) -> str:
     return f"MAX_AGE_TICKS_{_upper(swc)}_{_upper(port)}"
+
+
+def port_id(swc: str, port: str) -> str:
+    """口ごとの C の名前。関数と変数の名前に入る。"""
+    return f"{swc}_{port}"
 
 
 def is_time(param: Config) -> bool:
