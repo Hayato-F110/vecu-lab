@@ -53,11 +53,11 @@ MUTANTS: dict[str, Change] = {
         "PutBigEndian(&aad[0], message->canId, 4U);",
         "PutBigEndian(&aad[0], 0U, 4U);",
     ),
-    "SWR-012 再送を見ない": (SEC, "if (counter <= Counter[messageIndex])", "if (counter == 0U)"),
+    "SWR-012 再送を見ない": (SEC, "if (counter <= last)", "if ((counter == 0U) || (last == UINT64_MAX))"),
     "SWR-012 同じ値を受け入れる": (
         SEC,
-        "if (counter <= Counter[messageIndex])",
-        "if (counter < Counter[messageIndex])",
+        "if (counter <= last)",
+        "if (counter < last)",
     ),
     "SWR-012 認証の前にカウンターを進める": (
         SEC,
@@ -66,14 +66,14 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 受け手が保存しない": (
         SEC,
-        "if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
-        "if (false)",
+        "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, counter,",
+        "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, Counter[messageIndex],",
     ),
     "SWR-013 壊れた値でも起動する": (SEC, "if (read == E_NOT_OK)", "if (read == 0xFFU)"),
     "SWR-014 送り手が先に保存しない": (
         SEC,
-        "else if (current >= ReservedTo[messageIndex])",
-        "else if (false)",
+        "if (current >= ReservedTo[messageIndex])",
+        "if (false)",
     ),
     "SWR-014 使い切りを見ない": (SEC, "if (current > (UINT64_MAX - COUNTER_RESERVE))", "if (false)"),
     "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return true;"),
@@ -129,7 +129,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
     "SWR-006 読めない値で前の値を使う": (
         RTE,
-        "_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}"
         '_{{ "CLOSED" if p.type == "DoorState" else "UNKNOWN" }};',
     ),
     "SWR-021 問いを認証の計算に入れない": (
@@ -159,28 +160,21 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-022・023 受信のあとで時計を進める": (
         ECUM,
-        "    Os_AdvanceTick(); /* 受信のあとに進めると、SWC から数えた時間が1周期長くなる */\n"
+        "    Os_AdvanceTick();      /* 受信のあとに進めると、SWC から数えた時間が1周期長くなる */\n"
+        "    SecPdu_MainFunction(); /* 前の周期までに保存できた分。新しく届いた分より先に渡す */\n"
         "    CanIf_MainFunction();\n    Challenge_MainFunction();\n",
-        "    CanIf_MainFunction();\n    Challenge_MainFunction();\n    Os_AdvanceTick();\n",
+        "    SecPdu_MainFunction();\n    CanIf_MainFunction();\n    Challenge_MainFunction();\n"
+        "    Os_AdvanceTick();\n",
     ),
     "SWR-021 使い終わりにしない": (
         SEC,
         "        Challenge_Use(messageIndex);",
         "        (void)messageIndex;",
     ),
-    "SWR-021 成功したときだけ使い終わりにする": (
+    "SWR-021 中身の誤りで断るときは、使い終わりにしない": (
         SEC,
-        """        Challenge_Use(messageIndex);
-    }
-    if (NvM_WriteCounter(message->dataId, counter) != E_OK)""",
-        """    }
-    if ((NvM_WriteCounter(message->dataId, counter) == E_OK) &&
-        (Deliver(messageIndex, counter, payload) == E_OK))
-    {
-        Counter[messageIndex] = counter;
-        Challenge_Use(messageIndex);
-    }
-    else if (NvM_WriteCounter(message->dataId, counter) != E_OK)""",
+        "        Challenge_Use(messageIndex);",
+        "        if (payload[0] <= 1U)\n        {\n            Challenge_Use(messageIndex);\n        }",
     ),
     "SWR-021 認証に落ちたら使い終わりにする": (
         SEC,
@@ -189,10 +183,10 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-020 認証の前に、前の問いを無効にする": (
         SEC,
-        "    if (counter <= Counter[messageIndex])",
+        "    if (counter <= last)",
         "    if (message->role == BSW_ROLE_START)\n    {\n"
         "        Challenge_Use(message->commandIndex);\n    }\n"
-        "    if (counter <= Counter[messageIndex])",
+        "    if (counter <= last)",
     ),
     "SWR-020 問いを毎回同じ値にする": (
         "bsw/crypto/Crypto.c",
@@ -213,13 +207,13 @@ MUTANTS: dict[str, Change] = {
     "SWR-015 開始の合図の中身を見ない": (CHAL, "if (bits != 0U)", "if (false)"),
     "SWR-022 頼んでいない問いに答える": (
         CHAL,
-        "if (request->pending && IsWithinTime(commandIndex, request->startTick))",
+        "if (request->pending && request->arrived)",
         "if (true)",
     ),
     "SWR-022 答える時間を見ない": (
         CHAL,
-        "if (request->pending && IsWithinTime(commandIndex, request->startTick))",
-        "if (request->pending)",
+        "request->pending && IsWithinTime(commandIndex, request->startTick);",
+        "request->pending;",
     ),
     "SWR-022 1回だけにしない": (CHAL, "        request->pending = false;\n", ""),
     "SWR-022 断った問いで、待ちを取り消す": (
@@ -236,9 +230,11 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-023 2回目の操作で数え直さない": (
         CHAL,
-        "    request->pending = (result == E_OK);\n    request->startTick = Os_GetTick();",
+        "    request->pending = (result == E_OK);\n"
+        "    request->arrived = false; /* 前の操作への問いには答えない */\n"
+        "    request->startTick = Os_GetTick();",
         "    if (!request->pending)\n    {\n        request->startTick = Os_GetTick();\n    }\n"
-        "    request->pending = (result == E_OK);",
+        "    request->pending = (result == E_OK);\n    request->arrived = false;",
     ),
     "SWR-023 開始の合図を送れなくても待つ": (
         CHAL,
@@ -264,14 +260,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 車の状態を見ない": (
         KEYM,
-        "motion = BswM_GetVehicleMotion();",
-        "motion = BSWM_MOTION_STOPPED;",
+        "if (motion == BSWM_MOTION_STOPPED)",
+        "motion = BSWM_MOTION_STOPPED;\n    if (false)",
     ),
     "SWR-036 分からないときは替える": (
         KEYM,
-        "motion = BswM_GetVehicleMotion();",
-        "motion = (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING) ? BSWM_MOTION_MOVING"
-        " : BSWM_MOTION_STOPPED;",
+        "if (motion == BSWM_MOTION_STOPPED)",
+        "motion = (motion == BSWM_MOTION_MOVING) ? BSWM_MOTION_MOVING : BSWM_MOTION_STOPPED;\n    if (false)",
     ),
     "SWR-036 走行中の理由を取り違える": (
         KEYM,
@@ -285,24 +280,24 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 断ったときも、問い・待ちを取り消す": (
         KEYM,
-        "    else if (!IsVehicleStopped(message->name))\n    {\n",
-        "    else if (!IsVehicleStopped(message->name))\n    {\n        Challenge_Init();\n",
+        "    else if (!IsVehicleStopped(messageIndex))\n    {\n",
+        "    else if (!IsVehicleStopped(messageIndex))\n    {\n        Challenge_Init();\n",
     ),
     "SWR-036 断ったときに、中身の誤りも記録する": (
         KEYM,
-        "    else if (!IsVehicleStopped(message->name))\n    {\n",
-        "    else if (!IsVehicleStopped(message->name))\n    {\n        result = E_NOT_OK;\n",
+        "    else if (!IsVehicleStopped(messageIndex))\n    {\n",
+        "    else if (!IsVehicleStopped(messageIndex))\n    {\n        result = E_NOT_OK;\n",
     ),
     "SWR-036 鍵を保存したあとで確かめる": (
         KEYM,
-        "(!IsVehicleStopped(message->name))",
+        "(!IsVehicleStopped(messageIndex))",
         "((Csm_KeyUpdate(message->targetKeyId, &payload[KEY_OFFSET]) == E_OK) &&\n"
-        "              (!IsVehicleStopped(message->name)))",
+        "              (!IsVehicleStopped(messageIndex)))",
     ),
     "SWR-036 中身の確かめより先に見る": (
         KEYM,
         "if (!IsPayloadValid(message, payload))",
-        "if (IsVehicleStopped(message->name) && (!IsPayloadValid(message, payload)))",
+        "if (IsVehicleStopped(messageIndex) && (!IsPayloadValid(message, payload)))",
     ),
     "SWR-036 認証の前に見る": (
         SEC,
@@ -322,10 +317,10 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 カウンターを保存する前に見る": (
         SEC,
-        "if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
-        "if ((message->role == BSW_ROLE_KEY_UPDATE) && (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING))\n"
-        '        {\n            Dem_Report("KEY_UPDATE_DENIED_MOVING", message->name);\n        }\n'
-        "        else if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
+        "    if (held->active)\n",
+        "    if ((message->role == BSW_ROLE_KEY_UPDATE) && (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING))\n"
+        '    {\n        Dem_Report("KEY_UPDATE_DENIED_MOVING", message->name);\n    }\n'
+        "    else if (held->active)\n",
     ),
     "SWR-036 起動の直後を停車中とみなす": (
         BSWM,
@@ -448,7 +443,11 @@ MUTANTS: dict[str, Change] = {
         'MakePath(temporary, variable, kind, id, ".new")',
         'MakePath(temporary, variable, kind, id, ".bin")',
     ),
-    "SWR-031 ファイルを記憶装置に書き込まない": (NVM, "(fsync(file) == 0)", "true"),
+    "SWR-031 ファイルを記憶装置に書き込まない": (
+        NVM,
+        "(write(file, record, length) == (ssize_t)length) && (fsync(file) == 0);",
+        "(write(file, record, length) == (ssize_t)length);",
+    ),
     "SWR-031 鍵のフォルダでなく、カウンターのフォルダを書き込む": (
         NVM,
         "CheckFolder(variable, true)",
@@ -575,12 +574,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
-        "Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
         '{{ "" if p.max_age_ticks is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
     "SWR-040 読めない車速の入力で、前の値を送る": (
         RTE,
-        "Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
         '{{ "" if p.type == "VehicleSpeed" and p.io is defined else '
         '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
@@ -686,6 +685,165 @@ MUTANTS: dict[str, Change] = {
     "解析（C） カウンターの並びを逆にする": (PARSE, "| data[i];", "| data[7U - i];"),
     "解析（C） 送る側の ID も受ける": (PARSE, "(!table[i].isTx) && ", ""),
     "解析（C） ID を比べない": (PARSE, "(table[i].canId == canId)", "(canId != 0U)"),
+    # 保存を待つ間も周期を止めない（DTE-47）
+    "SWR-024 保存の終わりを待たずに渡す": (
+        SEC,
+        "const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);",
+        "const NvM_Status status = NVM_DONE;",
+    ),
+    "SWR-013 保存に失敗しても渡す": (SEC, "Finish(first, status == NVM_DONE);", "Finish(first, ready);"),
+    "SWR-012 保存中のカウンターと比べない": (
+        SEC,
+        "held->active ? held->highest : Counter[messageIndex];",
+        "(held == NULL) ? 0U : Counter[messageIndex];",
+    ),
+    "SWR-024 届いた順でなく、保存できた順に渡す": (
+        SEC,
+        "        const uint8_t first = Order[0];\n",
+        "        if ((HeldCount > 1U) && (NvM_GetStatus(Bsw_Messages[Order[0]].dataId) == NVM_BUSY))\n"
+        "        {\n            const uint8_t swap = Order[0];\n\n"
+        "            Order[0] = Order[1];\n            Order[1] = swap;\n        }\n"
+        "        const uint8_t first = Order[0];\n",
+    ),
+    "SWR-024 遅れたフレームも渡す": (
+        SEC,
+        "else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_TickMs))",
+        "else if (false)",
+    ),
+    "SWR-024 遅れの境目を1周期ずらす": (
+        SEC,
+        ">= (HOLD_LIMIT_MS / Bsw_TickMs)",
+        "> (HOLD_LIMIT_MS / Bsw_TickMs)",
+    ),
+    "SWR-024 保存中に届いた分を毎回記録する": (SEC, "        held->busyReported = true;\n", ""),
+    "SWR-033 替えた鍵で守った、保存中のフレームを渡す": (
+        KEYM,
+        "        SecPdu_DropHeld(message->targetKeyId);\n",
+        "",
+    ),
+    "SWR-033 ほかの鍵で守った、保存中のフレームも捨てる": (
+        SEC,
+        "Held[i].active && (Bsw_Messages[i].keyId == keyId)",
+        "Held[i].active && (keyId != 0U)",
+    ),
+    "SWR-036 届いた時点の車の状態を見ない": (
+        KEYM,
+        "uint8_t motion = MotionAtArrival[messageIndex];",
+        "uint8_t motion = (messageIndex == UINT8_MAX) ? MotionAtArrival[0] : BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 保存のあとの車の状態を見ない": (
+        KEYM,
+        "        motion = BswM_GetVehicleMotion();\n",
+        "        motion = BSWM_MOTION_STOPPED;\n",
+    ),
+    "SWR-036 車速を渡した周期に、鍵の更新も渡す": (
+        SEC,
+        "                DataDelivered = true;\n",
+        "                DataDelivered = false;\n",
+    ),
+    "SWR-036 問い付きの車速を渡した周期に、鍵の更新も渡す": (
+        SEC,
+        "(role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND)",
+        "role == BSW_ROLE_PLAIN",
+    ),
+    "SWR-012 保存を待つ間に捨てたフレームの番号を覚えない": (
+        SEC,
+        "    if (newerDropped)",
+        "    if (newerDropped && (messageIndex == UINT8_MAX))",
+    ),
+    "SWR-012 捨てた番号の保存に失敗したら忘れる": (
+        SEC,
+        "            Counter[messageIndex] = held->counter; /* 捨てた",
+        "            /* 捨てた",
+    ),
+    "SWR-024 遅れて捨てた車速のあとも、前の車速を信じる": (
+        SEC,
+        "            newerIsLost = true;\n",
+        "",
+    ),
+    "SWR-024 待つ間に車速を捨てても、前の車速を信じる": (
+        SEC,
+        "bool newerIsLost = newerDropped;",
+        "bool newerIsLost = false;",
+    ),
+    "SWR-042 渡せなかった車速を「分からない」にしない": (
+        RTE,
+        '{% set lost = received | selectattr("has_unknown") | list %}',
+        "{% set lost = [] %}",
+    ),
+    "SWR-012 捨てたフレームの番号と比べない": (
+        SEC,
+        "held->active ? held->highest : Counter[messageIndex]",
+        "held->active ? held->counter : Counter[messageIndex]",
+    ),
+    "SWR-024 捨てたフレームの中身を渡す": (
+        SEC,
+        "        if (held->dropped)\n        {\n            /*",
+        "        if (held->dropped && (held->counter == 0U))\n        {\n            /*",
+    ),
+    "SWR-036 渡したことを、呼び出しのたびに忘れる": (
+        SEC,
+        "周期 */\n    bool ready = true;\n",
+        "周期 */\n    bool ready = true;\n    DataDelivered = false;\n",
+    ),
+    "SWR-022 操作の前に届いた問いに答える": (
+        CHAL,
+        "if (request->pending && request->arrived)",
+        "if (request->pending)",
+    ),
+    "SWR-022 保存を待つ間に時間切れにする": (
+        CHAL,
+        "if (Waiting[i].pending && (!Waiting[i].arrived))",
+        "if (Waiting[i].pending)",
+    ),
+    "SWR-023 保存できなかった問いを待ち続ける": (
+        CHAL,
+        "    Waiting[commandIndex].arrived = false;\n",
+        "    (void)commandIndex;\n",
+    ),
+    "SWR-014 起動のときの予約の失敗を見ない": (
+        SEC,
+        "result = NvM_WriteCounter(message->dataId, ReservedTo[messageIndex]);",
+        "(void)NvM_WriteCounter(message->dataId, ReservedTo[messageIndex]);",
+    ),
+    "SWR-014 次の予約を、保存が終わる前に使う": (
+        SEC,
+        "        if (status == NVM_DONE)\n",
+        "        if (status != NVM_FAILED)\n",
+    ),
+    "SWR-014 予約を1つの欄にだけ書く": (
+        SEC,
+        "ReservingTo[messageIndex], true);",
+        "ReservingTo[messageIndex], false);",
+    ),
+    "SWR-013 鍵の更新のカウンターを1つの欄にだけ書く": (
+        SEC,
+        "Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE);",
+        "Bsw_Messages[messageIndex].role == BSW_ROLE_PLAIN);",
+    ),
+    "SWR-013 新しいほうの欄に上書きする": (NVM, "job->next = SLOT_COUNT - 1U - i;", "job->next = i;"),
+    "SWR-013 失敗したあとで、書く欄を替える": (
+        NVM,
+        "        if (ok)\n        {\n            job->next",
+        "        if (ok || (times > 0U))\n        {\n            job->next",
+    ),
+    "SWR-013 小さいほうの欄を読む": (NVM, "(stored > *value)", "(stored < *value)"),
+    "SWR-013 欄の反転した値と比べない": (
+        NVM,
+        "return *value == ~inverted;",
+        "return (*value == ~inverted) || (inverted != 1U);",
+    ),
+    "SWR-013 欄を記憶装置に書き込まない": (
+        NVM,
+        "(ssize_t)sizeof(record)) &&\n                 (fsync(file) == 0);",
+        "(ssize_t)sizeof(record));",
+    ),
+    "SWR-024 頼まれた保存を残して止まる": (
+        NVM,
+        "if ((sem_wait(&job->wake) == 0) && (atomic_load(&job->status) == NVM_BUSY))",
+        "if ((sem_wait(&job->wake) == 0) && (!atomic_load(&Stopping)) &&\n"
+        "            (atomic_load(&job->status) == NVM_BUSY))",
+    ),
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
@@ -737,7 +895,12 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "F-1",
         (SEC, "uint8_t payload[BSW_MAX_PAYLOAD] = {0};", "uint8_t payload[23] = {0};"),
     ),
-    "M-8 送る前にカウンターを保存しない": ("ecu_a", "F-3", MUTANTS["SWR-014 送り手が先に保存しない"]),
+    # 予約（1024 回分）は起動のときに取るので、1つの入力の中では使い切れない。使い切る所は test_held で見る
+    "M-8 保存した範囲の外のカウンターで送る": (
+        "ecu_a",
+        "F-3",
+        (SEC, "const uint64_t next = current + 1U;", "const uint64_t next = current + 1U + COUNTER_RESERVE;"),
+    ),
     "M-9 認証の前にカウンターを進める": ("ecu_b", "F-7", MUTANTS["SWR-012 認証の前にカウンターを進める"]),
     "M-10 鍵の保存に失敗しても、新しい鍵を使う": (
         "ecu_a",
@@ -762,15 +925,62 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-12b 車速の問いで、待っている解錠の要求を送る": (
         "ecu_a",
         "F-5",
-        (
-            SEC,
-            "Challenge_OnChallenge(message->commandIndex, payload);",
-            "Challenge_OnChallenge(0U, payload);",
-        ),
+        # 届いた時点と答える時点の両方で確かめるので、組の番号を全部取り違えさせる
+        (SEC, "(message->commandIndex", "(0U", 4),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),
     "M-15 車速の鍵と同じ値を受け入れる": ("ecu_a", "F-6", MUTANTS["SWR-030 更新専用の鍵とだけ比べる"]),
+    # 保存を待つ道（DTE-48）。DTE-47 で直した抜けを、1つずつ戻す
+    "L-1a 車速を渡した周期に、鍵の更新も渡す": (
+        "ecu_b",
+        "F-8",
+        MUTANTS["SWR-036 車速を渡した周期に、鍵の更新も渡す"],
+    ),
+    "L-1b 問い付きの車速を渡した周期に、鍵の更新も渡す": (
+        "ecu_b",
+        "F-8",
+        MUTANTS["SWR-036 問い付きの車速を渡した周期に、鍵の更新も渡す"],
+    ),
+    "L-1c 渡したことを、呼び出しのたびに忘れる": (
+        "ecu_b",
+        "F-8",
+        MUTANTS["SWR-036 渡したことを、呼び出しのたびに忘れる"],
+    ),
+    "L-2a 捨てたフレームの番号を覚えない": (
+        "ecu_b",
+        "F-7",
+        MUTANTS["SWR-012 保存を待つ間に捨てたフレームの番号を覚えない"],
+    ),
+    "L-2b 捨てた番号の保存に失敗したら忘れる": (
+        "ecu_b",
+        "F-2",
+        MUTANTS["SWR-012 捨てた番号の保存に失敗したら忘れる"],
+    ),
+    "L-2c 捨てた番号と比べない": ("ecu_b", "F-7", MUTANTS["SWR-012 捨てたフレームの番号と比べない"]),
+    "L-3a 遅れて捨てた車速のあとも、前の車速を信じる": (
+        "ecu_b",
+        "F-7",
+        MUTANTS["SWR-024 遅れて捨てた車速のあとも、前の車速を信じる"],
+    ),
+    "L-3b 待つ間に車速を捨てても、前の車速を信じる": (
+        "ecu_b",
+        "F-7",
+        MUTANTS["SWR-024 待つ間に車速を捨てても、前の車速を信じる"],
+    ),
+    "L-3c 渡せなかった車速を「分からない」にしない": (
+        "ecu_b",
+        "F-8",
+        MUTANTS["SWR-042 渡せなかった車速を「分からない」にしない"],
+    ),
+    "L-4a 保存できた順に渡す": ("ecu_b", "F-7", MUTANTS["SWR-024 届いた順でなく、保存できた順に渡す"]),
+    "L-4b 保存の終わりを待たずに渡す": ("ecu_b", "F-3", MUTANTS["SWR-024 保存の終わりを待たずに渡す"]),
+    "L-4c 捨てたフレームの中身を渡す": ("ecu_b", "F-7", MUTANTS["SWR-024 捨てたフレームの中身を渡す"]),
+    "L-5 替えた鍵で守った、保存中のフレームを渡す": (
+        "ecu_b",
+        "F-7",
+        MUTANTS["SWR-033 替えた鍵で守った、保存中のフレームを渡す"],
+    ),
     # ここからは、試験の側を弱める。奥まで届いていない・途中で止まったことに気づけるか
     "W-1 前の解錠用の鍵で作ったフレームを入れない": (
         "ecu_b",
@@ -799,6 +1009,11 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
             '    for (int i = 1; i < *argc; i++) { if (!strcmp((*argv)[i], "-runs=5000")) { abort(); } }\n'
             "    (void)atexit(PrintSummary);",
         ),
+    ),
+    "W-4 保存を、いつもその場で終える": (
+        "ecu_b",
+        "NVM_BUSY",
+        (FUZZ, "    SaveDelay[index] = delay;\n", "    SaveDelay[index] = delay * 0U;\n"),
     ),
 }
 
@@ -1008,10 +1223,11 @@ def test_copy(name: str, work: Path) -> str:
     ):
         return "ビルドできない"
     # 単体で落ちたら、もう見つかっているので、時間のかかる結合は流さない
-    if not run("ctest", "--test-dir", str(build)):
+    # 壊した版が固まることもある。固まったら、落ちたと数える
+    if not run("ctest", "--test-dir", str(build), "--timeout", "60"):
         return "落ちた"
     # 本当の時計で10秒待つテストは、ここでは要らない
-    integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-k", "not real_time")
+    integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-m", "not realtime")
     return "通った" if integration else "落ちた"
 
 

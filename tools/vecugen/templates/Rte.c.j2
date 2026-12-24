@@ -147,6 +147,22 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
     return result;
 }
 
+/* 認証に通った新しい値が届いたのに、渡せない。前の値を信じ続けない（安全側） */
+void Rte_OnMessageLost(uint8_t messageIndex)
+{
+{% set lost = received | selectattr("has_unknown") | list %}
+{% for p in lost %}
+    if (messageIndex == {{ p.message_index }}U)
+    {
+        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;
+    }
+{% endfor %}
+{% if not lost %}
+    /* 「分からない」がある値は、CAN から受け取らない */
+    (void)messageIndex;
+{% endif %}
+}
+
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value)
 {
     Std_ReturnType result = E_NOT_OK;

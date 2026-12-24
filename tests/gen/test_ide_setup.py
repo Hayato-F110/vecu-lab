@@ -182,7 +182,7 @@ def test_every_c_file_finds_its_headers_in_the_copy(tmp_path: Path) -> None:
     listed = {Path(e["file"]).relative_to(tmp_path).as_posix() for e in entries}
     written = {
         path.relative_to(ROOT).as_posix()
-        for name in ("bsw", "ecu_a", "ecu_b", "tests/unit")
+        for name in ("bsw", "ecu_a", "ecu_b", "tests/unit", "tests/model")
         for path in (ROOT / name).rglob("*.c")
     }
     assert listed == written

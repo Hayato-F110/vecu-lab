@@ -30,18 +30,18 @@ flowchart LR
 
 | 資料 | 内容 |
 | --- | --- |
-| [学習マニュアル（PDF、36枚）](docs/manual/vecu-lab-manual.pdf) | すぐ読める版。GitHub の画面でそのまま開けます |
-| [学習マニュアル（PowerPoint、36枚）](docs/manual/vecu-lab-manual.pptx) | 同じ中身の、編集できる版。図形・線・表を直接直せて、ノートに説明があります |
+| [学習マニュアル（PDF、37枚）](docs/manual/vecu-lab-manual.pdf) | すぐ読める版。GitHub の画面でそのまま開けます |
+| [学習マニュアル（PowerPoint、37枚）](docs/manual/vecu-lab-manual.pptx) | 同じ中身の、編集できる版。図形・線・表を直接直せて、ノートに説明があります |
 | [図の元（Mermaid、30個）](docs/diagrams/README.md) | 文書に載せている図の元。ほかの資料に貼って使えます |
 
 | ページ | 分かること |
 | --- | --- |
 | 1〜3 | 使い方と、最初の1時間でやること |
-| 4〜17 | 全体像：フレームの中身、5つの関門、再送の攻撃、錠の状態、10秒の数え方、層、検査、残るリスク、日程 |
-| 18〜22 | AUTOSAR との対応：本物の構成とこの教材を並べた図、SecOC と E2E 保護の違い、規制から部品までのつながり |
-| 23〜27 | スプリント1：学習の目的、構成、流れ、用語 |
-| 28〜35 | スプリント2と、スプリント3（予定の内容）：同じ構成 |
-| 36 | まとめ：車載の仕事とのつながり |
+| 4〜18 | 全体像：フレームの中身、5つの関門、再送の攻撃、錠の状態、10秒の数え方、走行中に断る決まり、層、検査、残るリスク、日程 |
+| 19〜23 | AUTOSAR との対応：本物の構成とこの教材を並べた図、SecOC と E2E 保護の違い、規制から部品までのつながり |
+| 24〜28 | スプリント1：学習の目的、構成、流れ、用語 |
+| 29〜36 | スプリント2とスプリント3：同じ構成。35ページの右の列は、12/24 の時点の予定 |
+| 37 | まとめ：車載の仕事とのつながり |
 
 ## 進み具合
 
@@ -157,7 +157,7 @@ flowchart LR
 | CI | GitHub Actions、CodeQL、Dependabot、Trivy・OSV・uv audit（部品の脆弱性） |
 | 進め方 | Jira（スクラム、2日で1スプリント）、Claude Code |
 
-比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)。Simulink との比較は、進めている途中です。
+比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)、[状態遷移の Simulink のモデルと C](docs/model-comparison.md)。
 
 ## セキュリティ
 

@@ -52,3 +52,10 @@ tmp/
 *.log
 *.tmp
 *.bak
+
+# ---- Simulink（作るスクリプトだけを入れる。モデルには、作った人の名前などが入りうる） ----
+*.slx
+*.slxc
+*.slx.*
+slprj/
+slcov_output/

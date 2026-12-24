@@ -34,6 +34,8 @@ run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
+# Simulink のモデルの出力の記録と、C の出力を比べる（docs/model-comparison.md）
+run model python -m pytest tests/model -p no:cacheprovider
 run integration python -m pytest tests/integration -m "not realtime" -p no:cacheprovider
 # でたらめな入力の短い版（種と件数は固定）。長い版は tools/fuzz.sh long
 # 優先度を下げる（nice）：CPU を取り合って、結合テストを遅らせないため
@@ -57,7 +59,7 @@ run misra-freertos cppcheck --std=c11 -q --error-exitcode=1 --inline-suppr --add
   -I bsw/include -I bsw/os -I bsw/os_freertos -I /opt/freertos/include \
   -I /opt/freertos/portable/ThirdParty/GCC/Posix bsw/os/Os.c bsw/os_freertos
 wait
-# 本当の時計で時間を測るテスト。ディスクが混むと、カウンターの保存が遅れ、問いの期限（200 ms）を過ぎて落ちるので、単独で流す
+# 本当の時計で時間を測るテスト。PC が混むと周期が遅れるので、単独で流す（保存先はメモリーの上。tests/integration/conftest.py）
 run integration-realtime python -m pytest tests/integration -m realtime -p no:cacheprovider
 wait
 # 同じ結合・攻撃のテストを、FreeRTOS の版でもう1回。上と同じ理由で、単独で流す

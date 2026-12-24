@@ -82,12 +82,13 @@ if(VECU_FUZZ)
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
   foreach(ecu ecu_a ecu_b)
     # RTE に渡るところを記録してから、本物を呼ぶ
-    set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS Rte_OnMessage=Real_Rte_OnMessage)
-    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+    set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
+      "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost")
+    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
       bsw/platform/CanIf.c bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
     add_dependencies(fuzz_${ecu} generate rust_parse)
-    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu)
+    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu tests/fuzz)
     target_compile_options(fuzz_${ecu} PRIVATE -O1 -fsanitize=fuzzer-no-link)
     target_link_options(fuzz_${ecu} PRIVATE -fsanitize=fuzzer)
     target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl ${RUST_PARSE})
@@ -137,7 +138,7 @@ foreach(ecu ecu_a ecu_b)
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
-  target_link_libraries(${ecu} PRIVATE vecu_options crypto os)
+  target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
 endforeach()
 
 # ---- 単体テスト（Unity） ----
@@ -155,6 +156,12 @@ add_dependencies(test_smart_unlock_20ms generate)
 target_include_directories(test_smart_unlock_20ms PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 
+# SmartUnlock の C に入力の CSV を入れ、Simulink のモデルの出力と比べる（tests/model/）
+add_executable(smart_unlock_csv tests/model/smart_unlock_csv.c)
+add_dependencies(smart_unlock_csv generate)
+target_include_directories(smart_unlock_csv PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
+target_link_libraries(smart_unlock_csv PRIVATE vecu_options)
+
 add_executable(test_speed_sender tests/unit/test_speed_sender.c)
 add_dependencies(test_speed_sender generate)
 target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)
@@ -162,10 +169,11 @@ target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/incl
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
 add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
+target_link_libraries(test_nvm PRIVATE pthread)
 target_link_options(test_nvm PRIVATE
-  -Wl,--wrap=open,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename)
+  -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=sem_wait,--wrap=pthread_join)
 
-foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
+foreach(name test_secpdu test_held test_challenge test_keym test_keym_init test_message_limit)
   add_executable(${name} tests/unit/${name}.c
     bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
@@ -206,7 +214,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_bswm test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu
+foreach(name test_os test_os_limit test_bswm test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu test_held
         test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})

@@ -4,7 +4,7 @@ sequenceDiagram
     participant F as 鍵のファイル
     Note over T: カウンターを保存してから、<br/>更新専用の鍵で、新しい鍵を守る
     T->>E: KeyUpdate（新しい鍵）
-    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身<br/>→ 停車中か
+    Note over E: 長さ → 新しさ → 認証 → 保存 → 中身<br/>→ 停車中か（届いた時点と今）
     E->>F: 別名のファイルに書き、名前を置き換える
     alt 保存できた
         Note over E: 使う鍵を替え、<br/>出した問い・待っている操作を取り消す

@@ -64,6 +64,8 @@ extern const uint8_t Os_TaskCount;
 
 /* ---- 生成した RTE が持つ入口 ---- */
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
+/* 認証に通った新しい値が届いたのに、渡せない。前の値を信じ続けないよう「分からない」にさせる */
+void Rte_OnMessageLost(uint8_t messageIndex);
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
 
 /* ---- SecPdu：守られたフレームの形は [カウンター 8][暗号文 n][認証タグ 16] ---- */
@@ -75,6 +77,9 @@ Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
 Std_ReturnType SecPdu_Init(void);
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload);
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
+void SecPdu_MainFunction(void); /* 1周期に1回。保存できたフレームを、届いた順に渡す */
+/* 鍵が替わった。その鍵で守られ、保存を待っているフレームを、渡さずに捨てさせる */
+void SecPdu_DropHeld(uint8_t keyId);
 /* 1フレームを守って送る。challenge は認証の計算にだけ含める値（なければ NULL）。Challenge が使う */
 Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const uint8_t *challenge);
 
@@ -85,7 +90,9 @@ void Challenge_Init(void);
 void Challenge_MainFunction(void); /* 1周期に1回。待ち時間切れを見る */
 /* 送り手 */
 Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload);
-void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge);
+void Challenge_OnArrival(uint8_t commandIndex); /* 問いが届いた。時間内かは、ここで決める */
+void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge); /* 保存できた。答える */
+void Challenge_OnLost(uint8_t commandIndex); /* 保存できなかった。待ち時間の数え方を戻す */
 /* 受け手 */
 Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
 bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
@@ -107,6 +114,8 @@ uint8_t BswM_GetVehicleMotion(void);
 /* 起動のとき、鍵を読んだ直後に1回呼ぶ。持っている鍵のどれか2つが同じ値なら E_NOT_OK（SWR-037）で、
  * first・second に、その2つの鍵の番号を入れる */
 Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second);
+/* 認証に通ったとき（保存の前）に呼ぶ。受けた時点の車の状態を覚える */
+void KeyM_OnArrival(uint8_t messageIndex);
 /* 認証に通り、カウンターを保存したあとに呼ぶ。中身が決まりと違えば E_NOT_OK */
 Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
 
@@ -141,7 +150,20 @@ Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value); /* 工場出荷の状態（なし）は E_NO_DATA */
+/* 終わるまで待つ保存。起動のときに使う。ファイルがなければ作る */
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value);
+/* 待たない保存。頼んだあと、NvM_GetStatus が NVM_BUSY でなくなるまで、同じ番号を頼まない。
+ * both なら、2つの欄の両方に書く（あとで片方が壊れても、前の値に戻らない） */
+typedef enum
+{
+    NVM_FAILED = 0,
+    NVM_DONE,
+    NVM_BUSY
+} NvM_Status;
+void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both);
+NvM_Status NvM_GetStatus(uint16_t blockId); /* 最後に頼んだ保存の結果 */
+Std_ReturnType NvM_Start(void); /* ここから、頼まれた保存を裏で進める。呼ぶまでは、その場で終える */
+void NvM_Stop(void);            /* 途中の保存を終えてから、裏の処理を止める */
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key); /* ない・壊れているときは E_NOT_OK */
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key);
 

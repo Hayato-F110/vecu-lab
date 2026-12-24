@@ -2,7 +2,10 @@
  * ファイルを書く関数を差し替え（リンカーの --wrap）、呼ぶ順番と対象を見る・途中で止める・失敗させる */
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +17,9 @@
 #include "unity.h"
 
 #define BLOCK (7U)
+#define OTHER (8U)
+#define SLOT (4096U)
+#define FILE_LENGTH (SLOT + 16U)
 
 const char *const Bsw_EcuName = "ecu_x";
 
@@ -37,17 +43,26 @@ static bool HalfWrite;      /* 書き込みの途中で終わらせる */
 static char Calls[256];
 static uint32_t FolderSyncs;
 static bool FolderSyncFails;
+static atomic_uint HeldSaves = 0U; /* 止めておく保存の、欄の先頭の値 */
+static atomic_bool Holding = false;
+static atomic_bool LateWake = false; /* 起こされた裏の処理を、止める合図のあとまで待たせる */
 
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...);
 ssize_t __real_write(int file, const void *data, size_t length);
 ssize_t __wrap_write(int file, const void *data, size_t length);
+ssize_t __real_pwrite(int file, const void *data, size_t length, off_t offset);
+ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset);
 int __real_fsync(int file);
 int __wrap_fsync(int file);
 int __real_close(int file);
 int __wrap_close(int file);
 int __real_rename(const char *from, const char *to);
 int __wrap_rename(const char *from, const char *to);
+int __real_sem_wait(sem_t *semaphore);
+int __wrap_sem_wait(sem_t *semaphore);
+int __real_pthread_join(pthread_t thread, void **result);
+int __wrap_pthread_join(pthread_t thread, void **result);
 
 static bool SameFile(const struct stat *status, const char *path)
 {
@@ -155,6 +170,39 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
     else
     {
         /* 失敗させる */
+    }
+    return result;
+}
+
+ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
+{
+    ssize_t result = -1;
+
+    if (!Armed)
+    {
+        uint64_t value = 0U;
+
+        (void)memcpy(&value, data, (length < sizeof(value)) ? length : sizeof(value));
+        while (atomic_load(&Holding) && (value == atomic_load(&HeldSaves)))
+        {
+            (void)usleep(1000U);
+        }
+        result = __real_pwrite(file, data, length, offset);
+    }
+    else if (!Before())
+    {
+        if (HalfWrite)
+        {
+            (void)__real_pwrite(file, data, length / 2U, offset);
+            _exit(0);
+        }
+        Record("pwrite", (offset == 0) ? "0" : "1");
+        result = __real_pwrite(file, data, length, offset);
+        After();
+    }
+    else
+    {
+        (void)__real_pwrite(file, data, length / 2U, offset); /* 途中まで書いて失敗した */
     }
     return result;
 }
@@ -443,6 +491,244 @@ static void SWR032_missing_or_wrong_length_is_detected(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
 }
 
+/* ---- 2つの欄（SWR-013） ---- */
+
+static const char *CounterPath(void)
+{
+    static char path[64];
+
+    TEST_ASSERT_TRUE(snprintf(path, sizeof(path), "%s/counter_ecu_x_%u.bin", Folder, BLOCK) > 0);
+    return path;
+}
+
+/* 仕様の形：0 と 4096 バイト目に、値とその反転。NvM.c を使わずに書く */
+static void WriteSlots(uint64_t first, uint64_t second)
+{
+    const uint64_t records[2][2] = {{first, ~first}, {second, ~second}};
+    const int file = open(CounterPath(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+    TEST_ASSERT_TRUE(pwrite(file, records[0], 16U, 0) == 16);
+    TEST_ASSERT_TRUE(pwrite(file, records[1], 16U, SLOT) == 16);
+    (void)close(file);
+}
+
+static uint64_t SlotValue(off_t offset)
+{
+    uint64_t record[2];
+    const int file = open(CounterPath(), O_RDONLY);
+
+    TEST_ASSERT_TRUE(pread(file, record, 16U, offset) == 16);
+    (void)close(file);
+    TEST_ASSERT_TRUE(record[0] == ~record[1]);
+    return record[0];
+}
+
+static void FlipBit(off_t offset, uint32_t bit)
+{
+    uint8_t value;
+    const int file = open(CounterPath(), O_RDWR);
+
+    TEST_ASSERT_TRUE(pread(file, &value, 1U, offset + (off_t)(bit / 8U)) == 1);
+    value ^= (uint8_t)(1U << (bit % 8U));
+    TEST_ASSERT_TRUE(pwrite(file, &value, 1U, offset + (off_t)(bit / 8U)) == 1);
+    (void)close(file);
+}
+
+static uint64_t Stored(void)
+{
+    uint64_t value = 0U;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadCounter(BLOCK, &value));
+    return value;
+}
+
+static void SWR013_reads_larger_valid_slot(void)
+{
+    uint64_t value = 0U;
+
+    WriteSlots(5U, 9U);
+    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    WriteSlots(9U, 5U);
+    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    for (uint32_t bit = 0U; bit < 128U; bit++)
+    {
+        WriteSlots(9U, 5U);
+        FlipBit(0, bit);
+        TEST_ASSERT_EQUAL_UINT64(5U, Stored()); /* 壊れた欄は使わない */
+        FlipBit(SLOT, bit);
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    }
+}
+
+static void SWR013_wrong_file_length_is_an_error(void)
+{
+    static const off_t lengths[] = {0, 16, SLOT, FILE_LENGTH - 1, FILE_LENGTH + 1};
+    uint64_t value = 0U;
+
+    for (uint32_t i = 0U; i < (sizeof(lengths) / sizeof(lengths[0])); i++)
+    {
+        WriteSlots(3U, 4U);
+        TEST_ASSERT_EQUAL_INT(0, truncate(CounterPath(), lengths[i])); /* 16：前の版の形 */
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    }
+}
+
+static void SWR013_start_value_is_in_both_slots(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(BLOCK, 42U));
+    TEST_ASSERT_EQUAL_UINT64(42U, SlotValue(0));
+    TEST_ASSERT_EQUAL_UINT64(42U, SlotValue(SLOT));
+}
+
+/* 新しいほうの欄は残し、古いほうに上書きする */
+static void SWR013_overwrites_older_slot_in_order(void)
+{
+    WriteSlots(5U, 9U);
+    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    Arm();
+    NvM_RequestCounter(BLOCK, 10U, false);
+    Armed = false;
+    TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
+    TEST_ASSERT_EQUAL_STRING("open:ファイル pwrite:0 fsync:ファイル close:ファイル ", Calls);
+    NvM_RequestCounter(BLOCK, 11U, false);
+    TEST_ASSERT_EQUAL_UINT64(10U, SlotValue(0));
+    TEST_ASSERT_EQUAL_UINT64(11U, SlotValue(SLOT));
+}
+
+static void SWR014_both_slots_survive_one_broken_slot(void)
+{
+    WriteSlots(5U, 9U);
+    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    Arm();
+    NvM_RequestCounter(BLOCK, 20U, true);
+    Armed = false;
+    TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
+    TEST_ASSERT_EQUAL_STRING("open:ファイル pwrite:0 fsync:ファイル close:ファイル "
+                             "open:ファイル pwrite:1 fsync:ファイル close:ファイル ",
+                             Calls);
+    FlipBit(0, 3U);
+    TEST_ASSERT_EQUAL_UINT64(20U, Stored());
+}
+
+/* どこで失敗しても知らせ、確かな値が残る。もう一度頼むと、同じ欄に書き直す */
+static void SWR013_failure_at_every_step_keeps_a_valid_slot(void)
+{
+    for (uint32_t both = 0U; both < 2U; both++)
+    {
+        for (uint32_t step = 1U; step <= ((both == 0U) ? 4U : 8U); step++)
+        {
+            WriteSlots(9U, 5U);
+            TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+            FailAt = step;
+            Arm();
+            NvM_RequestCounter(BLOCK, 10U, both == 1U);
+            Armed = false;
+            TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
+            if (step <= 4U)
+            {
+                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+                Arm(); /* 続けて失敗しても、確かな欄には書かない */
+                NvM_RequestCounter(BLOCK, 10U, both == 1U);
+                Armed = false;
+                TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
+                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+            }
+            NvM_RequestCounter(BLOCK, 11U, both == 1U);
+            TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
+            TEST_ASSERT_EQUAL_UINT64(11U, Stored());
+        }
+    }
+}
+
+static void SWR013_stop_at_every_step_leaves_old_or_new(void)
+{
+    for (uint32_t step = 1U; step <= 5U; step++) /* 5：書き込みの途中 */
+    {
+        int status = -1;
+        pid_t child;
+
+        WriteSlots(9U, 5U);
+        TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+        child = fork();
+        TEST_ASSERT_TRUE(child >= 0);
+        if (child == 0)
+        {
+            StopAfter = (step <= 4U) ? step : NO_STEP;
+            HalfWrite = step == 5U;
+            Arm();
+            NvM_RequestCounter(BLOCK, 10U, false);
+            _exit(1);
+        }
+        TEST_ASSERT_TRUE(waitpid(child, &status, 0) == child);
+        TEST_ASSERT_EQUAL_INT(0, status);
+        TEST_ASSERT_EQUAL_UINT64(((step == 1U) || (step == 5U)) ? 9U : 10U, Stored());
+    }
+}
+
+/* ---- 裏で進む保存（SWR-024） ---- */
+
+int __wrap_sem_wait(sem_t *semaphore)
+{
+    const int result = __real_sem_wait(semaphore);
+
+    while (atomic_load(&LateWake))
+    {
+        (void)usleep(100U);
+    }
+    return result;
+}
+
+/* NvM_Stop は、止める合図を出してから、裏の処理の終わりを待つ。ここに来たら、合図はもう出ている */
+int __wrap_pthread_join(pthread_t thread, void **result)
+{
+    atomic_store(&LateWake, false);
+    return __real_pthread_join(thread, result);
+}
+
+static NvM_Status WaitFor(uint16_t blockId)
+{
+    for (uint32_t i = 0U; (i < 5000U) && (NvM_GetStatus(blockId) == NVM_BUSY); i++)
+    {
+        (void)usleep(1000U);
+    }
+    return NvM_GetStatus(blockId);
+}
+
+static void SWR024_saves_in_background_independently(void)
+{
+    uint64_t value = 0U;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(BLOCK, 1U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(OTHER, 1U));
+    TEST_ASSERT_EQUAL_UINT64(1U, Stored());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadCounter(OTHER, &value));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Start());
+    atomic_store(&HeldSaves, 77U);
+    atomic_store(&Holding, true);
+    NvM_RequestCounter(BLOCK, 77U, true); /* 待たずに戻る */
+    TEST_ASSERT_EQUAL_INT(NVM_BUSY, NvM_GetStatus(BLOCK));
+    NvM_RequestCounter(BLOCK, 78U, true); /* 途中の保存の値を変えない */
+    NvM_RequestCounter(OTHER, 2U, false); /* 別のメッセージの保存は、待たされない */
+    TEST_ASSERT_EQUAL_INT(NVM_DONE, WaitFor(OTHER));
+    TEST_ASSERT_EQUAL_INT(NVM_BUSY, NvM_GetStatus(BLOCK));
+    atomic_store(&Holding, false);
+    TEST_ASSERT_EQUAL_INT(NVM_DONE, WaitFor(BLOCK));
+    TEST_ASSERT_EQUAL_UINT64(77U, SlotValue(0));
+    TEST_ASSERT_EQUAL_UINT64(77U, SlotValue(SLOT));
+    for (uint32_t i = 80U; i < 280U; i++)
+    {
+        NvM_RequestCounter(BLOCK, i, false);
+        TEST_ASSERT_EQUAL_INT(NVM_DONE, WaitFor(BLOCK));
+    }
+    /* 頼まれた保存を終えてから止まる。
+     * 裏の処理が合図より先に終えると、残して止まる誤りが見えないので、待たせる */
+    atomic_store(&LateWake, true);
+    NvM_RequestCounter(BLOCK, 300U, false);
+    NvM_Stop();
+    TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
+    TEST_ASSERT_EQUAL_UINT64(300U, Stored());
+}
+
 int main(void)
 {
     if ((mkdtemp(Folder) == NULL) || (mkdtemp(KeyFolder) == NULL) ||
@@ -462,5 +748,13 @@ int main(void)
     RUN_TEST(SWR031_failure_at_every_step_is_reported);
     RUN_TEST(SWR032_any_flipped_bit_is_detected);
     RUN_TEST(SWR032_missing_or_wrong_length_is_detected);
+    RUN_TEST(SWR013_reads_larger_valid_slot);
+    RUN_TEST(SWR013_wrong_file_length_is_an_error);
+    RUN_TEST(SWR013_start_value_is_in_both_slots);
+    RUN_TEST(SWR013_overwrites_older_slot_in_order);
+    RUN_TEST(SWR014_both_slots_survive_one_broken_slot);
+    RUN_TEST(SWR013_failure_at_every_step_keeps_a_valid_slot);
+    RUN_TEST(SWR013_stop_at_every_step_leaves_old_or_new);
+    RUN_TEST(SWR024_saves_in_background_independently);
     return UNITY_END();
 }
