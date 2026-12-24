@@ -443,6 +443,20 @@ static void SWR024_saved_by_next_tick_is_delivered(void)
     TEST_ASSERT_EQUAL_STRING("", Events);
 }
 
+/* 車速と同じ周期に届いた鍵の更新は、車速を渡した次の周期に渡す（SWR-036）。設定で許すどの周期でも替わる */
+static void SWR024_update_after_speed_in_same_tick_is_delivered(void)
+{
+    ReceiveNew(SPEED, One, NULL);
+    ReceiveUpdate();
+    Complete(SPEED, true);
+    Complete(UPDATE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("S", Delivered);
+    TEST_ASSERT_EQUAL_STRING("", Events);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE ", Events);
+}
+
 static void SWR024_late_save_is_not_delivered(void)
 {
     const Frame speed = Craft(SPEED, One, NULL);
@@ -853,6 +867,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(SWR024_saved_by_next_tick_is_delivered);
+    RUN_TEST(SWR024_update_after_speed_in_same_tick_is_delivered);
     if (TICK_MS != 10U)
     {
         return UNITY_END(); /* ほかのテストは、10 ms の周期で数えた期限を使う */
