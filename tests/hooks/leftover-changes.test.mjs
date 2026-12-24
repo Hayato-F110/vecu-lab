@@ -100,6 +100,13 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     assert.match(text, /main と同じ中身：gone\.md/);
     assert.match(text, /まだ main にない変更（消さない）：b\.md/);
   });
+  test("5：コミットの準備をした削除（git rm）も、main で消えていれば同じ変更とみなす", () => {
+    const { home, run } = setup("deleted-staged", (place) => rmSync(`${place}/gone.md`));
+    git(home, "rm", "-q", "gone.md", "b.md");
+    const text = run();
+    assert.match(text, /main と同じ中身：gone\.md。/);
+    assert.match(text, /まだ main にない変更（消さない）：b\.md。/);
+  });
   test("6：改行だけが違う（CRLF）なら、同じ中身とみなす", () => {
     const { home, run } = setup("crlf", change);
     writeFileSync(`${home}/a.md`, "new\r\n");
