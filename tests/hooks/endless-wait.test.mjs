@@ -103,6 +103,45 @@ describe("guard-long-foreground：裏で流す、上限のない待ちを止め�
     stops("Bash", "timeout 600 bash <<'EOF'; until test -f b; do sleep 5; done\ntrue\nEOF");
   });
 
+  test("heredoc を受け取る命令を、出力先の指定・行の続き・終わりの語の書き方によらずに読む", () => {
+    const wait = "until test -f a; do sleep 5; done";
+    passes("Bash", `timeout 600 bash > l 2>&1 <<'EOF'\n${wait}\nEOF`);
+    passes("Bash", `timeout 600 \\\n bash <<'EOF'\n${wait}\nEOF`);
+    passes("Bash", `timeout 600 bash <<\\EOF\n${wait}\nEOF`);
+    passes("Bash", `timeout 600 bash <<'END-X'\n${wait}\nEND-X`);
+    stops("Bash", `bash > l 2>&1 <<'EOF'\n${wait}\nEOF`);
+    stops("Bash", `bash <<'END-X'\n${wait}\nEND-X`);
+  });
+
+  test("シェルでない命令に渡す heredoc は、文章として通す", () => {
+    const wait = "until test -f a; do sleep 5; done";
+    passes("Bash", `cat > tmp/w.sh <<'EOF'\n${wait}\nEOF\ntimeout 600 bash tmp/w.sh`);
+    passes("Bash", `bash x.sh && git commit -F - <<'EOF'\n${wait}\nEOF`);
+    stops("Bash", `cat <<'EOF' | bash\n${wait}\nEOF`);
+    passes("Bash", `cat <<'EOF' | timeout 600 bash\n${wait}\nEOF`);
+  });
+
+  test("前に置いた環境変数の値を、シェルと読み違えない", () => {
+    passes("Bash", "SHELL=/bin/bash timeout 600 sh -c 'until test -f a; do sleep 5; done'");
+    stops("Bash", "SHELL=/bin/bash sh -c 'until test -f a; do sleep 5; done'");
+    stops("Bash", "dash -c 'until test -f a; do sleep 5; done'");
+  });
+
+  test("条件がいつも真の for と、条件を省いた for を止める", () => {
+    for (const command of [
+      "for ((;1;)); do sleep 5; done",
+      "for ((;true;)); do sleep 5; done",
+      "for (( i=$(date +%s); ; )); do sleep 5; done",
+    ])
+      stops("Bash", command);
+    for (const command of ["for (;$true;) { sleep 5 }", "for (;) { sleep 5 }", "for ($i = 0) { sleep 5 }"])
+      stops("PowerShell", command);
+    passes("Bash", "for ((i = $((1 + 1)); i < 9; i++)); do sleep 5; done");
+    passes("Bash", "for ((i = $(cat n); i < 9; i++)); do sleep 5; done");
+    passes("PowerShell", "for ($i = (1 + 1); $i -lt 9; $i++) { sleep 5 }");
+    passes("PowerShell", "for ($i = 0\n$i -lt 9\n$i++) { sleep 5 }");
+  });
+
   test("待ちのくり返しでないものは、今までどおり通す", () => {
     for (const command of [
       "docker compose run --rm dev sh tools/check.sh > tmp/a.txt 2>&1",
