@@ -16,7 +16,7 @@
 | A 自分で書いたコード | `bsw/`・`ecu_a/`・`ecu_b/`・`tools/`・`tests/` | リポジトリ | 入れる |
 | A のうち、つなぐ層 | `bsw/os_freertos/`（FreeRTOS）、`bsw/crypto/`（wolfSSL） | リポジトリ | 入れる |
 | B 生成したコード | `Rte.c`・`Rte.h`・`Bsw_Cfg.c` | `build/` | 入れない。設定と生成器から、いつでも同じものを作れる |
-| C 外の部品（そのまま使う） | FreeRTOS・wolfSSL・Unity の本体 | 開発用のイメージの `/opt/` | 入れない。[docker/Dockerfile](../../docker/Dockerfile) に、取る版だけを書く |
+| C 外の部品（そのまま使う） | FreeRTOS・wolfSSL・Unity の本体、Python の部品など（下の「外の部品の一覧」） | ほとんどは開発用のイメージの中 | 入れない。取る版だけを書く（例外：スクラムガイドの写し） |
 | D 外の部品に手を入れたもの | **今はない** | — | 下の「どうしても直すとき」 |
 
 ## まちがえやすい所：`bsw/os_freertos/` は FreeRTOS の本体ではない
@@ -41,7 +41,7 @@
 | A 自分で書いたコード | Git のコミット | **対象** | かける。範囲は [03 の「MISRA C」](03-coding.md) | 直す |
 | A つなぐ層 | 同上 | **対象**。ただし、外の部品が決めた名前・引数の型・呼び方は変えない | 同上。外の都合で守れない決まりは、逸脱の表に書く（例：DEV-004） | 直す |
 | B 生成したコード | 設定と生成器のコミット | **しない**。直すのは生成器とテンプレート | かける（悪い所は、生成器の誤りとして扱う） | 生成器か設定を直して、作り直す |
-| C 外の部品 | 版の名前と**コミットの番号** | **しない** | 中身の指摘は出さない。公開された脆弱性は調べる | 下の順で対処する |
+| C 外の部品 | 部品ごとに違う（下の一覧） | **しない** | 中身の指摘は出さない。公開された脆弱性は調べる | 下の順で対処する |
 
 外の部品をリファクタリングしない理由：
 
@@ -49,17 +49,31 @@
 - 作った側が確かめた内容が、手を入れた版には当てはまらなくなる
 - 脆弱性の検査は、公式のコミットの番号で調べる（[tools/audit_native.py](../../tools/audit_native.py)）。手を入れると、調べた相手と実物が違うものになる
 
-## 外の部品の版
+## 外の部品の一覧
 
-| 部品 | 版 | ライセンス | 使う所 |
-| --- | --- | --- | --- |
-| FreeRTOS | V11.3.3 | MIT | FreeRTOS の版の ECU |
-| wolfSSL | v5.9.6-stable | GPLv3 | ECU の暗号の計算 |
-| Unity | v2.7.0 | MIT | C の単体テストだけ |
+どれも、**手を入れない・リファクタリングの対象にしない**。変えてよいのは、右端の「自分たちが直す所」だけ。
 
-正本は [docker/Dockerfile](../../docker/Dockerfile)。版の名前は、あとから別の中身に付け替えられることがあるので、コミットの番号も書き、取ったものと違えばイメージの作成が止まる。
+| 部品 | 使う所 | 実物がある所 | 版の固定 | 版の更新 | 自分たちが直す所 |
+| --- | --- | --- | --- | --- | --- |
+| FreeRTOS V11.3.3（MIT） | FreeRTOS の版の ECU | イメージの `/opt/freertos/` | 版の名前＋コミットの番号 | 手作業 | `bsw/os_freertos/` |
+| wolfSSL v5.9.6-stable（GPLv3） | ECU の暗号の計算 | イメージの `/opt/wolfssl/` | 同上 | 手作業 | `bsw/crypto/`、Dockerfile の `./configure` の指定 |
+| Unity v2.7.0（MIT） | C の単体テストだけ | イメージの `/opt/unity/` | 同上 | 手作業 | `tests/unit/` |
+| Python の部品（cryptography・pytest など） | 生成器・試験・静的解析 | イメージの `/opt/venv/`、手元の `.venv/` | `uv.lock`（版とハッシュ） | PR が自動で作られる | `pyproject.toml` の範囲と設定 |
+| もとになるイメージ（debian・uv） | 開発用のイメージ | Docker の中 | 中身のハッシュ（digest） | PR が自動で作られる | Dockerfile の `FROM` の行 |
+| `apt` で入れる道具（gcc・cmake・cppcheck・clang など） | ビルド・静的解析・ファジング | イメージの `/usr/` | **固定していない**。イメージを作り直した日の版になる | イメージの作り直しで変わる | Dockerfile の `apt-get install` の行 |
+| GitHub のアクション（checkout など） | CI | GitHub が実行のたびに取る | コミットの番号 | PR が自動で作られる | `.github/workflows/` の呼び出し |
+| Trivy（イメージの脆弱性の検査） | CI | CI が実行のたびに取る | 版＋ハッシュ（SHA-256） | 手作業 | `.github/workflows/audit.yml` |
+| スクラムガイド 2020 の写し（CC BY-SA 4.0） | 進め方の根拠 | [docs/reference/scrum-guide/](../reference/scrum-guide/README.md)（**リポジトリの中**） | 2020年版 | しない | なし |
 
-Python の部品（`uv.lock`）・もとになるイメージ・GitHub のアクションは、更新の PR が自動で作られる（[.github/dependabot.yml](../../.github/dependabot.yml)）。**上の3つは自動の対象にならない**ので、次の手順で上げる。
+正本は [docker/Dockerfile](../../docker/Dockerfile)・[pyproject.toml](../../pyproject.toml) と `uv.lock`・`.github/workflows/`。この表と違うときは、そちらが正しい。
+
+コミットの番号も書くのは、版の名前が、あとから別の中身に付け替えられることがあるため。取ったものと番号が違えば、イメージの作成が止まる。
+
+`apt` の道具は、作り直した日で版が変わりうる。検査の結果が急に変わったら、自分のコードだけでなく、道具の版も疑う。
+
+### 版の上げ方
+
+「PR が自動で作られる」ものは [.github/dependabot.yml](../../.github/dependabot.yml) の設定による。**FreeRTOS・wolfSSL・Unity は対象にならない**ので、次の手順で上げる。
 
 1. 公式の変更履歴とセキュリティ情報を読む
 2. `docker/Dockerfile` の版の名前とコミットの番号を、一緒に直す
