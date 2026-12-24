@@ -94,5 +94,6 @@ VARIANTS: dict[str, Callable[[Config], Any]] = {
     "範囲がない": lambda c: _type(c, "VehicleSpeed").pop("range"),
     "UNKNOWN も NONE もある出来事": lambda c: _type(c, "KeyRequest")["values"].update(UNKNOWN=9),
     "SWC の値がない": lambda c: _swc(c, "ecu_b").pop("params"),
+    "値が20個の型": lambda c: _type(c, "DoorState")["values"].update({f"V{i}": 100 + i for i in range(20)}),
     "31文字の名前": _long_names,
 }

@@ -15,6 +15,8 @@ from vecugen.names import Config
 MAX_MESSAGES = 8
 # bsw/include/Bsw.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
 MAX_RUNNABLES = 8
+# io から受ける口の上限。RTE の振り分けの分かれ道が、C の決まり（1つの関数に10まで）を超えないようにする
+MAX_INPUTS = 9
 # 同じく CHALLENGE_LENGTH と同じ値
 CHALLENGE_BYTES = 8
 # 同じく KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
@@ -175,6 +177,9 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
         problems.append(f"{ecu_name}：メッセージが {count} 個ある（上限は {MAX_MESSAGES} 個）")
     if len(runnables) > MAX_RUNNABLES:
         problems.append(f"{ecu_name}：Runnable が {len(runnables)} 個ある（上限は {MAX_RUNNABLES} 個）")
+    inputs = sum(p["direction"] == "in" and "io" in p for p in ports)
+    if inputs > MAX_INPUTS:
+        problems.append(f"{ecu_name}：io から受ける口が {inputs} 個ある（上限は {MAX_INPUTS} 個）")
     problems += _duplicates(f"{ecu_name} の SWC", (s["name"] for s in swcs))
     problems += _duplicates(f"{ecu_name} の Runnable", runnables)
     problems += _duplicates(f"{ecu_name} の io", (p["io"] for p in ports if "io" in p))

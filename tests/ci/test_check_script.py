@@ -44,4 +44,13 @@ def test_c_rules_are_checked_for_written_and_generated_code() -> None:
 
 def test_format_is_checked_for_written_and_generated_code() -> None:
     run = command("clang-format")
-    assert "find bsw ecu_a ecu_b tests build/cmake/generated " in run
+    assert "find bsw ecu_a ecu_b tests -name" in run
+    assert "--style=file:.clang-format" in run
+
+
+def test_generated_code_format_ignores_only_the_line_length() -> None:
+    """行の長さは、設定に書いた名前の長さで変わり、設定を書く人には直せない。"""
+    run = command("clang-format-generated")
+    assert "s/^ColumnLimit:.*/ColumnLimit: 0/" in run
+    assert "find build/cmake/generated -name" in run
+    assert "--dry-run --Werror" in run

@@ -114,6 +114,9 @@ class Checker:
 
     def check_function(self, node: Node, body: Node) -> None:
         name, start = node["name"], place(node["range"]["begin"])
+        if not self.is_own(start.file):
+            # bool で始まる関数。bool はシステムのマクロなので、始まりの場所がシステムのヘッダーになる
+            start = place(node["loc"])
         self.functions[start.file] += 1
 
         def report(rule: str, at: Place) -> None:
@@ -126,7 +129,9 @@ class Checker:
         branches = 1
         for part, depth in walk(body, 0):
             at = place(part["range"]["begin"])
-            branches += self.is_own(at.file) and is_branch(part)
+            branches += is_branch(part) and (
+                self.is_own(at.file) or self.is_own(place(part["range"]["end"]).file)
+            )
             if part["kind"] == "ReturnStmt" and part is not last:
                 report(RETURN, at)
             if part["kind"] == "IfStmt" and not else_is_explained(part):
@@ -138,6 +143,9 @@ class Checker:
 
 
 def is_branch(node: Node) -> bool:
+    """道が1つ増える所か。中身が同じ case の並び（case 1: case 2: …）は、最後の1つだけを数える。"""
+    if node["kind"] == "CaseStmt" and children(node)[-1]["kind"] in ("CaseStmt", "DefaultStmt"):
+        return False
     return node["kind"] in BRANCH_KINDS or node.get("opcode") in ("&&", "||")
 
 

@@ -147,8 +147,8 @@ def add_ecu_without_message(c: dict[str, Any]) -> None:
     c["ecus"]["ecu_c"] = {"role": "試験", "swcs": [{"name": "Part", "runnables": [step], "ports": [port]}]}
 
 
-def add_port(c: dict[str, Any], name: str, io: str) -> None:
-    port = {"name": name, "direction": "out", "kind": "event", "type": "KeyRequest", "io": io}
+def add_port(c: dict[str, Any], name: str, io: str, direction: str = "out") -> None:
+    port = {"name": name, "direction": direction, "kind": "event", "type": "KeyRequest", "io": io}
     swc(c, "ecu_a")["ports"].append(port)
 
 
@@ -164,6 +164,10 @@ def split_name(c: dict[str, Any]) -> None:
 # 名前 → （設定の壊し方、誤りの文に入るはずの言葉）
 REJECTED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "io の口が1つもない": (lambda c: only_ports(c, "signal"), "ecu_b：io につなぐ口が1つもない"),
+    "io の入力が多すぎる": (
+        lambda c: [add_port(c, f"In{i}", f"in_{i}", direction="in") for i in range(9)],
+        "ecu_a：io から受ける口が 11 個ある（上限は 9 個）",
+    ),
     "メッセージが1つもない": (add_ecu_without_message, "ecu_c：送る・受けるメッセージが1つもない"),
     "型の値と、io の名前": (
         lambda c: (

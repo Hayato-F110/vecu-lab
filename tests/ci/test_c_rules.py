@@ -289,3 +289,36 @@ def test_exception_does_not_hide_another_rule(run: Run) -> None:
 def test_known_violations_are_counted_per_file_and_rule(run: Run, allowed: str, code: int) -> None:
     result, output = run(FOUR, config=f"remaining: {allowed}\n")
     assert result == code, output
+
+
+@needs_clang
+def test_function_that_returns_a_system_macro_type_is_checked(run: Run) -> None:
+    """bool は、システムのヘッダーのマクロ。戻り値の型の場所で見分けると、関数ごと見落とす。"""
+    source = (
+        "#include <stdbool.h>\nbool f(int a, int b, int c, int d)\n{\n    return (a + b + c + d) > 0;\n}\n"
+    )
+    code, output = run(source)
+    assert code == 1
+    assert f"part.c:2 f：{PARAMS}" in output
+    assert "part.c：関数 1個" in output
+
+
+@needs_clang
+@pytest.mark.parametrize(("count", "code"), [(9, 0), (10, 1)])
+def test_condition_that_starts_with_a_system_macro_is_counted(run: Run, count: int, code: int) -> None:
+    condition = "true" + " && a" * count
+    source = f"#include <stdbool.h>\nint f(bool a)\n{{\n    int r = ({condition}) + 0;\n    return r;\n}}\n"
+    result, output = run(source)
+    assert result == code, output
+    assert (BRANCH in output) == bool(code)
+
+
+@needs_clang
+def test_labels_with_the_same_body_are_one_branch(run: Run) -> None:
+    """値が増えても、道は増えない。"""
+    labels = "".join(f"case {i}: " for i in range(20))
+    source = (
+        f"int f(int a)\n{{\n    switch (a) {{ {labels} a = 1; break; default: break; }}\n    return a;\n}}\n"
+    )
+    code, output = run(source)
+    assert code == 0, output

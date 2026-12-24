@@ -1064,7 +1064,7 @@ GEN_MUTANTS: dict[str, Change] = {
         """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name""",
         "$(find bsw ecu_a ecu_b -name",
     ),
-    "整形の検査から、生成した C を外す": (CHECK, "tests build/cmake/generated -name", "tests -name"),
+    "整形の検査から、生成した C を外す": (CHECK, "find build/cmake/generated -name", "find bsw -name"),
 }
 
 # 部品の脆弱性の検査を弱める。tests/ci が落ちれば OK。番号は docs/test-plans/DTE-16.md の A-1〜A-8
