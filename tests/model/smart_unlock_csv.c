@@ -23,6 +23,25 @@ static void Stop(const char *reason)
     exit(2);
 }
 
+/* 名前の値を CSV の値（一覧の何番目か ＋ first）に置き換える。一覧にない値は、近い値に読み替えずに止める */
+static unsigned int ToCsv(unsigned int value, const unsigned int *names, unsigned int count, unsigned int first)
+{
+    unsigned int found = count;
+
+    for (unsigned int i = 0U; i < count; i++)
+    {
+        if (names[i] == value)
+        {
+            found = i;
+        }
+    }
+    if (found == count)
+    {
+        Stop("C が、決まりにない値を出した");
+    }
+    return found + first;
+}
+
 Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
 {
     Std_ReturnType result = E_NO_DATA;
@@ -50,37 +69,37 @@ Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
 
 Std_ReturnType Rte_Write_SmartUnlock_LockOutput(LockCommand_t value)
 {
-    LockOut = (value == LOCKCOMMAND_LOCK) ? 1U : 2U;
+    static const unsigned int names[] = {LOCKCOMMAND_LOCK, LOCKCOMMAND_UNLOCK};
+
+    LockOut = ToCsv((unsigned int)value, names, 2U, 1U);
     return E_OK;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
 {
-    FaultOut = (value == FAULTSTATE_ACTIVE) ? 1U : 0U;
+    static const unsigned int names[] = {FAULTSTATE_NONE, FAULTSTATE_ACTIVE};
+
+    FaultOut = ToCsv((unsigned int)value, names, 2U, 0U);
     return E_OK;
 }
 
 Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
 {
+    static const unsigned int names[] = {UNLOCKDENIED_MOVING, UNLOCKDENIED_SPEED_UNKNOWN};
+
     if (DeniedOut != 0U)
     {
         Stop("1周期に2回、断った理由が出た");
     }
-    DeniedOut = (value == UNLOCKDENIED_MOVING) ? 1U : 2U;
+    DeniedOut = ToCsv((unsigned int)value, names, 2U, 1U);
     return E_OK;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_VehicleMotion(VehicleMotion_t value)
 {
-    MotionOut = 0U;
-    if (value == VEHICLEMOTION_STOPPED)
-    {
-        MotionOut = 1U;
-    }
-    else if (value == VEHICLEMOTION_MOVING)
-    {
-        MotionOut = 2U;
-    }
+    static const unsigned int names[] = {VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING};
+
+    MotionOut = ToCsv((unsigned int)value, names, 3U, 0U);
     return E_OK;
 }
 
@@ -101,21 +120,9 @@ static DoorState_t ToDoor(unsigned int value)
 
 static unsigned int FromState(State state)
 {
-    unsigned int value = 3U;
+    static const unsigned int names[] = {STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD};
 
-    if (state == STATE_INIT)
-    {
-        value = 0U;
-    }
-    else if (state == STATE_LOCKED)
-    {
-        value = 1U;
-    }
-    else if (state == STATE_WAITING)
-    {
-        value = 2U;
-    }
-    return value;
+    return ToCsv((unsigned int)state, names, 4U, 0U);
 }
 
 int main(void)

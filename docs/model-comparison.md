@@ -137,13 +137,13 @@ C を壊した17通りは、[守りを外す確かめ](../tests/mutation/mutate.
 | モデルを作り、図を書き出す | MATLAB で `tests/model/` を開き、`build_smart_unlock_model`、`export_smart_unlock_image` | MATLAB・Simulink・Stateflow |
 | 要求が変わり、記録を作り直す | 下の3つ | 上に加えて Simulink Coverage |
 
-記録の作り直し：
+記録の作り直し。フォルダは毎回新しい名前にする（例は `tmp/model-20270110`。あるフォルダには書かずに止まる）：
 
-1. `uv run python tests/model/records.py inputs tmp/model`
-2. MATLAB で `tests/model/` を開き、`build_smart_unlock_model; run_all_records('../../tmp/model')`
-3. `uv run python tests/model/records.py collect tmp/model`
+1. `uv run python tests/model/records.py inputs tmp/model-20270110`
+2. MATLAB で `tests/model/` を開き、`run_all_records('../../tmp/model-20270110')`（モデルも作り直す）
+3. `uv run python tests/model/records.py collect tmp/model-20270110`
 
-入力を変えたのに記録を作り直していなければ、テストが落ちる。
+入力か、モデルを作るスクリプトを変えたのに、記録を作り直していなければ、テストが落ちる。
 
 ## この比較で言えないこと
 

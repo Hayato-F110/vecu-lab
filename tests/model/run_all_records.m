@@ -6,7 +6,10 @@ arguments
 end
 model = 'smart_unlock_model';
 here = fileparts(mfilename('fullpath'));
-if ~isfile(fullfile(here, [model '.slx'])), build_smart_unlock_model(); end
+% 古いモデルの出力を残さないよう、毎回作り直す。使ったスクリプトも、出力と一緒に残す（records.py が確かめる）
+build_smart_unlock_model();
+copyfile(fullfile(here, 'build_smart_unlock_model.m'), folder);
+copyfile(fullfile(here, 'run_smart_unlock_model.m'), folder);
 load_system(fullfile(here, [model '.slx']));
 closer = onCleanup(@() close_system(model, 0)); %#ok<NASGU>
 set_param(model, 'CovEnable','on', 'CovScope','EntireSystem', 'CovMetricStructuralLevel','MCDC', ...
