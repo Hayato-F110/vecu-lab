@@ -206,7 +206,7 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 
 ## ライセンス
 
-このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）と [FreeRTOS](https://www.freertos.org/)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）。
+このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）と [FreeRTOS](https://www.freertos.org/)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）、CERT C の写しは本文が CC BY 4.0・コードの例が MIT（[docs/reference/cert-c/](docs/reference/cert-c/README.md)）。
 
 ## 素材の出典
 
@@ -215,3 +215,4 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 | 図（[docs/images/](docs/images/)・[docs/diagrams/](docs/diagrams/README.md)）と学習マニュアル | 自作。AUTOSAR のページは、オーナーが作った入門資料の要約 | このリポジトリと同じ |
 | 設定の値・ECU の名前 | 自作（架空） | このリポジトリと同じ |
 | スクラムガイドの写し（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)） | <https://scrumguides.org/> | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| SEI CERT C Coding Standard の写し（[docs/reference/cert-c/](docs/reference/cert-c/README.md)） | Carnegie Mellon University <https://cmu-sei.github.io/secure-coding-standards/> | 本文 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)、コードの例 [MIT](https://opensource.org/license/mit) |
