@@ -177,6 +177,14 @@
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/main-checkout-stale.mjs"
             ],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/leftover-changes.mjs"
+            ],
+            "timeout": 10
           }
         ]
       }
@@ -189,6 +197,14 @@
             "command": "node",
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/main-checkout-stale.mjs"
+            ],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/leftover-changes.mjs"
             ],
             "timeout": 10
           }
