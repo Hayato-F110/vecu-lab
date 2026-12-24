@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from vecugen.model import BSW_MAX_MESSAGES, MAX_IO, OS_MAX_TASKS, load
+from vecugen.model import BSW_MAX_MESSAGES, MAX_IO, MAX_TICK_MS, OS_MAX_TASKS, load
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config/system.yaml"
@@ -79,6 +79,7 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "いない ECU": (lambda c: c["messages"][0].update(receivers=["ecu_z"]), "ECU ecu_z がない"),
     "信号がはみ出す": (lambda c: c["messages"][0]["signals"][0].update(byte=8), "はみ出す"),
     # 周期と数の上限：C の側の配列と時計に、収まらない・合わないもの
+    "tick が長すぎる": (lambda c: c.update(tick_ms=MAX_TICK_MS + 1), "カウンターの保存を待てない"),
     "周期が tick の倍数でない": (
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["runnables"][0].update(period_ms=15),
         "倍数でない",

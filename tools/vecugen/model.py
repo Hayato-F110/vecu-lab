@@ -19,6 +19,9 @@ OS_MAX_TASKS = 8
 MAX_INPUTS = 9
 # io につなぐ口の上限。番号と数が uint8_t に収まる
 MAX_IO = 255
+# OS の基本の周期の上限。bsw/secpdu/SecPdu.c の HOLD_LIMIT_MS（カウンターの保存を待つ上限）の半分。
+# 保存は次の周期で終わるので、待つ上限の中に周期が2つ入らないと、正しいフレームも必ず捨ててしまう
+MAX_TICK_MS = 100
 # bsw/include/Bsw.h の CHALLENGE_LENGTH と同じ値
 CHALLENGE_LENGTH = 8
 # bsw/include/Bsw.h の KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値

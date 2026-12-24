@@ -15,6 +15,9 @@
 #define UPDATE_FRAME (48U)
 #define LIMIT (20U) /* 200 ms */
 #define RESERVE (1024U)
+#ifndef TICK_MS
+#define TICK_MS (10U)
+#endif
 
 enum
 {
@@ -43,7 +46,7 @@ enum
      .timeoutTicks = LIMIT}
 
 const char *const Bsw_EcuName = "test";
-const uint32_t Bsw_TickMs = 10U;
+const uint32_t Bsw_TickMs = TICK_MS;
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("CMD", 0x120U, false, BSW_ROLE_COMMAND, B_CMD),
     MESSAGE("START", 0x121U, false, BSW_ROLE_START, B_CMD),
@@ -428,6 +431,16 @@ static void SWR024_frames_while_saving(void)
     Complete(SPEED, true);
     NextTick();
     AssertStillUnlocks();
+}
+
+/* 設定で許すいちばん長い周期（100 ms）でも、次の周期で保存できたフレームは渡す */
+static void SWR024_saved_by_next_tick_is_delivered(void)
+{
+    ReceiveNew(SPEED, One, NULL);
+    Complete(SPEED, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("S", Delivered);
+    TEST_ASSERT_EQUAL_STRING("", Events);
 }
 
 static void SWR024_late_save_is_not_delivered(void)
@@ -839,6 +852,11 @@ static void SWR014_stops_at_end_of_reservation(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(SWR024_saved_by_next_tick_is_delivered);
+    if (TICK_MS != 10U)
+    {
+        return UNITY_END(); /* ほかのテストは、10 ms の周期で数えた期限を使う */
+    }
     RUN_TEST(SWR024_delivers_once_after_saved);
     RUN_TEST(SWR013_failed_save_is_not_delivered);
     RUN_TEST(SWR013_restart_before_and_after_saved);

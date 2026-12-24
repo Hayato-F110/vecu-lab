@@ -30,6 +30,7 @@ from vecugen.model import (
     KEYM_UPDATE_LENGTH,
     MAX_INPUTS,
     MAX_IO,
+    MAX_TICK_MS,
     OS_MAX_TASKS,
     ConfigError,
     load,
@@ -95,6 +96,19 @@ def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path
     reload(config, tmp_path)
 
 
+def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
+    config["tick_ms"] = MAX_TICK_MS
+    for runnable in (r for e in config["ecus"].values() for s in e["swcs"] for r in s["runnables"]):
+        runnable["period_ms"] = max(runnable["period_ms"], MAX_TICK_MS)
+    assert reload(config, tmp_path)["tick_ms"] == MAX_TICK_MS
+
+
+def test_longest_tick_matches_c_code() -> None:
+    """保存は次の周期で終わる。待つ上限の中に、周期が2つ入らないと、正しいフレームも必ず捨てる。"""
+    code = (ROOT / "bsw/secpdu/SecPdu.c").read_text(encoding="utf-8")
+    assert f"#define HOLD_LIMIT_MS ({2 * MAX_TICK_MS}U)" in code
+
+
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({BSW_MAX_MESSAGES}U)" in header
@@ -124,6 +138,7 @@ def test_limits_match_the_standard() -> None:
         f"使う2つは、中身が {CHALLENGE_LENGTH} バイト",
         f"中身は {KEYM_UPDATE_LENGTH} バイト、返事は {KEYM_STATUS_LENGTH} バイト",
         f"周期（{period['maximum']} ミリ秒まで）",
+        f"OS の基本の周期（1〜{MAX_TICK_MS} ミリ秒）",
         f"Runnable は1つの ECU に合わせて {OS_MAX_TASKS} 個まで",
         f"受ける口は{MAX_INPUTS}つまで",
         f"合わせて{MAX_IO}まで",
