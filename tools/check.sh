@@ -34,6 +34,8 @@ run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
+# Simulink のモデルの出力の記録と、C の出力を比べる（docs/model-comparison.md）
+run model python -m pytest tests/model -p no:cacheprovider
 run integration python -m pytest tests/integration -m "not realtime" -p no:cacheprovider
 # でたらめな入力の短い版（種と件数は固定）。長い版は tools/fuzz.sh long
 # 優先度を下げる（nice）：CPU を取り合って、結合テストを遅らせないため
