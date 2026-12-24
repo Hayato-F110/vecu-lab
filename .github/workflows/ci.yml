@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["fuzz", "2/2"]
+        part: ["1/2", "2/2"]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
