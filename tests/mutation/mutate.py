@@ -37,6 +37,9 @@ MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 GENERATE = "tools/vecugen/generate.py"
 MODEL = "tools/vecugen/model.py"
+RESERVED = "tools/vecugen/reserved.py"
+SCHEMA = "config/schema/system.schema.json"
+NAME_PATTERNS = 5  # スキーマの中の、名前の形の決まりの数
 BSW_CFG = "tools/vecugen/templates/Bsw_Cfg.c.j2"
 CHECK = "tools/check.sh"
 AUDIT = "tools/audit_native.py"
@@ -1038,7 +1041,11 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
 }
 
 # 生成器が悪い C を出す・生成した C の検査を外す。GEN_TESTS が落ちれば OK
-GEN_TESTS = ("tests/ci/test_check_script.py", "tests/gen/test_generated_code.py")
+GEN_TESTS = (
+    "tests/ci/test_check_script.py",
+    "tests/gen/test_generated_code.py",
+    "tests/gen/test_reserved_names.py",
+)
 GEN_MUTANTS: dict[str, Change] = {
     "else を出さない": (
         RTE,
@@ -1071,9 +1078,20 @@ GEN_MUTANTS: dict[str, Change] = {
     ),
     "定数の名前の重なりを断らない": (
         MODEL,
-        '    problems += _duplicates(f"{ecu_name} の C の定数", names.macros(config, ecu_name))\n',
+        '    problems += _duplicates(f"{ecu_name} の C の定数", macros)\n',
         "",
     ),
+    "C の言葉の名前を断らない": (MODEL, "    if name in C_WORDS:\n", "    if name is None:\n"),
+    "BSW の名前を断らない": (MODEL, "    if name in BSW_NAMES:\n", "    if name is None:\n"),
+    "_t を付けた型の名前を見ない": (
+        MODEL,
+        """ or _reserved(f"型 {t['name']}", f"{t['name']}_t")""",
+        "",
+    ),
+    "Runnable の名前を見ない": (MODEL, "    for name in runnables:\n", "    for name in runnables[:0]:\n"),
+    "定数の名前を見ない": (MODEL, "    for name in macros:\n", "    for name in macros[:0]:\n"),
+    "名前の末尾の改行を断らない": (SCHEMA, r"$(?!\\n)", "$", NAME_PATTERNS),
+    "BSW の名前の一覧から1つ落とす": (RESERVED, " Os_RunTick ", " "),
     "C の決まりの検査から、生成した C を外す": (
         CHECK,
         """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name""",
