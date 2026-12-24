@@ -52,6 +52,16 @@ flowchart LR
 | `ecus.*.swcs.ports.max_age_ms` | CAN で受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。Runnable の周期の倍数にする。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |
 | `ecus.*.swcs.ports.mode` | `vehicle_motion` だけ。SWC が車の状態を BSW に知らせる口（SWR-036）。`state` の出力の口に書く。型の値は `UNKNOWN: 0`・`MOVING: 1`・`STOPPED: 2` だけ（BSW の `BSWM_MOTION_*` と同じ）。鍵の更新を受ける ECU に、ちょうど1つ要る | `BswM_SetVehicleMotion` を呼ぶ `Rte_Write_*` |
 
+名前（型・Runnable・口・io・信号など）は、C の名前になる。次の名前は、理由を付けて断る。
+
+| 断る名前 | 例 |
+| --- | --- |
+| C の言葉（予約語、`bool`・`NULL`、標準の型） | Runnable が `int`、型が `uint16`（生成すると `uint16_t` になる） |
+| BSW の名前（`bsw/include/` のヘッダーが決める関数・型・定数） | Runnable が `Os_Start`、型 `E` の値が `OK`（生成すると `E_OK` になる） |
+| 末尾に改行のある名前 | `io: "door_state\n"` |
+
+C の言葉と BSW の名前の一覧は、`tools/vecugen/reserved.py` にある。BSW のヘッダーに名前を足したら、ここにも足す（忘れると、テストが落ちる）。標準ライブラリの関数と定数（`printf`・`UINT8_MAX` など）との重なりは見ない。
+
 口の種類は2つ。`event` は1回読むと消える（解錠の要求）。`state` は最後の値が残る（ドアの開閉）。
 
 ```mermaid

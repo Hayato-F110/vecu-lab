@@ -10,6 +10,7 @@ import yaml
 
 from vecugen import names
 from vecugen.names import Config
+from vecugen.reserved import BSW_NAMES, C_WORDS
 
 # bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
 BSW_MAX_MESSAGES = 8
@@ -77,6 +78,15 @@ def _duplicates(label: str, values: Iterable[Any]) -> list[str]:
     return problems
 
 
+def _reserved(label: str, name: str) -> list[str]:
+    """C に出る名前1つが、C の言葉か BSW の名前と同じなら、理由を付けて返す。"""
+    if name in C_WORDS:
+        return [f"{label} は、C の言葉（予約語・標準の型など）なので使えない"]
+    if name in BSW_NAMES:
+        return [f"{label} は、BSW の名前（bsw/include/）と重なるので使えない"]
+    return []
+
+
 def load(config_path: Path, schema_path: Path) -> Config:
     """設定を読み、確かめて返す。誤りがあれば ConfigError。"""
     try:
@@ -138,6 +148,8 @@ def _check_unique(config: Config) -> list[str]:
 def _check_type(t: Config) -> list[str]:
     """型の値と、数の範囲。"""
     problems = _duplicates(f"型 {t['name']} の値", t["values"].values())
+    # C に出るのは _t を付けた名前。uint16 は C の言葉ではないが、付けると標準の型になる
+    problems += _reserved(f"型 {t['name']}", t["name"]) or _reserved(f"型 {t['name']}", f"{t['name']}_t")
     if "range" in t:
         low, high = t["range"]["min"], t["range"]["max"]
         if low > high:
@@ -204,7 +216,12 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
     ids = (names.port_id(s["name"], p["name"]) for s in swcs for p in s["ports"])
     problems += _duplicates(f"{ecu_name} の口の C の名前", ids)
     # 1つの信号を2つの口につないだときの重なりは、上の「信号のつなぎ先」で見つけている
-    problems += _duplicates(f"{ecu_name} の C の定数", names.macros(config, ecu_name))
+    macros = names.macros(config, ecu_name)
+    problems += _duplicates(f"{ecu_name} の C の定数", macros)
+    for name in runnables:
+        problems += _reserved(f"{ecu_name}：Runnable {name}", name)
+    for name in macros:
+        problems += _reserved(f"{ecu_name}：C の定数 {name}", name)
     # 長さ 0 の配列は、C の決まりにない
     if count == 0:
         problems.append(f"{ecu_name}：送る・受けるメッセージが1つもない")
