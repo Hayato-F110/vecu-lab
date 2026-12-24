@@ -170,7 +170,7 @@ add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
 target_link_libraries(test_nvm PRIVATE pthread)
 target_link_options(test_nvm PRIVATE
-  -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename)
+  -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=sem_wait,--wrap=pthread_join)
 
 foreach(name test_secpdu test_held test_challenge test_keym test_keym_init test_message_limit)
   add_executable(${name} tests/unit/${name}.c

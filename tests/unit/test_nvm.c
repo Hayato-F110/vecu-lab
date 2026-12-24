@@ -2,6 +2,8 @@
  * ファイルを書く関数を差し替え（リンカーの --wrap）、呼ぶ順番と対象を見る・途中で止める・失敗させる */
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -43,6 +45,7 @@ static uint32_t FolderSyncs;
 static bool FolderSyncFails;
 static atomic_uint HeldSaves = 0U; /* 止めておく保存の、欄の先頭の値 */
 static atomic_bool Holding = false;
+static atomic_bool LateWake = false; /* 起こされた裏の処理を、止める合図のあとまで待たせる */
 
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...);
@@ -56,6 +59,10 @@ int __real_close(int file);
 int __wrap_close(int file);
 int __real_rename(const char *from, const char *to);
 int __wrap_rename(const char *from, const char *to);
+int __real_sem_wait(sem_t *semaphore);
+int __wrap_sem_wait(sem_t *semaphore);
+int __real_pthread_join(pthread_t thread, void **result);
+int __wrap_pthread_join(pthread_t thread, void **result);
 
 static bool SameFile(const struct stat *status, const char *path)
 {
@@ -660,6 +667,24 @@ static void SWR013_stop_at_every_step_leaves_old_or_new(void)
 
 /* ---- 裏で進む保存（SWR-024） ---- */
 
+int __wrap_sem_wait(sem_t *semaphore)
+{
+    const int result = __real_sem_wait(semaphore);
+
+    while (atomic_load(&LateWake))
+    {
+        (void)usleep(100U);
+    }
+    return result;
+}
+
+/* NvM_Stop は、止める合図を出してから、裏の処理の終わりを待つ。ここに来たら、合図はもう出ている */
+int __wrap_pthread_join(pthread_t thread, void **result)
+{
+    atomic_store(&LateWake, false);
+    return __real_pthread_join(thread, result);
+}
+
 static NvM_Status WaitFor(uint16_t blockId)
 {
     for (uint32_t i = 0U; (i < 5000U) && (NvM_GetStatus(blockId) == NVM_BUSY); i++)
@@ -695,8 +720,11 @@ static void SWR024_saves_in_background_independently(void)
         NvM_RequestCounter(BLOCK, i, false);
         TEST_ASSERT_EQUAL_INT(NVM_DONE, WaitFor(BLOCK));
     }
+    /* 頼まれた保存を終えてから止まる。
+     * 裏の処理が合図より先に終えると、残して止まる誤りが見えないので、待たせる */
+    atomic_store(&LateWake, true);
     NvM_RequestCounter(BLOCK, 300U, false);
-    NvM_Stop(); /* 頼まれた保存を終えてから止まる */
+    NvM_Stop();
     TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
     TEST_ASSERT_EQUAL_UINT64(300U, Stored());
 }
