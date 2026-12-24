@@ -264,6 +264,7 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
 - ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
+- ② の 23 も、直す前の数。`SecPdu.c` から4つのファイルを分けたので、記録には27ファイルある
 - 標準の文書は ④ に数えるが、[03-coding.md](standard/03-coding.md) と [04-config-and-generator.md](standard/04-config-and-generator.md) は、① の説明が今の動きと合うかを ① の観点6でも見る
 - 生成した C（`build/`）は、検査するが、手では直さない。ビルドのたびに作り直されるため。悪い所があれば、生成器を直す
 - 自分で書いたコードと、外の部品の見分け方は、[07 コードの出どころ](standard/07-code-origin.md) に従う
@@ -319,6 +320,40 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/fuzz/regressions/` の入力1つと `README.md` | ③ | — | ファジングで見つかった入力を残した |
 | `docs/standard/03-coding.md` | ④ | 6・14 | 決まり4つと、今の動きに合わせた説明 |
 | `docs/standard/04-config-and-generator.md` | ④ | 6 | 断る設定と、欄の説明 |
+
+### PR ② のファイル
+
+列の意味は、① の表と同じ。
+
+| ファイル | 直した観点 | 直さなかった理由など |
+| --- | --- | --- |
+| `bsw/bswm/BswM.c` | なし | 線を超えた所がない |
+| `bsw/challenge/Challenge.c` | 11・14 | — |
+| `bsw/crypto/Crypto.c` | 5・11・14 | — |
+| `bsw/csm/Csm.c` | 14 | — |
+| `bsw/include/Bsw.h` | 14 | — |
+| `bsw/include/Std_Types.h` | 16 | 1バイトのビット数と、下の1バイトを残す値に、名前を付けた |
+| `bsw/keym/KeyM.c` | 14・16 | — |
+| `bsw/os/Os.c` | 3・14 | — |
+| `bsw/os/OsOwn.c` | 14 | — |
+| `bsw/os/Os_Port.h` | なし | 線を超えた所がない |
+| `bsw/os_freertos/FreeRTOSConfig.h` | なし | 線を超えた所がない |
+| `bsw/os_freertos/OsFreeRtos.c` | 11・14 | — |
+| `bsw/platform/CanIf.c` | 11・14 | — |
+| `bsw/platform/EcuM.c` | 4・11・14・15・16 | — |
+| `bsw/platform/NvM.c` | 4・7・11・14・16 | — |
+| `bsw/secpdu/SecPdu.c` | 4・11・14・16 | 送る側と、認証の計算へ渡す値を、別のファイルに分けた |
+| `bsw/secpdu/SecPdu_Bind.c` | — | この PR で、`SecPdu.c` から分けた |
+| `bsw/secpdu/SecPdu_Bind.h` | — | この PR で、`SecPdu.c` から分けた |
+| `bsw/secpdu/SecPdu_Parse.c` | 14・16 | — |
+| `bsw/secpdu/SecPdu_Parse.h` | 14 | — |
+| `bsw/secpdu/SecPdu_Tx.c` | — | この PR で、`SecPdu.c` から分けた |
+| `bsw/secpdu/SecPdu_Tx.h` | — | この PR で、`SecPdu.c` から分けた |
+| `ecu_a/main.c` | なし | 入口を呼ぶだけ |
+| `ecu_a/swc/KeyReceiver.c` | 14 | — |
+| `ecu_a/swc/SpeedSender.c` | 11・14 | — |
+| `ecu_b/main.c` | なし | 入口を呼ぶだけ |
+| `ecu_b/swc/SmartUnlock.c` | 4・11・14 | — |
 
 ### PR ① の CERT C の16個（生成した C）
 
