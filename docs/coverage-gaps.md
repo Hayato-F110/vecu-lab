@@ -33,3 +33,22 @@
 | bsw/platform/EcuM.c | EcuM_Run | `else if (Os_Start(Run) != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜2個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
 | bsw/platform/NvM.c | CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
 | bsw/platform/NvM.c | Replace | `if (MakePath(path, variable, kind, id, ".bin") && MakePath(temporary, variable, kind, id, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
+| bsw/platform/EcuM.c | EcuM_Run | `else if ((!Manual) && (NvM_Start() != E_OK))` | 分岐 1/4 | 通らなくてよい | 裏の保存を始められないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
+| bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
+| bsw/platform/NvM.c | FindJob | `if ((found == NULL) && (!Background) && (JobCount < BSW_MAX_MESSAGES))` | 分岐 2/6 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
+| bsw/platform/NvM.c | NvM_ReadCounter | `if ((job != NULL) && MakePath(path, NVM_FOLDER, "counter", blockId, ".bin"))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
+| bsw/platform/NvM.c | WriteSlot | `if (MakePath(path, NVM_FOLDER, "counter", blockId, ".bin"))` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
+| bsw/platform/NvM.c | Work | `if ((sem_wait(&job->wake) == 0) && (atomic_load(&job->status) == NVM_BUSY))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、待つ関数の失敗。裏の処理は合図（シグナル）を受けないので、割り込まれて戻ることはない。戻っても、待ち直すだけ |
+| bsw/platform/NvM.c | Work | `running = (!atomic_load(&Stopping)) \|\| (atomic_load(&job->status) == NVM_BUSY);` | 分岐 1/4 | 通らなくてよい | 保存が終わった直後の短い間に、次の頼みごとと、止める合図が重なったとき。狙って起こせない。起きても、もう1回保存してから止まる |
+| bsw/platform/NvM.c | NvM_RequestCounter | `if ((job != NULL) && (atomic_load(&job->status) != NVM_BUSY))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとがないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
+| bsw/platform/NvM.c | NvM_RequestCounter | `else if (sem_post(&job->wake) != 0)` | 分岐 1/2 | 通らなくてよい | 起こす合図の失敗。合図がたまりすぎたときだけで、保存中は次を頼まないので、たまらない。起きたら「失敗」とし、フレームを渡さない |
+| bsw/platform/NvM.c | NvM_RequestCounter | `atomic_store(&job->status, NVM_FAILED);` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/NvM.c | NvM_GetStatus | `return (job == NULL) ? NVM_FAILED : (NvM_Status)atomic_load(&job->status);` | 分岐 1/2 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
+| bsw/platform/NvM.c | NvM_Start | `bool ok = (sigfillset(&all) == 0) && (pthread_sigmask(SIG_BLOCK, &all, &before) == 0);` | 分岐 2/4 | 通らなくてよい | 決まった値だけを渡すので、失敗しない。起きたら、起動しない |
+| bsw/platform/NvM.c | NvM_Start | `for (uint32_t i = 0U; (i < JobCount) && ok; i++)` | 分岐 1/4 | 通らなくてよい | スレッドを作れなかったあと。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
+| bsw/platform/NvM.c | NvM_Start | `ok = (sem_init(&Jobs[i].wake, 0, 0U) == 0) &&` | 分岐 2/4 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
+| bsw/platform/NvM.c | NvM_Start | `WorkerCount += ok ? 1U : 0U;` | 分岐 1/2 | 通らなくてよい | 同上 |
+| bsw/platform/NvM.c | NvM_Start | `return ((pthread_sigmask(SIG_SETMASK, &before, NULL) == 0) && ok) ? E_OK : E_NOT_OK;` | 分岐 2/4 | 通らなくてよい | 同上 |
+| build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageLost | `void Rte_OnMessageLost(uint8_t messageIndex)` | 行 | 通らなくてよい | `ecu_a` には、SWC へ渡す受信のメッセージがないので、呼ばれない。`ecu_b` の側は `SWR042_lost_message_becomes_unknown` で確かめている |
+| build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageLost | `}` | 行 | 通らなくてよい | 同上 |
