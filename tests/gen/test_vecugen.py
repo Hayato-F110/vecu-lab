@@ -1,6 +1,7 @@
 """生成器のテスト：正しい設定は通り、誤った設定は理由つきで断る。"""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ from vecugen.model import (
     KEYM_UPDATE_LENGTH,
     MAX_INPUTS,
     MAX_IO,
+    MAX_TICK_MS,
     OS_MAX_TASKS,
     ConfigError,
     load,
@@ -95,6 +97,29 @@ def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path
     reload(config, tmp_path)
 
 
+def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
+    """ほかの時間は周期の倍数でなければ断られるので、設定の時間を全部、周期の倍数にそろえる。"""
+    config["tick_ms"] = MAX_TICK_MS
+    for entry in (m for m in config["messages"] if "challenge" in m):
+        entry["challenge"]["timeout_ms"] = 3 * MAX_TICK_MS
+    for swc in (s for ecu in config["ecus"].values() for s in ecu["swcs"]):
+        for runnable in swc["runnables"]:
+            runnable["period_ms"] = MAX_TICK_MS
+        for param in (p for p in swc.get("params", []) if p["name"].endswith("_MS")):
+            param["value"] = 3 * MAX_TICK_MS
+        for entry in (p for p in swc["ports"] if "max_age_ms" in p):
+            entry["max_age_ms"] = 3 * MAX_TICK_MS
+    assert reload(config, tmp_path)["tick_ms"] == MAX_TICK_MS
+
+
+def test_longest_tick_matches_c_code() -> None:
+    """鍵の更新は、2周期待つことがある。待つ上限の中に、周期が3つ入らないと、正しい更新を捨てる。"""
+    code = (ROOT / "bsw/secpdu/SecPdu.c").read_text(encoding="utf-8")
+    limit = re.search(r"#define HOLD_LIMIT_MS \((\d+)U\)", code)
+    assert limit
+    assert int(limit[1]) // 3 == MAX_TICK_MS
+
+
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({BSW_MAX_MESSAGES}U)" in header
@@ -124,6 +149,7 @@ def test_limits_match_the_standard() -> None:
         f"使う2つは、中身が {CHALLENGE_LENGTH} バイト",
         f"中身は {KEYM_UPDATE_LENGTH} バイト、返事は {KEYM_STATUS_LENGTH} バイト",
         f"周期（{period['maximum']} ミリ秒まで）",
+        f"OS の基本の周期（1〜{MAX_TICK_MS} ミリ秒）",
         f"Runnable は1つの ECU に合わせて {OS_MAX_TASKS} 個まで",
         f"受ける口は{MAX_INPUTS}つまで",
         f"合わせて{MAX_IO}まで",

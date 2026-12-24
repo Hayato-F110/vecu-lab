@@ -188,6 +188,7 @@ REJECTED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         lambda c: [add_port(c, f"In{i}", f"in_{i}", direction="in") for i in range(MAX_INPUTS)],
         f"（上限は {MAX_INPUTS} 個）",
     ),
+    "周期が長すぎる": (lambda c: c.update(tick_ms=67), "tick_ms の 67 は長すぎる（66 まで）"),
     "メッセージが1つもない": (add_ecu_without_message, "ecu_c：送る・受けるメッセージが1つもない"),
     "型の値と、io の名前": (
         lambda c: (
