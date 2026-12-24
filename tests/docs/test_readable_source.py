@@ -12,10 +12,12 @@ ROOT = Path(__file__).resolve().parents[2]
 CHECKED = ("config", "tests/gen", "tools/c_rules.py", "tools/check.sh", "tools/vecugen")
 SUFFIXES = {".c", ".h", ".j2", ".json", ".py", ".sh", ".txt", ".yaml"}
 
-# 作業の番号（課題・PR・レビューの指摘）と日付
-TRACE = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|\b20\d\d-[01]\d-[0-3]\d\b")
+# 作業の番号（課題・PR・レビューの指摘）と日付。
+# re.ASCII を付けないと、日本語も文字と数えられ、「ABC-12で直した」のように、すぐ隣に日本語がある番号を見逃す
+DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b", re.ASCII)
+TRACE = re.compile(rf"\b[A-Z][A-Z0-9]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
 # 残すもの：標準でたどれる番号（要求・逸脱・CVE・規則の名前）
-KEPT = re.compile(r"\b(?:SWR|DEV|CVE|AES|UTF|GPL|ISO|SHA|C)-\d+|docs/test-plans/[A-Z]+-\d+\.md")
+KEPT = re.compile(r"\b(?:SWR|DEV|CVE|AES|UTF|GPL|ISO|SHA|C)-\d+|docs/test-plans/[A-Z]+-\d+\.md", re.ASCII)
 # 期限と出典は、日付がないと意味がない
 DATED = re.compile(r"期限|出典|expires")
 
@@ -36,17 +38,16 @@ def has_introduction(name: str, text: str) -> bool:
     return bool(re.match(r'"""\s*[^\s"]|/\*+\s*[^\s*]|//\s*\S|#(?!\w)\s*\S', body))
 
 
+def is_trace(line: str) -> bool:
+    rest = KEPT.sub("", line)
+    if DATED.search(line):
+        rest = DATE.sub("", rest)
+    return TRACE.search(rest) is not None
+
+
 def traces(text: str) -> list[str]:
     """番号・日付が残っている行を「行：文」で返す。"""
-    return [
-        f"{number}：{line.strip()}"
-        for number, line in enumerate(text.splitlines(), 1)
-        if TRACE.search(
-            re.sub(r"\b20\d\d-\d\d-\d\d\b", "", KEPT.sub("", line))
-            if DATED.search(line)
-            else KEPT.sub("", line)
-        )
-    ]
+    return [f"{number}：{line.strip()}" for number, line in enumerate(text.splitlines(), 1) if is_trace(line)]
 
 
 def test_sources_are_found() -> None:
@@ -97,6 +98,9 @@ def test_introduction_is_accepted(name: str, text: str) -> None:
         "# ABC-12 で直した",
         "/* PR #7 の指摘 */",
         "# 指摘 3 の直し",
+        "# ABC-12で直した",
+        "# 前はABC-12の形",
+        "# 2020-01-31に変えた",
         "# 2020-01-31 に変えた",
         "# 期限 2020-01-31（ABC-12）",
     ],
@@ -113,6 +117,8 @@ def test_work_history_is_found(line: str) -> None:
         "# 出典：公式の一覧（2020-01-31）",
         'expires = "2020-01-31"',
         "# AES-128 の鍵",
+        "# 鍵はAES-128で作る",
+        "# 出典は2020-01-31に確かめた",
     ],
 )
 def test_lasting_references_are_kept(line: str) -> None:
