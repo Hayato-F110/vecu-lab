@@ -13,7 +13,11 @@ uint32_t Os_GetTick(void)
 
 void Os_AdvanceTick(void)
 {
-    Tick++; /* 一周して 0 に戻ってよい。使う側は、差だけを見る */
+    /* 一周して 0 に戻る（10 ms の周期で約497日）。経過を見る側は、差で見て、一周より長く残る値を片付ける
+     * （例外は、保存を待つフレーム。docs/standard/06-safety-and-security.md の「残るリスク」）。
+     * Os_RunTick の周期の判定は、一周する所で1回だけ、間隔が短くなることがある（1周期より短くなるだけ）。
+     * 早く動くだけで、止まらず、続きもしないので、周期を数える変数を増やさずに受け入れる */
+    Tick++;
 }
 
 void Os_RunTick(void)

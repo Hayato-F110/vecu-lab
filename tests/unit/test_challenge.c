@@ -371,6 +371,31 @@ static void SWR021_expires_exactly_at_timeout(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
 }
 
+/* 受信は、期限の切れた問いを片付ける処理より先。片付ける前に届いても断る */
+static void SWR021_expired_is_rejected_before_cleanup(void)
+{
+    uint8_t challenge[LENGTH];
+
+    RequestChallenge(challenge);
+    Tick += TIMEOUT;
+    Command(challenge);
+    AssertRejected("CHALLENGE_MISSING");
+    AssertStillUnlocks();
+}
+
+/* 止めておいた要求を、時計が一周するまで待ってから流す */
+static void SWR021_expired_never_revives(void)
+{
+    uint8_t challenge[LENGTH];
+
+    RequestChallenge(challenge);
+    Advance(TIMEOUT);
+    Tick -= TIMEOUT; /* 時計が丸一周して（10 ms の周期で約497日）、問いを出した時刻と同じ値になった */
+    Command(challenge);
+    AssertRejected("CHALLENGE_MISSING");
+    AssertStillUnlocks();
+}
+
 static void SWR021_expired_keeps_counter(void)
 {
     uint8_t challenge[LENGTH];
@@ -549,6 +574,8 @@ int main(void)
     RUN_TEST(SWR020_transmit_failure);
     RUN_TEST(SWR020_undefined_start_keeps_challenge);
     RUN_TEST(SWR021_expires_exactly_at_timeout);
+    RUN_TEST(SWR021_expired_is_rejected_before_cleanup);
+    RUN_TEST(SWR021_expired_never_revives);
     RUN_TEST(SWR021_expired_keeps_counter);
     RUN_TEST(SWR021_challenge_is_used_once);
     RUN_TEST(SWR021_invalid_value_uses_up);
