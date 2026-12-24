@@ -14,17 +14,20 @@
 #include <sys/types.h>
 
 #include "SecPdu_Parse.h"
-#include "nvm_inline.h"
+#include "fuzz_swc.h"
 
-#define MAX_OPS (48U) /* CanIf が1周期に読む上限（64）より小さくする */
-#define MAX_ITEMS (16U)
+#define MAX_OPS (48U)   /* CanIf が1周期に読む上限（64）より小さくする */
+#define MAX_ITEMS (32U) /* 周期の始めに、待っていた分がまとめて渡ることがある */
 #define MAX_NONCES (128U)
 #define SLOTS (8U)
 #define RERUN_EVERY (16U)
 #define FAKE_SOCKET (1000)
 #define COUNTER_RESERVE (1024U)
 #define INTERFACE "fuzz0"
-#define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。仕様（02）から書く */
+#define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。ここから下は、仕様（02）から書く */
+#define MOVING_SPEED (5U)       /* km/h。これ以上は走行中（SWR-043） */
+#define HOLD_CYCLES (20U)       /* 200 ms。これ以上待った分は渡さない（SWR-024） */
+#define SPEED_CYCLES (50U)      /* 500 ms。渡した車速を使ってよい時間（SWR-042） */
 
 /* ---- 本物から差し替えて呼ばれるもの（CMakeLists.txt で名前を替える） ---- */
 int Fuzz_Socket(int domain, int type, int protocol);
@@ -51,9 +54,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 typedef enum
 {
     ITEM_EVENT,   /* Dem_Report */
-    ITEM_COUNTER, /* カウンターの保存 */
+    ITEM_COUNTER, /* カウンターの保存の頼み。length は、両方の欄に書くなら 1 */
     ITEM_KEY,     /* 鍵の保存 */
     ITEM_RTE,     /* SWC への受け渡し */
+    ITEM_LOST,    /* SWC の値を「分からない」にする */
     ITEM_TX       /* 送信 */
 } ItemKind;
 
@@ -149,7 +153,6 @@ enum
 static uint32_t Tick;
 static uint32_t StartTick;
 static uint32_t RandomCalls;
-static uint8_t LastRandom[CHALLENGE_LENGTH];
 static bool FailCounter, FailKey, FailRandom, FailTx;
 
 static bool HasStored[BSW_MAX_MESSAGES];
@@ -159,6 +162,21 @@ static uint8_t UpdateKey[CSM_KEY_LENGTH];
 static uint8_t SpeedKey[CSM_KEY_LENGTH];
 static uint8_t PeerKey[CSM_KEY_LENGTH];
 
+/* 頼まれた保存。left 周期のあとに終わる */
+typedef struct
+{
+    NvM_Status status;
+    uint64_t value;
+    uint32_t left;
+    bool fails;
+    bool own; /* 届いたフレーム自身の番号（捨てたフレームの番号の保存ではない） */
+} Save;
+static Save Saves[BSW_MAX_MESSAGES];
+static uint32_t SaveDelay[BSW_MAX_MESSAGES]; /* 次に頼まれる保存が、終わるまでの周期 */
+static bool SaveFails[BSW_MAX_MESSAGES];
+static uint8_t LateFailure; /* 次の周期の始めに渡すときの、失敗の種類 */
+static bool InFlight;       /* 届いたフレームを、本物が処理している */
+
 /* 起動のときに、設定から決まる番号 */
 static uint8_t Commands[BSW_MAX_MESSAGES]; /* 問いを使う要求（解錠・車速）の番号 */
 static uint8_t CommandCount;
@@ -166,7 +184,9 @@ static uint8_t UpdateIndex;
 static uint8_t UnlockKeyId;
 static uint8_t UpdateKeyId;
 static uint8_t SpeedKeyId;
+static uint8_t SpeedIndex;
 static bool IsSender; /* ecu_a：要求の送り手 */
+static bool UseSwc;   /* ecu_b：代役の SWC が、届いた車速から車の状態を決める */
 
 /* ---- 模型の状態 ---- */
 /* 開始の合図・問い・要求の組。要求の番号ごとに1つで、ほかの組に影響しない */
@@ -179,6 +199,7 @@ typedef struct
     uint8_t previousValue[CHALLENGE_LENGTH];
     /* 送り手：待っている操作 */
     bool waiting;
+    bool arrived; /* 問いは時間内に届いた。保存を待っている */
     uint32_t waitingTick;
     uint8_t waitingPayload[BSW_MAX_PAYLOAD];
 } Exchange;
@@ -192,8 +213,12 @@ static struct
     uint8_t unlockKey[CSM_KEY_LENGTH];
     uint8_t previousKey[CSM_KEY_LENGTH];
     uint32_t keyChanges;
-    uint8_t motion; /* SWC が最後に知らせた車の状態 */
+    uint32_t randomCalls; /* 1周期に2つの問いを作ることがあるので、模型も順番に数える */
+    uint8_t motion;       /* SWC が最後に知らせた車の状態 */
     Exchange exchange[BSW_MAX_MESSAGES];
+    /* 待ってから SWC へ渡す順番が来た、最後の周期。その周期には、鍵の更新を渡さない（SWR-036） */
+    bool hasWaited;
+    uint32_t waitedTick;
     /* CAN の口 */
     bool open;
     bool readFailed;
@@ -248,6 +273,18 @@ static Sight Sights[] = {
     {"COMMAND_SENT", true, false, 0U},
     {"SPEED_SENT", true, false, 0U},
     {"BOTH_WAITING", true, false, 0U},
+    /* 保存を待つ道（DTE-48） */
+    {"NVM_BUSY", true, true, 0U},
+    {"NVM_LATE", true, true, 0U},
+    {"KEY_REPLACED", true, true, 0U},
+    {"DELIVERED_AFTER_WAIT", true, true, 0U},
+    {"DROPPED_COUNTER_SAVED", true, true, 0U},
+    {"SAVE_SURVIVED_RESTART", true, true, 0U},
+    {"SAVE_VANISHED_AT_RESTART", true, true, 0U},
+    {"SPEED_LOST", false, true, 0U},
+    {"UPDATE_WAITED_FOR_SPEED", false, true, 0U},
+    {"UNLOCKED", false, true, 0U},
+    {"UNLOCK_DENIED", false, true, 0U},
 };
 #define SIGHT_COUNT (sizeof(Sights) / sizeof(Sights[0]))
 
@@ -289,7 +326,7 @@ static void PrintSummary(void)
 
 static void PrintList(const char *title, const ItemList *list)
 {
-    static const char *const Names[] = {"event", "counter", "key", "rte", "tx"};
+    static const char *const Names[] = {"event", "counter", "key", "rte", "lost", "tx"};
 
     (void)fprintf(stderr, "  %s:\n", title);
     for (uint32_t i = 0U; (i < list->count) && (i < MAX_ITEMS); i++)
@@ -493,6 +530,7 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 
     item->id = blockId;
     item->value = value;
+    item->length = 1U;
     item->ok = (!FailCounter) && (index < BSW_MAX_MESSAGES);
     if (index < BSW_MAX_MESSAGES)
     {
@@ -504,6 +542,103 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
         HasStored[index] = true;
     }
     return item->ok ? E_OK : E_NOT_OK;
+}
+
+/* F-8 の見張りが使う、届いた事実。模型の列とは別に持つ */
+typedef struct
+{
+    uint64_t counter;
+    uint32_t order; /* 届いた順 */
+    uint32_t tick;
+    uint8_t value;
+    bool failed; /* 自分の番号の保存に失敗した */
+} Fact;
+
+typedef struct
+{
+    Fact items[MAX_OPS + 1U];
+    uint32_t count;
+} FactList;
+static FactList Speeds;
+static FactList Unlocks;
+static FactList Updates;
+static uint32_t ArrivalOrder;
+static uint64_t LastUnlock; /* SWC に渡った、最後の解錠の要求の番号 */
+static uint64_t LastSpeed;  /* SWC に渡った、最後の車速の番号 */
+
+static void Settle(uint8_t index)
+{
+    Save *const save = &Saves[index];
+
+    save->status = save->fails ? NVM_FAILED : NVM_DONE;
+    if (!save->fails)
+    {
+        Stored[index] = save->value;
+        HasStored[index] = true;
+    }
+    else if (save->own && IsSpeed(index))
+    {
+        for (uint32_t i = 0U; i < Speeds.count; i++)
+        {
+            Speeds.items[i].failed = Speeds.items[i].failed || (Speeds.items[i].counter == save->value);
+        }
+    }
+    else
+    {
+        /* 失敗した。前の値が残る */
+    }
+}
+
+void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
+{
+    const uint8_t index = IndexOfDataId(blockId);
+    Item *const item = Add(&Actual, ITEM_COUNTER);
+
+    item->id = blockId;
+    item->value = value;
+    item->length = both ? 1U : 0U;
+    if (index < BSW_MAX_MESSAGES)
+    {
+        Save *const save = &Saves[index];
+
+        item->stored = Stored[index];
+        item->ok = (save->status != NVM_BUSY); /* 途中の保存に重ねて頼むと、本物は受けない */
+        if (item->ok)
+        {
+            save->status = NVM_BUSY;
+            save->value = value;
+            save->left = SaveDelay[index];
+            save->fails = SaveFails[index] || FailCounter;
+            save->own = InFlight;
+            if (save->left == 0U)
+            {
+                Settle(index);
+            }
+        }
+    }
+}
+
+NvM_Status NvM_GetStatus(uint16_t blockId)
+{
+    const uint8_t index = IndexOfDataId(blockId);
+
+    return (index < BSW_MAX_MESSAGES) ? Saves[index].status : NVM_FAILED;
+}
+
+/* 周期の始め：時間がたった保存を終わらせる */
+static void AdvanceSaves(void)
+{
+    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    {
+        if (Saves[i].status == NVM_BUSY)
+        {
+            Saves[i].left--;
+            if (Saves[i].left == 0U)
+            {
+                Settle(i);
+            }
+        }
+    }
 }
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
@@ -553,8 +688,7 @@ Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
     if ((!FailRandom) && (length == CHALLENGE_LENGTH))
     {
         RandomCalls++; /* 呼ぶたびに違う値 */
-        Derive(LastRandom, CHALLENGE_LENGTH, KIND_RANDOM, RandomCalls);
-        (void)memcpy(output, LastRandom, CHALLENGE_LENGTH);
+        Derive(output, CHALLENGE_LENGTH, KIND_RANDOM, RandomCalls);
         result = E_OK;
     }
     return result;
@@ -581,7 +715,23 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
     item->length = Bsw_Messages[messageIndex].payloadLength;
     item->stored = Stored[messageIndex];
     (void)memcpy(item->data, payload, item->length);
+    if ((!IsSpeed(messageIndex)) && (payload[0] == 1U))
+    {
+        LastUnlock = Stored[messageIndex];
+    }
+    if (IsSpeed(messageIndex))
+    {
+        LastSpeed = Stored[messageIndex];
+    }
     return Real_Rte_OnMessage(messageIndex, payload);
+}
+
+void Rte_OnMessageLost(uint8_t messageIndex)
+{
+    Item *const item = Add(&Actual, ITEM_LOST);
+
+    item->id = messageIndex;
+    Real_Rte_OnMessageLost(messageIndex);
 }
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
@@ -617,13 +767,14 @@ static void ExpectEvent(const char *event, const char *source)
     Saw(event);
 }
 
-/* 失敗したときの記録は、頼んだ側ごとに違うので、ここでは並べない */
+/* 起動のとき（その場で終わる保存）。失敗したときの記録は、頼んだ側ごとに違うので、ここでは並べない */
 static bool ExpectStore(uint8_t index, uint64_t value)
 {
     Item *const item = Add(&Expected, ITEM_COUNTER);
 
     item->id = Bsw_Messages[index].dataId;
     item->value = value;
+    item->length = 1U;
     item->ok = !FailCounter;
     if (item->ok)
     {
@@ -727,7 +878,9 @@ typedef struct
     struct canfd_frame frame;
     ssize_t size;
     Origin origin;
-    bool wasValid; /* 取っておいたときに流していれば、通っていた */
+    uint8_t failure;  /* 処理する間に起こす失敗の種類 */
+    bool wasValid;    /* 取っておいたときに流していれば、通っていた */
+    bool choseOldKey; /* わざと、前の解錠用の鍵で作った（作ったあとで鍵が替わったものは数えない） */
 } Incoming;
 
 typedef struct
@@ -737,6 +890,44 @@ typedef struct
     uint64_t counter;
     uint8_t payload[BSW_MAX_PAYLOAD];
 } Judgement;
+
+/* 認証に通り、番号の保存を待っているフレーム。届いた順に並べる（SWR-024） */
+typedef struct
+{
+    Judgement judged;
+    uint64_t highest; /* 待つ間に捨てたフレームも含めた、いちばん大きい番号 */
+    uint32_t tick;    /* 届いた周期 */
+    uint32_t left;    /* 保存が終わるまでの周期 */
+    uint8_t motion;   /* 届いた時点の、車の状態 */
+    bool fails;
+    bool dropped; /* 捨てたフレームの番号だけを保存している */
+    bool keyReplaced;
+    bool busyReported;
+} Pending;
+static Pending Queue[BSW_MAX_MESSAGES];
+static uint32_t QueueCount;
+
+static Pending *FindPending(uint8_t index)
+{
+    Pending *found = NULL;
+
+    for (uint32_t i = 0U; i < QueueCount; i++)
+    {
+        if (Queue[i].judged.index == index)
+        {
+            found = &Queue[i];
+        }
+    }
+    return found;
+}
+
+/* 新しいフレームは、これより大きい番号でなければならない（SWR-012） */
+static uint64_t LastCounter(uint8_t index)
+{
+    const Pending *const pending = FindPending(index);
+
+    return (pending != NULL) ? pending->highest : Model.counter[index];
+}
 
 static Judgement Judge(const Incoming *incoming)
 {
@@ -757,7 +948,7 @@ static Judgement Judge(const Incoming *incoming)
         {
             judged.verdict = REJECT_LENGTH;
         }
-        else if (judged.counter <= Model.counter[judged.index])
+        else if (judged.counter <= LastCounter(judged.index))
         {
             judged.verdict = REJECT_FRESHNESS;
         }
@@ -786,8 +977,11 @@ static bool IsUpdateValid(const uint8_t *payload)
            (memcmp(&payload[8], SpeedKey, CSM_KEY_LENGTH) != 0);
 }
 
-static void ExpectDelivery(const Judgement *judged)
+static void ExpectDelivery(const Pending *pending)
 {
+    const Judgement *const judged = &pending->judged;
+    /* 届いた時点と渡す時点の、両方とも停車中でなければ断る（SWR-036） */
+    const uint8_t motion = (pending->motion == BSWM_MOTION_STOPPED) ? Model.motion : pending->motion;
     const Bsw_MessageConfig *const message = &Bsw_Messages[judged->index];
     const uint8_t command = CommandOf(judged->index);
     Exchange *const exchange = &Model.exchange[command % BSW_MAX_MESSAGES];
@@ -799,14 +993,21 @@ static void ExpectDelivery(const Judgement *judged)
         if (valid)
         {
             exchange->issued = false;
+            uint8_t value[CHALLENGE_LENGTH] = {0};
+
+            if (!FailRandom)
+            {
+                Model.randomCalls++;
+                Derive(value, CHALLENGE_LENGTH, KIND_RANDOM, Model.randomCalls);
+            }
             if (FailRandom)
             {
                 ExpectEvent("RANDOM_FAILED", Bsw_Messages[message->challengeIndex].name);
             }
-            else if (ExpectSend(message->challengeIndex, LastRandom, NULL))
+            else if (ExpectSend(message->challengeIndex, value, NULL))
             {
                 (void)memcpy(exchange->previousValue, exchange->issuedValue, CHALLENGE_LENGTH);
-                (void)memcpy(exchange->issuedValue, LastRandom, CHALLENGE_LENGTH);
+                (void)memcpy(exchange->issuedValue, value, CHALLENGE_LENGTH);
                 exchange->issuedTick = Tick;
                 exchange->issued = true;
                 Saw("CHALLENGE_SENT");
@@ -820,9 +1021,10 @@ static void ExpectDelivery(const Judgement *judged)
     }
     else if (message->role == BSW_ROLE_CHALLENGE)
     {
-        if (IsWaiting(command))
+        if (exchange->waiting && exchange->arrived)
         {
             exchange->waiting = false;
+            exchange->arrived = false;
             if (ExpectSend(command, exchange->waitingPayload, judged->payload))
             {
                 Saw(IsSpeed(command) ? "SPEED_SENT" : "COMMAND_SENT");
@@ -836,11 +1038,11 @@ static void ExpectDelivery(const Judgement *judged)
     else if (message->role == BSW_ROLE_KEY_UPDATE)
     {
         valid = IsUpdateValid(judged->payload);
-        if (valid && (Model.motion == BSWM_MOTION_MOVING))
+        if (valid && (motion == BSWM_MOTION_MOVING))
         {
             ExpectEvent("KEY_UPDATE_DENIED_MOVING", message->name);
         }
-        else if (valid && (Model.motion != BSWM_MOTION_STOPPED))
+        else if (valid && (motion != BSWM_MOTION_STOPPED))
         {
             ExpectEvent("KEY_UPDATE_DENIED_SPEED_UNKNOWN", message->name);
         }
@@ -868,6 +1070,13 @@ static void ExpectDelivery(const Judgement *judged)
                     /* 前の鍵のときの問いと待ちは捨てる。車速の組も、いっしょに捨てる */
                     Model.exchange[Commands[i]].issued = false;
                     Model.exchange[Commands[i]].waiting = false;
+                    Model.exchange[Commands[i]].arrived = false;
+                }
+                for (uint32_t i = 0U; i < QueueCount; i++)
+                {
+                    /* 前の鍵で守ったフレームは渡さない（SWR-033） */
+                    Queue[i].keyReplaced =
+                        Queue[i].keyReplaced || (Bsw_Messages[Queue[i].judged.index].keyId == UnlockKeyId);
                 }
                 ExpectEvent("KEY_UPDATED", message->name);
                 PutNumber(status, judged->counter, KEYM_STATUS_LENGTH);
@@ -906,6 +1115,144 @@ static void ExpectDelivery(const Judgement *judged)
     }
 }
 
+static bool IsForSwc(uint8_t index)
+{
+    const Bsw_MessageRole role = Bsw_Messages[index].role;
+
+    return (role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND);
+}
+
+static void SettlePending(const Pending *pending)
+{
+    if (!pending->fails)
+    {
+        Model.stored[pending->judged.index] = pending->judged.counter;
+        Model.exists[pending->judged.index] = true;
+    }
+}
+
+/* 番号の保存を頼み、列の最後に並べる */
+static void ExpectHold(const Judgement *judged, bool dropped)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[judged->index];
+    Pending *const pending = &Queue[QueueCount];
+    Item *const item = Add(&Expected, ITEM_COUNTER);
+
+    QueueCount++;
+    (void)memset(pending, 0, sizeof(*pending));
+    pending->judged = *judged;
+    pending->highest = judged->counter;
+    pending->tick = Tick;
+    pending->left = SaveDelay[judged->index];
+    pending->fails = SaveFails[judged->index] || FailCounter;
+    pending->motion = Model.motion;
+    pending->dropped = dropped;
+    item->id = message->dataId;
+    item->value = judged->counter;
+    item->length = (message->role == BSW_ROLE_KEY_UPDATE) ? 1U : 0U; /* SWR-013 */
+    if (pending->left == 0U)
+    {
+        SettlePending(pending);
+    }
+}
+
+static void ExpectDiscard(uint8_t index, const char *reason)
+{
+    ExpectEvent(reason, Bsw_Messages[index].name);
+    if (Bsw_Messages[index].role == BSW_ROLE_CHALLENGE)
+    {
+        Model.exchange[CommandOf(index)].arrived = false; /* 待ち時間が過ぎたら、時間切れになる */
+    }
+}
+
+/* 列の先頭の保存が終わった */
+static void ExpectFinish(const Pending *pending)
+{
+    const uint8_t index = pending->judged.index;
+    const bool newer = pending->highest > pending->judged.counter;
+    bool lost = newer; /* 新しい値があったのに、渡せなかった */
+
+    if (pending->fails)
+    {
+        ExpectDiscard(index, "NVM_WRITE_FAILED");
+        if (pending->dropped)
+        {
+            Model.counter[index] = pending->judged.counter; /* 動いている間は断る */
+        }
+    }
+    else
+    {
+        Model.counter[index] = pending->judged.counter;
+        if (pending->dropped)
+        {
+            Saw("DROPPED_COUNTER_SAVED");
+        }
+        else if (pending->keyReplaced)
+        {
+            ExpectDiscard(index, "KEY_REPLACED");
+        }
+        else if ((Tick - pending->tick) >= HOLD_CYCLES)
+        {
+            ExpectDiscard(index, "NVM_LATE");
+            lost = true;
+        }
+        else
+        {
+            if (pending->tick != Tick)
+            {
+                Saw("DELIVERED_AFTER_WAIT");
+            }
+            ExpectDelivery(pending);
+        }
+    }
+    if (lost && IsForSwc(index))
+    {
+        Item *const item = Add(&Expected, ITEM_LOST);
+
+        item->id = index;
+        if (IsSpeed(index))
+        {
+            Saw("SPEED_LOST");
+        }
+    }
+    if (newer)
+    {
+        Judgement number = {.verdict = ACCEPT, .index = index, .counter = pending->highest};
+
+        ExpectHold(&number, true);
+    }
+}
+
+/* 保存が終わった分を、届いた順に片付ける。先頭が終わっていなければ、後ろも待つ */
+static void ExpectDrain(void)
+{
+    bool ready = true;
+
+    while ((QueueCount > 0U) && ready)
+    {
+        const Pending first = Queue[0];
+        const bool isUpdate = (Bsw_Messages[first.judged.index].role == BSW_ROLE_KEY_UPDATE);
+
+        ready = (first.left == 0U);
+        if (ready && isUpdate && Model.hasWaited && (Model.waitedTick == Tick))
+        {
+            ready = false;
+            Saw("UPDATE_WAITED_FOR_SPEED");
+        }
+        if (ready)
+        {
+            QueueCount--;
+            (void)memmove(&Queue[0], &Queue[1], QueueCount * sizeof(Queue[0]));
+            ExpectFinish(&first);
+            if (IsForSwc(first.judged.index) && (first.tick != Tick))
+            {
+                Model.hasWaited = true;
+                Model.waitedTick = Tick;
+            }
+        }
+    }
+}
+
 static struct canfd_frame Accepted[SLOTS];
 static uint32_t AcceptedCount;
 
@@ -919,6 +1266,34 @@ static bool IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
 
     return (message->keyId == UnlockKeyId) && (Model.keyChanges > 0U) &&
            Unseal(index, Model.previousKey, challenge, frame, payload);
+}
+
+/* 認証に通ったフレームが届いた。前の分の保存を待っていれば、番号だけを覚えて捨てる */
+static void ExpectArrival(const Judgement *judged)
+{
+    const Bsw_MessageConfig *const message = &Bsw_Messages[judged->index];
+    Pending *const pending = FindPending(judged->index);
+
+    if (pending != NULL)
+    {
+        if (!pending->busyReported)
+        {
+            ExpectEvent("NVM_BUSY", message->name);
+        }
+        pending->busyReported = true;
+        pending->highest = judged->counter;
+    }
+    else
+    {
+        if (message->role == BSW_ROLE_CHALLENGE)
+        {
+            const uint8_t command = CommandOf(judged->index);
+
+            Model.exchange[command].arrived = IsWaiting(command); /* 時間は、届いた時点で見る（SWR-022） */
+        }
+        ExpectHold(judged, false);
+        ExpectDrain();
+    }
 }
 
 static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
@@ -940,7 +1315,7 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
                 break;
             case REJECT_AUTH:
                 ExpectEvent("AUTH_FAILED", message->name);
-                if ((incoming->origin == FROM_INPUT) && IsOnlyKeyOld(judged->index, incoming->frame.data))
+                if (incoming->choseOldKey && IsOnlyKeyOld(judged->index, incoming->frame.data))
                 {
                     Saw("OLD_KEY_REJECTED");
                 }
@@ -950,21 +1325,13 @@ static void ExpectFrame(const Incoming *incoming, const Judgement *judged)
                 {
                     Model.exchange[judged->index].issued = false; /* 認証に通った要求1回で使い終わる */
                 }
-                if (ExpectStore(judged->index, judged->counter))
+                Accepted[AcceptedCount % SLOTS] = incoming->frame;
+                AcceptedCount++;
+                if ((message->keyId == UnlockKeyId) && (Model.keyChanges > 0U))
                 {
-                    Model.counter[judged->index] = judged->counter;
-                    Accepted[AcceptedCount % SLOTS] = incoming->frame;
-                    AcceptedCount++;
-                    if ((message->keyId == UnlockKeyId) && (Model.keyChanges > 0U))
-                    {
-                        Saw("NEW_KEY_ACCEPTED");
-                    }
-                    ExpectDelivery(judged);
+                    Saw("NEW_KEY_ACCEPTED");
                 }
-                else
-                {
-                    ExpectEvent("NVM_WRITE_FAILED", message->name);
-                }
+                ExpectArrival(judged);
                 break;
             case REJECT_SILENT:
             default:
@@ -1027,17 +1394,115 @@ static void CheckSentCounters(void)
     }
 }
 
+/* ---- F-8：届いた事実だけから見る。模型の列・渡す順番は使わない ---- */
+static void AddFact(FactList *list, const Judgement *judged, bool failed)
+{
+    if (list->count < (sizeof(list->items) / sizeof(list->items[0])))
+    {
+        list->items[list->count] = (Fact){.counter = judged->counter,
+                                          .order = ArrivalOrder,
+                                          .tick = Tick,
+                                          .value = judged->payload[0],
+                                          .failed = failed};
+        list->count++;
+    }
+}
+
+static void RecordArrival(const Judgement *judged)
+{
+    if (judged->verdict == ACCEPT)
+    {
+        const Save *const save = &Saves[judged->index];
+
+        ArrivalOrder++;
+        if (IsSpeed(judged->index))
+        {
+            AddFact(&Speeds, judged,
+                    save->own && (save->value == judged->counter) && (save->status == NVM_FAILED));
+        }
+        else if (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND)
+        {
+            AddFact(&Unlocks, judged, false);
+        }
+        else if (judged->index == UpdateIndex)
+        {
+            AddFact(&Updates, judged, false);
+        }
+        else
+        {
+            /* 車速・解錠・鍵の更新のほかは見ない */
+        }
+    }
+}
+
+/* 番号が counter の要求（なければ、最後に届いた要求）より先に届いた、最新の車速が停車中か。
+ * 鍵の更新では、この周期に届いた車速を数えない（SWR-036）。
+ * 解錠では、あとに届いて、もう SWC に渡った車速も数える（同じ周期なら新しい車速で決める。SWR-043） */
+static bool WasStoppedBefore(const FactList *targets, uint64_t counter)
+{
+    const bool isUpdate = (targets == &Updates);
+    const Fact *latest = NULL;
+    uint32_t order = ArrivalOrder;
+
+    for (uint32_t i = 0U; i < targets->count; i++)
+    {
+        if (targets->items[i].counter == counter)
+        {
+            order = targets->items[i].order;
+        }
+    }
+    for (uint32_t i = 0U; i < Speeds.count; i++)
+    {
+        const Fact *const speed = &Speeds.items[i];
+        const bool counted = isUpdate ? ((speed->order < order) && (speed->tick != Tick))
+                                      : ((speed->order < order) || (speed->counter <= LastSpeed));
+
+        /* 保存に失敗した車速では、値を変えない（SWR-042） */
+        if (counted && !speed->failed)
+        {
+            latest = speed;
+        }
+    }
+    return (latest != NULL) && (latest->value < MOVING_SPEED) &&
+           ((Tick - latest->tick) < (HOLD_CYCLES + SPEED_CYCLES));
+}
+
+/* 本物が渡してよいフレーム：保存待ちの列にあるか、いま届いて認証に通ったもの。なければ NULL */
+static const Pending *FindDeliverable(const Judgement *judged, uint8_t index)
+{
+    static Pending arriving;
+    const Pending *found = FindPending(index);
+
+    if ((found == NULL) && (judged != NULL) && (judged->verdict == ACCEPT) && (judged->index == index))
+    {
+        arriving = (Pending){.judged = *judged, .motion = Model.motion};
+        found = &arriving;
+    }
+    return ((found != NULL) && !found->dropped) ? found : NULL;
+}
+
+/* 待っている操作への問いか。届いた時点で決めたものは、保存を待つ間も使える */
+static bool IsAnswerable(uint8_t command, const Pending *challenge)
+{
+    return (challenge != NULL) && ((FindPending(challenge->judged.index) != NULL)
+                                       ? (Model.exchange[command].waiting && Model.exchange[command].arrived)
+                                       : IsWaiting(command));
+}
+
 /* 模型を進める前に見る決まり。judged がなければ、フレーム以外の操作 */
 static void CheckBefore(const Judgement *judged)
 {
     const bool accepted = (judged != NULL) && (judged->verdict == ACCEPT);
-    const Bsw_MessageRole role = accepted ? Bsw_Messages[judged->index].role : BSW_ROLE_PLAIN;
+    const Pending *const update = FindDeliverable(judged, UpdateIndex);
+    /* FindDeliverable は同じ置き場を使い回すので、更新の中身は写しておく */
+    const Pending updateCopy = (update != NULL) ? *update : (Pending){0};
     bool keyStored = false;
 
     /* F-4 を先に見る。問いのない要求が届くと F-2 も破れるので、あとに見ると F-2 とだけ出る */
     for (uint32_t i = 0U; (i < Actual.count) && (i < MAX_ITEMS); i++)
     {
-        if ((Actual.items[i].kind == ITEM_RTE) && !IsIssued((uint8_t)Actual.items[i].id))
+        if ((Actual.items[i].kind == ITEM_RTE) && !IsIssued((uint8_t)Actual.items[i].id) &&
+            (FindPending((uint8_t)Actual.items[i].id) == NULL))
         {
             Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
         }
@@ -1054,22 +1519,37 @@ static void CheckBefore(const Judgement *judged)
         {
             Violation("F-3", "保存するカウンターが減った");
         }
-        if (((item->kind == ITEM_RTE) || (item->kind == ITEM_KEY)) && accepted &&
-            (item->stored != judged->counter))
+        if ((item->kind == ITEM_RTE) || (item->kind == ITEM_KEY))
         {
-            Violation("F-3", "カウンターを保存する前に、中身を渡した");
+            const uint8_t from = (item->kind == ITEM_RTE) ? (uint8_t)item->id : UpdateIndex;
+            const Pending *const source = FindDeliverable(judged, from);
+
+            if (source == NULL)
+            {
+                Violation("F-2", "渡してよいフレームがないのに、中身を渡した");
+            }
+            else if (item->stored != source->judged.counter)
+            {
+                Violation("F-3", "カウンターを保存する前に、中身を渡した");
+            }
+            else
+            {
+                /* 決まりどおり */
+            }
         }
         const uint8_t sent = (item->kind == ITEM_TX) ? IndexOfCanId(item->id, true) : BSW_MAX_MESSAGES;
 
         if ((sent < BSW_MAX_MESSAGES) && (Bsw_Messages[sent].role == BSW_ROLE_COMMAND))
         {
+            const Pending *const challenge = FindDeliverable(judged, Bsw_Messages[sent].challengeIndex);
             uint8_t payload[BSW_MAX_PAYLOAD];
 
-            if (!((role == BSW_ROLE_CHALLENGE) && (CommandOf(judged->index) == sent) && IsWaiting(sent)))
+            if (!IsAnswerable(sent, challenge))
             {
                 Violation("F-5", "頼んでいない・期限の切れた・使い終わった問いに答えた");
             }
-            else if (!Unseal(sent, ModelKey(Bsw_Messages[sent].keyId), judged->payload, item->data, payload))
+            else if (!Unseal(sent, ModelKey(Bsw_Messages[sent].keyId), challenge->judged.payload, item->data,
+                             payload))
             {
                 Violation("F-5", "届いた問いと違う値で答えた");
             }
@@ -1080,15 +1560,18 @@ static void CheckBefore(const Judgement *judged)
         }
         if (item->kind == ITEM_KEY)
         {
-            if (!((role == BSW_ROLE_KEY_UPDATE) && IsUpdateValid(judged->payload) &&
-                  (item->id == UnlockKeyId) &&
-                  (memcmp(item->data, &judged->payload[8], CSM_KEY_LENGTH) == 0)))
+            if (!((update != NULL) && IsUpdateValid(updateCopy.judged.payload) && (item->id == UnlockKeyId) &&
+                  (memcmp(item->data, &updateCopy.judged.payload[8], CSM_KEY_LENGTH) == 0)))
             {
                 Violation("F-6", "決まりと違う中身で、鍵を保存しようとした");
             }
-            if (Model.motion != BSWM_MOTION_STOPPED)
+            if ((Model.motion != BSWM_MOTION_STOPPED) || (updateCopy.motion != BSWM_MOTION_STOPPED))
             {
                 Violation("F-6", "停車中でないのに、鍵を保存しようとした");
+            }
+            if (UseSwc && !WasStoppedBefore(&Updates, item->stored))
+            {
+                Violation("F-8", "先に届いた車速が停車中でないのに、鍵を保存しようとした");
             }
             keyStored = item->ok;
         }
@@ -1198,7 +1681,7 @@ static const uint8_t *ChooseKey(uint8_t index)
 static uint64_t ChooseCounter(uint8_t index)
 {
     const uint8_t choice = TakeByte();
-    const uint64_t last = Model.counter[index];
+    const uint64_t last = LastCounter(index);
     uint64_t counter = last + 1U;
 
     if (choice >= 250U)
@@ -1359,6 +1842,7 @@ static void BuildFrame(Incoming *incoming)
     const uint8_t *const key = ChooseKey(index);
     const uint64_t counter = ChooseCounter(index);
 
+    incoming->choseOldKey = (key == Model.previousKey);
     ChoosePayload(index, payload);
     if (Bsw_Messages[index].role == BSW_ROLE_COMMAND)
     {
@@ -1439,6 +1923,7 @@ enum
     OP_READ_ERROR,
     OP_KEY,
     OP_MOTION,
+    OP_SAVE,
     OP_COUNT
 };
 
@@ -1446,7 +1931,6 @@ static uint32_t OpsLeft;
 static int ReadError; /* この周期の受信の読み取りの失敗（0 なら、届いていない） */
 static bool HasFirst; /* 周期の最初のフレームを Current に作ってある */
 static bool HasNext;  /* 同じ周期に、次のフレームも届く */
-static bool InFlight;
 static Incoming Current;
 
 /* フレームの操作なら、Current に作って true */
@@ -1494,7 +1978,7 @@ static bool MakeFrame(uint8_t op)
     {
         const uint8_t choice = TakeByte();
 
-        ChooseFailure(choice);
+        Current.failure = choice;
         HasNext = ((choice % 8U) == 7U);
         FrameCount++;
     }
@@ -1513,6 +1997,7 @@ static void FinishFrame(void)
             (void)fprintf(stderr, "frame id=0x%x len=%u verdict=%d\n", Current.frame.can_id,
                           Current.frame.len, (int)judged.verdict);
         }
+        RecordArrival(&judged);
         CheckBefore(&judged);
         ExpectFrame(&Current, &judged);
         CheckAfter();
@@ -1616,6 +2101,7 @@ ssize_t Fuzz_Read(int fd, void *buffer, size_t size)
     if (ready)
     {
         InFlight = true;
+        ChooseFailure(Current.failure);
         if (size < sizeof(Current.frame))
         {
             abort(); /* 受け手の置き場が足りない */
@@ -1652,12 +2138,53 @@ ssize_t Fuzz_Write(int fd, const void *buffer, size_t size)
 
 /* ---- 操作の実行 ---- */
 
-/* 本物（EcuM.c）と同じ順番：時計 → SecPdu → CanIf → Challenge */
+/* 代役の SWC。車速は RTE から読むので、値の間違いは F-8 で見つける */
+static void StepSwc(void)
+{
+    if (UseSwc)
+    {
+        const SwcResult result = Swc_Step();
+
+        Model.motion = result.motion;
+        if (result.unlocked)
+        {
+            Saw("UNLOCKED");
+            if (!WasStoppedBefore(&Unlocks, LastUnlock))
+            {
+                Violation("F-8", "先に届いた車速が停車中でないのに、解錠した");
+            }
+        }
+        if (result.denied)
+        {
+            Saw("UNLOCK_DENIED");
+        }
+    }
+}
+
+/* 本物（EcuM.c）と同じ順番：時計 → SecPdu → CanIf → Challenge → SWC */
 static void RunCycle(void)
 {
     Tick++;
-    Model.open = true;     /* 閉じていれば、CanIf が開き直す */
-    SecPdu_MainFunction(); /* 保存はその場で終わるので、渡し残しはない */
+    AdvanceSaves();
+    ChooseFailure(LateFailure);
+    LateFailure = 0U;
+    SecPdu_MainFunction(); /* 前の周期までに届き、保存を待っていた分 */
+    CheckBefore(NULL);
+    for (uint32_t i = 0U; i < QueueCount; i++)
+    {
+        if (Queue[i].left > 0U)
+        {
+            Queue[i].left--;
+            if (Queue[i].left == 0U)
+            {
+                SettlePending(&Queue[i]);
+            }
+        }
+    }
+    ExpectDrain();
+    CheckAfter();
+
+    Model.open = true; /* 閉じていれば、CanIf が開き直す */
     CanIf_MainFunction();
     FinishFrame();
     HasNext = false;
@@ -1682,13 +2209,15 @@ static void RunCycle(void)
     CheckBefore(NULL);
     for (uint8_t i = 0U; i < CommandCount; i++)
     {
-        if (Model.exchange[Commands[i]].waiting && !IsWaiting(Commands[i]))
+        if (Model.exchange[Commands[i]].waiting && (!Model.exchange[Commands[i]].arrived) &&
+            !IsWaiting(Commands[i]))
         {
             Model.exchange[Commands[i]].waiting = false;
             ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[Commands[i]].name);
         }
     }
     CheckAfter();
+    StepSwc();
 }
 
 /* SWC が送る：キーの操作か、車速 */
@@ -1704,6 +2233,7 @@ static void Transmit(void)
     (void)SecPdu_Transmit(command, payload);
     CheckBefore(NULL);
     exchange->waiting = ExpectSend(Bsw_Messages[command].startIndex, zero, NULL);
+    exchange->arrived = false; /* 前の操作への問いには答えない */
     exchange->waitingTick = Tick;
     (void)memcpy(exchange->waitingPayload, payload, sizeof(payload));
     SawBoth(IsWaiting, "BOTH_WAITING");
@@ -1717,6 +2247,30 @@ static void ReportMotion(uint8_t motion)
     Model.motion = (motion <= BSWM_MOTION_STOPPED) ? motion : BSWM_MOTION_UNKNOWN;
 }
 
+/* 保存の途中で電源が切れた。keep のビットが立っていれば、値は書けていた */
+static void StopWhileSaving(uint8_t keep)
+{
+    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    {
+        const Pending *const pending = FindPending(i);
+        const bool written = ((keep >> i) & 1U) != 0U;
+
+        if ((Saves[i].status == NVM_BUSY) && written && !Saves[i].fails)
+        {
+            Stored[i] = Saves[i].value;
+            HasStored[i] = true;
+        }
+        if ((pending != NULL) && (pending->left > 0U))
+        {
+            if (written)
+            {
+                SettlePending(pending);
+            }
+            Saw(written ? "SAVE_SURVIVED_RESTART" : "SAVE_VANISHED_AT_RESTART");
+        }
+    }
+}
+
 /* 保存した値だけを残して、起動し直す */
 static void Start(void)
 {
@@ -1725,7 +2279,16 @@ static void Start(void)
 
     /* EcuM_Run と同じ順番 */
     BswM_Init();
+    Swc_Reset();
     Model.motion = BSWM_MOTION_UNKNOWN;
+    Model.hasWaited = false;
+    QueueCount = 0U;
+    Speeds.count = Unlocks.count = Updates.count = 0U;
+    LastUnlock = LastSpeed = 0U;
+    for (uint8_t i = 0U; i < BSW_MAX_MESSAGES; i++)
+    {
+        Saves[i] = (Save){.status = NVM_FAILED};
+    }
     if ((Csm_Init() != E_OK) || (KeyM_Init(&first, &second) != E_OK) || (SecPdu_Init() != E_OK) ||
         (CanIf_Init(INTERFACE) != E_OK))
     {
@@ -1736,6 +2299,7 @@ static void Start(void)
     {
         Model.exchange[Commands[i]].issued = false;
         Model.exchange[Commands[i]].waiting = false;
+        Model.exchange[Commands[i]].arrived = false;
     }
     Model.open = true;
     for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
@@ -1760,6 +2324,31 @@ static void Start(void)
     CheckAfter();
 }
 
+/* 1つのメッセージの、次からの保存の速さと失敗を決める。メッセージごとに違うので、終わる順番が入れかわる */
+static void ChooseSave(uint8_t index, uint8_t choice)
+{
+    uint32_t delay = choice % 31U;
+
+    if (choice < 40U)
+    {
+        delay = 0U;
+    }
+    else if (choice < 140U)
+    {
+        delay = 1U + (choice % 4U);
+    }
+    else if (choice < 180U)
+    {
+        delay = (HOLD_CYCLES - 2U) + (choice % 4U); /* 期限の境目（18〜21） */
+    }
+    else
+    {
+        /* 0〜30 のどれか */
+    }
+    SaveDelay[index] = delay;
+    SaveFails[index] = (choice >= 230U);
+}
+
 static void Reset(void)
 {
     static const uint64_t Edges[] = {UINT64_MAX - COUNTER_RESERVE - 1U, UINT64_MAX - COUNTER_RESERVE,
@@ -1767,6 +2356,7 @@ static void Reset(void)
     const uint8_t clock = TakeByte();
     const uint8_t edge = TakeByte();
     const uint8_t motion = TakeByte();
+    const uint8_t slow = TakeByte();
 
     (void)memset(&Model, 0, sizeof(Model));
     (void)memset(Stored, 0, sizeof(Stored));
@@ -1776,6 +2366,16 @@ static void Reset(void)
     FailCounter = FailKey = FailRandom = FailTx = false;
     HasFirst = HasNext = InFlight = Abandoned = false;
     ReadError = 0;
+    LateFailure = 0U;
+    ArrivalOrder = 0U;
+    (void)memset(SaveDelay, 0, sizeof(SaveDelay));
+    (void)memset(SaveFails, 0, sizeof(SaveFails));
+    for (uint8_t i = 0U; (slow >= 128U) && (i < Bsw_MessageCount); i++)
+    {
+        /* 半分の入力は、始めから保存が遅い。メッセージごとに散らす */
+        ChooseSave(i, (uint8_t)(((slow % 128U) * 29U) + (i * 83U)));
+    }
+    UseSwc = (!IsSender) && ((motion % 4U) != 3U); /* 4つに1つは、車の状態をでたらめに決める */
     OpsLeft = MAX_OPS;
     InputDigest = 0xCBF29CE484222325U;
 
@@ -1797,6 +2397,14 @@ static void Reset(void)
     if (motion < 208U)
     {
         ReportMotion(BSWM_MOTION_STOPPED); /* 多くの入力では、鍵の更新の奥まで進ませる */
+        if (UseSwc)
+        {
+            const Judgement speed = {.verdict = ACCEPT};
+
+            (void)Real_Rte_OnMessage(SpeedIndex, speed.payload); /* 0 km/h */
+            AddFact(&Speeds, &speed, false);
+            ArrivalOrder++;
+        }
     }
 }
 
@@ -1829,8 +2437,16 @@ static void RunInput(const uint8_t *data, size_t size)
                 RunCycle();
             }
         }
+        else if (op == OP_SAVE)
+        {
+            const uint8_t index = TakeByte() % Bsw_MessageCount;
+
+            ChooseSave(index, TakeByte());
+            LateFailure = TakeByte();
+        }
         else if (op == OP_RESTART)
         {
+            StopWhileSaving(TakeByte());
             Start();
             Saw("RESTART");
         }
@@ -1845,7 +2461,10 @@ static void RunInput(const uint8_t *data, size_t size)
         {
             const uint8_t choice = TakeByte();
 
-            ReportMotion((choice < 224U) ? (choice % 3U) : choice);
+            if (!UseSwc)
+            {
+                ReportMotion((choice < 224U) ? (choice % 3U) : choice);
+            }
         }
         else if ((op == OP_KEY) && IsSender)
         {
@@ -1878,6 +2497,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
         if (IsSpeed(i))
         {
             SpeedKeyId = Bsw_Messages[i].keyId;
+            SpeedIndex = i;
         }
     }
     UnlockKeyId = Bsw_Messages[UpdateIndex].targetKeyId;

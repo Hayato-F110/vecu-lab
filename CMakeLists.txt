@@ -82,12 +82,13 @@ if(VECU_FUZZ)
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
   foreach(ecu ecu_a ecu_b)
     # RTE に渡るところを記録してから、本物を呼ぶ
-    set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS Rte_OnMessage=Real_Rte_OnMessage)
-    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+    set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
+      "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost")
+    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
       bsw/platform/CanIf.c bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
     add_dependencies(fuzz_${ecu} generate rust_parse)
-    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu tests/unit)
+    target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu tests/fuzz)
     target_compile_options(fuzz_${ecu} PRIVATE -O1 -fsanitize=fuzzer-no-link)
     target_link_options(fuzz_${ecu} PRIVATE -fsanitize=fuzzer)
     target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl ${RUST_PARSE})
