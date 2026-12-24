@@ -24,7 +24,8 @@ static void Stop(const char *reason)
 }
 
 /* 名前の値を CSV の値（一覧の何番目か ＋ first）に置き換える。一覧にない値は、近い値に読み替えずに止める */
-static unsigned int ToCsv(unsigned int value, const unsigned int *names, unsigned int count, unsigned int first)
+static unsigned int ToCsv(unsigned int value, const unsigned int *names, unsigned int count,
+                          unsigned int first)
 {
     unsigned int found = count;
 
