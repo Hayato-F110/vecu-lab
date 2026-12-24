@@ -155,6 +155,12 @@ add_dependencies(test_smart_unlock_20ms generate)
 target_include_directories(test_smart_unlock_20ms PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 
+# SmartUnlock の C に入力の CSV を入れ、Simulink のモデルの出力と比べる（tests/model/）
+add_executable(smart_unlock_csv tests/model/smart_unlock_csv.c)
+add_dependencies(smart_unlock_csv generate)
+target_include_directories(smart_unlock_csv PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
+target_link_libraries(smart_unlock_csv PRIVATE vecu_options)
+
 add_executable(test_speed_sender tests/unit/test_speed_sender.c)
 add_dependencies(test_speed_sender generate)
 target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)

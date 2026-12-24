@@ -1,0 +1,2 @@
+cycles,request,door,speed,lock,fault,deny,motion,state
+3,0,1,0,1,0,0,1,1
