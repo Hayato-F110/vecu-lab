@@ -154,13 +154,15 @@ describe("guard-long-foreground：sleep をくり返す待ち", () => {
     ["PowerShell", "$t = @'\ndon't\n'@\nwhile ($true) { Start-Sleep 5 }\n'ok'"],
   ];
   for (const [tool, command] of LOOPS) {
-    test(`${tool}：前では止め、裏では通す：${command.split("\n")[0].slice(0, 50)}`, () => {
+    // 裏では、終わりが決まっているもの（for・foreach）だけを通す（DTE-44）
+    const endless = ["while", "until"].some((w) => command.includes(w));
+    test(`${tool}：前では止め、裏では${endless ? "も止める" : "通す"}：${command.split("\n")[0].slice(0, 50)}`, () => {
       const call = (background) =>
         run("guard-long-foreground.mjs", { tool_name: tool, tool_input: { command, run_in_background: background } });
       const front = call(false);
       assert.equal(front.status, 2, front.stderr);
       assert.match(front.stderr, /sleep をくり返す待ち/);
-      assert.equal(call(true).status, 0);
+      assert.equal(call(true).status, endless ? 2 : 0);
     });
   }
   test("くり返しでない sleep・sleep のないくり返し・文章の中の言葉は通す", () => {

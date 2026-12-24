@@ -2,7 +2,8 @@
 // 呼ぼうとしたら、止めずに、裏で動かす指定を足す（updatedInput。https://code.claude.com/docs/en/hooks ）。
 // 書き直しが要るものは止める：検査をパイプにつなぐ、sleep をくり返す待ち、終わらない docker compose up、
 // 状態を変える git・gh（コミットなど）と同じコマンドにあるもの。
-// 裏で動かす指定を初めから付けたものは、わざと選んだとみなして見ない（パイプの確かめを除く。前から同じ）。
+// 裏で動かす指定を初めから付けたものは、わざと選んだとみなして見ない。例外は、パイプの確かめと、上限のない待ち
+// （終わらないと、終わりの通知も来ず、止まったことに気づけない。2026-12-24 に約17分止まった）。
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
@@ -108,9 +109,36 @@ const BASH_TOKENS = new RegExp(
 const PS_TOKENS = /(?<=^|[;&|(){\n])\s*(sleep|start-sleep)\s|([{}])/gi;
 // 前に代入（$r =）・札（:wait）があるものと、ForEach-Object の値つきの指定（-ThrottleLimit 1）も見る
 const PS_LOOP =
-  /(?:^|[;{}|\n(=]|:\w+\s)\s*(?:(?:for|foreach|while|do)|(?:foreach-object|%)(?:\s+-\w+(?:\s+[^\s;|{}-][^\s;|{}]*)?)*)\s*$/i;
+  /(?:^|[;{}|\n(=]|:\w+\s)\s*(?:(for|foreach|while|do)|(?:foreach-object|%)(?:\s+-\w+(?:\s+[^\s;|{}-][^\s;|{}]*)?)*)\s*$/i;
 
-/** { の前が PowerShell のくり返しか。（…）の条件は、かっこの対応を数えて飛ばす */
+// くり返しの種類。終わりが決まっているのは、並びを順に使うものと、条件のある for だけ。
+// while・until・do は、中で数えていても見分けない（見分けを誤ると止まり続ける。for に書き直せる）
+const ENDLESS = "endless";
+const LIMITED = "limited";
+/** for の（…）の中の、2つ目の条件が、ないか、いつも真か（PowerShell は、; の代わりに改行でも区切れる） */
+const lacksCondition = (inside) => {
+  const parts = inside.split(";");
+  if (parts.length === 1) return !inside.trim().includes("\n");
+  return /^(?:1|\$?true)?$/i.test(parts[1].trim());
+};
+/** ( で始まる文の、対になる ) までの中身。( で始まらなければ null */
+const insideParens = (text) => {
+  if (text[0] !== "(") return null;
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "(") depth += 1;
+    else if (text[i] === ")") depth -= 1;
+    if (depth === 0) return text.slice(1, i);
+  }
+  return text.slice(1);
+};
+/** Bash の for の後ろの文から見て、終わりが決まっていないか（for i in … は決まっている） */
+const isEndlessFor = (rest) => {
+  const inside = insideParens(insideParens(rest.trimStart()) ?? "");
+  return inside !== null && lacksCondition(inside);
+};
+
+/** { の前が PowerShell のくり返しなら種類、違えば null。（…）の条件は、かっこの対応を数えて飛ばす */
 const opensLoop = (before) => {
   let end = before.trimEnd().length;
   if (before[end - 1] === ")") {
@@ -121,41 +149,49 @@ const opensLoop = (before) => {
       else if (before[end] === "(") depth -= 1;
     } while (depth > 0 && end > 0);
   }
-  return PS_LOOP.test(before.slice(0, end));
+  const loop = before.slice(0, end).match(PS_LOOP);
+  if (loop === null) return null;
+  const name = loop[1]?.toLowerCase() ?? "foreach-object";
+  if (name === "for") return lacksCondition(insideParens(before.slice(end)) ?? "") ? ENDLESS : LIMITED;
+  return name.startsWith("foreach") ? LIMITED : ENDLESS;
 };
 
 const blankStrings = (code, tool) => code.replace(STRINGS[tool], (m) => (/^["'@\\]/.test(m) ? "''" : ""));
 
-const hasBashSleepLoop = (command) => {
+/** sleep を囲むくり返しの種類の一覧（1つの sleep に1つ。どれかの囲みに終わりがなければ endless） */
+const bashSleepLoops = (command) => {
   const code = blankStrings(normalize(command), "Bash");
-  let loops = 0; // for・while・until の深さ（done で戻る）
+  const loops = []; // 囲んでいる for・while・until の種類（done で戻る）
+  const found = [];
   let cases = 0; // case 〜 esac の深さ
   for (const m of code.matchAll(BASH_TOKENS)) {
     const rest = code.slice(m.index + m[0].length);
-    if (m[1]) loops += 1;
+    if (m[1]) loops.push(m[1] === "for" && !isEndlessFor(rest) ? LIMITED : ENDLESS);
     else if (m[4]) cases = Math.max(0, cases + (m[4] === "case" ? 1 : -1));
     else if (m[2]) {
       // case の中の「done)」「done|」は選び分けの言葉で、くり返しの終わりではない
-      if (cases === 0 || !/^\s*(?:\)|\|(?!\|))/.test(rest)) loops = Math.max(0, loops - 1);
-    } else if (loops > 0 && /\bdone\b/.test(rest)) return true;
+      if (cases === 0 || !/^\s*(?:\)|\|(?!\|))/.test(rest)) loops.pop();
+    } else if (loops.length > 0 && /\bdone\b/.test(rest)) found.push(loops.includes(ENDLESS) ? ENDLESS : LIMITED);
   }
-  return false;
+  return found;
 };
 
-const hasPowerShellSleepLoop = (command) => {
+const powerShellSleepLoops = (command) => {
   // 行の続きは逆引用符。行の終わりの \ は場所の一部なので、つながない
   const code = blankStrings(command, "PowerShell").replace(/`\r?\n\s*/g, " ");
-  const braces = []; // { } ごとに、くり返しの中か
+  const braces = []; // { } ごとの、くり返しの種類（くり返しでなければ null）
+  const found = [];
   for (const m of code.matchAll(PS_TOKENS)) {
     if (m[2] === "{") braces.push(opensLoop(code.slice(0, m.index)));
     else if (m[2] === "}") braces.pop();
-    else if (braces.includes(true)) return true;
+    else if (braces.includes(ENDLESS)) found.push(ENDLESS);
+    else if (braces.includes(LIMITED)) found.push(LIMITED);
   }
-  return false;
+  return found;
 };
 
-const hasSleepLoop = (command, tool) =>
-  tool === "PowerShell" ? hasPowerShellSleepLoop(command) : hasBashSleepLoop(command);
+const sleepLoops = (command, tool) =>
+  tool === "PowerShell" ? powerShellSleepLoops(command) : bashSleepLoops(command);
 
 const SLEEP_LOOP = "sleep をくり返す待ち";
 
@@ -163,7 +199,7 @@ const SLEEP_LOOP = "sleep をくり返す待ち";
 // 読むだけと分かるもののほかは、変えるものとみなす（止める側に倒す）
 const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "merge-base", "describe"]);
 const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
-const SHELLS = new Set(["sh", "bash", "zsh", "pwsh", "powershell", "eval"]);
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "pwsh", "powershell", "eval"]);
 
 /** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても見つけるよう、命令の中のどの語でも見る */
 const changesState = (command, tool) => {
@@ -182,10 +218,68 @@ const changesState = (command, tool) => {
   });
 };
 
+/** 語の並びの中に、上限のある timeout があるか（0 は上限なしの意味） */
+const hasTimeout = (words) => {
+  const at = words.map(nameOf).indexOf("timeout");
+  if (at < 0) return false;
+  const limit = skipOptions(words.slice(at + 1), ["-k", "--kill-after", "-s", "--signal"])[0] ?? "";
+  return /^\d*\.?\d+[smhd]?$/.test(limit) && Number.parseFloat(limit) > 0;
+};
+
+/** 上限のないシェルを動かす命令なら、その語の位置。違えば -1（前に置いた A=/bin/bash は、シェルでない） */
+const unlimitedShellAt = (words) => {
+  const at = words.findIndex((w) => !/^\w+=/.test(w) && SHELLS.has(nameOf(w)));
+  return at >= 0 && hasTimeout(words.slice(0, at)) ? -1 : at;
+};
+const languageOf = (shell) => (/^(?:pwsh|powershell)$/.test(nameOf(shell)) ? "PowerShell" : "Bash");
+
+/** Bash の heredoc を取り除いた文と、上限のないシェルに渡している中身。cat <<EOF | bash の形も見る */
+const takeHeredocs = (command) => {
+  const scripts = [];
+  const code = command.replace(
+    /(?<!<)<<(?!<)-?[ \t]*(['"]?)\\?([\w.-]+)\1([^\n]*)\n((?:[^\n]*\n)*?)[ \t]*\2[ \t]*(?=\n|$)/g,
+    (_match, _quote, _tag, rest, body, offset) => {
+      const receiver = splitCommands(command.slice(0, offset), "Bash").list.slice(-1);
+      const after = splitCommands(`x ${rest}`, "Bash").list.slice(1);
+      const end = after.findIndex(({ ops }) => ops.join() !== "|");
+      const piped = end < 0 ? after : after.slice(0, end);
+      for (const { words } of [...receiver, ...piped]) {
+        const at = unlimitedShellAt(words);
+        if (at >= 0) scripts.push([body, languageOf(words[at])]);
+      }
+      return rest;
+    },
+  );
+  return { code, scripts };
+};
+
+/** 終わりが決まっていない待ちか。sh -c "…" や heredoc のように、別のシェルに渡す文の中も見る */
+export const findEndlessWait = (command, tool) => {
+  if (typeof command !== "string") return false;
+  const { code, scripts } = tool === "PowerShell" ? { code: command, scripts: [] } : takeHeredocs(command);
+  if (sleepLoops(code, tool).includes(ENDLESS)) return true;
+  if (scripts.some(([body, language]) => findEndlessWait(body, language))) return true;
+  const { list, nested } = splitCommands(code, tool);
+  return [...list, ...nested].some(({ words }) => {
+    const at = unlimitedShellAt(words);
+    return at >= 0 && words.slice(at + 1).some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
+  });
+};
+
+const WAIT_ADVICE =
+  "上限を付けて、run_in_background: true で裏で動かしてください。Bash：timeout 600 sh -c 'until test -f 印; do sleep 5; done' か、" +
+  "for i in $(seq 60); do test -f 印 && break; sleep 5; done。" +
+  "PowerShell：for ($i = 0; $i -lt 60; $i++) { if (Test-Path 印) { break }; Start-Sleep 5 }。" +
+  "待つものは、ログの日本語の文でなく、終了コードか、終わりに作るファイルにします（文字コードが違うと、いつまでも見つからない）。上限は、変数でなく数字で書きます";
+
+const ENDLESS_WAIT =
+  "終わりが決まっていない待ちのくり返しがあります。条件が満たされないと、裏でも終わらず、通知も来ません。" + WAIT_ADVICE;
+
 /** 裏へ回さずに止める理由と直し方（文字列）か、裏へ回してよければ null */
 const findBlockReason = (command, reason, tool) => {
   const code = normalize(command);
-  if (reason === SLEEP_LOOP) return `${reason} は長い処理です。run_in_background: true で裏で動かしてください`;
+  if (reason === SLEEP_LOOP) return `${reason} は長い処理です。${WAIT_ADVICE}`;
+  if (findEndlessWait(command, tool)) return ENDLESS_WAIT;
   if (COMPOSE_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
   if (changesState(command, tool))
     return (
@@ -198,7 +292,7 @@ const findBlockReason = (command, reason, tool) => {
 /** 前で流すと長い処理の名前（文字列）か、なければ null。sleep のくり返しは止めるので、長い命令より先に見る */
 export const findLongForeground = (command, background, tool = "Bash") => {
   if (background === true || typeof command !== "string") return null;
-  if (hasSleepLoop(command, tool)) return SLEEP_LOOP;
+  if (sleepLoops(command, tool).length > 0) return SLEEP_LOOP;
   const code = normalize(command);
   for (const [pattern, label] of LONG_COMMANDS) {
     if (pattern.test(code)) return label;
@@ -222,6 +316,10 @@ const main = async () => {
         '出力はファイル（tmp/ の下）に書き、終了コードを見てから、ファイルを読んでください。Bash：uv run pytest > tmp/check.txt 2>&1; echo "exit=$?"。' +
         'PowerShell：uv run pytest *> tmp/check.txt; "exit=$LASTEXITCODE"。検査は長い処理なので、run_in_background: true で裏で動かします。\n',
     );
+    process.exit(BLOCK);
+  }
+  if (input.tool_input?.run_in_background === true && findEndlessWait(input.tool_input.command, input.tool_name)) {
+    process.stderr.write(`止めました：${ENDLESS_WAIT}。\n`);
     process.exit(BLOCK);
   }
   const reason = findLongForeground(input.tool_input?.command, input.tool_input?.run_in_background, input.tool_name);
