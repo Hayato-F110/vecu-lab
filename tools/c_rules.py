@@ -171,6 +171,7 @@ def apply_config(found: set[Violation], config: dict[str, Any]) -> list[str]:
             for v in found
             if (v.file, v.function, v.rule) == (entry["file"], entry["function"], entry["rule"])
         }
+        # 理由のない例外と、直したのに残った例外を許すと、表が信じられなくなる
         if not (entry.get("reason") or "").strip():
             problems.append(f"例外に理由がない：{where}")
         elif not hits:
@@ -182,6 +183,7 @@ def apply_config(found: set[Violation], config: dict[str, Any]) -> list[str]:
         for file, rules in (config.get("remaining") or {}).items()
         for rule, count in rules.items()
     }
+    # ファイルと決まりごとに比べる。合計で比べると、1件直して1件足したことに気づけない
     counts = Counter((v.file, v.rule) for v in left)
     for key in sorted(remaining.keys() | counts.keys()):
         allowed = remaining.get(key, 0)
@@ -222,6 +224,7 @@ def main(arguments: list[str]) -> int:
     total = 0
     for source in options.files:
         own = list(options.own)
+        # 生成したヘッダーは ECU ごとに違う。どちらの ECU でも使う BSW は、ecu_b のもので読む
         if options.generated:
             own.append(options.generated / ("ecu_a" if "ecu_a" in source.parts else "ecu_b"))
         includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
@@ -235,6 +238,7 @@ def main(arguments: list[str]) -> int:
         count = checker.functions[str(source)]
         total += count
         print(f"{name_of(str(source))}：関数 {count}個")
+        # 数え方が壊れて何も見ていないのを、「違反 0」と取り違えない
         if count == 0 and seems_to_have_function(source):
             problems.append(f"関数が1つも見つからない：{name_of(str(source))}")
     problems += apply_config(found, yaml.safe_load(options.config.read_text(encoding="utf-8")) or {})

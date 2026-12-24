@@ -31,10 +31,14 @@ line-length = 110
 target-version = "py313"
 
 [tool.ruff.lint]
-# E/F 基本・I 並び順・B 誤りやすい書き方・UP 新しい書き方・S 安全・RUF
-select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+# E/F 基本・I 並び順・B 誤りやすい書き方・UP 新しい書き方・S 安全・RUF・C901 分かれ道の数
+select = ["E", "F", "I", "B", "UP", "S", "RUF", "C901"]
 # 日本語の全角の記号を、紛らわしい文字として指摘させない
 ignore = ["RUF001", "RUF002", "RUF003"]
+
+# 1つの関数の分かれ道は10まで（C の決まりと同じ）
+[tool.ruff.lint.mccabe]
+max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "S607"]

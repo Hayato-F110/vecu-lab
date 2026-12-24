@@ -25,3 +25,23 @@ def test_real_clock_tests_run_alone() -> None:
     assert "VECU_OS=freertos" in integration_runs(alone[1])[0]
     for group in alone:
         assert len(re.findall(r"^run ", group, re.MULTILINE)) == 1
+
+
+def command(name: str) -> str:
+    """check.sh の「run 名前 …」の1つを、続きの行もつないで返す。"""
+    text = SCRIPT.read_text(encoding="utf-8").replace("\\\n", " ")
+    found = [line for line in text.splitlines() if line.startswith(f"run {name} ")]
+    assert len(found) == 1, f"run {name} が {len(found)}個"
+    return " ".join(found[0].split())
+
+
+def test_c_rules_are_checked_for_written_and_generated_code() -> None:
+    run = command("c-rules")
+    assert "python tools/c_rules.py" in run
+    assert '--generated "$CMAKE_DIR/generated"' in run
+    assert """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name '*.c' | sort)""" in run
+
+
+def test_format_is_checked_for_written_and_generated_code() -> None:
+    run = command("clang-format")
+    assert "find bsw ecu_a ecu_b tests build/cmake/generated " in run

@@ -1,0 +1,23 @@
+# C の書き方の決まり（docs/standard/03-coding.md）の例外と、まだ直していない数。tools/c_rules.py が読む。
+# 生成した C は、ここに書かない。破っていたら、生成器（tools/vecugen/）を直す
+
+# 例外。{ file, function, rule, reason } で書く。理由のないもの・当てはまる所がなくなったものは、検査が落ちる
+exceptions: []
+
+# 手書きの C で、まだ直していない数（ファイル → 決まり → 数）。増えても減っても、検査が落ちる。直したら数を減らす
+remaining:
+  bsw/challenge/Challenge.c: { else の説明がない: 3 }
+  bsw/crypto/Crypto.c: { else の説明がない: 6, 引数が多い: 2 }
+  bsw/csm/Csm.c: { else の説明がない: 6, 引数が多い: 2 }
+  bsw/keym/KeyM.c: { else の説明がない: 2 }
+  bsw/os/Os.c: { else の説明がない: 1 }
+  bsw/os/OsOwn.c: { else の説明がない: 1 }
+  bsw/os_freertos/OsFreeRtos.c: { else の説明がない: 4 }
+  bsw/platform/CanIf.c: { else の説明がない: 9 }
+  bsw/platform/EcuM.c: { else の説明がない: 7 }
+  bsw/platform/NvM.c: { else の説明がない: 18, 引数が多い: 2, 分かれ道が多い: 1 }
+  bsw/secpdu/SecPdu.c: { else の説明がない: 23, 引数が多い: 1 }
+  bsw/secpdu/SecPdu_Parse.c: { else の説明がない: 1, 引数が多い: 1 }
+  ecu_a/swc/KeyReceiver.c: { else の説明がない: 1 }
+  ecu_a/swc/SpeedSender.c: { else の説明がない: 1 }
+  ecu_b/swc/SmartUnlock.c: { else の説明がない: 4 }
