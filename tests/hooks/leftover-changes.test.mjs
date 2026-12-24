@@ -1,0 +1,158 @@
+// マージのあとに、ほかの作業場所に残った「main と同じ中身の、未コミットの変更」を知らせる。
+// 本物の Git の一時フォルダを作り、Hook を実際に動かして確かめる。
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { after, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const HOOK = fileURLToPath(new URL("../../.claude/hooks/leftover-changes.mjs", import.meta.url));
+const ROOT = fileURLToPath(new URL(`../../tmp/hook-tests-leftover-${process.pid}/`, import.meta.url));
+
+const git = (cwd, ...args) => {
+  const r = spawnSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+
+/** 元の場所（home）と、別の作業場所（other）。other のコミットを、マージ済み（origin/main）にする */
+const setup = (name, merged) => {
+  const home = `${ROOT}${name}/home`;
+  const other = `${ROOT}${name}/other`;
+  mkdirSync(home, { recursive: true });
+  git(home, "init", "-q");
+  writeFileSync(`${home}/.gitattributes`, "* text=auto eol=lf\n");
+  writeFileSync(`${home}/a.md`, "old\n");
+  writeFileSync(`${home}/b.md`, "old\n");
+  writeFileSync(`${home}/gone.md`, "old\n");
+  git(home, "add", ".");
+  git(home, "commit", "-q", "-m", "old");
+  git(home, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(home, "worktree", "add", "-q", "-b", "work", other);
+  const merge = (edit) => {
+    edit(other);
+    git(other, "add", "-A");
+    git(other, "commit", "-q", "-m", "new");
+    git(home, "update-ref", "refs/remotes/origin/main", "work");
+  };
+  const state = `${ROOT}${name}/state`;
+  const run = (event = "PostToolUse", cwd = home) => {
+    const r = spawnSync(process.execPath, [HOOK], {
+      input: JSON.stringify({ hook_event_name: event, cwd }),
+      encoding: "utf8",
+      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, LEFTOVER_CHANGES_STATE_DIR: state },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    if (r.stdout === "") return "";
+    const out = JSON.parse(r.stdout).hookSpecificOutput;
+    assert.equal(out.hookEventName, event);
+    return out.additionalContext;
+  };
+  if (merged) merge(merged);
+  return { home, other, merge, run };
+};
+
+const change = (place) => {
+  writeFileSync(`${place}/a.md`, "new\n");
+  writeFileSync(`${place}/日本語 の名前.md`, "added\n");
+};
+
+describe("leftover-changes：マージのあとに残った、main と同じ変更を知らせる", () => {
+  after(() => rmSync(ROOT, { recursive: true, force: true }));
+
+  test("1・7：別の作業場所からマージし、元の場所に変更と新規（日本語と空白の名前）が残っていれば、場所と名前を知らせる", () => {
+    const { home, other, run } = setup("same", change);
+    change(home);
+    // 作業場所を固定した会話でも、ほかの場所の分が分かる
+    for (const [event, cwd] of [
+      ["PostToolUse", home],
+      ["SessionStart", other],
+    ]) {
+      const text = run(event, cwd);
+      assert.match(text, /same\/home/);
+      assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md/);
+      assert.doesNotMatch(text, /まだ main にない変更/);
+      assert.doesNotMatch(text, /same\/other/);
+    }
+  });
+  test("2：残っていなければ、何も出さない", () => {
+    assert.equal(setup("clean", change).run(), "");
+  });
+  test("3：中身が違うファイルは「まだ main にない変更」に分け、消さないと書く", () => {
+    const { home, run } = setup("mixed", change);
+    change(home);
+    writeFileSync(`${home}/b.md`, "working\n");
+    writeFileSync(`${home}/draft.md`, "working\n");
+    const text = run();
+    assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md/);
+    assert.match(text, /まだ main にない変更（消さない）：b\.md、draft\.md/);
+  });
+  test("4：中身が違うファイルだけ（作業中）なら、何も出さない", () => {
+    const { home, run } = setup("working", change);
+    writeFileSync(`${home}/a.md`, "working\n");
+    assert.equal(run(), "");
+  });
+  test("5：main で消えたファイルが、元の場所でも消えていれば、同じ変更とみなす。main に残るファイルの削除は、違う変更", () => {
+    const { home, run } = setup("deleted", (place) => rmSync(`${place}/gone.md`));
+    rmSync(`${home}/gone.md`);
+    rmSync(`${home}/b.md`);
+    const text = run();
+    assert.match(text, /main と同じ中身：gone\.md/);
+    assert.match(text, /まだ main にない変更（消さない）：b\.md/);
+  });
+  test("6：改行だけが違う（CRLF）なら、同じ中身とみなす", () => {
+    const { home, run } = setup("crlf", change);
+    writeFileSync(`${home}/a.md`, "new\r\n");
+    assert.match(run(), /main と同じ中身：a\.md/);
+  });
+  test("コミットの準備をした中身（index）が別にあるファイルは、同じとみなさない", () => {
+    const { home, run } = setup("staged", change);
+    change(home);
+    writeFileSync(`${home}/a.md`, "staged\n");
+    git(home, "add", "a.md");
+    writeFileSync(`${home}/a.md`, "new\n");
+    assert.match(run(), /まだ main にない変更（消さない）：a\.md/);
+  });
+  test("新しいフォルダの中のファイルも、1つずつ比べる", () => {
+    const add = (place) => {
+      mkdirSync(`${place}/sub`);
+      writeFileSync(`${place}/sub/c.md`, "c\n");
+    };
+    const { home, run } = setup("folder", add);
+    add(home);
+    writeFileSync(`${home}/sub/d.md`, "d\n");
+    const text = run();
+    assert.match(text, /main と同じ中身：sub\/c\.md/);
+    assert.match(text, /まだ main にない変更（消さない）：sub\/d\.md/);
+  });
+  test("8：コマンドのあとは、main が変わったときに1回だけ。会話の始めは毎回", () => {
+    const { home, merge, run } = setup("once");
+    assert.equal(run(), "");
+    merge(change);
+    change(home);
+    assert.notEqual(run(), "");
+    assert.equal(run(), "");
+    assert.notEqual(run("SessionStart"), "");
+    merge((place) => writeFileSync(`${place}/b.md`, "next\n"));
+    assert.notEqual(run(), "");
+  });
+  test("9：Git でない場所・origin/main がない・作業場所のフォルダが消えていても、正常に終わる", () => {
+    const { home, other, run } = setup("missing", change);
+    assert.equal(run("SessionStart", `${ROOT}nai`), "");
+    rmSync(other, { recursive: true, force: true });
+    change(home);
+    assert.match(run(), /main と同じ中身/);
+    git(home, "update-ref", "-d", "refs/remotes/origin/main");
+    assert.equal(run("SessionStart"), "");
+  });
+  test("数が多いときは、10件までの名前と、残りの数を出す", () => {
+    const many = (place) => {
+      for (let i = 10; i < 22; i++) writeFileSync(`${place}/f${i}.md`, "x\n");
+    };
+    const { home, run } = setup("many", many);
+    many(home);
+    const text = run();
+    assert.match(text, /f19\.md ほか2件/);
+    assert.doesNotMatch(text, /f20\.md/);
+  });
+});
