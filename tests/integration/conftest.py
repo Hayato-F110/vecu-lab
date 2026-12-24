@@ -382,7 +382,7 @@ def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
     subprocess.run([*ip, "set", channel, "up"], check=True)
     realtime = request.node.get_closest_marker("realtime") is not None
     # 本当の時計のテストだけ、カウンターの保存先をメモリーの上にする。ディスクが遅いと、保存を待つ間に
-    # 問いの期限（200 ms）を過ぎて、正しい ECU でも解錠しない（DTE-46）。ほかのテストは、ディスクのまま
+    # 問いの期限（200 ms）を過ぎて、正しい ECU でも解錠しない。ほかのテストは、ディスクのまま
     with tempfile.TemporaryDirectory(dir="/dev/shm" if realtime else tmp_path) as saves:  # noqa: S108
         bench = Bench(channel, tmp_path, Path(saves), realtime=realtime)
         yield bench

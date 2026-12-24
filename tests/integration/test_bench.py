@@ -43,7 +43,7 @@ def test_real_clock_needs_realtime_mark(bench: Bench) -> None:
 
 
 def test_timeout_is_total_even_if_lines_keep_coming(bench: Bench, door: Ecu) -> None:
-    """待つ時間は全体で数える。1行ごとに数え直すと、出来事が続く間は終わらない（DTE-46）。"""
+    """待つ時間は全体で数える。1行ごとに数え直すと、出来事が続く間は終わらない。"""
 
     def keep_reporting() -> None:
         for _ in range(30):

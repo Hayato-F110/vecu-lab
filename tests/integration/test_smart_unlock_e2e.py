@@ -166,7 +166,7 @@ def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
     """SYS-002：tick を手で進めず、本当の時計で10秒になる。
 
     「周期の数が10秒ぶん」と「周期が本当の時計どおりに進む」を分けて見る。解錠が出た時刻からは測らない。
-    ECU は遅れた周期をあとで追いつくので、解錠だけが遅れて出ると、正しくても短く見える（DTE-46）。
+    ECU は遅れた周期をあとで追いつくので、解錠だけが遅れて出ると、正しくても短く見える。
     """
     ecu_b = bench.start("ecu_b", manual=False)
     ecu_a = bench.start("ecu_a", manual=False)

@@ -23,7 +23,7 @@ DOCKERFILE = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8")
 WOLFSSL = "https://github.com/wolfSSL/wolfssl.git"
 UNITY = "https://github.com/ThrowTheSwitch/Unity.git"
 FREERTOS = "https://github.com/FreeRTOS/FreeRTOS-Kernel.git"
-# 安定版のほかに、試作の版や、別の系統の版も混ざっている。どれも実物にある形（2026-12-24 に確かめた）
+# 安定版のほかに、試作の版や、別の系統の版も混ざっている。どれも実物にある形
 TAGS = {
     WOLFSSL: ["v5.9.4-stable", "v5.9.6-stable", "wolfEntropyv7.0.0-CHKIN", "WCv6.0.0-RC1"],
     UNITY: ["v2.6.1", "v2.7.0", "v2.8.0_RC1"],

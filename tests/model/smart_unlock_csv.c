@@ -1,4 +1,4 @@
-/* SmartUnlock の C に、入力の CSV を1周期ずつ入れ、出力の CSV を書く（DTE-21。モデルとの比較用）。
+/* SmartUnlock の C に、入力の CSV を1周期ずつ入れ、出力の CSV を書く（モデルとの比較用）。
  * 標準入力：request,door,speed　標準出力：lock,fault,deny,motion,state。値の意味は cases.py */
 #include "Rte.h"
 #include <stdio.h>

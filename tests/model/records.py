@@ -1,4 +1,4 @@
-"""入力の列の CSV と、モデルの出力の記録を読み書きする（DTE-21）。
+"""入力の列の CSV と、モデルの出力の記録を読み書きする。
 
 使い方（Simulink を動かす前と後に、手元で流す）：
   python tests/model/records.py inputs  <フォルダ>  入力の CSV を書く
