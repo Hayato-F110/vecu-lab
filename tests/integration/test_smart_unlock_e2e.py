@@ -3,7 +3,16 @@
 import time
 
 import pytest
-from conftest import START_PAYLOAD, UNLOCK_PAYLOAD, Bench, Ecu, press_and_unlock, share_speed, unprotect
+from conftest import (
+    START_PAYLOAD,
+    SYSTEM,
+    UNLOCK_PAYLOAD,
+    Bench,
+    Ecu,
+    press_and_unlock,
+    share_speed,
+    unprotect,
+)
 from cryptography.exceptions import InvalidTag
 
 LOCKED, UNLOCKED = 0, 1
@@ -154,15 +163,22 @@ def test_reopens_when_can_interface_is_recreated(bench: Bench, door: Ecu) -> Non
 
 @pytest.mark.realtime
 def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
-    """SYS-002：tick を手で進めず、本当の時計で10秒になる。"""
+    """SYS-002：tick を手で進めず、本当の時計で10秒になる。
+
+    「周期の数が10秒ぶん」と「周期が本当の時計どおりに進む」を分けて見る。解錠が出た時刻からは測らない。
+    ECU は遅れた周期をあとで追いつくので、解錠だけが遅れて出ると、正しくても短く見える（DTE-46）。
+    """
     ecu_b = bench.start("ecu_b", manual=False)
     ecu_a = bench.start("ecu_a", manual=False)
     ecu_b.send("set door_state 0")
-    ecu_b.wait_for("io lock_command 0")
+    first = int(ecu_b.wait_for("io lock_command 0").split()[3])
+    start = time.monotonic()  # まだ何も受け取っていないので、ECU に遅れはない
     ecu_a.send("set vehicle_speed 0")
     time.sleep(0.5)  # 200 ms ごとに送る車速が届くまで
     ecu_a.send("set key_input 1")
-    ecu_b.wait_for("io lock_command 1")
-    start = time.monotonic()
-    ecu_b.wait_for("io lock_command 0")
-    assert 9.8 <= time.monotonic() - start <= 10.5
+    unlocked = int(ecu_b.wait_for("io lock_command 1").split()[3])
+    relocked = int(ecu_b.wait_for("io lock_command 0").split()[3])
+    elapsed = time.monotonic() - start
+    tick = SYSTEM["tick_ms"] / 1000
+    assert (relocked - unlocked) * tick == pytest.approx(10.0)
+    assert -0.2 <= elapsed - (relocked - first) * tick <= 0.5
