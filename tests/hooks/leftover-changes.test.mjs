@@ -36,11 +36,11 @@ const setup = (name, merged) => {
     git(home, "update-ref", "refs/remotes/origin/main", "work");
   };
   const state = `${ROOT}${name}/state`;
-  const run = (event = "PostToolUse", cwd = home) => {
+  const run = (event = "PostToolUse", cwd = home, env = {}) => {
     const r = spawnSync(process.execPath, [HOOK], {
       input: JSON.stringify({ hook_event_name: event, cwd }),
       encoding: "utf8",
-      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, LEFTOVER_CHANGES_STATE_DIR: state },
+      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, LEFTOVER_CHANGES_STATE_DIR: state, ...env },
     });
     assert.equal(r.status, 0, r.stderr);
     if (r.stdout === "") return "";
@@ -142,6 +142,8 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     rmSync(other, { recursive: true, force: true });
     change(home);
     assert.match(run(), /main と同じ中身/);
+    // 消えた場所は「調べられなかった」に数えない。数えると、2回目も知らせてしまう
+    assert.equal(run(), "");
     git(home, "update-ref", "-d", "refs/remotes/origin/main");
     assert.equal(run("SessionStart"), "");
   });
@@ -182,6 +184,33 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     const text = run();
     assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md（新規）。/);
     assert.match(text, /まだ main にない変更（消さない）：b\.md。/);
+  });
+  test("レビュー2回目の指摘1：実行の権限だけの変更は、中身が main と同じでも、違う変更", () => {
+    const { home, run } = setup("mode", change);
+    change(home);
+    git(home, "update-index", "--chmod=+x", "b.md");
+    assert.match(run(), /まだ main にない変更（消さない）：b\.md。/);
+  });
+  test("レビュー2回目の指摘2：main の取り込み（マージ）の途中の場所は、見ない", () => {
+    const { home, run } = setup("merging", change);
+    git(home, "commit", "-q", "--allow-empty", "-m", "own");
+    git(home, "merge", "-q", "--no-commit", "--no-ff", "refs/remotes/origin/main");
+    assert.notEqual(git(home, "status", "--porcelain"), "");
+    assert.equal(run("SessionStart"), "");
+  });
+  test("レビュー2回目の指摘3：調べられない場所があり続けても、コマンドのあとの知らせは3回まで", () => {
+    const { home, other, run } = setup("lasting", change);
+    change(home);
+    git(other, "switch", "-q", "--orphan", "alone");
+    writeFileSync(`${other}/x.md`, "x\n");
+    assert.deepEqual([1, 2, 3, 4].map(() => run() !== ""), [true, true, true, false]);
+    assert.notEqual(run("SessionStart"), "");
+  });
+  test("レビュー2回目の指摘3：全体の時間の上限を過ぎたら、知らせずに正常に終わる", () => {
+    const { home, run } = setup("limit", change);
+    change(home);
+    assert.equal(run("SessionStart", home, { LEFTOVER_CHANGES_LIMIT_MS: "1" }), "");
+    assert.notEqual(run("SessionStart"), "");
   });
   test("数が多いときは、10件までの名前と、残りの数を出す", () => {
     const many = (place) => {
