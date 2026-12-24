@@ -1348,18 +1348,34 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
 }
 
 
+def selected(argument: str) -> dict[str, list[str]]:
+    """流すもの（区分 → 壊し方の名前）。空の名前は、何も壊さない版。
+
+    引数なしは全部。GROUPS の名前は、その区分だけ。1/2・2/2 は、CI で同時に流すための前と後の分。
+    """
+    groups = {group: [*expected] for group, (_, _, _, expected) in GROUPS.items()}
+    if not argument:
+        return groups
+    if argument in groups:
+        return {argument: groups[argument]}
+    # 似た壊し方は隣に並ぶので、1つおきに分けると、かかる時間がそろう
+    if argument == "1/2":
+        return {"guard": ["", *[*MUTANTS][0::2]], "gen": groups["gen"]}
+    if argument == "2/2":
+        del groups["gen"]
+        return {**groups, "guard": ["", *[*MUTANTS][1::2]]}
+    raise ValueError(f"知らない引数：{argument}")
+
+
 def main() -> int:
-    """引数に GROUPS の名前を付けると、その壊し方だけを流す。"""
-    only = sys.argv[1:] or [*GROUPS]
-    if not set(only) <= set(GROUPS):
-        print(f"知らない引数：{only}。使えるのは {[*GROUPS]}")
-        return 2
+    """引数は selected を見る。"""
+    chosen = selected(sys.argv[1] if len(sys.argv) > 1 else "")
     failed = 0
     with tempfile.TemporaryDirectory() as base, ThreadPoolExecutor(PARALLEL) as pool:
-        for group in only:
+        for group, names in chosen.items():
             label, nothing, copy, expected = GROUPS[group]
-            works = [Path(base) / f"{group}-{number}" for number in range(len(expected))]
-            for name, result in zip(expected, pool.map(copy, expected, works), strict=True):
+            works = [Path(base) / f"{group}-{number}" for number in range(len(names))]
+            for name, result in zip(names, pool.map(copy, names, works), strict=True):
                 ok = result == expected[name]
                 failed += not ok
                 print(f"{'OK' if ok else 'NG'} {label}{name or nothing}：{result}", flush=True)

@@ -42,6 +42,11 @@ jobs:
 
   # 時間がかかるので、check と分けて同時に流す（1つにまとめると20分を超える）
   mutation:
+    # 壊し方を2つに分け、同時に流す。片方が落ちても、もう片方は最後まで流す
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -59,7 +64,7 @@ jobs:
       - name: 道具のイメージを作る
         run: docker compose build dev
       - name: 守りを外すとテストが落ちるか
-        run: docker compose run --rm dev python tests/mutation/mutate.py
+        run: docker compose run --rm dev python tests/mutation/mutate.py ${{ matrix.part }}
 
   hooks:
     runs-on: ubuntu-24.04
