@@ -1,5 +1,6 @@
-"""試験台そのものの確かめ。落ちたときに原因が分かることと、本当の時計のテストに印があること。"""
+"""試験台そのものの確かめ。落ちたときに原因が分かることと、本当の時計のテストの決まり。"""
 
+import threading
 import time
 
 import pytest
@@ -39,3 +40,27 @@ def test_real_clock_needs_realtime_mark(bench: Bench) -> None:
     """印を付け忘れると、重い検査と同時に流れて、たまに落ちる。忘れたら、いつでも落ちるようにする。"""
     with pytest.raises(AssertionError, match="realtime"):
         bench.start("ecu_b", manual=False)
+
+
+def test_timeout_is_total_even_if_lines_keep_coming(bench: Bench, door: Ecu) -> None:
+    """待つ時間は全体で数える。1行ごとに数え直すと、出来事が続く間は終わらない（DTE-46）。"""
+
+    def keep_reporting() -> None:
+        for _ in range(30):
+            door.send("unknown")
+            time.sleep(0.1)
+
+    reporter = threading.Thread(target=keep_reporting)
+    start = time.monotonic()
+    reporter.start()
+    with pytest.raises(TimeoutError):
+        door.wait_for("io never", timeout=0.5)
+    waited = time.monotonic() - start
+    reporter.join()
+    assert waited < 2.0
+
+
+@pytest.mark.parametrize("realtime", [False, pytest.param(True, marks=pytest.mark.realtime)])
+def test_only_realtime_saves_in_memory(bench: Bench, realtime: bool) -> None:
+    """本当の時計のテストだけ、保存先をメモリーの上に置く。ほかは、今までどおりディスクの上で確かめる。"""
+    assert {path.is_relative_to("/dev/shm") for path in bench.nvm.values()} == {realtime}  # noqa: S108

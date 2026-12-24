@@ -10,7 +10,9 @@ import secrets
 import signal
 import struct
 import subprocess
+import tempfile
 import threading
+import time
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -134,10 +136,11 @@ class Ecu:
         return self.output()[1].decode("utf-8", "backslashreplace")
 
     def wait_for(self, prefix: str, timeout: float = 20.0) -> str:
-        """prefix で始まる行が来るまで読む。途中の io・event の行は覚える。"""
+        """prefix で始まる行が来るまで読む。途中の io・event の行は覚える。timeout は全体の時間。"""
+        end = time.monotonic() + timeout
         while True:
             try:
-                line = self._lines.get(timeout=timeout)
+                line = self._lines.get(timeout=max(0.0, end - time.monotonic()))
             except queue.Empty:
                 raise TimeoutError(
                     f"{self.name}：「{prefix}」が {timeout} 秒来なかった。{self.bench.history(self)}"
@@ -200,7 +203,7 @@ class Ecu:
 class Bench:
     """試験台：CAN のバス1本、鍵、不揮発メモリーの置き場所、攻撃者の口。"""
 
-    def __init__(self, channel: str, work: Path, *, realtime: bool = False) -> None:
+    def __init__(self, channel: str, work: Path, saves: Path, *, realtime: bool = False) -> None:
         self.channel = channel
         self.realtime = realtime  # テストに realtime の印があるか
         self.key = secrets.token_bytes(16)
@@ -212,7 +215,7 @@ class Bench:
             self.key_file(name).write_bytes(key_record(self.key))
             self.key_file(name, "SPEED").write_bytes(key_record(self.speed_key))
             self.key_file(name, UPDATE_KEY_NAMES[name]).write_bytes(key_record(update_key))
-        self.nvm = {name: work / f"nvm_{name}" for name in ("ecu_a", "ecu_b")}
+        self.nvm = {name: saves / f"nvm_{name}" for name in ("ecu_a", "ecu_b")}
         for path in self.nvm.values():
             path.mkdir()
         self.bus = can.Bus(interface="socketcan", channel=channel, fd=True)
@@ -377,12 +380,16 @@ def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
     ip = ["ip", "link"]
     subprocess.run([*ip, "add", channel, "mtu", "72", "type", "vcan"], check=True)
     subprocess.run([*ip, "set", channel, "up"], check=True)
-    bench = Bench(channel, tmp_path, realtime=request.node.get_closest_marker("realtime") is not None)
-    yield bench
-    try:
-        bench.close()
-    finally:
-        subprocess.run([*ip, "del", channel], check=True)
+    realtime = request.node.get_closest_marker("realtime") is not None
+    # 本当の時計のテストだけ、カウンターの保存先をメモリーの上にする。ディスクが遅いと、保存を待つ間に
+    # 問いの期限（200 ms）を過ぎて、正しい ECU でも解錠しない（DTE-46）。ほかのテストは、ディスクのまま
+    with tempfile.TemporaryDirectory(dir="/dev/shm" if realtime else tmp_path) as saves:  # noqa: S108
+        bench = Bench(channel, tmp_path, Path(saves), realtime=realtime)
+        yield bench
+        try:
+            bench.close()
+        finally:
+            subprocess.run([*ip, "del", channel], check=True)
 
 
 @pytest.fixture
