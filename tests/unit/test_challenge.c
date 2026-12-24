@@ -81,6 +81,11 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     return TransmitResult;
 }
 
+void Rte_OnMessageLost(uint8_t messageIndex)
+{
+    (void)messageIndex;
+}
+
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     TEST_ASSERT_EQUAL_UINT8(B_CMD, messageIndex); /* 開始の合図と問いは、RTE に渡さない */

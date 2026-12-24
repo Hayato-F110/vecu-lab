@@ -287,6 +287,14 @@ static Std_ReturnType Deliver(uint8_t messageIndex, uint64_t counter, const uint
     return result;
 }
 
+/* SWC へ渡すメッセージか（問いの手順と鍵の更新は、BSW の中で終わる） */
+static bool IsForSwc(uint8_t messageIndex)
+{
+    const Bsw_MessageRole role = Bsw_Messages[messageIndex].role;
+
+    return (role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND);
+}
+
 /* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える */
 static void Discard(uint8_t messageIndex, const char *reason)
 {
@@ -322,12 +330,18 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
 static void Finish(uint8_t messageIndex, bool stored)
 {
     HeldFrame *const held = &Held[messageIndex];
+    const bool newerDropped = (held->highest > held->counter); /* 待つ間に、次のフレームを捨てた */
+    bool newerIsLost = newerDropped;
 
     held->active = false;
     if (!stored)
     {
         /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
         Discard(messageIndex, "NVM_WRITE_FAILED");
+        if (held->dropped)
+        {
+            Counter[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
+        }
     }
     else
     {
@@ -344,6 +358,7 @@ static void Finish(uint8_t messageIndex, bool stored)
         else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_TickMs))
         {
             Discard(messageIndex, "NVM_LATE");
+            newerIsLost = true;
         }
         else if (Deliver(messageIndex, held->counter, held->payload) != E_OK)
         {
@@ -355,7 +370,12 @@ static void Finish(uint8_t messageIndex, bool stored)
         }
     }
     Wipe(held->payload, sizeof(held->payload));
-    if (held->highest > held->counter)
+    if (newerIsLost && IsForSwc(messageIndex))
+    {
+        /* 新しい車速があったと分かっているので、前の「停車中」で解錠・鍵の更新をさせない */
+        Rte_OnMessageLost(messageIndex);
+    }
+    if (newerDropped)
     {
         /* 待つ間に捨てたフレームの番号も覚える。録っておいて、あとで流しても通らない */
         Enqueue(messageIndex, held->highest, true);
@@ -389,7 +409,7 @@ void SecPdu_MainFunction(void)
                 Order[i] = Order[i + 1U];
             }
             Finish(first, status == NVM_DONE);
-            if (waited && ((role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND)))
+            if (waited && IsForSwc(first))
             {
                 DataDelivered = true;
                 deliveredTick = Os_GetTick();

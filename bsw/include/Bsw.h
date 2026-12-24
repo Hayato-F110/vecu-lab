@@ -64,6 +64,8 @@ extern const uint8_t Os_TaskCount;
 
 /* ---- 生成した RTE が持つ入口 ---- */
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
+/* 認証に通った新しい値が届いたのに、渡せない。前の値を信じ続けないよう「分からない」にさせる */
+void Rte_OnMessageLost(uint8_t messageIndex);
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
 
 /* ---- SecPdu：守られたフレームの形は [カウンター 8][暗号文 n][認証タグ 16] ---- */

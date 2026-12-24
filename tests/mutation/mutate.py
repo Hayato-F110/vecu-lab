@@ -66,8 +66,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 受け手が保存しない": (
         SEC,
-        "        NvM_RequestCounter(message->dataId, counter, message->role == BSW_ROLE_KEY_UPDATE);\n",
-        "        (void)NvM_WriteCounter(message->dataId, Counter[messageIndex]);\n",
+        "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, counter,",
+        "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, Counter[messageIndex],",
     ),
     "SWR-013 壊れた値でも起動する": (SEC, "if (read == E_NOT_OK)", "if (read == 0xFFU)"),
     "SWR-014 送り手が先に保存しない": (
@@ -129,7 +129,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
     "SWR-006 読めない値で前の値を使う": (
         RTE,
-        "_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}"
         '_{{ "CLOSED" if p.type == "DoorState" else "UNKNOWN" }};',
     ),
     "SWR-021 問いを認証の計算に入れない": (
@@ -573,12 +574,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
-        "Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
         '{{ "" if p.max_age_ticks is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
     "SWR-040 読めない車速の入力で、前の値を送る": (
         RTE,
-        "Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
+        "            Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
         '{{ "" if p.type == "VehicleSpeed" and p.io is defined else '
         '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
@@ -747,8 +748,28 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-012 保存を待つ間に捨てたフレームの番号を覚えない": (
         SEC,
-        "if (held->highest > held->counter)",
-        "if (held->highest < held->counter)",
+        "    if (newerDropped)",
+        "    if (newerDropped && (messageIndex == UINT8_MAX))",
+    ),
+    "SWR-012 捨てた番号の保存に失敗したら忘れる": (
+        SEC,
+        "            Counter[messageIndex] = held->counter; /* 捨てた",
+        "            /* 捨てた",
+    ),
+    "SWR-024 遅れて捨てた車速のあとも、前の車速を信じる": (
+        SEC,
+        "            newerIsLost = true;\n",
+        "",
+    ),
+    "SWR-024 待つ間に車速を捨てても、前の車速を信じる": (
+        SEC,
+        "bool newerIsLost = newerDropped;",
+        "bool newerIsLost = false;",
+    ),
+    "SWR-042 渡せなかった車速を「分からない」にしない": (
+        RTE,
+        '{% set lost = received | selectattr("has_unknown") | list %}',
+        "{% set lost = [] %}",
     ),
     "SWR-012 捨てたフレームの番号と比べない": (
         SEC,
@@ -757,8 +778,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 捨てたフレームの中身を渡す": (
         SEC,
-        "        if (held->dropped)\n",
-        "        if (held->dropped && (held->counter == 0U))\n",
+        "        if (held->dropped)\n        {\n            /*",
+        "        if (held->dropped && (held->counter == 0U))\n        {\n            /*",
     ),
     "SWR-036 渡したことを、呼び出しのたびに忘れる": (
         SEC,
@@ -797,8 +818,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 鍵の更新のカウンターを1つの欄にだけ書く": (
         SEC,
-        "message->role == BSW_ROLE_KEY_UPDATE);",
-        "message->role == BSW_ROLE_PLAIN);",
+        "Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE);",
+        "Bsw_Messages[messageIndex].role == BSW_ROLE_PLAIN);",
     ),
     "SWR-013 新しいほうの欄に上書きする": (NVM, "job->next = SLOT_COUNT - 1U - i;", "job->next = i;"),
     "SWR-013 失敗したあとで、書く欄を替える": (

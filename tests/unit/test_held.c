@@ -120,6 +120,13 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     return E_OK;
 }
 
+/* 「分からない」にさせたことは、? で残す */
+void Rte_OnMessageLost(uint8_t messageIndex)
+{
+    TEST_ASSERT_TRUE(messageIndex < MESSAGES);
+    (void)strncat(Delivered, "?", sizeof(Delivered) - strlen(Delivered) - 1U);
+}
+
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     TEST_ASSERT_EQUAL_UINT8_ARRAY(One, payload, LENGTH);
@@ -405,12 +412,12 @@ static void SWR024_frames_while_saving(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Blocks[SPEED].requests);
     Complete(SPEED, true);
     NextTick();
-    TEST_ASSERT_EQUAL_STRING("S", Delivered);
+    TEST_ASSERT_EQUAL_STRING("S?", Delivered);            /* 新しい値を捨てたので、古い値を信じさせない */
     TEST_ASSERT_EQUAL_UINT32(2U, Blocks[SPEED].requests); /* 捨てた番号も覚える */
     TEST_ASSERT_EQUAL_UINT64(NextCounter - 1U, Blocks[SPEED].requested);
     Complete(SPEED, true);
     NextTick();
-    TEST_ASSERT_EQUAL_STRING("S", Delivered); /* 中身は渡さない */
+    TEST_ASSERT_EQUAL_STRING("S?", Delivered); /* 中身は渡さない */
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:SPEED ", Events);
     Events[0] = '\0';
     ReceiveNew(SPEED, One, NULL);
@@ -437,11 +444,28 @@ static void SWR024_late_save_is_not_delivered(void)
     Tick += LIMIT - 1U;
     Complete(SPEED, true);
     NextTick(); /* 200 ms */
-    TEST_ASSERT_EQUAL_STRING("S", Delivered);
+    TEST_ASSERT_EQUAL_STRING("S?", Delivered);
     TEST_ASSERT_EQUAL_STRING("NVM_LATE:SPEED ", Events);
     Receive(&next); /* カウンターは進んでいる */
     TEST_ASSERT_EQUAL_STRING("NVM_LATE:SPEED FRESHNESS_FAILED:SPEED ", Events);
     AssertStillUnlocks();
+}
+
+/* 走り出した車速が間に合わなかったら、そのあとの要求より先に、前の車速を「分からない」にする */
+static void SWR024_late_speed_becomes_unknown_before_next_command(void)
+{
+    uint8_t challenge[LENGTH];
+
+    IssueChallenge(challenge);
+    ReceiveNew(SPEED, One, NULL);
+    Tick += 5U;
+    ReceiveNew(B_CMD, One, challenge);
+    Complete(B_CMD, true);
+    Tick += LIMIT - 6U;
+    Complete(SPEED, true);
+    NextTick(); /* 車速は 200 ms、要求は 150 ms */
+    TEST_ASSERT_EQUAL_STRING("?C", Delivered);
+    TEST_ASSERT_EQUAL_STRING("NVM_LATE:SPEED ", Events);
 }
 
 /* ---- 届いた順 ---- */
@@ -721,6 +745,31 @@ static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
     TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
 }
 
+/* 捨てた番号の保存に失敗しても、動いている間は、流されたら断る */
+static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
+{
+    const Frame first = CraftUpdate();
+    const Frame retry = CraftUpdate();
+
+    BswM_SetVehicleMotion(BSWM_MOTION_MOVING);
+    Receive(&first);
+    Receive(&retry);
+    Complete(UPDATE, true);
+    NextTick();
+    Complete(UPDATE, false);
+    NextTick();
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    Receive(&retry);
+    TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE KEY_UPDATE_DENIED_MOVING:UPDATE NVM_WRITE_FAILED:UPDATE "
+                             "FRESHNESS_FAILED:UPDATE ",
+                             Events);
+    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    ReceiveUpdate();
+    Complete(UPDATE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+}
+
 /* ---- 送り手の予約 ---- */
 
 static void SWR014_reserves_at_start(void)
@@ -795,6 +844,7 @@ int main(void)
     RUN_TEST(SWR013_restart_before_and_after_saved);
     RUN_TEST(SWR024_frames_while_saving);
     RUN_TEST(SWR024_late_save_is_not_delivered);
+    RUN_TEST(SWR024_late_speed_becomes_unknown_before_next_command);
     RUN_TEST(SWR024_keeps_arrival_order);
     RUN_TEST(SWR024_failed_save_lets_next_one_pass);
     RUN_TEST(SWR021_challenge_is_used_when_command_arrives);
@@ -807,6 +857,7 @@ int main(void)
     RUN_TEST(SWR036_update_waits_for_speed_delivered_before_it);
     RUN_TEST(SWR036_update_arriving_in_same_tick_as_delivery_waits);
     RUN_TEST(SWR012_update_dropped_while_saving_cannot_be_replayed);
+    RUN_TEST(SWR012_dropped_update_is_refused_even_if_not_saved);
     RUN_TEST(SWR014_reserves_at_start);
     RUN_TEST(SWR014_does_not_start_without_reservation);
     RUN_TEST(SWR014_next_reservation_is_made_in_advance);
