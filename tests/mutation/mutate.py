@@ -1060,7 +1060,7 @@ GEN_MUTANTS: dict[str, Change] = {
         'if config["tick_ms"] > MAX_TICK_MS:',
         'if config["tick_ms"] > 1000:',
     ),
-    "tick_ms の上限を、待つ上限と同じにする": (MODEL, "MAX_TICK_MS = 100", "MAX_TICK_MS = 200"),
+    "tick_ms の上限を、待つ上限の半分にする": (MODEL, "MAX_TICK_MS = 66", "MAX_TICK_MS = 100"),
     "メッセージのない ECU を断らない": (MODEL, "    if count == 0:\n", "    if count < 0:\n"),
     "io のない ECU を断らない": (
         MODEL,

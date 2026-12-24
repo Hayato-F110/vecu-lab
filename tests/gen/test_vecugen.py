@@ -1,6 +1,7 @@
 """生成器のテスト：正しい設定は通り、誤った設定は理由つきで断る。"""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -99,14 +100,18 @@ def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path
 def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
     config["tick_ms"] = MAX_TICK_MS
     for runnable in (r for e in config["ecus"].values() for s in e["swcs"] for r in s["runnables"]):
-        runnable["period_ms"] = max(runnable["period_ms"], MAX_TICK_MS)
+        runnable["period_ms"] = MAX_TICK_MS
+    for entry in (m for m in config["messages"] if "challenge" in m):
+        entry["challenge"]["timeout_ms"] = 3 * MAX_TICK_MS
     assert reload(config, tmp_path)["tick_ms"] == MAX_TICK_MS
 
 
 def test_longest_tick_matches_c_code() -> None:
-    """保存は次の周期で終わる。待つ上限の中に、周期が2つ入らないと、正しいフレームも必ず捨てる。"""
+    """鍵の更新は、2周期待つことがある。待つ上限の中に、周期が3つ入らないと、正しい更新を捨てる。"""
     code = (ROOT / "bsw/secpdu/SecPdu.c").read_text(encoding="utf-8")
-    assert f"#define HOLD_LIMIT_MS ({2 * MAX_TICK_MS}U)" in code
+    limit = re.search(r"#define HOLD_LIMIT_MS \((\d+)U\)", code)
+    assert limit
+    assert int(limit[1]) // 3 == MAX_TICK_MS
 
 
 def test_message_limit_matches_c_code() -> None:
