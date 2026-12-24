@@ -11,6 +11,7 @@ import signal
 import struct
 import subprocess
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -72,8 +73,9 @@ def key_record(key: bytes) -> bytes:
 class Ecu:
     """1つの仮想 ECU のプロセス。manual なら、tick を進めた分だけ時間が進む。"""
 
-    def __init__(self, name: str, env: dict[str, str], *, manual: bool = True) -> None:
+    def __init__(self, name: str, env: dict[str, str], bench: "Bench", *, manual: bool = True) -> None:
         self.name = name
+        self.bench = bench
         self.now = 0  # 進めた tick の数
         self.io: dict[str, int] = {}
         self.io_log: list[tuple[str, int]] = []
@@ -134,17 +136,37 @@ class Ecu:
     def wait_for(self, prefix: str, timeout: float = 20.0) -> str:
         """prefix で始まる行が来るまで読む。途中の io・event の行は覚える。"""
         while True:
-            line = self._lines.get(timeout=timeout)
+            try:
+                line = self._lines.get(timeout=timeout)
+            except queue.Empty:
+                raise TimeoutError(
+                    f"{self.name}：「{prefix}」が {timeout} 秒来なかった。{self.bench.history(self)}"
+                ) from None
             if line is None:
                 raise RuntimeError(f"{self.name} が終わった：{self.errors()}")
-            words = line.split()
-            if words[0] == "io":
-                self.io[words[1]] = int(words[2])
-                self.io_log.append((words[1], int(words[2])))
-            elif words[0] == "event":
-                self.event_log.append((words[1], words[2]))
+            self._remember(line)
             if line.startswith(prefix):
                 return line
+
+    def _remember(self, line: str) -> None:
+        words = line.split()
+        if words[0] == "io":
+            self.io[words[1]] = int(words[2])
+            self.io_log.append((words[1], int(words[2])))
+        elif words[0] == "event":
+            self.event_log.append((words[1], words[2]))
+
+    def history(self) -> str:
+        """今までの出来事の件数と、断った理由。まだ読んでいない行も読む。"""
+        while not self._lines.empty():
+            line = self._lines.get()
+            if line is None:
+                self._lines.put(None)  # 終わった印は、次に待つ人のために戻す
+                break
+            self._remember(line)
+        counts = Counter(self.event_log).items()
+        events = "、".join(f"{event} {source} {n}回" for (event, source), n in counts)
+        return f"{self.name} の出来事：{events or 'なし'}／断った理由：{self.denials}"
 
     def send(self, line: str) -> None:
         assert self.process.stdin is not None
@@ -178,8 +200,9 @@ class Ecu:
 class Bench:
     """試験台：CAN のバス1本、鍵、不揮発メモリーの置き場所、攻撃者の口。"""
 
-    def __init__(self, channel: str, work: Path) -> None:
+    def __init__(self, channel: str, work: Path, *, realtime: bool = False) -> None:
         self.channel = channel
+        self.realtime = realtime  # テストに realtime の印があるか
         self.key = secrets.token_bytes(16)
         self.speed_key = secrets.token_bytes(16)
         self.keys = work / "keys"
@@ -215,9 +238,18 @@ class Bench:
         }
 
     def start(self, name: str, *, manual: bool = True) -> Ecu:
-        ecu = Ecu(name, self.env(name), manual=manual)
+        assert manual or self.realtime, "本当の時計で動かすテストには、@pytest.mark.realtime を付ける"
+        ecu = Ecu(name, self.env(name), self, manual=manual)
         self._ecus.append(ecu)
         return ecu
+
+    def history(self, waiting: Ecu) -> str:
+        """全部の ECU の記録。待っている相手でないほうが、先にあきらめていることがある。
+
+        waiting は、起動の途中だと、まだ _ecus に入っていない。
+        """
+        others = [ecu for ecu in self._ecus if ecu is not waiting]
+        return "。".join(ecu.history() for ecu in [waiting, *others])
 
     def inject(
         self, data: bytes, message: str = "UnlockCmd", *, fd: bool = True, extended: bool = False
@@ -340,12 +372,12 @@ class Bench:
 
 
 @pytest.fixture
-def bench(tmp_path: Path) -> Iterator[Bench]:
+def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
     channel = f"vc{secrets.token_hex(4)}"
     ip = ["ip", "link"]
     subprocess.run([*ip, "add", channel, "mtu", "72", "type", "vcan"], check=True)
     subprocess.run([*ip, "set", channel, "up"], check=True)
-    bench = Bench(channel, tmp_path)
+    bench = Bench(channel, tmp_path, realtime=request.node.get_closest_marker("realtime") is not None)
     yield bench
     try:
         bench.close()

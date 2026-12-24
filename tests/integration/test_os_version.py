@@ -53,6 +53,7 @@ def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
 
 
 @pytest.mark.skipif(VERSION != "freertos", reason="OS の時計の合図があるのは、FreeRTOS の版だけ")
+@pytest.mark.realtime
 def test_events_survive_30_seconds_in_real_time(bench: Bench) -> None:
     """本当の時計で30秒動かし、出来事を出し続けても、1つも欠けない。"""
     door = bench.start("ecu_b", manual=False)

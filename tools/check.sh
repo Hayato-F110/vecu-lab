@@ -34,9 +34,9 @@ run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
-run integration python -m pytest tests/integration -p no:cacheprovider
+run integration python -m pytest tests/integration -m "not realtime" -p no:cacheprovider
 # でたらめな入力の短い版（種と件数は固定）。長い版は tools/fuzz.sh long
-# 優先度を下げる（nice）：CPU を取り合って、10秒を本当の時計で測る結合テストを遅らせないため
+# 優先度を下げる（nice）：CPU を取り合って、結合テストを遅らせないため
 run fuzz nice -n 19 sh tools/fuzz.sh short
 run ruff ruff check --no-cache .
 run ruff-format ruff format --no-cache --check .
@@ -57,7 +57,10 @@ run misra-freertos cppcheck --std=c11 -q --error-exitcode=1 --inline-suppr --add
   -I bsw/include -I bsw/os -I bsw/os_freertos -I /opt/freertos/include \
   -I /opt/freertos/portable/ThirdParty/GCC/Posix bsw/os/Os.c bsw/os_freertos
 wait
-# 同じ結合・攻撃のテストを、FreeRTOS の版でもう1回。上と同時に流すと、CPU を取り合って時間のテストが遅れる
+# 本当の時計で時間を測るテスト。ディスクが混むと、カウンターの保存が遅れ、問いの期限（200 ms）を過ぎて落ちるので、単独で流す
+run integration-realtime python -m pytest tests/integration -m realtime -p no:cacheprovider
+wait
+# 同じ結合・攻撃のテストを、FreeRTOS の版でもう1回。上と同じ理由で、単独で流す
 run integration-freertos env VECU_OS=freertos VECU_BUILD_DIR="$PWD/$RTOS_DIR" \
   python -m pytest tests/integration -p no:cacheprovider
 wait

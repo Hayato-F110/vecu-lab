@@ -106,7 +106,7 @@ def test_sender_restart_does_not_reuse_counter(bench: Bench, door: Ecu) -> None:
     assert door.io["lock_command"] == UNLOCKED
 
 
-@pytest.mark.parametrize("manual", [True, False])
+@pytest.mark.parametrize("manual", [True, pytest.param(False, marks=pytest.mark.realtime)])
 def test_quit_ends_normally(bench: Bench, manual: bool) -> None:
     """正常に終わる。終わるときの検査（メモリーの解放もれ）と、通った行の記録は、正常な終わりでだけ動く。"""
     ecu = bench.start("ecu_b", manual=manual)
@@ -152,6 +152,7 @@ def test_reopens_when_can_interface_is_recreated(bench: Bench, door: Ecu) -> Non
     assert door.io["lock_command"] == UNLOCKED
 
 
+@pytest.mark.realtime
 def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
     """SYS-002：tick を手で進めず、本当の時計で10秒になる。"""
     ecu_b = bench.start("ecu_b", manual=False)
