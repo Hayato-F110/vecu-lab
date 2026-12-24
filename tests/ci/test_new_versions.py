@@ -149,7 +149,7 @@ def test_v7_workflow_runs_weekly_with_read_only_permission() -> None:
     assert set(workflow) == {"name", True, "permissions", "jobs"}  # YAML 1.1 では on が真と読まれる
     # PR では動かさない。新しい版が出ただけで、PR を止めないため
     assert workflow[True] == {
-        "schedule": [{"cron": "23 9 * * 1", "timezone": "Asia/Tokyo"}],
+        "schedule": [{"cron": "23 13 * * 4", "timezone": "Asia/Tokyo"}],
         "workflow_dispatch": None,
     }
     assert workflow["permissions"] == {"contents": "read"}

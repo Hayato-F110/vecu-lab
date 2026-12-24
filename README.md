@@ -94,7 +94,7 @@ uv run python tools/audit_native.py
 3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity・FreeRTOS・uv だけ）
 4. 「調べられない」と出たら、脆弱性の有無は分かっていない。通信の失敗なら流し直す
 
-wolfSSL・Unity・FreeRTOS に**新しい版**が出ると、[versions.yml](.github/workflows/versions.yml) が毎週月曜 9:23 に赤になって知らせます。版の上げ方は[コードの出どころ](docs/standard/07-code-origin.md#版の上げ方)にあります。
+wolfSSL・Unity・FreeRTOS に**新しい版**が出ると、[versions.yml](.github/workflows/versions.yml) が毎週木曜 13:23（日本時間）に赤になって知らせます。版の上げ方は[コードの出どころ](docs/standard/07-code-origin.md#版の上げ方)にあります。
 
 ### VS Code で C のコードを読む
 

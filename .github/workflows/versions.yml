@@ -5,7 +5,7 @@ name: versions
 
 on: # PR では動かさない（新しい版が出ただけで、関係のない PR が赤にならないように）
   schedule:
-    - cron: "23 9 * * 1" # 月曜 9:23（毎時0分の近くは混んで遅れやすい）
+    - cron: "23 13 * * 4" # 木曜 13:23（毎時0分の近くは混んで遅れやすい）
       timezone: "Asia/Tokyo" # 日本時間で（既定は UTC）
   workflow_dispatch: # 手で起動する
 
