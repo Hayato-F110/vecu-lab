@@ -109,6 +109,11 @@ def check(config: Config) -> list[str]:
     keys = {k["name"] for k in config["keys"]}
 
     problems = _check_unique(config)
+    if config["tick_ms"] > MAX_TICK_MS:
+        problems.append(
+            f"tick_ms の {config['tick_ms']} は長すぎる（{MAX_TICK_MS} まで）。"
+            "カウンターの保存を待てないので、届いたフレームを全部捨ててしまう"
+        )
     for t in config["types"]:
         problems += _check_type(t)
     externals = config.get("externals", [])
