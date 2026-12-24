@@ -47,9 +47,10 @@ const LONG_COMMANDS = [
 //   heredoc は中身が命令なので残す
 // - 行の終わりの \ による行の続きは 1 行につなぐ
 const SHELL_BEFORE_HEREDOC = /\b(?:ba|z)?sh(?:\.exe)?\b[^\n]*$|\b(?:pwsh|powershell)(?:\.exe)?\b[^\n]*$/i;
+const HEREDOC = /<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1(?=\n|$)/g;
 const normalize = (command) =>
   command
-    .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1(?=\n|$)/g, (match, _tag, offset) => {
+    .replace(HEREDOC, (match, _tag, offset) => {
       const before = command.slice(command.lastIndexOf("\n", offset - 1) + 1, offset);
       return SHELL_BEFORE_HEREDOC.test(before) ? match : "<<heredoc";
     })
@@ -206,9 +207,19 @@ const hasTimeout = (words) => {
   return /^\d*\.?\d+[smhd]?$/.test(limit) && Number.parseFloat(limit) > 0;
 };
 
+/** timeout 600 bash <<'EOF' のように、上限のあるシェルに渡す heredoc の中身を取り除く（同じ行の続きは残す） */
+const dropLimitedHeredocs = (command) =>
+  command.replace(HEREDOC, (match, _tag, offset) => {
+    const before = command.slice(command.lastIndexOf("\n", offset - 1) + 1, offset);
+    const words = before.split(/[;&|({]/).at(-1).trim().split(/\s+/);
+    const shell = words.findIndex((w) => SHELLS.has(nameOf(w)));
+    return shell > 0 && hasTimeout(words.slice(0, shell)) ? match.slice(0, match.indexOf("\n")).replace("<<", "") : match;
+  });
+
 /** 終わりが決まっていない待ちか。sh -c "…" のように、別のシェルに渡す文の中も見る */
-export const findEndlessWait = (command, tool) => {
-  if (typeof command !== "string") return false;
+export const findEndlessWait = (given, tool) => {
+  if (typeof given !== "string") return false;
+  const command = tool === "PowerShell" ? given : dropLimitedHeredocs(given);
   if (sleepLoops(command, tool).includes(ENDLESS)) return true;
   const { list, nested } = splitCommands(command, tool);
   return [...list, ...nested].some(({ words }) => {
@@ -220,15 +231,19 @@ export const findEndlessWait = (command, tool) => {
 };
 
 const WAIT_ADVICE =
-  "上限を付けて、裏で動かしてください。Bash：timeout 600 sh -c 'until test -f 印; do sleep 5; done' か、" +
+  "上限を付けて、run_in_background: true で裏で動かしてください。Bash：timeout 600 sh -c 'until test -f 印; do sleep 5; done' か、" +
   "for i in $(seq 60); do test -f 印 && break; sleep 5; done。" +
   "PowerShell：for ($i = 0; $i -lt 60; $i++) { if (Test-Path 印) { break }; Start-Sleep 5 }。" +
   "待つものは、ログの日本語の文でなく、終了コードか、終わりに作るファイルにします（文字コードが違うと、いつまでも見つからない）";
+
+const ENDLESS_WAIT =
+  "終わりが決まっていない待ちのくり返しがあります。条件が満たされないと、裏でも終わらず、通知も来ません。" + WAIT_ADVICE;
 
 /** 裏へ回さずに止める理由と直し方（文字列）か、裏へ回してよければ null */
 const findBlockReason = (command, reason, tool) => {
   const code = normalize(command);
   if (reason === SLEEP_LOOP) return `${reason} は長い処理です。${WAIT_ADVICE}`;
+  if (findEndlessWait(command, tool)) return ENDLESS_WAIT;
   if (COMPOSE_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
   if (changesState(command, tool))
     return (
@@ -268,9 +283,7 @@ const main = async () => {
     process.exit(BLOCK);
   }
   if (input.tool_input?.run_in_background === true && findEndlessWait(input.tool_input.command, input.tool_name)) {
-    process.stderr.write(
-      `止めました：終わりが決まっていない待ちのくり返しがあります。条件が満たされないと、裏でも終わらず、通知も来ません。${WAIT_ADVICE}。\n`,
-    );
+    process.stderr.write(`止めました：${ENDLESS_WAIT}。\n`);
     process.exit(BLOCK);
   }
   const reason = findLongForeground(input.tool_input?.command, input.tool_input?.run_in_background, input.tool_name);

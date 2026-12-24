@@ -80,6 +80,29 @@ describe("guard-long-foreground：裏で流す、上限のない待ちを止め�
       passes("PowerShell", command);
   });
 
+  test("表の長い命令でも、裏へ回す前に、上限のない待ちを止める", () => {
+    const wait = "sh -c 'until test -f a; do sleep 2; done'";
+    const r = run("Bash", `docker compose run --rm dev ${wait}`, false);
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stderr, /終わりが決まっていない待ち/);
+    // 上限があれば、今までどおり裏へ回す
+    const limited = run("Bash", `docker compose run --rm dev timeout 600 ${wait}`, false);
+    assert.equal(limited.status, 0, limited.stderr);
+    assert.equal(JSON.parse(limited.stdout).hookSpecificOutput.updatedInput.run_in_background, true);
+  });
+
+  test("heredoc でシェルに渡す待ちは、そのシェルに timeout があるときだけ通す", () => {
+    const body = "<<'EOF'\nuntil test -f a; do sleep 5; done\nEOF";
+    passes("Bash", `timeout 600 bash ${body}`);
+    passes("Bash", `cd b && timeout -k 5 10m bash -s ${body}\ncat a`);
+    stops("Bash", `bash ${body}`);
+    stops("Bash", `timeout 0 bash ${body}`);
+    stops("Bash", `timeout 60 true; bash ${body}`);
+    // 上限は、heredoc の外の待ちには効かない
+    stops("Bash", `timeout 600 bash ${body}\nuntil test -f b; do sleep 5; done`);
+    stops("Bash", "timeout 600 bash <<'EOF'; until test -f b; do sleep 5; done\ntrue\nEOF");
+  });
+
   test("待ちのくり返しでないものは、今までどおり通す", () => {
     for (const command of [
       "docker compose run --rm dev sh tools/check.sh > tmp/a.txt 2>&1",
@@ -96,6 +119,7 @@ describe("guard-long-foreground：裏で流す、上限のない待ちを止め�
   test("止めるときは、上限の付け方と、文字コードに頼らない見方を伝える", () => {
     const { stderr } = run("Bash", "until test -f a; do sleep 5; done");
     assert.match(stderr, /timeout 600 sh -c/);
+    assert.match(stderr, /run_in_background: true/);
     assert.match(stderr, /for i in \$\(seq 60\)/);
     assert.match(stderr, /終了コード/);
     assert.match(run("PowerShell", "while ($true) { sleep 5 }").stderr, /for \(\$i = 0; \$i -lt 60; \$i\+\+\)/);
