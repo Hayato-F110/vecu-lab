@@ -1272,27 +1272,48 @@ def audit_copy(name: str, work: Path) -> str:
     return {0: "通った", 1: "落ちた"}.get(run.returncode, f"テストを流せない（{run.returncode}）")
 
 
+def selected(argument: str) -> dict[str, list[str]]:
+    """流すもの（区分 → 壊し方の名前）。空の名前は、何も壊さない版。
+
+    引数なしは全部。guard・os・audit・fuzz は、その区分だけ。1/2・2/2 は、CI で同時に流すための前と後の分。
+    """
+    groups = {
+        "guard": ["", *MUTANTS],
+        "os": [*OS_MUTANTS],
+        "audit": ["", *AUDIT_MUTANTS],
+        # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
+        "fuzz": [*FUZZ_MUTANTS],
+    }
+    if not argument:
+        return groups
+    if argument in groups:
+        return {argument: groups[argument]}
+    # 似た壊し方は隣に並ぶので、1つおきに分けると、かかる時間がそろう
+    if argument == "1/2":
+        return {"guard": ["", *[*MUTANTS][0::2]]}
+    if argument == "2/2":
+        return {**groups, "guard": ["", *[*MUTANTS][1::2]]}
+    raise ValueError(f"知らない引数：{argument}")
+
+
 def main() -> int:
-    """引数に fuzz・audit・os を付けると、その壊し方だけを流す。"""
-    only = sys.argv[1] if len(sys.argv) > 1 else ""
-    if only not in ("", "fuzz", "audit", "os"):
-        print(f"知らない引数：{only}")
-        return 2
+    """引数は selected を見る。"""
+    chosen = selected(sys.argv[1] if len(sys.argv) > 1 else "")
     failed = 0
     with tempfile.TemporaryDirectory() as base, ThreadPoolExecutor(PARALLEL) as pool:
-        names = [] if only else ["", *MUTANTS]
+        names = chosen.get("guard", [])
         results = pool.map(lambda pair: test_copy(pair[1], Path(base) / str(pair[0])), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == ("落ちた" if name else "通った")
             failed += not ok
             print(f"{'OK' if ok else 'NG'} {name or '何も外さない'}：{result}", flush=True)
-        names = [*OS_MUTANTS] if only in ("", "os") else []
+        names = chosen.get("os", [])
         results = pool.map(lambda pair: os_copy(pair[1], Path(base) / f"os-{pair[0]}"), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == OS_MUTANTS[name][1]
             failed += not ok
             print(f"{'OK' if ok else 'NG'} OS の層 {name}：{result}", flush=True)
-        names = ["", *AUDIT_MUTANTS] if only in ("", "audit") else []
+        names = chosen.get("audit", [])
         results = pool.map(
             lambda pair: audit_copy(pair[1], Path(base) / f"audit-{pair[0]}"), enumerate(names)
         )
@@ -1300,8 +1321,7 @@ def main() -> int:
             ok = result == ("落ちた" if name else "通った")
             failed += not ok
             print(f"{'OK' if ok else 'NG'} 脆弱性の検査 {name or '何も弱めない'}：{result}", flush=True)
-        # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
-        names = [*FUZZ_MUTANTS] if only in ("", "fuzz") else []
+        names = chosen.get("fuzz", [])
         results = pool.map(lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == FUZZ_MUTANTS[name][1]
