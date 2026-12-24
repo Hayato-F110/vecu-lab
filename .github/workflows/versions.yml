@@ -1,0 +1,24 @@
+# git から取る部品（wolfSSL・Unity・FreeRTOS）に、新しい版が出ていないかを週1回調べる。Dependabot は、これらを見張れない。
+# 新しい版があれば赤にし、GitHub の失敗の通知で知らせる。更新の PR は作らない（変更履歴を読んでから、人が上げる）。
+# 中身は tests/ci/test_new_versions.py が見張る。
+name: versions
+
+on: # PR では動かさない（新しい版が出ただけで、関係のない PR が赤にならないように）
+  schedule:
+    - cron: "23 13 * * 4" # 木曜 13:23（毎時0分の近くは混んで遅れやすい）
+      timezone: "Asia/Tokyo" # 日本時間で（既定は UTC）
+  workflow_dispatch: # 手で起動する
+
+permissions:
+  contents: read # リポジトリを読むだけ。ほかの権限は全部なし
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # 取り出しに使った認証の情報を、あとの手順に残さない
+      - name: 部品の新しい版
+        run: python3 tools/new_versions.py

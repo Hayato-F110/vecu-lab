@@ -35,6 +35,8 @@ RTE = "tools/vecugen/templates/Rte.c.j2"
 AUDIT = "tools/audit_native.py"
 AUDIT_IMAGE = "tools/audit_image.sh"
 AUDIT_YML = ".github/workflows/audit.yml"
+VERSIONS = "tools/new_versions.py"
+VERSIONS_YML = ".github/workflows/versions.yml"
 
 # （ファイル、元の文、外した文）。元の文が2つ以上あるときは、4つ目に数を書く（全部を置き換える）
 Change = tuple[str, str, str] | tuple[str, str, str, int]
@@ -865,6 +867,35 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
         "found = {name: ask(next(iter(parts.values()))) for name in parts}",
     ),
     "A-8 Trivy のハッシュを確かめない": (AUDIT_YML, " | sha256sum --check --strict", ""),
+    "A-10 古い FreeRTOS を聞かない": (
+        AUDIT,
+        '    ("FreeRTOS V10.6.1", {"commit": "0264280230aa6a828247b5f05bf57e33f1994581"},'
+        ' "CVE-2024-28115"),\n',
+        "",
+    ),
+    "A-11 新しい版があっても緑にする": (VERSIONS, "int(newer)", "0"),
+    "A-11 調べられなくても、新しい版なしと同じにする": (
+        VERSIONS,
+        "2 if failed else int(newer)",
+        "int(newer)",
+    ),
+    "A-11 Dockerfile が読めなくても緑にする": (VERSIONS, "code, messages = 2, [", "code, messages = 0, ["),
+    "A-11 今の版がタグになくても進む": (VERSIONS, "if current not in stable.values():", "if not stable:"),
+    "A-11 タグの一部だけが一致しても拾う": (VERSIONS, ".fullmatch(tag)", ".match(tag)"),
+    "A-11 版を文字で比べる": (VERSIONS, "tuple(map(int, match.groups()))", "match.groups()"),
+    "A-11 読めない git clone を飛ばす": (
+        VERSIONS,
+        "if not found or len(found) != len(",
+        "if not found or 0 > len(",
+    ),
+    "A-11 同じ部品が2回あっても、あとの版だけを見る": (
+        VERSIONS,
+        "if len(current) != len(found):",
+        "if len(current) > len(found):",
+    ),
+    "A-11 次の行に続く命令をつながない": (VERSIONS, '" ", text)', 'r"\\g<0>", text)'),
+    "A-11 git が出した理由を捨てる": (VERSIONS, '"stderr", None', '"none", None'),
+    "A-11 失敗を隠す": (VERSIONS_YML, "tools/new_versions.py\n", "tools/new_versions.py || true\n"),
 }
 
 OS = "bsw/os/Os.c"
