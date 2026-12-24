@@ -7,6 +7,8 @@
 
 #define KEY_OFFSET (KEYM_UPDATE_LENGTH - CSM_KEY_LENGTH)
 
+static uint8_t MotionAtArrival[BSW_MAX_MESSAGES]; /* 更新が届いた時点の、車の状態 */
+
 /* 新しい鍵が、替える鍵のほかに、この ECU が持つどれかの鍵と同じ値か。
  * 更新専用の鍵と同じ値にすると、解錠用の鍵の漏れで、鍵を替えられてしまう。
  * 車速の鍵と同じ値にすると、用途を分けた意味がなくなる */
@@ -38,9 +40,16 @@ static bool IsPayloadValid(const Bsw_MessageConfig *message, const uint8_t *payl
 }
 
 /* 走行中と、車の状態が分からないときは、正しい更新でも鍵を替えない（SWR-036） */
-static bool IsVehicleStopped(const char *name)
+static bool IsVehicleStopped(uint8_t messageIndex)
 {
-    const uint8_t motion = BswM_GetVehicleMotion();
+    const char *const name = Bsw_Messages[messageIndex].name;
+    uint8_t motion = MotionAtArrival[messageIndex];
+
+    /* 保存を待つ間に、停車した・走り出したことがある。届いた時点と今の、両方とも停車中でなければ断る */
+    if (motion == BSWM_MOTION_STOPPED)
+    {
+        motion = BswM_GetVehicleMotion();
+    }
 
     if (motion == BSWM_MOTION_MOVING)
     {
@@ -96,6 +105,11 @@ Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second)
     return check;
 }
 
+void KeyM_OnArrival(uint8_t messageIndex)
+{
+    MotionAtArrival[messageIndex] = BswM_GetVehicleMotion();
+}
+
 Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
@@ -105,7 +119,7 @@ Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8
     {
         result = E_NOT_OK;
     }
-    else if (!IsVehicleStopped(message->name))
+    else if (!IsVehicleStopped(messageIndex))
     {
         /* 理由はもう記録した。E_NOT_OK を返すと、SecPdu が「中身の誤り」も記録してしまう。
          * カウンターは使い終わっているので、録っておいて停車後に流しても通らない */
@@ -119,6 +133,7 @@ Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8
     {
         /* 前の鍵で始めたやり取りを、新しい鍵で続けさせない */
         Challenge_Init();
+        SecPdu_DropHeld(message->targetKeyId);
         Dem_Report("KEY_UPDATED", message->name);
         SendStatus(message->statusIndex, counter);
     }

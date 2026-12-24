@@ -184,6 +184,24 @@ static void SWR015_unknown_index_is_rejected(void)
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_OPEN, door);
 }
 
+/* 新しい車速が届いたのに渡せないときは、前の「停車中」を使い続けない。要求は、消さない */
+static void SWR042_lost_message_becomes_unknown(void)
+{
+    const uint8_t unlock[8] = {KEYREQUEST_UNLOCK};
+    KeyRequest_t value = KEYREQUEST_NONE;
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
+    Rte_OnMessageLost(UNLOCK_CMD);
+    Rte_OnMessageLost(200U);
+    TEST_ASSERT_EQUAL_UINT8(0U, ReadSpeed());
+    Rte_OnMessageLost(VEHICLE_SPEED);
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U)); /* 次の正規の車速は使う */
+    TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
+}
+
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
 static void SWR036_motion_reaches_bsw(void)
 {
@@ -206,6 +224,7 @@ int main(void)
     RUN_TEST(SWR042_expired_value_never_revives);
     RUN_TEST(SWR042_range_boundaries);
     RUN_TEST(SWR042_other_state_does_not_expire);
+    RUN_TEST(SWR042_lost_message_becomes_unknown);
     RUN_TEST(SWR002_request_is_not_erased_by_following_none);
     RUN_TEST(SWR015_undefined_output_is_not_written);
     RUN_TEST(SWR015_undefined_request_is_not_delivered);

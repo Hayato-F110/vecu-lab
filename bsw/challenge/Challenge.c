@@ -22,6 +22,7 @@ typedef struct
     uint8_t payload[BSW_MAX_PAYLOAD];
     uint32_t startTick;
     bool pending;
+    bool arrived; /* 問いは時間内に届いた。カウンターの保存を待っている */
 } WaitingRequest;
 
 static IssuedChallenge Issued[BSW_MAX_MESSAGES];
@@ -43,7 +44,7 @@ void Challenge_MainFunction(void)
 {
     for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
     {
-        if (Waiting[i].pending)
+        if (Waiting[i].pending && (!Waiting[i].arrived))
         {
             if (!IsWithinTime(i, Waiting[i].startTick))
             {
@@ -63,20 +64,34 @@ Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload)
 
     /* 送れなかったときは待たない。前の操作の待ちも、この操作で置き換える */
     request->pending = (result == E_OK);
+    request->arrived = false; /* 前の操作への問いには答えない */
     request->startTick = Os_GetTick();
     (void)memcpy(request->payload, payload, command->payloadLength);
     return result;
+}
+
+void Challenge_OnArrival(uint8_t commandIndex)
+{
+    WaitingRequest *const request = &Waiting[commandIndex];
+
+    /* 時間切れは MainFunction でも見るが、同じ周期ではフレームの処理が先なので、ここでも見る */
+    request->arrived = request->pending && IsWithinTime(commandIndex, request->startTick);
+}
+
+void Challenge_OnLost(uint8_t commandIndex)
+{
+    Waiting[commandIndex].arrived = false;
 }
 
 void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
 {
     WaitingRequest *const request = &Waiting[commandIndex];
 
-    /* 時間切れは MainFunction でも見るが、同じ周期ではフレームの処理が先なので、ここでも見る */
-    if (request->pending && IsWithinTime(commandIndex, request->startTick))
+    if (request->pending && request->arrived)
     {
         /* 1回の操作に、答えは1回だけ。送信の失敗は SecPdu が記録する */
         request->pending = false;
+        request->arrived = false;
         (void)SecPdu_Send(commandIndex, request->payload, challenge);
     }
     else
