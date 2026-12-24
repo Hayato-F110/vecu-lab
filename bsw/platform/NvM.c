@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "Bsw.h"
+#include "NvM_Folder.h"
 
 #define PATH_LENGTH (512U)
 /* 値と、その反転を続けて書く（壊れたことに気づくため） */

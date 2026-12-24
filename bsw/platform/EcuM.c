@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "Bsw.h"
+#include "NvM_Folder.h"
 
 #define LINE_LENGTH (128U)
 #define NS_PER_MS (1000000L)

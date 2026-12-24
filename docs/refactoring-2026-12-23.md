@@ -80,7 +80,7 @@
 | ☐ | 7 複雑さ | 分かれ道の多い関数を、役割ごとに分けた | 残り 0。`tools/c_rules.py` が、複雑さ10までを確かめる |
 | ☐ | 8 名前 | 引数をまとめた構造体に、入力と出力が分かる名前を付けた（`Csm_AeadInput`・`Csm_AeadOutput` など） | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☐ | 9 使っていないもの | 直す所はなかった | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
-| ☐ | 10 環境や流用で変わる値 | 環境変数の名前2つを、`Bsw.h` の `NVM_FOLDER`・`NVM_KEY_FOLDER` にまとめた（前は、読む所とエラーの文に別々に書いてあった） | 判定待ち。1回目の判定（2026-12-25）で未達だった所を直した。残り 0 |
+| ☐ | 10 環境や流用で変わる値 | 環境変数の名前2つを、`bsw/platform/NvM_Folder.h` の `NVM_FOLDER`・`NVM_KEY_FOLDER` にまとめた（前は、読む所とエラーの文に別々に書いてあった） | 判定待ち。1回目の判定（2026-12-25）で未達だった所を直した。残り 0 |
 | ☐ | 11 エラーの扱い | 戻り値を捨てる所に、捨ててよい理由を書いた。失敗を返さない関数（`memcpy` など。CERT C の ERR33-C の例外 EX1）は、数えないことにした | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☐ | 14 C の決まり4つ | すべての `if` に `else` を付け、何もしない理由を書いた。引数を3つまでにした | 残り 0。`tools/c_rules.py` が確かめる |
 | ☐ | 15 MISRA C・CERT C | 試験用の命令 `tick` の数の読み取りで、変換の失敗を見つけるようにした（ERR34-C）。時計の一周の扱いを、表に書いた（INT30-C） | 判定待ち。1回目の判定（2026-12-25）で未達だった所を直した。残り 0。CERT C の結果は、5章の表 |
@@ -264,7 +264,7 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
 - ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
-- ② の 23 も、直す前の数。`SecPdu.c` から4つのファイルを分けたので、記録には27ファイルある
+- ② の 23 も、直す前の数。`SecPdu.c` から4つのファイルを分け、`NvM_Folder.h` を足したので、記録には28ファイルある
 - 標準の文書は ④ に数えるが、[03-coding.md](standard/03-coding.md) と [04-config-and-generator.md](standard/04-config-and-generator.md) は、① の説明が今の動きと合うかを ① の観点6でも見る
 - 生成した C（`build/`）は、検査するが、手では直さない。ビルドのたびに作り直されるため。悪い所があれば、生成器を直す
 - 自分で書いたコードと、外の部品の見分け方は、[07 コードの出どころ](standard/07-code-origin.md) に従う
@@ -330,20 +330,21 @@ PR が終わるたびに、見たファイルを全部書く。
 | ファイル | 直した観点 | 直さなかった理由など |
 | --- | --- | --- |
 | `bsw/bswm/BswM.c` | なし | 線を超えた所がない |
-| `bsw/challenge/Challenge.c` | 11・14 | — |
-| `bsw/crypto/Crypto.c` | 5・11・14 | — |
+| `bsw/challenge/Challenge.c` | 6・11・14 | — |
+| `bsw/crypto/Crypto.c` | 5・6・11・14 | — |
 | `bsw/csm/Csm.c` | 14 | — |
 | `bsw/include/Bsw.h` | 14 | — |
-| `bsw/include/Std_Types.h` | 16 | 1バイトのビット数と、下の1バイトを残す値に、名前を付けた |
-| `bsw/keym/KeyM.c` | 14・16 | — |
-| `bsw/os/Os.c` | 3・14 | — |
+| `bsw/include/Std_Types.h` | 1・16 | 1バイトのビット数と、下の1バイトを残す値に、名前を付けた |
+| `bsw/keym/KeyM.c` | 5・14・16 | — |
+| `bsw/os/Os.c` | 3・6・14 | — |
 | `bsw/os/OsOwn.c` | 14 | — |
 | `bsw/os/Os_Port.h` | なし | 線を超えた所がない |
 | `bsw/os_freertos/FreeRTOSConfig.h` | なし | 線を超えた所がない |
 | `bsw/os_freertos/OsFreeRtos.c` | 11・14 | — |
 | `bsw/platform/CanIf.c` | 11・14 | — |
-| `bsw/platform/EcuM.c` | 4・11・14・15・16 | — |
-| `bsw/platform/NvM.c` | 4・7・11・14・16 | — |
+| `bsw/platform/EcuM.c` | 4・10・11・14・15・16 | — |
+| `bsw/platform/NvM.c` | 4・6・7・10・11・14・16 | — |
+| `bsw/platform/NvM_Folder.h` | — | この PR で作った。環境変数の名前を、`NvM.c` と `EcuM.c` で共用する |
 | `bsw/secpdu/SecPdu.c` | 4・11・14・16 | 送る側と、認証の計算へ渡す値を、別のファイルに分けた |
 | `bsw/secpdu/SecPdu_Bind.c` | — | この PR で、`SecPdu.c` から分けた |
 | `bsw/secpdu/SecPdu_Bind.h` | — | この PR で、`SecPdu.c` から分けた |
@@ -353,9 +354,9 @@ PR が終わるたびに、見たファイルを全部書く。
 | `bsw/secpdu/SecPdu_Tx.h` | — | この PR で、`SecPdu.c` から分けた |
 | `ecu_a/main.c` | なし | 入口を呼ぶだけ |
 | `ecu_a/swc/KeyReceiver.c` | 14 | — |
-| `ecu_a/swc/SpeedSender.c` | 11・14 | — |
+| `ecu_a/swc/SpeedSender.c` | 5・11・14 | — |
 | `ecu_b/main.c` | なし | 入口を呼ぶだけ |
-| `ecu_b/swc/SmartUnlock.c` | 4・11・14 | — |
+| `ecu_b/swc/SmartUnlock.c` | 4・5・11・14 | — |
 
 ### PR ① の CERT C の16個（生成した C）
 
