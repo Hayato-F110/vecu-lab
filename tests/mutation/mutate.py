@@ -161,6 +161,11 @@ MUTANTS: dict[str, Change] = {
         "issued->valid && IsWithinTime(commandIndex, issued->startTick)",
         "issued->valid",
     ),
+    "SWR-021 期限の切れた問いを片付けない": (
+        CHAL,
+        "            Issued[i].valid = false;\n",
+        "",
+    ),
     "SWR-021・022・023 時間の境目を1周期ずらす": (
         CHAL,
         "(Os_GetTick() - startTick) < Bsw",
