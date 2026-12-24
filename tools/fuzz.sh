@@ -1,6 +1,7 @@
 #!/bin/sh
 # 受信フレームの解析のファジング（でたらめな入力を大量に入れる試験）。コンテナの中で流す。
 #   短い版（CI。種と件数が固定）：docker compose run --rm dev sh tools/fuzz.sh short [ecu_a|ecu_b]
+#   C と Rust の解析の比較     ：docker compose run --rm dev sh tools/fuzz.sh parse（短い版でも流れる）
 #   長い版（ECU ごとに30分）    ：docker compose run --rm dev sh tools/fuzz.sh long
 #   止まった入力を流し直す      ：docker compose run --rm dev sh tools/fuzz.sh replay ecu_b ファイル…
 #   Base64 の文字から流し直す   ：docker compose run --rm dev sh tools/fuzz.sh base64 ecu_b 文字
@@ -86,14 +87,31 @@ long() {
   corpus="$BUILD/corpus-$1-$STAMP"
   mkdir -p "$corpus" || return 1
   fuzz "$1" "$BUILD/$1-long-$STAMP.txt" -max_total_time="$SECONDS_LONG" "$corpus" || return 1
-  "$BUILD/fuzz_$1" -runs=0 "$corpus" > "$BUILD/$1-again-$STAMP.txt" 2>&1 \
+  # 種と順番を固定する。要約（digest）は流した順番で変わるので、固定しないと、同じ入力でも毎回違う値になる
+  "$BUILD/fuzz_$1" -runs=0 -shuffle=0 -seed="$SEED" "$corpus" > "$BUILD/$1-again-$STAMP.txt" 2>&1 \
     || { cat "$BUILD/$1-again-$STAMP.txt"; echo "NG $1：たまった入力の流し直しで止まった"; return 1; }
   echo "OK $1 流し直し：$(find "$corpus" -type f | wc -l) 件 $(grep '^SUMMARY ' "$BUILD/$1-again-$STAMP.txt" | cut -d' ' -f3-)"
 }
 
+# 受信の解析を C と Rust で比べる（docs/c-and-rust.md）。1つでも違えば止まる
+parse() {
+  # shellcheck disable=SC2086
+  "$BUILD/fuzz_parse" -max_len=66 -len_control=0 -timeout=10 $SAME -seed="$SEED" -runs="${FUZZ_PARSE_RUNS:-1000000}" \
+    -artifact_prefix="$BUILD/parse-" > "$BUILD/parse.txt" 2>&1
+  code=$?
+  if [ $code -ne 0 ] || ! grep -q '^SUMMARY parse ' "$BUILD/parse.txt" || grep -q '^MISSING ' "$BUILD/parse.txt"; then
+    grep -v '^#' "$BUILD/parse.txt"
+    echo "NG parse：C と Rust の結果が違うか、奥まで届いていない（種 $SEED）"
+    return 1
+  fi
+  echo "OK parse 種=$SEED $(grep '^SUMMARY ' "$BUILD/parse.txt" | cut -d' ' -f3-)"
+}
+
 case "$mode" in
+  parse)
+    parse ;;
   short)
-    if [ $# -gt 0 ]; then short "$1"; else both short; fi ;;
+    if [ $# -gt 0 ]; then short "$1"; else parse && both short; fi ;;
   long)
     STAMP=$(date +%Y%m%d-%H%M%S)
     both long ;;

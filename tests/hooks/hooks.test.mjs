@@ -1583,6 +1583,7 @@ describe("settings.json のつなぎ方", () => {
       list.flatMap((e) => e.hooks.map((h) => `${event} ${e.matcher ?? ""} ${h.args?.[0]?.split("/").pop()}`)),
     );
     assert.deepEqual(actual.sort(), [
+      "PostToolUse Bash|PowerShell leftover-changes.mjs",
       "PostToolUse Bash|PowerShell main-checkout-stale.mjs",
       "PostToolUse Edit|Write|MultiEdit format-and-lint.mjs",
       "PostToolUse SubagentHandback save-agent-report.mjs",
@@ -1599,6 +1600,7 @@ describe("settings.json のつなぎ方", () => {
       "PreToolUse Read|Edit|Write|MultiEdit|Grep|Glob|Bash|PowerShell protect-secrets.mjs",
       "PreToolUse mcp__.*__(createJiraIssue|editJiraIssue|executeWrite|transitionJiraIssue) guard-jira-fields.mjs",
       "PreToolUse mcp__.*__(transitionJiraIssue|executeWrite|editJiraIssue) guard-done-evidence.mjs",
+      "SessionStart  leftover-changes.mjs",
       "SessionStart  main-checkout-stale.mjs",
       "Stop  answer-in-final.mjs",
       "Stop  japanese-reply.mjs",

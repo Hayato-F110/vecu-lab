@@ -29,7 +29,7 @@ flowchart LR
 | `answer-first`・`answer-in-final` | 途中に届いた質問に、先に、最後の返答で答えさせる |
 | `japanese-reply`・`plain-terms`・`link-paths` | 日本語、用語の説明、開けるリンク |
 | `no-idle-stop`・`wait-needs-next` | 進められる作業があるのに止まらせない |
-| `main-checkout-stale`・`save-agent-report` | 古い作業場所を知らせる。サブエージェントの報告を残す |
+| `main-checkout-stale`・`leftover-changes`・`save-agent-report` | 古い作業場所を知らせる。マージ済みと同じ中身の、未コミットの残りを知らせる。サブエージェントの報告を残す |
 
 課題キー・Jira の欄の ID は `.claude/hooks/project.json`。`no-idle-stop.mjs` だけは、課題キー（`DTE`）を直に書いている。
 
