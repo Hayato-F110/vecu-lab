@@ -29,6 +29,7 @@ flowchart LR
 | [04-config-and-generator.md](04-config-and-generator.md) | 設定の正本（YAML）の書き方と、C のコードが生成される流れ |
 | [05-process.md](05-process.md) | 課題の進め方、ID、チェックリスト、不具合と変更の扱い |
 | [06-safety-and-security.md](06-safety-and-security.md) | 危険と脅威の分析、安全とセキュリティがぶつかるときの決め方 |
+| [07-code-origin.md](07-code-origin.md) | 自分で書いたコード・生成したコード・外の部品の見分け方。版の管理と、リファクタリングの対象 |
 
 ## 最初の1時間でやること
 
