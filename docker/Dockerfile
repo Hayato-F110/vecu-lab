@@ -34,10 +34,10 @@ RUN git clone --depth 1 --branch V11.3.3 https://github.com/FreeRTOS/FreeRTOS-Ke
  && cp -r /src/freertos/portable/ThirdParty/GCC/Posix /opt/freertos/portable/ThirdParty/GCC/
 
 FROM base AS dev
-# rustc：受信の解析を C と比べる試験だけが使う。版まで書いて固定する
+# rustc：受信の解析を C と比べる試験だけが使う。言語の版だけ固定し、Debian の修正版は受け入れる（古い修正版は配布元から消えるため）
 # clang：ファジング（tools/fuzz.sh）だけが使う。ECU のビルドは gcc のまま。libclang-rt に libFuzzer と ASan・UBSan が入っている
 RUN apt-get update \
- && apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev rustc=1.85.1+dfsg1-1+deb13u1 \
+ && apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev 'rustc=1.85.1+*' \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=wolfssl /opt/wolfssl /opt/wolfssl

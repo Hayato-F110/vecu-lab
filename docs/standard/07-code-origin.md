@@ -60,7 +60,7 @@
 | Unity v2.7.0（MIT） | C の単体テストだけ | イメージの `/opt/unity/` | 同上 | 手作業 | `tests/unit/` |
 | Python の部品（cryptography・pytest など） | 生成器・試験・静的解析 | イメージの `/opt/venv/`、手元の `.venv/` | `uv.lock`（版とハッシュ） | PR が自動で作られる | `pyproject.toml` の範囲と設定 |
 | もとになるイメージ（debian・uv） | 開発用のイメージ | Docker の中 | 中身のハッシュ（digest） | PR が自動で作られる | Dockerfile の `FROM` の行 |
-| `apt` で入れる道具（gcc・cmake・cppcheck・clang など） | ビルド・静的解析・ファジング | イメージの `/usr/` | **固定していない**。イメージを作り直した日の版になる | イメージの作り直しで変わる | Dockerfile の `apt-get install` の行 |
+| `apt` で入れる道具（gcc・cmake・cppcheck・clang・rustc など） | ビルド・静的解析・ファジング・Rust との比較 | イメージの `/usr/` | **固定していない**。イメージを作り直した日の版になる。`rustc` だけは 1.85.1 に固定し、Debian の修正版は受け入れる | イメージの作り直しで変わる | Dockerfile の `apt-get install` の行 |
 | GitHub のアクション（checkout など） | CI | GitHub が実行のたびに取る | コミットの番号 | PR が自動で作られる | `.github/workflows/` の呼び出し |
 | Trivy（イメージの脆弱性の検査） | CI | CI が実行のたびに取る | 版＋ハッシュ（SHA-256） | 手作業 | `.github/workflows/audit.yml` |
 | スクラムガイド 2020 の写し（CC BY-SA 4.0） | 進め方の根拠 | [docs/reference/scrum-guide/](../reference/scrum-guide/README.md)（**リポジトリの中**） | 2020年版 | しない | なし |
