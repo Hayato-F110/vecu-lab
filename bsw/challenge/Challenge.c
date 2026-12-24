@@ -51,6 +51,14 @@ void Challenge_MainFunction(void)
                 Waiting[i].pending = false;
                 Dem_Report("CHALLENGE_TIMEOUT", Bsw_Messages[i].name);
             }
+            else
+            {
+                /* 時間内。まだ待つ */
+            }
+        }
+        else
+        {
+            /* 待っていない。または、問いは時間内に届いている */
         }
     }
 }
@@ -89,10 +97,10 @@ void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
 
     if (request->pending && request->arrived)
     {
-        /* 1回の操作に、答えは1回だけ。送信の失敗は SecPdu が記録する */
+        /* 1回の操作に、答えは1回だけ */
         request->pending = false;
         request->arrived = false;
-        (void)SecPdu_Send(commandIndex, request->payload, challenge);
+        (void)SecPdu_Send(commandIndex, request->payload, challenge); /* 失敗は SecPdu が記録する */
     }
     else
     {
@@ -145,6 +153,10 @@ bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
     if (valid)
     {
         (void)memcpy(challenge, issued->value, CHALLENGE_LENGTH);
+    }
+    else
+    {
+        /* 有効な問いがない。challenge には書かない */
     }
     return valid;
 }

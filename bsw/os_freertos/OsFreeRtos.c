@@ -24,16 +24,16 @@ static void RunnableLoop(void *parameter)
 
     for (;;)
     {
-        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* 期限なしで待つ。戻るのは、合図が来たときだけ */
         Os_Tasks[index].entry();
-        (void)xTaskNotifyGive(BodyTask);
+        (void)xTaskNotifyGive(BodyTask); /* いつも成功する（FreeRTOS の仕様） */
     }
 }
 
 void Os_RunTask(uint8_t index)
 {
-    (void)xTaskNotifyGive(Tasks[index]);
-    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    (void)xTaskNotifyGive(Tasks[index]);           /* いつも成功する */
+    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* 期限なしで待つ */
 }
 
 /* FreeRTOS の Linux 版は、時計の合図（1 ms ごとのシグナル）で読み書きを中断する。そのままだと、
@@ -48,6 +48,10 @@ static bool ContinueInterruptedCalls(void)
         action.sa_flags |= SA_RESTART;
         done = sigaction(SIGALRM, &action, NULL) == 0;
     }
+    else
+    {
+        /* 今の設定を読めない。呼ぶ側が、本体を動かさずに終える */
+    }
     return done;
 }
 
@@ -58,6 +62,10 @@ static void RunBody(void *parameter)
     {
         Body();
         BodyDone = true;
+    }
+    else
+    {
+        /* 本体を動かさない。BodyDone が false のままなので、Os_Start が失敗を返す */
     }
     vTaskEndScheduler();
 }
@@ -87,6 +95,14 @@ Std_ReturnType Os_Start(void (*body)(void))
         {
             vTaskStartScheduler(); /* 本体が終わるまで戻らない */
         }
+        else
+        {
+            /* 本体のタスクを作れない。OS を始めずに失敗を返す */
+        }
+    }
+    else
+    {
+        /* タスクが多すぎるか、作れない。OS を始めずに失敗を返す */
     }
     return BodyDone ? E_OK : E_NOT_OK;
 }

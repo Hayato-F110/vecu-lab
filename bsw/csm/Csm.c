@@ -22,6 +22,10 @@ static const uint8_t *FindKey(uint8_t keyId)
         {
             found = Slots[i].value;
         }
+        else
+        {
+            /* 別の鍵。次を見る */
+        }
     }
     return found;
 }
@@ -35,6 +39,10 @@ Std_ReturnType Csm_Init(void)
     {
         result = E_NOT_OK;
     }
+    else
+    {
+        /* 置き場に入る */
+    }
     for (uint8_t i = 0U; (i < Bsw_MessageCount) && (result == E_OK); i++)
     {
         const uint8_t keyId = Bsw_Messages[i].keyId;
@@ -47,23 +55,31 @@ Std_ReturnType Csm_Init(void)
                 Slots[SlotCount].id = keyId;
                 SlotCount++;
             }
+            else
+            {
+                /* 鍵を読めない。くり返しを抜けて、失敗を返す */
+            }
+        }
+        else
+        {
+            /* 読みずみ。いくつかのメッセージが、同じ鍵を使う */
         }
     }
     return result;
 }
 
-Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag)
+Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, const Csm_AeadOutput *out)
 {
     const uint8_t *const key = FindKey(keyId);
 
-    return (key == NULL) ? E_NOT_OK : Crypto_Encrypt(key, in, output, tag);
+    return (key == NULL) ? E_NOT_OK : Crypto_Encrypt(key, in, out);
 }
 
-Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uint8_t *tag, uint8_t *output)
+Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output)
 {
     const uint8_t *const key = FindKey(keyId);
 
-    return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, tag, output);
+    return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, output);
 }
 
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length)
@@ -85,6 +101,14 @@ Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
             {
                 (void)memcpy(Slots[i].value, value, CSM_KEY_LENGTH);
             }
+            else
+            {
+                /* 保存できない。前の鍵のまま動く */
+            }
+        }
+        else
+        {
+            /* 別の鍵。変えない */
         }
     }
     return result;

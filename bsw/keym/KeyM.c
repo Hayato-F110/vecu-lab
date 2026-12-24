@@ -50,6 +50,10 @@ static bool IsVehicleStopped(uint8_t messageIndex)
     {
         motion = BswM_GetVehicleMotion();
     }
+    else
+    {
+        /* 届いた時点で停車中でなければ、今の状態にかかわらず断る */
+    }
 
     if (motion == BSWM_MOTION_MOVING)
     {
@@ -73,8 +77,8 @@ static void SendStatus(uint8_t statusIndex, uint64_t counter)
 
     for (uint32_t i = KEYM_STATUS_LENGTH; i > 0U; i--)
     {
-        status[i - 1U] = (uint8_t)(rest & 0xFFU);
-        rest >>= 8U;
+        status[i - 1U] = (uint8_t)(rest & BYTE_MASK);
+        rest >>= BITS_PER_BYTE;
     }
     /* 送れなくても、鍵は戻さない。道具が送り直す。失敗は SecPdu が記録する */
     (void)SecPdu_Send(statusIndex, status, NULL);
@@ -99,6 +103,10 @@ Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second)
                 *first = a;
                 *second = b;
                 check = E_NOT_OK;
+            }
+            else
+            {
+                /* 同じ鍵か、値の違う鍵。問題ない */
             }
         }
     }

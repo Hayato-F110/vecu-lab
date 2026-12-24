@@ -10,4 +10,7 @@ typedef uint8_t Std_ReturnType;
 #define E_NOT_OK ((Std_ReturnType)1U)
 #define E_NO_DATA ((Std_ReturnType)2U)
 
+#define BITS_PER_BYTE (8U)
+#define BYTE_MASK (0xFFU)
+
 #endif

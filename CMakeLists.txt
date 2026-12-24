@@ -18,6 +18,9 @@ if(NOT VECU_OS MATCHES "^(own|freertos)$")
   message(FATAL_ERROR "VECU_OS は own か freertos：${VECU_OS}")
 endif()
 
+# 守られたフレームの部品。受ける側と窓口、送る側、認証へ渡す値、外側の解析
+set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
+
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
   -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes
@@ -85,7 +88,7 @@ if(VECU_FUZZ)
     set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
       "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost")
     add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-      bsw/platform/CanIf.c bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
+      bsw/platform/CanIf.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
     add_dependencies(fuzz_${ecu} generate rust_parse)
     target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu tests/fuzz)
@@ -134,7 +137,7 @@ foreach(ecu ecu_a ecu_b)
   file(GLOB SWC_SOURCES CONFIGURE_DEPENDS ${ecu}/swc/*.c)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
-    bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
+    ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
@@ -175,7 +178,7 @@ target_link_options(test_nvm PRIVATE
 
 foreach(name test_secpdu test_held test_challenge test_keym test_keym_init test_message_limit)
   add_executable(${name} tests/unit/${name}.c
-    bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Parse.c bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
+    ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE crypto)
 endforeach()

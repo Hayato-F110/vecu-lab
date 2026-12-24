@@ -13,7 +13,7 @@ uint32_t Os_GetTick(void)
 
 void Os_AdvanceTick(void)
 {
-    Tick++;
+    Tick++; /* 一周して 0 に戻ってよい。使う側は、差だけを見る */
 }
 
 void Os_RunTick(void)
@@ -23,6 +23,10 @@ void Os_RunTick(void)
         if ((Tick % Os_Tasks[i].periodTicks) == 0U)
         {
             Os_RunTask(i);
+        }
+        else
+        {
+            /* この Runnable の周期ではない */
         }
     }
 }

@@ -258,6 +258,7 @@ static Frame Craft(uint8_t index, const uint8_t *payload, const uint8_t *challen
                               .aadLength = (challenge != NULL) ? 14U : 6U,
                               .input = payload,
                               .inputLength = message->payloadLength};
+    const Csm_AeadOutput out = {.data = &frame.data[8], .tag = &frame.data[8U + message->payloadLength]};
 
     for (uint32_t i = 0U; i < 8U; i++)
     {
@@ -269,8 +270,7 @@ static Frame Craft(uint8_t index, const uint8_t *payload, const uint8_t *challen
     {
         (void)memcpy(&aad[6], challenge, LENGTH);
     }
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(Keys[message->keyId], &in, &frame.data[8],
-                                                 &frame.data[8U + message->payloadLength]));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(Keys[message->keyId], &in, &out));
     return frame;
 }
 
@@ -291,8 +291,12 @@ static void IssueChallenge(uint8_t *challenge)
 {
     uint8_t nonce[CSM_NONCE_LENGTH] = {0x01U, 0x22U};
     const uint8_t aad[6] = {0U, 0U, 0x01U, 0x22U, 0x01U, 0x22U};
-    const Csm_AeadInput in = {
-        .nonce = nonce, .aad = aad, .aadLength = 6U, .input = &Sent[B_CHALLENGE][8], .inputLength = LENGTH};
+    const Csm_AeadInput in = {.nonce = nonce,
+                              .aad = aad,
+                              .aadLength = 6U,
+                              .input = &Sent[B_CHALLENGE][8],
+                              .inputLength = LENGTH,
+                              .tag = &Sent[B_CHALLENGE][16]};
     const uint32_t before = SentCount[B_CHALLENGE];
 
     ReceiveNew(B_START, Zero, NULL);
@@ -300,7 +304,7 @@ static void IssueChallenge(uint8_t *challenge)
     NextTick();
     TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[B_CHALLENGE]);
     (void)memcpy(&nonce[4], Sent[B_CHALLENGE], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Decrypt(Keys[UNLOCK_KEY], &in, &Sent[B_CHALLENGE][16], challenge));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Decrypt(Keys[UNLOCK_KEY], &in, challenge));
 }
 
 static void ReceiveCommand(void)
@@ -499,6 +503,20 @@ static void SWR024_failed_save_lets_next_one_pass(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("C", Delivered);
     TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED:SPEED ", Events);
+}
+
+/* 保存に失敗しても、待つ間に新しい車速を捨てたことは変わらない。前の「停車中」を信じさせない */
+static void SWR024_newer_frame_dropped_before_failed_save(void)
+{
+    ReceiveNew(SPEED, One, NULL);
+    ReceiveNew(SPEED, One, NULL);
+    Complete(SPEED, false);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("?", Delivered);
+    TEST_ASSERT_EQUAL_STRING("NVM_BUSY:SPEED NVM_WRITE_FAILED:SPEED ", Events);
+    Complete(SPEED, true);
+    NextTick();
+    AssertStillUnlocks();
 }
 
 /* ---- 問い ---- */
@@ -847,6 +865,7 @@ int main(void)
     RUN_TEST(SWR024_late_speed_becomes_unknown_before_next_command);
     RUN_TEST(SWR024_keeps_arrival_order);
     RUN_TEST(SWR024_failed_save_lets_next_one_pass);
+    RUN_TEST(SWR024_newer_frame_dropped_before_failed_save);
     RUN_TEST(SWR021_challenge_is_used_when_command_arrives);
     RUN_TEST(SWR021_next_challenge_waits_for_command);
     RUN_TEST(SWR022_judges_time_at_arrival);

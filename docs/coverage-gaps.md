@@ -11,10 +11,12 @@
 
 | ファイル | 関数 | 行の文 | 通っていないもの | 仕分け | 理由 |
 | --- | --- | --- | --- | --- | --- |
-| bsw/crypto/Crypto.c | Crypto_Encrypt | `if (wc_AesInit(&aes, NULL, INVALID_DEVID) == 0)` | 分岐 1/2 | 通らなくてよい | wolfSSL の準備の失敗（メモリー不足など）。起こすには、wolfSSL を差し替える仕組みが要る。失敗したら断る側は、`SWR010_does_not_send_when_encryption_fails` と `test_challenge.c`（乱数の失敗）で確かめている |
-| bsw/crypto/Crypto.c | Crypto_Encrypt | `if ((wc_AesGcmSetKey(&aes, key, CSM_KEY_LENGTH) == 0) &&` | 分岐 2/4 | 通らなくてよい | 鍵の長さは 16 バイトに決まっているので、鍵の設定は失敗しない。暗号化の計算の失敗も、上と同じ理由で起こせない |
-| bsw/crypto/Crypto.c | Crypto_Decrypt | `if (wc_AesInit(&aes, NULL, INVALID_DEVID) == 0)` | 分岐 1/2 | 通らなくてよい | 暗号化の側と同じで、起こせない。起きても、戻り値は初めに決めた `E_NOT_OK` のままで、認証の失敗と同じく断る |
-| bsw/crypto/Crypto.c | Crypto_Decrypt | `if ((wc_AesGcmSetKey(&aes, key, CSM_KEY_LENGTH) == 0) &&` | 分岐 1/4 | 通らなくてよい | 通っていないのは、鍵の設定の失敗だけ。鍵の長さは 16 バイトに決まっているので、失敗しない。認証の失敗（改ざん）は通っている |
+| bsw/crypto/Crypto.c | Begin | `if (wc_AesInit(aes, NULL, INVALID_DEVID) == 0)` | 分岐 1/2 | 通らなくてよい | wolfSSL の準備の失敗（メモリー不足など）。起こすには、wolfSSL を差し替える仕組みが要る。失敗したら断る側は、`SWR010_does_not_send_when_encryption_fails` と `test_challenge.c`（乱数の失敗）で確かめている |
+| bsw/crypto/Crypto.c | Begin | `if (!ready)` | 分岐 1/2 | 通らなくてよい | 鍵の長さは 16 バイトに決まっているので、鍵の設定は失敗しない。失敗したら、暗号化も復号もせずに断る |
+| bsw/crypto/Crypto.c | Begin | `wc_AesFree(aes);` | 行 | 通らなくてよい | 同上 |
+| bsw/crypto/Crypto.c | Crypto_Encrypt | `if (Begin(&aes, key))` | 分岐 1/2 | 通らなくてよい | 準備の失敗。上と同じ理由で起こせない |
+| bsw/crypto/Crypto.c | Crypto_Encrypt | `result = (error == 0) ? E_OK : E_NOT_OK;` | 分岐 1/2 | 通らなくてよい | 暗号化の計算の失敗も、上と同じ理由で起こせない |
+| bsw/crypto/Crypto.c | Crypto_Decrypt | `if (Begin(&aes, key))` | 分岐 1/2 | 通らなくてよい | 暗号化の側と同じで、起こせない。起きても、戻り値は初めに決めた `E_NOT_OK` のままで、認証の失敗と同じく断る |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (wc_InitRng(&rng) == 0)` | 分岐 1/2 | 通らなくてよい | OS の乱数を読めないとき。上と同じ。乱数を作れないと問いを出さないことは、`test_challenge.c` で確かめている |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (wc_RNG_GenerateBlock(&rng, output, length) == 0)` | 分岐 1/2 | 通らなくてよい | 同上 |
 | bsw/platform/CanIf.c | Close | `if (Socket >= 0)` | 分岐 1/2 | 通らなくてよい | ソケットを作れないとき（OS の資源の不足）だけ通る。作れなかったことの扱いは、口がないとき（通っている）と同じ |
@@ -28,17 +30,17 @@
 | bsw/platform/EcuM.c | IoHwAb_Write | `if (ioIndex < Bsw_IoCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
 | bsw/platform/EcuM.c | ReadInput | `Running = (size < 0) && (errno == EINTR);` | 分岐 3/4 | 通らなくてよい | 標準入力の読み取りの失敗と、割り込み。入力が閉じたとき（通っている）と同じく終わるか、読み直すだけ |
 | bsw/platform/EcuM.c | RunRealTime | `if ((poll(&input, 1U, wait) > 0) && (input.revents != 0))` | 分岐 1/4 | 通らなくてよい | `poll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
-| bsw/platform/EcuM.c | EcuM_Run | `const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
-| bsw/platform/EcuM.c | EcuM_Run | `Manual = (argc == 2) && (strcmp(argv[1], "--manual") == 0);` | 分岐 1/4 | 通らなくてよい | 知らない引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
+| bsw/platform/EcuM.c | Prepare | `const char *const interfaceName = (getenv("VECU_CAN_IF") != NULL) ? getenv("VECU_CAN_IF") : "vcan0";` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
+| bsw/platform/EcuM.c | EcuM_Run | `Manual = (argc == ARGC_WITH_OPTION) && (strcmp(argv[1], "--manual") == 0);` | 分岐 1/4 | 通らなくてよい | 知らない引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | EcuM_Run | `else if (Os_Start(Run) != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜2個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
 | bsw/platform/NvM.c | CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
-| bsw/platform/NvM.c | Replace | `if (MakePath(path, variable, kind, id, ".bin") && MakePath(temporary, variable, kind, id, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
-| bsw/platform/EcuM.c | EcuM_Run | `else if ((!Manual) && (NvM_Start() != E_OK))` | 分岐 1/4 | 通らなくてよい | 裏の保存を始められないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/NvM.c | Replace | `if (MakePath(path, name, ".bin") && MakePath(temporary, name, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
+| bsw/platform/EcuM.c | Prepare | `else if ((!Manual) && (NvM_Start() != E_OK))` | 分岐 1/4 | 通らなくてよい | 裏の保存を始められないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
+| bsw/platform/EcuM.c | Prepare | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
 | bsw/platform/NvM.c | FindJob | `if ((found == NULL) && (!Background) && (JobCount < BSW_MAX_MESSAGES))` | 分岐 2/6 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
-| bsw/platform/NvM.c | NvM_ReadCounter | `if ((job != NULL) && MakePath(path, NVM_FOLDER, "counter", blockId, ".bin"))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
-| bsw/platform/NvM.c | WriteSlot | `if (MakePath(path, NVM_FOLDER, "counter", blockId, ".bin"))` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
+| bsw/platform/NvM.c | NvM_ReadCounter | `if ((job != NULL) && MakePath(path, &name, ".bin"))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
+| bsw/platform/NvM.c | WriteSlot | `if (MakePath(path, &name, ".bin"))` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
 | bsw/platform/NvM.c | Work | `if ((sem_wait(&job->wake) == 0) && (atomic_load(&job->status) == NVM_BUSY))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、待つ関数の失敗。裏の処理は合図（シグナル）を受けないので、割り込まれて戻ることはない。戻っても、待ち直すだけ |
 | bsw/platform/NvM.c | Work | `running = (!atomic_load(&Stopping)) \|\| (atomic_load(&job->status) == NVM_BUSY);` | 分岐 1/4 | 通らなくてよい | 保存が終わった直後の短い間に、次の頼みごとと、止める合図が重なったとき。狙って起こせない。起きても、もう1回保存してから止まる |
 | bsw/platform/NvM.c | NvM_RequestCounter | `if ((job != NULL) && (atomic_load(&job->status) != NVM_BUSY))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとがないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |

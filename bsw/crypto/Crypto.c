@@ -6,39 +6,69 @@
 
 #include "Bsw.h"
 
-Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag)
+/* 鍵を入れて、使える状態にする。true のときだけ、使い終わったら wc_AesFree を呼ぶ */
+static bool Begin(Aes *aes, const uint8_t *key)
+{
+    bool ready = false;
+
+    if (wc_AesInit(aes, NULL, INVALID_DEVID) == 0)
+    {
+        ready = (wc_AesGcmSetKey(aes, key, CSM_KEY_LENGTH) == 0);
+        if (!ready)
+        {
+            wc_AesFree(aes);
+        }
+        else
+        {
+            /* 片付けは、呼ぶ側が使い終わってからする */
+        }
+    }
+    else
+    {
+        /* 準備できない。片付けるものもない */
+    }
+    return ready;
+}
+
+Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out)
 {
     Aes aes;
     Std_ReturnType result = E_NOT_OK;
 
-    if (wc_AesInit(&aes, NULL, INVALID_DEVID) == 0)
+    if (Begin(&aes, key))
     {
-        if ((wc_AesGcmSetKey(&aes, key, CSM_KEY_LENGTH) == 0) &&
-            (wc_AesGcmEncrypt(&aes, output, in->input, in->inputLength, in->nonce, CSM_NONCE_LENGTH, tag,
-                              SECPDU_TAG_LENGTH, in->aad, in->aadLength) == 0))
-        {
-            result = E_OK;
-        }
+        const int error =
+            wc_AesGcmEncrypt(&aes, out->data, in->input, in->inputLength, in->nonce, CSM_NONCE_LENGTH,
+                             out->tag, SECPDU_TAG_LENGTH, in->aad, in->aadLength);
+
+        result = (error == 0) ? E_OK : E_NOT_OK;
         wc_AesFree(&aes);
+    }
+    else
+    {
+        /* 暗号化せずに失敗を返す。平文のまま送らせない */
     }
     return result;
 }
 
-Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, const uint8_t *tag,
-                              uint8_t *output)
+Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output)
 {
     Aes aes;
     Std_ReturnType result = E_NOT_OK;
 
-    if (wc_AesInit(&aes, NULL, INVALID_DEVID) == 0)
+    if (Begin(&aes, key))
     {
-        if ((wc_AesGcmSetKey(&aes, key, CSM_KEY_LENGTH) == 0) &&
-            (wc_AesGcmDecrypt(&aes, output, in->input, in->inputLength, in->nonce, CSM_NONCE_LENGTH, tag,
-                              SECPDU_TAG_LENGTH, in->aad, in->aadLength) == 0))
-        {
-            result = E_OK;
-        }
+        /* 認証タグが合わなければ、wolfSSL が 0 以外を返す */
+        const int error =
+            wc_AesGcmDecrypt(&aes, output, in->input, in->inputLength, in->nonce, CSM_NONCE_LENGTH, in->tag,
+                             SECPDU_TAG_LENGTH, in->aad, in->aadLength);
+
+        result = (error == 0) ? E_OK : E_NOT_OK;
         wc_AesFree(&aes);
+    }
+    else
+    {
+        /* 確かめられないフレームは、認証に失敗したのと同じ扱いにする */
     }
     return result;
 }
@@ -57,7 +87,15 @@ Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
         {
             result = E_OK;
         }
-        (void)wc_FreeRng(&rng);
+        else
+        {
+            /* 作れない。呼ぶ側は、output を使わない */
+        }
+        (void)wc_FreeRng(&rng); /* 失敗しても、作った乱数は使える。次は、新しく準備する */
+    }
+    else
+    {
+        /* 種を取れない。呼ぶ側は、output を使わない */
     }
     return result;
 }

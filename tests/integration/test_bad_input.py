@@ -22,6 +22,8 @@ LOCKED, UNLOCKED = 0, 1
         ("unlock", "COMMAND_INVALID"),
         ("tick", "COMMAND_INVALID"),
         ("tick x", "COMMAND_INVALID"),
+        ("tick -1", "COMMAND_INVALID"),  # 符号なしに直すと、とても大きい回数になる
+        ("tick " + "9" * 30, "COMMAND_INVALID"),  # 型に入らない回数
         ("", "COMMAND_INVALID"),
         ("quit now", "COMMAND_INVALID"),
         ("quit" + " " * 300, "COMMAND_INVALID"),

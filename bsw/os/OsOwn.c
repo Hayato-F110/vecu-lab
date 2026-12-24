@@ -15,5 +15,9 @@ Std_ReturnType Os_Start(void (*body)(void))
         body();
         result = E_OK;
     }
+    else
+    {
+        /* 表が大きすぎる。FreeRTOS の版と同じ上限で、始めずに断る */
+    }
     return result;
 }

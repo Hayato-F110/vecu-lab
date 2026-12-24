@@ -130,11 +130,19 @@ typedef struct
     uint32_t aadLength;
     const uint8_t *input;
     uint32_t inputLength;
+    const uint8_t *tag; /* 復号だけが使う。確かめる認証タグ（SECPDU_TAG_LENGTH バイト） */
 } Csm_AeadInput;
 
+/* 暗号化の結果を書く所 */
+typedef struct
+{
+    uint8_t *data; /* 入力と同じ長さ */
+    uint8_t *tag;  /* SECPDU_TAG_LENGTH バイト */
+} Csm_AeadOutput;
+
 Std_ReturnType Csm_Init(void);
-Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
-Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, const uint8_t *tag, uint8_t *output);
+Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, const Csm_AeadOutput *out);
+Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output);
 /* 新しい鍵を保存し、保存できてから使い始める。失敗したら、前の鍵のまま */
 Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value);
 bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value);            /* かかる時間から、値を推測させない */
@@ -142,10 +150,8 @@ bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId);      /* 値を�
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length); /* 予測できない値 */
 
 /* ---- Crypto：暗号ドライバー ---- */
-Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output, uint8_t *tag);
-Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, const uint8_t *tag,
-                              uint8_t *output);
-
+Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out);
+Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output);
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */

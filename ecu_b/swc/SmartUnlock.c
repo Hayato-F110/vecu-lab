@@ -20,7 +20,7 @@ static FaultState_t Fault = FAULTSTATE_NONE;
 
 static void Unlock(DoorState_t door)
 {
-    (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_UNLOCK);
+    (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_UNLOCK); /* 決まった値だけを書くので、断られない */
     ElapsedTicks = 0U;
     Current = (door == DOORSTATE_OPEN) ? STATE_HOLD : STATE_WAITING;
 }
@@ -32,7 +32,11 @@ static void ReportFault(DoorState_t door)
     if (now != Fault)
     {
         Fault = now;
-        (void)Rte_Write_SmartUnlock_DoorFault(now);
+        (void)Rte_Write_SmartUnlock_DoorFault(now); /* 決まった値だけを書くので、断られない */
+    }
+    else
+    {
+        /* 前と同じ。変わったときだけ知らせる */
     }
 }
 
@@ -48,6 +52,7 @@ static void Wait(DoorState_t door)
     {
         if (door == DOORSTATE_CLOSED)
         {
+            /* 決まった値だけを書くので、断られない */
             (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK);
             Current = STATE_LOCKED;
         }
@@ -90,10 +95,12 @@ static bool IsUnlockAllowed(VehicleMotion_t motion)
 
     if (motion == VEHICLEMOTION_UNKNOWN)
     {
+        /* 決まった値だけを書くので、断られない */
         (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN);
     }
     else if (motion == VEHICLEMOTION_MOVING)
     {
+        /* 決まった値だけを書くので、断られない */
         (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);
     }
     else
@@ -103,35 +110,9 @@ static bool IsUnlockAllowed(VehicleMotion_t motion)
     return allowed;
 }
 
-void SmartUnlock_Step(void)
+/* ドアの状態と、通してよい要求から、錠と状態を変える */
+static void ChangeState(DoorState_t door, bool requested)
 {
-    KeyRequest_t request = KEYREQUEST_NONE;
-    DoorState_t door = DOORSTATE_UNKNOWN;
-    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
-    VehicleMotion_t motion;
-    bool requested;
-
-    if (Rte_Read_SmartUnlock_DoorInput(&door) != E_OK)
-    {
-        door = DOORSTATE_UNKNOWN;
-    }
-    ReportFault(door);
-    /* 要求がなくても毎周期読む（SWR-042）。
-     * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */
-    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)
-    {
-        speed = VEHICLESPEED_UNKNOWN;
-    }
-    motion = ToMotion(speed);
-    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);
-    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
-
-    if (requested)
-    {
-        /* 断った要求は、要求がないのと同じ。この周期のほかの処理（再施錠など）は、いつもどおり行う */
-        requested = IsUnlockAllowed(motion);
-    }
-
     if (requested)
     {
         Unlock(door);
@@ -139,7 +120,7 @@ void SmartUnlock_Step(void)
     else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
     {
         /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
-        (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK);
+        (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK); /* 決まった値だけを書くので、断られない */
         Current = STATE_LOCKED;
     }
     else if (Current == STATE_WAITING)
@@ -150,4 +131,55 @@ void SmartUnlock_Step(void)
     {
         /* 施錠・解錠のまま・起動の直後：ここでは変えない */
     }
+}
+
+static DoorState_t ReadDoor(void)
+{
+    DoorState_t door = DOORSTATE_UNKNOWN;
+
+    if (Rte_Read_SmartUnlock_DoorInput(&door) != E_OK)
+    {
+        door = DOORSTATE_UNKNOWN;
+    }
+    else
+    {
+        /* 読めた値を使う */
+    }
+    return door;
+}
+
+void SmartUnlock_Step(void)
+{
+    KeyRequest_t request = KEYREQUEST_NONE;
+    const DoorState_t door = ReadDoor();
+    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
+    VehicleMotion_t motion;
+    bool requested;
+
+    ReportFault(door);
+    /* 要求がなくても毎周期読む（SWR-042）。
+     * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */
+    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)
+    {
+        speed = VEHICLESPEED_UNKNOWN;
+    }
+    else
+    {
+        /* 読めた値を使う */
+    }
+    motion = ToMotion(speed);
+    (void)Rte_Write_SmartUnlock_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */
+    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
+
+    if (requested)
+    {
+        /* 断った要求は、要求がないのと同じ。この周期のほかの処理（再施錠など）は、いつもどおり行う */
+        requested = IsUnlockAllowed(motion);
+    }
+    else
+    {
+        /* 要求がない。断る理由も出さない */
+    }
+
+    ChangeState(door, requested);
 }

@@ -10,4 +10,8 @@ void KeyReceiver_Step(void)
         /* 送れなかったことは、BSW が Dem に記録する。ここでは送り直さない（ユーザーがもう一度操作する） */
         (void)Rte_Send_KeyReceiver_UnlockRequest(request);
     }
+    else
+    {
+        /* 操作がない。送らない */
+    }
 }

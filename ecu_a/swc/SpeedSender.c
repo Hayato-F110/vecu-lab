@@ -10,6 +10,10 @@ void SpeedSender_Step(void)
     {
         speed = VEHICLESPEED_UNKNOWN;
     }
+    else
+    {
+        /* 読めた値を、そのまま送る */
+    }
     /* 送れなかったことは、BSW が Dem に記録する。次の周期に、新しい値を送る */
     (void)Rte_Write_SpeedSender_SpeedOutput(speed);
 }
@@ -32,5 +36,5 @@ void SpeedSender_ReportMotion(void)
     {
         /* 停車中 */
     }
-    (void)Rte_Write_SpeedSender_VehicleMotion(motion);
+    (void)Rte_Write_SpeedSender_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */
 }

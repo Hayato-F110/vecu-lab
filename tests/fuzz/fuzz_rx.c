@@ -39,8 +39,7 @@ ssize_t Fuzz_Read(int fd, void *buffer, size_t size);
 ssize_t Fuzz_Write(int fd, const void *buffer, size_t size);
 Std_ReturnType Real_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
 /* 同じ解析を Rust で書いたもの（tests/rust/parse.rs）。ECU には入れず、結果だけを比べる */
-void Rust_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t canId, const uint8_t *data,
-                uint8_t length, SecPdu_ParseResult *result);
+void Rust_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
 void SpeedSender_Step(void);
@@ -487,12 +486,13 @@ static void Seal(uint8_t index, const uint8_t *key, uint64_t counter, const uint
                  const uint8_t *payload, uint8_t *frame)
 {
     const uint8_t length = Bsw_Messages[index].payloadLength;
+    const Csm_AeadOutput out = {.data = &frame[8], .tag = &frame[8U + length]};
     Aead aead;
 
     PrepareAead(&aead, index, counter, challenge);
     aead.in.input = payload;
     PutNumber(frame, counter, 8U);
-    if (Crypto_Encrypt(key, &aead.in, &frame[8], &frame[8U + length]) != E_OK)
+    if (Crypto_Encrypt(key, &aead.in, &out) != E_OK)
     {
         abort(); /* 試験の側の誤り */
     }
@@ -506,7 +506,8 @@ static bool Unseal(uint8_t index, const uint8_t *key, const uint8_t *challenge, 
 
     PrepareAead(&aead, index, GetNumber(frame, 8U), challenge);
     aead.in.input = &frame[8];
-    return Crypto_Decrypt(key, &aead.in, &frame[8U + length], payload) == E_OK;
+    aead.in.tag = &frame[8U + length];
+    return Crypto_Decrypt(key, &aead.in, payload) == E_OK;
 }
 
 /* ---- 偽物：不揮発メモリー ---- */
@@ -2050,7 +2051,9 @@ static void CompareParsers(const struct canfd_frame *frame)
     const uint8_t length = (frame->len < CANFD_MAX_DLEN) ? frame->len : CANFD_MAX_DLEN;
     uint8_t *const exact =
         malloc((length > 0U) ? length : 1U); /* 長さちょうど。範囲外を読めば ASan が止める */
-    SecPdu_ParseEntry table[BSW_MAX_MESSAGES] = {0};
+    SecPdu_ParseEntry entries[BSW_MAX_MESSAGES] = {0};
+    const SecPdu_ParseTable table = {.entries = entries, .length = Bsw_MessageCount};
+    const SecPdu_Frame received = {.data = exact, .canId = frame->can_id, .length = length};
     SecPdu_ParseResult c = {0};
     SecPdu_ParseResult rust = {0};
 
@@ -2060,13 +2063,13 @@ static void CompareParsers(const struct canfd_frame *frame)
     }
     for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
     {
-        table[i].canId = Bsw_Messages[i].canId;
-        table[i].payloadLength = Bsw_Messages[i].payloadLength;
-        table[i].isTx = Bsw_Messages[i].isTx;
+        entries[i].canId = Bsw_Messages[i].canId;
+        entries[i].payloadLength = Bsw_Messages[i].payloadLength;
+        entries[i].isTx = Bsw_Messages[i].isTx;
     }
     (void)memcpy(exact, frame->data, length);
-    SecPdu_Parse(table, Bsw_MessageCount, frame->can_id, exact, length, &c);
-    Rust_Parse(table, Bsw_MessageCount, frame->can_id, exact, length, &rust);
+    SecPdu_Parse(&table, &received, &c);
+    Rust_Parse(&table, &received, &rust);
     free(exact);
     if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
     {

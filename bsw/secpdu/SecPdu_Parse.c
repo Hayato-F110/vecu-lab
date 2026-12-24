@@ -8,34 +8,39 @@ static uint64_t GetCounter(const uint8_t *data)
 
     for (uint8_t i = 0U; i < SECPDU_COUNTER_LENGTH; i++)
     {
-        value = (value << 8U) | data[i];
+        value = (value << BITS_PER_BYTE) | data[i];
     }
     return value;
 }
 
-void SecPdu_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t canId, const uint8_t *data,
-                  uint8_t length, SecPdu_ParseResult *result)
+void SecPdu_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result)
 {
     bool found = false;
 
     result->counter = 0U;
     result->messageIndex = 0U;
     result->status = SECPDU_PARSE_IGNORED;
-    for (uint8_t i = 0U; (i < tableLength) && (!found); i++)
+    for (uint8_t i = 0U; (i < table->length) && (!found); i++)
     {
-        if ((!table[i].isTx) && (table[i].canId == canId))
+        const SecPdu_ParseEntry *const entry = &table->entries[i];
+
+        if ((!entry->isTx) && (entry->canId == frame->canId))
         {
             found = true;
             result->messageIndex = i;
-            if (length != (SECPDU_OVERHEAD + table[i].payloadLength))
+            if (frame->length != (SECPDU_OVERHEAD + entry->payloadLength))
             {
                 result->status = SECPDU_PARSE_BAD_LENGTH;
             }
             else
             {
                 result->status = SECPDU_PARSE_OK;
-                result->counter = GetCounter(data);
+                result->counter = GetCounter(frame->data);
             }
+        }
+        else
+        {
+            /* 別のメッセージ。次を見る */
         }
     }
 }

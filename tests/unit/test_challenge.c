@@ -194,10 +194,11 @@ static void Craft(uint8_t *frame, uint32_t id, uint64_t counter, const uint8_t *
     const uint32_t aadLength = Aad(id, challenge, aad);
     const Csm_AeadInput in = {
         .nonce = nonce, .aad = aad, .aadLength = aadLength, .input = payload, .inputLength = LENGTH};
+    const Csm_AeadOutput out = {.data = &frame[8], .tag = &frame[16]};
 
     Nonce(id, counter, nonce);
     (void)memcpy(frame, &nonce[4], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_AeadEncrypt(1U, &in, &frame[8], &frame[16]));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_AeadEncrypt(1U, &in, &out));
 }
 
 static void Receive(uint32_t id, const uint8_t *frame)
@@ -217,14 +218,15 @@ static void RequestChallenge(uint8_t *challenge)
                               .aad = aad,
                               .aadLength = Aad(0x122U, NULL, aad),
                               .input = &Sent[2][8],
-                              .inputLength = LENGTH};
+                              .inputLength = LENGTH,
+                              .tag = &Sent[2][16]};
 
     Craft(frame, 0x121U, NextCounter++, Zero, NULL);
     Receive(0x121U, frame);
     TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[2]);
     Nonce(0x122U, 0U, nonce);
     (void)memcpy(&nonce[4], Sent[2], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_AeadDecrypt(1U, &in, &Sent[2][16], challenge));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_AeadDecrypt(1U, &in, challenge));
 }
 
 static void Command(const uint8_t *challenge)
