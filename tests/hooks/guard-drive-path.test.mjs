@@ -12,7 +12,7 @@ const run = (command, tool = "Bash") =>
   spawnSync(process.execPath, [hook], { input: JSON.stringify({ tool_name: tool, tool_input: { command } }), encoding: "utf8" });
 
 describe("guard-inline-backslash：Windows のプログラムに /c/ の場所を渡さない", () => {
-  test("1：pytest の --junitxml=/c/… を止める（2026-12-02 に C:\\c を作った形）", () => {
+  test("1：pytest の --junitxml=/c/… を止める（C:\\c を作ってしまった形）", () => {
     for (const c of [
       "uv run pytest --junitxml=/c/Users/x/tmp/a.xml",
       "cd backend && uv run pytest -q --junitxml=/c/Users/x/tmp/a.xml > ../tmp/a.txt",
@@ -50,7 +50,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
   test("5：Windows のプログラムでないコマンドの引用符の中の文は通す", () => {
     for (const c of ['git commit -m "/c/ の話を直す"', "echo '/c/x'"]) assert.equal(findDrivePathRisk(c), null, c);
   });
-  test("6：場所つきで呼ぶプログラム・版つきの python・足した道具も見る（レビュー1回目の指摘1・6）", () => {
+  test("6：場所つきで呼ぶプログラム・版つきの python・足した道具も見る", () => {
     for (const c of [
       '"C:/Users/x/AppData/Local/Microsoft/WinGet/Links/terraform.exe" -chdir=/c/x/infra/classic plan',
       "/c/Program\\ Files/nodejs/node.exe /c/x/a.mjs",
@@ -62,7 +62,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     ])
       assert.notEqual(findDrivePathRisk(c), null, c);
   });
-  test("7：引用符で囲んだ場所・= や : のあとの場所も止める（指摘2）", () => {
+  test("7：引用符で囲んだ場所・= や : のあとの場所も止める", () => {
     for (const c of [
       'uv run pytest --junitxml="/c/Users/x/tmp/a.xml"',
       "uv run pytest --junitxml='/c/Users/x/tmp/a.xml'",
@@ -71,7 +71,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     ])
       assert.notEqual(findDrivePathRisk(c), null, c);
   });
-  test("8：引用符の中の文・ヒアドキュメントの中身は、別のコマンドとして読まない（指摘3・4）", () => {
+  test("8：引用符の中の文・ヒアドキュメントの中身は、別のコマンドとして読まない", () => {
     for (const c of [
       'gh pr create --title "DTE-75 Git Bash の /c/ の場所を止める" --body-file tmp/b.md',
       'git commit -m "直す | node /c/x/a.mjs の例"',
@@ -83,7 +83,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     // ヒアドキュメントのあとのコマンドは見る
     assert.notEqual(findDrivePathRisk("cat > tmp/a.md <<'EOF'\nabc\nEOF\nnode /c/x/a.mjs"), null);
   });
-  test("9：前に付ける命令・かっこ・制御の語のあとのプログラムも見る（指摘5）", () => {
+  test("9：前に付ける命令・かっこ・制御の語のあとのプログラムも見る", () => {
     for (const c of [
       "(uv run pytest --junitxml=/c/x/a.xml)",
       "{ node /c/x/a.mjs; }",
@@ -98,7 +98,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     ])
       assert.notEqual(findDrivePathRisk(c), null, c);
   });
-  test("10：つなぎ先のファイル（> や <）は Git Bash が開くので通す（指摘7）", () => {
+  test("10：つなぎ先のファイル（> や <）は Git Bash が開くので通す", () => {
     for (const c of [
       "node tools/a.mjs > /c/Users/x/tmp/out.txt",
       "node tools/a.mjs >> /c/x/out.txt 2> /c/x/err.txt",
@@ -107,7 +107,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     ])
       assert.equal(findDrivePathRisk(c), null, c);
   });
-  test("11：行の終わりの \\ でつないだコマンド・# の書き込み・前の命令の選択肢も見る（レビュー2回目の指摘1・3・4）", () => {
+  test("11：行の終わりの \\ でつないだコマンド・# の書き込み・前の命令の選択肢も見る", () => {
     for (const c of [
       "cd backend && \\\n  uv run pytest --junitxml=/c/Users/x/a.xml",
       "MSYS_NO_PATHCONV=1 \\\n uv run pytest --junitxml=/c/x.xml",
@@ -124,7 +124,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     // # が語の途中なら書き込みの印ではない（URL の #）
     assert.notEqual(findDrivePathRisk("node a#b /c/x/a.mjs"), null);
   });
-  test("12：<<< や引用符の中の << はヒアドキュメントではない。終わりの行がなければ隠さない（指摘2・7）", () => {
+  test("12：<<< や引用符の中の << はヒアドキュメントではない。終わりの行がなければ隠さない", () => {
     for (const c of [
       'python a.py <<< "data"\nnode /c/x/a.mjs',
       // あとに同じ名前の行があっても、ヒアドキュメントと読まない

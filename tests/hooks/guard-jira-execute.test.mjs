@@ -68,14 +68,14 @@ describe("guard-jira-fields：executeWrite で課題を作る", () => {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /スプリント/);
   });
-  test("11：レビュー1回目の指摘4：fields のスプリントと欄の抜けを、1つの文でまとめて伝える", () => {
+  test("11：fields のスプリントと欄の抜けを、1つの文でまとめて伝える", () => {
     const fields = [{ name: "Sprint", value: 46 }, { key: "duedate", value: "2026-12-12" }];
     const r = runHook("guard-jira-fields.mjs", viaExecute({ projectKey: JIRA_KEY, issueType: "Task", fields }));
     assert.equal(r.status, 2);
     assert.match(r.stderr, /スプリント/);
     assert.match(r.stderr, /ポイント/);
   });
-  test("12：レビュー1回目の指摘5：前後に空白のあるキーは見る。数字だけのキー（プロジェクトの ID）は読めないとして止める", () => {
+  test("12：前後に空白のあるキーは見る。数字だけのキー（プロジェクトの ID）は読めないとして止める", () => {
     const spaced = runHook("guard-jira-fields.mjs", viaExecute({ projectKey: ` ${JIRA_KEY} `, issueType: "Task" }));
     assert.equal(spaced.status, 2);
     assert.match(spaced.stderr, /ポイント/);
@@ -83,7 +83,7 @@ describe("guard-jira-fields：executeWrite で課題を作る", () => {
     assert.equal(numeric.status, 2);
     assert.match(numeric.stderr, /読めない/);
   });
-  test("13：レビュー1回目の指摘6：課題を作るらしい知らない操作（createJiraIssues など）は、読めないとして止める", () => {
+  test("13：課題を作るらしい知らない操作（createJiraIssues など）は、読めないとして止める", () => {
     for (const name of ["createJiraIssues", "bulkCreateJiraIssue"]) {
       const r = runHook("guard-jira-fields.mjs", viaExecute({ projectKey: JIRA_KEY, issueType: "Task", fields: FULL }, name));
       assert.equal(r.status, 2, name);
@@ -119,13 +119,13 @@ describe("main-checkout-stale：元の場所が古い版なら警告する", () 
     assert.match(w, new RegExp(oldCommit.slice(0, 7)));
     assert.match(w, /git switch main/);
   });
-  test("7：レビュー1回目の指摘1：main のブランチで origin/main より遅れていれば、最新にする文だけを返す", () => {
+  test("7：main のブランチで origin/main より遅れていれば、最新にする文だけを返す", () => {
     git("checkout", "-q", "-B", "main", oldCommit);
     const w = staleWarning(work);
     assert.match(w, /git pull --ff-only/);
     assert.doesNotMatch(w, /git switch main/);
   });
-  test("8：レビュー1回目の指摘1：main 以外のブランチ（作業のブランチ）では、古くても何も返さない", () => {
+  test("8：main 以外のブランチ（作業のブランチ）では、古くても何も返さない", () => {
     git("checkout", "-q", "-B", "feature/x", oldCommit);
     assert.equal(staleWarning(work), "");
   });
@@ -133,7 +133,7 @@ describe("main-checkout-stale：元の場所が古い版なら警告する", () 
     git("checkout", "-q", "--detach", newCommit);
     assert.equal(staleWarning(work), "");
   });
-  test("9：Git でない場所・origin/main のない Git の場所では何も返さない（レビュー1回目の指摘7）", () => {
+  test("9：Git でない場所・origin/main のない Git の場所では何も返さない", () => {
     assert.equal(staleWarning(`${work}nai`), "");
     const bare = `${work}no-origin/`;
     mkdirSync(bare, { recursive: true });
@@ -158,7 +158,7 @@ describe("main-checkout-stale：元の場所が古い版なら警告する", () 
     assert.equal(r.status, 0);
     assert.equal(r.stdout, "");
   });
-  test("14：レビュー1回目の指摘2：道具の後は、同じ古い版で2回目からは知らせない。版が変わるか会話の始めなら知らせる", () => {
+  test("14：道具の後は、同じ古い版で2回目からは知らせない。版が変わるか会話の始めなら知らせる", () => {
     const state = `${work}state-14/`;
     const env = { CLAUDE_PROJECT_DIR: work, MAIN_CHECKOUT_STALE_STATE_DIR: state };
     git("checkout", "-q", "--detach", oldCommit);
@@ -168,7 +168,7 @@ describe("main-checkout-stale：元の場所が古い版なら警告する", () 
     git("checkout", "-q", "-B", "main", oldCommit);
     assert.notEqual(runHook("main-checkout-stale.mjs", { hook_event_name: "PostToolUse" }, env).stdout, "");
   });
-  test("15：レビュー2回目の指摘1：一度新しくなったあと、同じ古い版にまた戻ったら、もう一度知らせる", () => {
+  test("15：一度新しくなったあと、同じ古い版にまた戻ったら、もう一度知らせる", () => {
     const env = { CLAUDE_PROJECT_DIR: work, MAIN_CHECKOUT_STALE_STATE_DIR: `${work}state-15/` };
     const post = () => runHook("main-checkout-stale.mjs", { hook_event_name: "PostToolUse" }, env).stdout;
     git("checkout", "-q", "--detach", oldCommit);
@@ -178,7 +178,7 @@ describe("main-checkout-stale：元の場所が古い版なら警告する", () 
     git("checkout", "-q", "--detach", oldCommit);
     assert.notEqual(post(), "");
   });
-  test("16：レビュー2回目の指摘5：状態のファイルを書けなくても、知らせは出す", () => {
+  test("16：状態のファイルを書けなくても、知らせは出す", () => {
     git("checkout", "-q", "--detach", oldCommit);
     // 状態の場所にファイルを置き、その下にフォルダを作れなくする
     const blocker = `${work}state-16-file`;

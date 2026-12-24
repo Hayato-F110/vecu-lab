@@ -112,7 +112,7 @@ describe("protect-secrets", () => {
     }
   });
   // 親のフォルダごと写す、引数の書き方を変える、でのすり抜け
-  test("infra を含む親のフォルダや、書き方を変えた写すコマンドも止める（DTE-72 レビュー1回目）", () => {
+  test("infra を含む親のフォルダや、書き方を変えた写すコマンドも止める", () => {
     for (const c of [
       "tar -czf tmp/repo.tgz .",
       "cp -r . tmp/x",
@@ -144,7 +144,7 @@ describe("protect-secrets", () => {
     }
   });
   // パイプで渡す、前置きのコマンド、find -exec、隣の作業場所
-  test("パイプ・前置き・find -exec・infra を含むフォルダで写すコマンドも止める（DTE-72 レビュー2回目）", () => {
+  test("パイプ・前置き・find -exec・infra を含むフォルダで写すコマンドも止める", () => {
     const sibling = mkdtempSync(path.join(os.tmpdir(), "sc3-72-"));
     mkdirSync(path.join(sibling, "infra", "classic"), { recursive: true });
     try {
@@ -259,43 +259,43 @@ describe("guard-settings-stash", () => {
   test("退避しない操作は、変更があっても通す", () => {
     assert.equal(stashDecision("git stash list", changed), null);
   });
-  test("指摘4：場所つきの git・かっこ・git の前の値つきの指定でも、退避の stash を見分ける", () => {
+  test("場所つきの git・かっこ・git の前の値つきの指定でも、退避の stash を見分ける", () => {
     for (const c of ["/usr/bin/git stash", '"C:\\Program Files\\Git\\bin\\git.exe" stash', "(git stash -u)",
       "echo $(git stash)", "{ git stash; }", "git --git-dir x stash", "git --work-tree x stash push"]) {
       assert.equal(isStashAway(c), true, c);
     }
     assert.equal(isStashAway("git --git-dir stash list"), false);
   });
-  test("指摘3：stash が働く場所（-C の値・直前の cd）を取り出す", () => {
+  test("stash が働く場所（-C の値・直前の cd）を取り出す", () => {
     assert.equal(findStash("git -C ../x stash push").dir, "../x");
     assert.equal(findStash("cd ../y && git stash").dir, "../y");
     assert.equal(findStash("git stash").dir, null);
     assert.equal(findStash("git stash list"), null);
   });
-  test("指摘2：-a・--all は、変更が見えなくても止める（Git の対象外の設定も退避するため）", () => {
+  test("-a・--all は、変更が見えなくても止める（Git の対象外の設定も退避するため）", () => {
     for (const c of ["git stash -a", "git stash --all", "git stash push --all -m x"]) {
       assert.notEqual(stashDecision(c, []), null, c);
     }
   });
-  test("2回目の指摘1：1つのコマンドに stash が2つあれば、あとの -a も見る", () => {
+  test("1つのコマンドに stash が2つあれば、あとの -a も見る", () => {
     assert.notEqual(stashDecision("git stash; git stash -a", []), null);
   });
-  test("2回目の指摘3：-C は直前の cd の先から読み、いくつあればつなぐ", () => {
+  test("-C は直前の cd の先から読み、いくつあればつなぐ", () => {
     assert.equal(findStash("cd a && git -C b stash").dir, "a/b");
     assert.equal(findStash("git -C a -C b stash").dir, "a/b");
     assert.equal(findStash("cd a && git -C C:/x stash").dir, "C:/x");
   });
-  test("2回目の指摘3：--git-dir・--work-tree は場所を決められないので、いつも止める", () => {
+  test("--git-dir・--work-tree は場所を決められないので、いつも止める", () => {
     for (const c of ["git --git-dir=../x/.git --work-tree=../x stash", "git --work-tree ../x stash", "git --git-dir x stash"]) {
       assert.notEqual(stashDecision(c, []), null, c);
     }
   });
-  test("2回目の指摘4：& で裏に回した次の git stash も見る", () => {
+  test("& で裏に回した次の git stash も見る", () => {
     assert.equal(isStashAway("git status & git stash"), true);
     assert.equal(isStashAway("echo x &git stash"), true);
     assert.equal(isStashAway("git status 2>&1 && git log"), false);
   });
-  test("2回目の指摘5：--all の省略形（--al・--a）も -a とみなす", () => {
+  test("--all の省略形（--al・--a）も -a とみなす", () => {
     for (const c of ["git stash push --al", "git stash --a"]) {
       assert.notEqual(stashDecision(c, []), null, c);
     }
@@ -326,10 +326,10 @@ describe("guard-settings-stash", () => {
         input: raw ?? JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd }),
         encoding: "utf8",
       }).status;
-    test("指摘1：作業の場所がサブフォルダでも、.claude/ の変更を見つけて止める", () => {
+    test("作業の場所がサブフォルダでも、.claude/ の変更を見つけて止める", () => {
       assert.equal(run(path.join(dirty, "backend"), "git stash"), 2);
     });
-    test("指摘3：-C・cd で別の場所の stash を呼ぶと、その場所の変更で止める", () => {
+    test("-C・cd で別の場所の stash を呼ぶと、その場所の変更で止める", () => {
       assert.equal(run(clean, `git -C ${dirty.replace(/\\/g, "/")} stash`), 2);
       assert.equal(run(clean, `cd ${dirty.replace(/\\/g, "/")} && git stash`), 2);
     });
@@ -337,7 +337,7 @@ describe("guard-settings-stash", () => {
       assert.equal(run(clean, "git stash"), 0);
       assert.equal(run(path.join(clean, "backend"), "git stash"), 0);
     });
-    test("指摘5：入力が読めないなど Hook が失敗したら、止める側に倒す", () => {
+    test("入力が読めないなど Hook が失敗したら、止める側に倒す", () => {
       assert.equal(run(clean, "", "{not json"), 2);
     });
   });
@@ -440,12 +440,12 @@ describe("guard-jira-fields", () => {
   });
   // 名前「Story Points」は、このプロジェクトのポイントの欄（Story point estimate）と別の欄の名前。
   // ポイントの欄とみなさず、ポイントがないとして止める
-  test("名前「Story Points」はポイントの欄とみなさない（レビュー1回目の指摘1）", () => {
+  test("名前「Story Points」はポイントの欄とみなさない", () => {
     const reasons = findMissingJiraFields({ ...base, fields: [{ name: "Story Points", value: 3 }, list[1], list[2]] });
     assert.ok(reasons.some((r) => /ポイント/.test(r)), JSON.stringify(reasons));
   });
   // 同じ欄を2回書くと、後の値だけで判断していた（スプリントの値を空の値で隠せた）
-  test("同じ欄が2回あれば止める（レビュー1回目の指摘2）", () => {
+  test("同じ欄が2回あれば止める", () => {
     const hidden = [...list, { id: "customfield_10020", value: 15 }, { id: "customfield_10020", value: null }];
     assert.equal(findSprintAssignment({ ...base, fields: hidden }).length, 1);
     // 名前と ID で同じ欄を2回書いても止める（エピックでも）
@@ -455,14 +455,14 @@ describe("guard-jira-fields", () => {
     assert.equal(findSprintAssignment({ ...base, issueType: "エピック", fields: epicHidden }).length, 1);
   });
   // 空白だけの文字列・空の配列・空のオブジェクトも、抜けと同じ
-  test("空白だけ・空の配列・空のオブジェクトの値は抜けとみなす（レビュー1回目の指摘4）", () => {
+  test("空白だけ・空の配列・空のオブジェクトの値は抜けとみなす", () => {
     for (const value of ["  ", [], {}]) {
       const blank = list.map((e, n) => (n === 1 ? { ...e, value } : e));
       assert.equal(findMissingJiraFields({ ...base, fields: blank }).length, 1, JSON.stringify(value));
     }
   });
   // 汎用の書き込み（executeWrite）の inputs に fields の一覧の形でスプリントを入れても止める
-  test("汎用の書き込みの fields の一覧のスプリントも止める（レビュー2回目の指摘1）", () => {
+  test("汎用の書き込みの fields の一覧のスプリントも止める", () => {
     for (const entry of [
       { name: "Sprint", value: 15 },
       { id: "customfield_10020", value: 15 },
@@ -485,7 +485,7 @@ describe("guard-jira-fields", () => {
     );
   });
   // 欄の指定（id・key・name）の空の値・前後の空白・大文字小文字の違いですり抜けない
-  test("欄の指定の空の値・空白・大文字小文字ですり抜けない（レビュー2回目の指摘2）", () => {
+  test("欄の指定の空の値・空白・大文字小文字ですり抜けない", () => {
     for (const entry of [
       { id: "", name: "Sprint", value: 15 },
       { name: " Sprint ", value: 15 },
@@ -542,7 +542,7 @@ describe("guard-done-evidence", () => {
     assert.equal(doneDecision({ issueIdOrKey: "DTE-8", transitionId: "21" }, []), null);
     assert.equal(doneDecision(done("OTHER-1"), []), null);
   });
-  test("/code-review の指摘の直し", () => {
+  test("課題の ID での指定と、完了条件の文にある「未達」を取り違えない", () => {
     // 番号の ID で指定したら、別の課題の表で通さずに止める
     const byId = comment("10050", TABLE);
     assert.match(doneDecision({ issueIdOrKey: "10023", transitionId: "31" }, byId), /課題キー/);
@@ -554,7 +554,7 @@ describe("guard-done-evidence", () => {
     const wording = "| 完了条件 | 証拠 | 結果 |\n| --- | --- | --- |\n| 未達の行がないこと | [PR #5](https://github.com/o/r/pull/5) | 達成 |";
     assert.equal(doneDecision(done("DTE-8"), comment("DTE-8", wording)), null);
   });
-  test("2 回目の /code-review の指摘の直し", () => {
+  test("完了の言い方と、ほかの道具での移し方を見分ける", () => {
     // 「未完了に戻す」「undone」は完了とみなさない。「完了にする」は完了とみなす
     assert.equal(doneDecision({ issueIdOrKey: "DTE-8", transitionName: "未完了に戻す" }, []), null);
     assert.equal(doneDecision({ issueIdOrKey: "DTE-8", transitionName: "Mark undone" }, []), null);
@@ -799,7 +799,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       const list = [call("r", "2026-11-22T12:05:00Z"), switchAt("2026-11-22T12:05:00Z"), result("r", "2026-11-22T12:05:05Z")];
       assert.equal(decide([list]), true);
     });
-    test("A5 ブランチ名つきのレビューのあと、別のブランチへ切り替えてしたコミットは、そのレビューを古くしない（レビュー1回目の指摘1）", () => {
+    test("A5 ブランチ名つきのレビューのあと、別のブランチへ切り替えてしたコミットは、そのレビューを古くしない", () => {
       const named = (id, at) =>
         line(at, { type: "tool_use", id, name: "Skill", input: { skill: "code-review", args: `origin/main...${BRANCH}` } });
       const toOther = line("2026-11-22T12:00:20Z", { type: "tool_use", id: "so", name: "Bash", input: { command: "git switch feature/DTE-98-y" } });
@@ -808,7 +808,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       // 切り替えずに同じ場所でコミットしたら、今までどおり止める
       assert.equal(decide([[named("r", "2026-11-22T12:00:03Z"), result("r", "2026-11-22T12:00:10Z"), commitAt("2026-11-22T12:00:30Z")]]), true);
     });
-    test("A6 1つの記録の行に「レビューの呼び出し → コミット」が並ぶと、止める（レビュー1回目の指摘2）", () => {
+    test("A6 1つの記録の行に「レビューの呼び出し → コミット」が並ぶと、止める", () => {
       const both = (at, order) => {
         const review = { type: "tool_use", id: "r", name: "Skill", input: { skill: "code-review" } };
         const commitUse = { type: "tool_use", id: "c", name: "Bash", input: { command: 'git commit -m "x"' } };
@@ -822,7 +822,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       assert.equal(now("review-first"), true);
       assert.equal(now("commit-first"), false);
     });
-    test("A7 失敗したコミットの呼び出し（検査が落ちた・Hook に止められた）は、レビューを古くしない（レビュー2回目の指摘2）", () => {
+    test("A7 失敗したコミットの呼び出し（検査が落ちた・Hook に止められた）は、レビューを古くしない", () => {
       const failedCommit = commitAt("2026-11-22T12:00:30Z");
       const failedResult = line("2026-11-22T12:00:31Z", { type: "tool_result", tool_use_id: failedCommit.message.content[0].id, is_error: true, content: "ruff: 1 error" });
       const okResult = { ...failedResult, message: { content: [{ ...failedResult.message.content[0], is_error: false }] } };
@@ -890,7 +890,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
     test("この会話のコミットがほかのブランチだけなら（git の時刻が古いまま）、前の会話のレビューで通す", () => {
       assert.equal(decide(past(), { entries: [commit] }), false);
     });
-    test("記録の重複の行（api-request-blob）は、コミットにもレビューにも数えない（レビュー2回目）", () => {
+    test("記録の重複の行（api-request-blob）は、コミットにもレビューにも数えない", () => {
       const blob = (entry) => ({ ...entry, type: "api-request-blob", cwd: undefined, timestamp: undefined });
       const typed = (list) => list.map((e) => ({ ...e, type: "assistant" }));
       // コミット → レビューのあとに、同じコミットの重複の行
@@ -945,7 +945,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       assert.equal(decideAt(WT, [...reviewAt(WT), commitAt(`${WT}b/backend`)]), false);
       assert.equal(decideAt(CWD, [...reviewAt(CWD), commitAt(`${WT}/backend`)]), false);
     });
-    test("下のフォルダから PR を出しても、作業場所のいちばん上で比べる（レビュー1回目の指摘 1）", () => {
+    test("下のフォルダから PR を出しても、作業場所のいちばん上で比べる", () => {
       const fromSub = (entries) => reviewDecision({ ...base, cwd: `${WT}/backend`, placeDir: WT, entries }).block;
       // backend でレビュー → いちばん上で直してコミット → backend から PR：止める
       assert.equal(fromSub([...reviewAt(`${WT}/backend`), commitAt(WT)]), true);
@@ -957,7 +957,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
         false,
       );
     });
-    test("作業場所の置き場そのもの・tmp/ の中（確かめ用の別のリポジトリ）のレビューは数えない（レビュー1回目の指摘 2・5）", () => {
+    test("作業場所の置き場そのもの・tmp/ の中（確かめ用の別のリポジトリ）のレビューは数えない", () => {
       assert.equal(decideAt(CWD, [commitAt(CWD), ...reviewAt(`${CWD}/.claude/worktrees`)]), true);
       assert.equal(decideAt(CWD, [commitAt(CWD), ...reviewAt(`${CWD}/tmp/hook-tests-pr-1`)]), true);
       assert.equal(decideAt(WT, [commitAt(WT), ...reviewAt(`${WT}/tmp`)]), true);
@@ -979,7 +979,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
   });
 
   // レビューの引数の対象のブランチで見分ける。引数がなければ場所で数え、そのあとの切り替えで数えなおす
-  describe("レビューの対象のブランチ（DTE-66・76）", () => {
+  describe("レビューの対象のブランチ", () => {
     const MAIN = "c:\\w\\repo";
     const WT = "C:/w/repo/.claude/worktrees/DTE-33";
     const X = "feature/DTE-33-no-store";
@@ -1030,11 +1030,11 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
         assert.equal(reviewTarget(args), null, args);
       }
     });
-    test("B6b 対象がブランチ名でなければ、場所で数える（レビュー1回目の1）", () => {
+    test("B6b 対象がブランチ名でなければ、場所で数える", () => {
       assert.equal(decide([bash(WT, 'git commit -m "x"'), ...reviewArgs(WT, "origin/main...HEAD")]), false);
       assert.equal(decide([bash(WT, 'git commit -m "x"'), ...reviewArgs(MAIN, "origin/main...HEAD")]), true);
     });
-    test("B10 ブランチ名つきのレビューも、tmp/ の中・ほかのリポジトリでは数えない（レビュー1回目の3）", () => {
+    test("B10 ブランチ名つきのレビューも、tmp/ の中・ほかのリポジトリでは数えない", () => {
       const commit = bash(WT, 'git commit -m "x"');
       assert.equal(decide([commit, ...reviewArgs(`${MAIN}\\tmp\\hook-tests-pr-1`, `origin/main...${X}`)]), true);
       assert.equal(decide([commit, ...reviewArgs("C:/other/repo", `origin/main...${X}`)]), true);
@@ -1044,7 +1044,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       assert.equal(decide([commit, ...reviewArgs(MAIN, `origin/main...${X}`)], { repoRoot: null }), true);
       assert.equal(decide([commit, ...reviewArgs(WT, `origin/main...${X}`)], { repoRoot: null }), false);
     });
-    test("B12 前の会話の引数なしのレビューも、そのあとに PR の場所で切り替えたら数えない（レビュー2回目の1）", () => {
+    test("B12 前の会話の引数なしのレビューも、そのあとに PR の場所で切り替えたら数えない", () => {
       const past = (at) =>
         reviewArgs(WT, undefined, "p").map((e) => ({ ...e, gitBranch: "main", timestamp: at }));
       const sw = { ...bash(WT, "git switch feature/DTE-33-no-store", "s"), timestamp: "2026-11-22T13:00:00Z" };
@@ -1063,26 +1063,26 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
         true,
       );
     });
-    test("B13 origin/feature/…（GitHub 側の写し）を指したレビューは、手元のブランチのレビューに数えない（レビュー2回目の2）", () => {
+    test("B13 origin/feature/…（GitHub 側の写し）を指したレビューは、手元のブランチのレビューに数えない", () => {
       assert.equal(reviewTarget(`origin/main...origin/${X}`), null);
       assert.equal(decide([bash(WT, 'git commit -m "x"'), ...reviewArgs(MAIN, `origin/main...origin/${X}`)]), true);
     });
-    test("B14 1つのコマンドの中の、2つ目以降の切り替えも見る（レビュー2回目の3）", () => {
+    test("B14 1つのコマンドの中の、2つ目以降の切り替えも見る", () => {
       assert.equal(decide([bash(WT, 'git commit -m "x"'), ...reviewArgs(WT), bash(WT, "git checkout -- a.txt && git switch feature/DTE-98-y")]), true);
     });
-    test("B15 gh pr checkout も切り替えに数える（レビュー2回目の4）", () => {
+    test("B15 gh pr checkout も切り替えに数える", () => {
       assert.equal(decide([bash(WT, 'git commit -m "x"'), ...reviewArgs(WT), bash(WT, "gh pr checkout 120")]), true);
     });
-    test("B16 作業場所の中の tmp/ で呼んだ、ブランチ名つきのレビューも数えない（レビュー2回目の5）", () => {
+    test("B16 作業場所の中の tmp/ で呼んだ、ブランチ名つきのレビューも数えない", () => {
       const commit = bash(WT, 'git commit -m "x"');
       assert.equal(decide([commit, ...reviewArgs(`${WT}/tmp/scratch`, `origin/main...${X}`)]), true);
       assert.equal(decide([commit, ...reviewArgs(`${MAIN}\\.claude\\worktrees\\DTE-20\\tmp\\x`, `origin/main...${X}`)]), true);
     });
-    test("B17 左側に点を含む範囲も読む（レビュー2回目の7）", () => {
+    test("B17 左側に点を含む範囲も読む", () => {
       assert.equal(reviewTarget(`v0.1...${X}`), X);
       assert.equal(reviewTarget(`HEAD~1..${X}`), X);
     });
-    test("B11 PR のブランチの前置き（refs/heads/・origin/）をそろえて比べる（レビュー1回目の6）", () => {
+    test("B11 PR のブランチの前置き（refs/heads/・origin/）をそろえて比べる", () => {
       for (const branch of [`refs/heads/${X}`, `origin/${X}`]) {
         assert.equal(decide([bash(WT, 'git commit -m "x"'), ...reviewArgs(MAIN, `origin/main...${X}`)], { branch }), false, branch);
       }
@@ -1290,7 +1290,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       assert.equal(at("2026-11-22T14:00:00Z", "commit", "-q", "--no-edit"), 0);
       assert.equal(run(), 2);
     });
-    test("DTE-93 B1：レビュー済みでも、説明の1行目に Jira の課題がなければ止まる（終了コード 2）", () => {
+    test("B1：レビュー済みでも、説明の1行目に Jira の課題がなければ止まる（終了コード 2）", () => {
       writeFileSync(`${work}log/before.jsonl`, records("2026-11-22T23:00:00Z"));
       assert.equal(run(), 0);
       writeFileSync(`${work}body-nokey.md`, "## 何を変えたか\n\nJira の課題：[DTE-1]\n");

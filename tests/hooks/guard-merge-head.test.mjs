@@ -123,14 +123,14 @@ describe("guard-merge-head", () => {
 });
 
 // 見落としやすい書き方の続き
-describe("guard-merge-head：レビュー2回目の指摘", () => {
+describe("guard-merge-head：シェルを重ねた形・引用符・2つ目の表", () => {
   const ok = () => ({ headRefOid: HEAD, body: body(["2d985d6"]) });
   const seenBy = () => {
     const seen = [];
     return { seen, view: (pr) => (seen.push(pr), ok()) };
   };
 
-  test("指摘1：行の続きのあとの --auto・--repo も見る", () => {
+  test("行の続きのあとの --auto・--repo も見る", () => {
     assert.equal(run({ tool_input: { command: "gh pr merge 121 `\n  --auto --merge" } }, ok).block, true);
     assert.equal(run({ tool_input: { command: "gh pr merge 121 \\\n  --auto" } }, ok).block, true);
     const { seen, view } = seenBy();
@@ -138,7 +138,7 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
     assert.equal(seen[0].repo, "o/other");
   });
 
-  test("指摘2：シェルの指定・-ec・シェルに渡す heredoc・Invoke-Expression の中も見る。中の push も外に伝える", () => {
+  test("シェルの指定・-ec・シェルに渡す heredoc・Invoke-Expression の中も見る。中の push も外に伝える", () => {
     for (const command of [
       'pwsh -NoProfile -Command "gh pr merge 121"',
       "bash -ec 'gh pr merge 121'",
@@ -152,7 +152,7 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
     assert.equal(isPrMerge("cat <<'EOF'\ngh pr merge 121\nEOF"), false);
   });
 
-  test("指摘3：$(gh …)・引用符の gh・住所つきの gh.exe も見る", () => {
+  test("$(gh …)・引用符の gh・住所つきの gh.exe も見る", () => {
     for (const command of [
       "echo $(gh pr merge 121)",
       '"gh" pr merge 121',
@@ -163,13 +163,13 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
       assert.equal(isPrMerge(command), true, command);
   });
 
-  test("指摘4：「コミット｜値」の表で、1行目がコミットの行でも読む", () => {
+  test("「コミット｜値」の表で、1行目がコミットの行でも読む", () => {
     const kv = "### 実施したテスト\n\n| コミット | `cca205b` |\n| --- | --- |\n| コマンド | `uv run pytest` |\n";
     assert.deepEqual(testedCommits(kv), ["cca205b"]);
     assert.equal(mergeDecision({ head: "cca205b1111", body: kv }).block, false);
   });
 
-  test("指摘5：Set-Location -Path・Git Bash の /c/…・~ の場所を正しく渡す", () => {
+  test("Set-Location -Path・Git Bash の /c/…・~ の場所を正しく渡す", () => {
     const { seen, view } = seenBy();
     run({ tool_input: { command: "Set-Location -Path x; gh pr merge 5" } }, view);
     assert.equal(seen[0].dir, "x");
@@ -179,7 +179,7 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
     assert.equal(seen[2].dir.startsWith("~"), false, seen[2].dir);
   });
 
-  test("指摘6：前の区切りで設定した GH_REPO も渡す", () => {
+  test("前の区切りで設定した GH_REPO も渡す", () => {
     const { seen, view } = seenBy();
     run({ tool_input: { command: "$env:GH_REPO='o/other'; gh pr merge 5" } }, view);
     assert.equal(seen[0].repo, "o/other");
@@ -187,13 +187,13 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
     assert.equal(seen[1].repo, "o/x");
   });
 
-  test("指摘7：太字の「実施したテスト」も節として読む", () => {
+  test("太字の「実施したテスト」も節として読む", () => {
     const bold = "**実施したテスト**\n\n| コミット | 結果 |\n| --- | --- |\n| 2d985d6 | 通った |\n";
     assert.deepEqual(testedCommits(bold), ["2d985d6"]);
     assert.equal(mergeDecision({ head: "59bcfd1aaaa", body: bold }).block, true);
   });
 
-  test("指摘8：引用符の中の \\\" で引用符を終わらせない", () => {
+  test("引用符の中の \\\" で引用符を終わらせない", () => {
     assert.equal(isPrMerge('git commit -m "DTE-77 \\"x\\"; gh pr merge 1 を止める"'), false);
     // エスケープした引用符が1つだけのとき（組にならない）
     assert.equal(isPrMerge('git commit -m "a \\"; gh pr merge 1"'), false);
@@ -201,7 +201,7 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
     assert.equal(isPrMerge('git commit -m "a `"; gh pr merge 1"'), false);
   });
 
-  test("指摘9：節の2つ目の表は、その表の列の名前で読む", () => {
+  test("節の2つ目の表は、その表の列の名前で読む", () => {
     const two =
       "### 実施したテスト\n\n| 項目 | 値 |\n| --- | --- |\n| 環境 | Windows |\n\n| 対象 | コミット |\n| --- | --- |\n| API | 2d985d6 |\n";
     assert.deepEqual(testedCommits(two), ["2d985d6"]);
@@ -209,12 +209,12 @@ describe("guard-merge-head：レビュー2回目の指摘", () => {
 });
 
 // 見落としやすい書き方
-describe("guard-merge-head：レビュー1回目の指摘", () => {
+describe("guard-merge-head：表の形・まとめて流す形・PR の場所", () => {
   const ok = () => ({ headRefOid: HEAD, body: body(["2d985d6"]) });
   const views = (map) => (pr) => map[pr.target];
 
-  test("指摘1：見出しに続きがある・「コミット｜値」の表でも読む。節があるのにコミットがなければ止める", () => {
-    // 見本の PR #51 の形
+  test("見出しに続きがある・「コミット｜値」の表でも読む。節があるのにコミットがなければ止める", () => {
+    // 前のプロジェクトの見本の形
     const model = "### 実施したテスト（再現できるように）\n\n| 項目 | 値 |\n| --- | --- |\n| コミット | `cca205b` |\n| コマンド | `uv run pytest` |\n";
     assert.deepEqual(testedCommits(model), ["cca205b"]);
     // 列の名前が「コミット」の列を読む（1列目でなくても）
@@ -225,7 +225,7 @@ describe("guard-merge-head：レビュー1回目の指摘", () => {
     assert.equal(mergeDecision({ head: HEAD, body: empty }).block, true);
   });
 
-  test("指摘2：同じ呼び出しで push のあとにマージする・--auto は止める", () => {
+  test("同じ呼び出しで push のあとにマージする・--auto は止める", () => {
     for (const command of [
       "git push origin feature/DTE-1-x && gh pr merge 5 --merge",
       "git -C x push; gh pr merge 5",
@@ -236,12 +236,12 @@ describe("guard-merge-head：レビュー1回目の指摘", () => {
     assert.equal(run({ tool_input: { command: "gh pr merge 5 --merge && git push origin main" } }, ok).block, false);
   });
 
-  test("指摘3：1つのコマンドのすべてのマージを見る", () => {
+  test("1つのコマンドのすべてのマージを見る", () => {
     const view = views({ 120: ok(), 121: { headRefOid: "59bcfd1aaaa", body: body(["2d985d6"]) } });
     assert.equal(run({ tool_input: { command: "gh pr merge 120 --merge && gh pr merge 121 --merge" } }, view).block, true);
   });
 
-  test("指摘4：PowerShell の {}・gh.exe・大文字・gh の前置きの指定・シェルに渡す文字も見る", () => {
+  test("PowerShell の {}・gh.exe・大文字・gh の前置きの指定・シェルに渡す文字も見る", () => {
     for (const command of [
       "if ($LASTEXITCODE -eq 0) { gh pr merge 121 --merge }",
       "if ($ok) {gh pr merge 121}",
@@ -255,7 +255,7 @@ describe("guard-merge-head：レビュー1回目の指摘", () => {
     assert.equal(mergeTarget("if ($x) { gh pr merge 121 --merge }"), "121");
   });
 
-  test("指摘5：--repo・GH_REPO・先頭の cd を、PR を読むときに渡す", () => {
+  test("--repo・GH_REPO・先頭の cd を、PR を読むときに渡す", () => {
     let seen;
     const view = (pr) => {
       seen = pr;
@@ -271,7 +271,7 @@ describe("guard-merge-head：レビュー1回目の指摘", () => {
     assert.equal(seen.dir, ".claude/worktrees/DTE-1");
   });
 
-  test("指摘6・7：引用符の中の文字はコマンドとみなさない。CRLF の heredoc も外す", () => {
+  test("引用符の中の文字はコマンドとみなさない。CRLF の heredoc も外す", () => {
     assert.equal(isPrMerge('git commit -m "DTE-77 Hook を足す (gh pr merge の前に止める)"'), false);
     assert.equal(isPrMerge("echo 'a; gh pr merge 1'"), false);
     assert.equal(isPrMerge("cat <<'EOF'\r\ngh pr merge 1\r\nEOF"), false);
