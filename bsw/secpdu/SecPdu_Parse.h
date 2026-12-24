@@ -11,18 +11,16 @@ typedef struct
     bool isTx;
 } SecPdu_ParseEntry;
 
-typedef enum
-{
-    SECPDU_PARSE_IGNORED = 0,    /* 受け取るメッセージではない */
-    SECPDU_PARSE_BAD_LENGTH = 1, /* 知っている ID だが、長さが違う */
-    SECPDU_PARSE_OK = 2
-} SecPdu_ParseStatus;
+/* SecPdu_ParseResult.status の値。Rust と同じ1バイトで受け渡すので、enum にしない */
+#define SECPDU_PARSE_IGNORED (0U)    /* 受け取るメッセージではない */
+#define SECPDU_PARSE_BAD_LENGTH (1U) /* 知っている ID だが、長さが違う */
+#define SECPDU_PARSE_OK (2U)
 
 typedef struct
 {
     uint64_t counter;     /* OK のときだけ。ほかは 0 */
     uint8_t messageIndex; /* 表の何番目か。IGNORED のときは 0 */
-    uint8_t status;       /* SecPdu_ParseStatus */
+    uint8_t status;       /* SECPDU_PARSE_xxx */
 } SecPdu_ParseResult;
 
 /* data は length バイト読めること。中身（カウンター）を読むのは、長さが正しいときだけ */

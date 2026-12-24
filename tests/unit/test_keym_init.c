@@ -1,5 +1,5 @@
 /* 起動のとき、同じ値の鍵がないかの確かめの単体テスト（SWR-037）。
- * 鍵を3つ持つ設定を使う（今の ECU の設定は2つなので、別のファイルに分ける） */
+ * 新しい鍵を、持っている鍵の全部と比べること（SWR-030）も、鍵が3つ要るのでここで見る */
 #include <string.h>
 
 #include "Bsw.h"
@@ -17,8 +17,15 @@
 static const uint8_t KeyIds[KEYS] = {4U, 7U, 9U};
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
-const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, 4U), MESSAGE(0x101U, 4U),
-                                                  MESSAGE(0x102U, 7U), MESSAGE(0x103U, 9U)};
+const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, 4U),
+                                                  MESSAGE(0x101U, 4U),
+                                                  {.name = "UPDATE",
+                                                   .canId = 0x102U,
+                                                   .dataId = 0x102U,
+                                                   .keyId = 7U,
+                                                   .role = BSW_ROLE_KEY_UPDATE,
+                                                   .targetKeyId = 4U},
+                                                  MESSAGE(0x103U, 9U)};
 const uint8_t Bsw_MessageCount = MESSAGES;
 
 static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
@@ -154,6 +161,24 @@ static void SWR037_unknown_key_is_not_equal(void)
     TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, 201U));
 }
 
+/* 新しい鍵は、替える鍵のほかの、どの鍵とも違う値にする。保存を必ず失敗させ、鍵は替えずに見る */
+static void SWR030_new_key_differs_from_all_other_keys(void)
+{
+    uint8_t payload[KEYM_UPDATE_LENGTH] = {4U};
+    static const Std_ReturnType expected[KEYS] = {E_OK, E_NOT_OK, E_NOT_OK};
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    for (uint32_t i = 0U; i < KEYS; i++)
+    {
+        /* 替える鍵の今の値（0番目）は、道具が送り直したときに届くので、断らない */
+        (void)memcpy(&payload[8], Keys[i], CSM_KEY_LENGTH);
+        TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(2U, 1U, payload));
+        payload[23] ^= 0x01U;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(2U, 1U, payload));
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -161,5 +186,6 @@ int main(void)
     RUN_TEST(SWR037_any_same_pair_stops_start);
     RUN_TEST(SWR037_one_byte_difference_starts);
     RUN_TEST(SWR037_unknown_key_is_not_equal);
+    RUN_TEST(SWR030_new_key_differs_from_all_other_keys);
     return UNITY_END();
 }

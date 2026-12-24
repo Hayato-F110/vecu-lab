@@ -20,7 +20,7 @@ void SecPdu_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t 
 
     result->counter = 0U;
     result->messageIndex = 0U;
-    result->status = (uint8_t)SECPDU_PARSE_IGNORED;
+    result->status = SECPDU_PARSE_IGNORED;
     for (uint8_t i = 0U; (i < tableLength) && (!found); i++)
     {
         if ((!table[i].isTx) && (table[i].canId == canId))
@@ -29,11 +29,11 @@ void SecPdu_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t 
             result->messageIndex = i;
             if (length != (SECPDU_OVERHEAD + table[i].payloadLength))
             {
-                result->status = (uint8_t)SECPDU_PARSE_BAD_LENGTH;
+                result->status = SECPDU_PARSE_BAD_LENGTH;
             }
             else
             {
-                result->status = (uint8_t)SECPDU_PARSE_OK;
+                result->status = SECPDU_PARSE_OK;
                 result->counter = GetCounter(data);
             }
         }

@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PARALLEL = 4
 SEC = "bsw/secpdu/SecPdu.c"
+PARSE = "bsw/secpdu/SecPdu_Parse.c"
+RUST = "tests/rust/parse.rs"
 CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
 SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
@@ -25,14 +27,20 @@ NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
 CSM = "bsw/csm/Csm.c"
 CANIF = "bsw/platform/CanIf.c"
+BSWM = "bsw/bswm/BswM.c"
+YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
+MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 AUDIT = "tools/audit_native.py"
 AUDIT_IMAGE = "tools/audit_image.sh"
 AUDIT_YML = ".github/workflows/audit.yml"
 
-# 守りの名前 → （ファイル、元の文、外した文）
-MUTANTS: dict[str, tuple[str, str, str]] = {
+# （ファイル、元の文、外した文）。元の文が2つ以上あるときは、4つ目に数を書く（全部を置き換える）
+Change = tuple[str, str, str] | tuple[str, str, str, int]
+
+# 守りの名前 → 壊し方
+MUTANTS: dict[str, Change] = {
     "SWR-010 認証の結果を見ない": (
         "bsw/csm/Csm.c",
         "return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, tag, output);",
@@ -179,10 +187,10 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "SWR-020 認証の前に、前の問いを無効にする": (
         SEC,
-        "    const uint64_t counter = GetCounter(data);",
-        "    const uint64_t counter = GetCounter(data);\n\n"
+        "    if (counter <= Counter[messageIndex])",
         "    if (message->role == BSW_ROLE_START)\n    {\n"
-        "        Challenge_Use(message->commandIndex);\n    }",
+        "        Challenge_Use(message->commandIndex);\n    }\n"
+        "    if (counter <= Counter[messageIndex])",
     ),
     "SWR-020 問いを毎回同じ値にする": (
         "bsw/crypto/Crypto.c",
@@ -239,8 +247,133 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     "SWR-030 残りの 0 を見ない": (KEYM, "(rest == 0U)", "true"),
     "SWR-030 更新専用の鍵と同じ値を受け入れる": (
         KEYM,
-        "(!Csm_IsKeyEqual(message->keyId, &payload[KEY_OFFSET]))",
-        "true",
+        "(keyId != targetKeyId) && Csm_IsKeyEqual(",
+        "(keyId != targetKeyId) && (Bsw_Messages[i].role != BSW_ROLE_KEY_UPDATE) && Csm_IsKeyEqual(",
+    ),
+    "SWR-030 更新専用の鍵とだけ比べる": (
+        KEYM,
+        "(keyId != targetKeyId) && Csm_IsKeyEqual(",
+        "(targetKeyId != 0U) && (Bsw_Messages[i].role == BSW_ROLE_KEY_UPDATE) && Csm_IsKeyEqual(",
+    ),
+    "SWR-030 今と同じ鍵の送り直しを断る": (
+        KEYM,
+        "(keyId != targetKeyId) && Csm_IsKeyEqual(",
+        "(targetKeyId != 0U) && Csm_IsKeyEqual(",
+    ),
+    "SWR-036 車の状態を見ない": (
+        KEYM,
+        "motion = BswM_GetVehicleMotion();",
+        "motion = BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 分からないときは替える": (
+        KEYM,
+        "motion = BswM_GetVehicleMotion();",
+        "motion = (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING) ? BSWM_MOTION_MOVING"
+        " : BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 走行中の理由を取り違える": (
+        KEYM,
+        '"KEY_UPDATE_DENIED_MOVING"',
+        '"KEY_UPDATE_DENIED_SPEED_UNKNOWN"',
+    ),
+    "SWR-036 分からないときの理由を取り違える": (
+        KEYM,
+        '"KEY_UPDATE_DENIED_SPEED_UNKNOWN"',
+        '"KEY_UPDATE_DENIED_MOVING"',
+    ),
+    "SWR-036 断ったときも、問い・待ちを取り消す": (
+        KEYM,
+        "    else if (!IsVehicleStopped(message->name))\n    {\n",
+        "    else if (!IsVehicleStopped(message->name))\n    {\n        Challenge_Init();\n",
+    ),
+    "SWR-036 断ったときに、中身の誤りも記録する": (
+        KEYM,
+        "    else if (!IsVehicleStopped(message->name))\n    {\n",
+        "    else if (!IsVehicleStopped(message->name))\n    {\n        result = E_NOT_OK;\n",
+    ),
+    "SWR-036 鍵を保存したあとで確かめる": (
+        KEYM,
+        "(!IsVehicleStopped(message->name))",
+        "((Csm_KeyUpdate(message->targetKeyId, &payload[KEY_OFFSET]) == E_OK) &&\n"
+        "              (!IsVehicleStopped(message->name)))",
+    ),
+    "SWR-036 中身の確かめより先に見る": (
+        KEYM,
+        "if (!IsPayloadValid(message, payload))",
+        "if (IsVehicleStopped(message->name) && (!IsPayloadValid(message, payload)))",
+    ),
+    "SWR-036 認証の前に見る": (
+        SEC,
+        "            VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);\n",
+        "                    if ((Bsw_Messages[parsed.messageIndex].role == BSW_ROLE_KEY_UPDATE) &&\n"
+        "                        (BswM_GetVehicleMotion() != BSWM_MOTION_STOPPED))\n"
+        "                    {\n"
+        "                        Dem_Report((BswM_GetVehicleMotion() == BSWM_MOTION_MOVING)\n"
+        '                                       ? "KEY_UPDATE_DENIED_MOVING"\n'
+        '                                       : "KEY_UPDATE_DENIED_SPEED_UNKNOWN",\n'
+        "                                   Bsw_Messages[parsed.messageIndex].name);\n"
+        "                    }\n"
+        "                    else\n"
+        "                    {\n"
+        "                        VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);\n"
+        "                    }\n",
+    ),
+    "SWR-036 カウンターを保存する前に見る": (
+        SEC,
+        "if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
+        "if ((message->role == BSW_ROLE_KEY_UPDATE) && (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING))\n"
+        '        {\n            Dem_Report("KEY_UPDATE_DENIED_MOVING", message->name);\n        }\n'
+        "        else if (NvM_WriteCounter(message->dataId, counter) != E_OK)",
+    ),
+    "SWR-036 起動の直後を停車中とみなす": (
+        BSWM,
+        "{\n    Motion = BSWM_MOTION_UNKNOWN;",
+        "{\n    Motion = BSWM_MOTION_STOPPED;",
+    ),
+    "SWR-036 決まりにない値で、前の知らせを残す": (
+        BSWM,
+        "? motion : BSWM_MOTION_UNKNOWN;",
+        "? motion : Motion;",
+    ),
+    "SWR-036 決まりにない値を、RTE で捨てる": (
+        RTE,
+        "    BswM_SetVehicleMotion(value);\n",
+        "    if (value <= BSWM_MOTION_STOPPED)\n    {\n        BswM_SetVehicleMotion(value);\n    }\n",
+    ),
+    "SWR-036 ecu_a のしきい値の「以上」を「より大きい」にする": (
+        SPEED_SENDER,
+        "speed >= SPEEDSENDER_MOVING_SPEED_KMH",
+        "speed > SPEEDSENDER_MOVING_SPEED_KMH",
+    ),
+    "SWR-036 ecu_a が読めない車速で、停車中と知らせる": (
+        SPEED_SENDER,
+        "        motion = VEHICLEMOTION_UNKNOWN;\n",
+        "        motion = VEHICLEMOTION_STOPPED;\n",
+    ),
+    "SWR-036 ecu_a が 200 ms ごとにだけ知らせる": (
+        YAML,
+        "SpeedSender_ReportMotion, period_ms: 10 }",
+        "SpeedSender_ReportMotion, period_ms: 200 }",
+    ),
+    "SWR-036 ecu_b が、解錠の要求のある周期だけ知らせる": (
+        SWC,
+        "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n"
+        "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) &&"
+        " (request == KEYREQUEST_UNLOCK);\n",
+        "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) &&"
+        " (request == KEYREQUEST_UNLOCK);\n"
+        "    if (requested)\n    {\n        (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n    }\n",
+    ),
+    "SWR-036 車速を、解錠用の鍵で守る": (YAML, "    key: SPEED\n", "    key: UNLOCK_CMD\n", 3),
+    "整備で、鍵より先にカウンターを消す": (
+        MAINTENANCE,
+        "    yield from _write_keys(bench, keys)\n    yield from _clear_counters(bench, keys)\n",
+        "    yield from _clear_counters(bench, keys)\n    yield from _write_keys(bench, keys)\n",
+    ),
+    "整備で、更新専用の鍵を残す": (
+        MAINTENANCE,
+        "{**shared, own: secrets.token_bytes(16)}",
+        "{**shared, own: bench.update_keys[ecu]}",
     ),
     "SWR-030 鍵の比べ方が、一部のバイトだけになる": (
         CSM,
@@ -367,8 +500,8 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     # 走行中の解錠を断る（DTE-18）
     "SWR-043 車速を見ずに解錠する": (
         SWC,
-        "requested = IsUnlockAllowed(speed);",
-        "(void)IsUnlockAllowed(speed);",
+        "requested = IsUnlockAllowed(motion);",
+        "(void)IsUnlockAllowed(motion);",
     ),
     "SWR-043 境目を1つずらす": (
         SWC,
@@ -378,7 +511,7 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     "SWR-043 分からない車速を停車とみなす": (
         SWC,
         "    bool allowed = false;\n",
-        "    bool allowed = false;\n\n    if (speed == VEHICLESPEED_UNKNOWN)\n    {\n"
+        "    bool allowed = false;\n\n    if (motion == VEHICLEMOTION_UNKNOWN)\n    {\n"
         "        return true;\n    }\n",
     ),
     "SWR-043 断ったときにタイマーを数え直す": (
@@ -405,19 +538,21 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "SWR-043 断った周期の残りの処理を飛ばす": (
         SWC,
-        "requested = IsUnlockAllowed(speed);",
-        "if (!IsUnlockAllowed(speed))\n        {\n            return;\n        }",
+        "requested = IsUnlockAllowed(motion);",
+        "if (!IsUnlockAllowed(motion))\n        {\n            return;\n        }",
     ),
     "SWR-042 要求があるときだけ車速を読む": (
         SWC,
         "    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)\n    {\n"
         "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
+        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n"
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
         "(request == KEYREQUEST_UNLOCK);\n",
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
         "(request == KEYREQUEST_UNLOCK);\n"
         "    if (requested && (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK))\n    {\n"
-        "        speed = VEHICLESPEED_UNKNOWN;\n    }\n",
+        "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
+        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n",
     ),
     "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_ticks }}U)", ">= UINT32_MAX)"),
     "SWR-042 古さの境目を1周期ずらす": (
@@ -536,16 +671,45 @@ MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "入力が閉じても終わらない": (ECUM, "Running = (size < 0) && (errno == EINTR);", "Running = true;"),
     "終わりの命令のあとの行も実行する": (ECUM, "(i < size) && Running", "i < size"),
+    "解析（C） 長さを見ない": (
+        PARSE,
+        "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))",
+        "if (length == 255U)",
+    ),
+    "解析（C） 1つ短い長さを受け入れる": (
+        PARSE,
+        "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))",
+        "if ((length + 1U) != (SECPDU_OVERHEAD + table[i].payloadLength))",
+    ),
+    "解析（C） カウンターの並びを逆にする": (PARSE, "| data[i];", "| data[7U - i];"),
+    "解析（C） 送る側の ID も受ける": (PARSE, "(!table[i].isTx) && ", ""),
+    "解析（C） ID を比べない": (PARSE, "(table[i].canId == canId)", "(canId != 0U)"),
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
 # 番号は docs/test-plans/DTE-15.md の F-1〜F-7
 # 守りの名前 → （流す ECU、期待する番号、（ファイル、元の文、外した文））
-FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
+# 流す ECU が parse のものは、C と Rust の解析を比べる版（docs/test-plans/DTE-20.md の #9）。単体は流さない
+FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
+    # 専用の版でなく、ECU ごとの版でも、違いを見つけられるか
+    "Rust カウンターの並びを逆にする（ecu_b のフレーム）": (
+        "ecu_b",
+        "C-RUST",
+        (RUST, "from_be_bytes", "from_le_bytes"),
+    ),
+    "Rust 長さを見ない": ("parse", "C-RUST", (RUST, "if data.len() == expected =>", "if expected > 0 =>")),
+    "Rust 1つ短い長さを受け入れる": (
+        "parse",
+        "C-RUST",
+        (RUST, "if data.len() == expected =>", "if data.len() + 1 == expected =>"),
+    ),
+    "Rust カウンターの並びを逆にする": ("parse", "C-RUST", (RUST, "from_be_bytes", "from_le_bytes")),
+    "Rust 送る側の ID も受ける": ("parse", "C-RUST", (RUST, "entry.is_tx || ", "")),
+    "Rust ID を比べない": ("parse", "C-RUST", (RUST, "entry.can_id != can_id", "can_id == 0")),
     "M-1 長さを見ない": (
         "ecu_b",
         "F-2",
-        (SEC, "if (length != (SECPDU_OVERHEAD + Bsw_Messages[i].payloadLength))", "if (length == 255U)"),
+        (PARSE, "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))", "if (length == 255U)"),
     ),
     "M-2 拡張 ID の印を消してから渡す": (
         "ecu_b",
@@ -603,6 +767,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, tuple[str, str, str]]] = {
         ),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
+    "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),
+    "M-15 車速の鍵と同じ値を受け入れる": ("ecu_a", "F-6", MUTANTS["SWR-030 更新専用の鍵とだけ比べる"]),
     # ここからは、試験の側を弱める。奥まで届いていない・途中で止まったことに気づけるか
     "W-1 前の解錠用の鍵で作ったフレームを入れない": (
         "ecu_b",
@@ -701,16 +867,58 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-8 Trivy のハッシュを確かめない": (AUDIT_YML, " | sha256sum --check --strict", ""),
 }
 
+OS = "bsw/os/Os.c"
+OS_OWN = "bsw/os/OsOwn.c"
+OS_FREERTOS = "bsw/os_freertos/OsFreeRtos.c"
+LOW_PRIORITY = (OS_FREERTOS, "#define RUNNABLE_PRIORITY (2U)", "#define RUNNABLE_PRIORITY (0U)")
+NO_WAIT = (
+    OS_FREERTOS,
+    "    (void)xTaskNotifyGive(Tasks[index]);\n    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);\n",
+    "    (void)xTaskNotifyGive(Tasks[index]);\n",
+)
+SHIFTED_PERIOD = (
+    OS,
+    "((Tick % Os_Tasks[i].periodTicks) == 0U)",
+    "(((Tick + 1U) % Os_Tasks[i].periodTicks) == 0U)",
+)
 
-def make_copy(work: Path, change: tuple[str, str, str] | None) -> str:
-    """写しを作り、change があれば壊す。壊せなければ、その理由を返す。"""
+# OS の層。名前 → （OS の版、結果、変えるもの）。順番の守りは2つあり、片方だけなら、もう片方が守る
+OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
+    "FreeRTOS 何も外さない": ("freertos", "通った", ()),
+    "FreeRTOS 優先度を低くし、終わりも待たない": ("freertos", "落ちた", (LOW_PRIORITY, NO_WAIT)),
+    "FreeRTOS 優先度だけを低くする": ("freertos", "通った", (LOW_PRIORITY,)),
+    "FreeRTOS 終わりを待たないだけ": ("freertos", "通った", (NO_WAIT,)),
+    "FreeRTOS 処理の数の上限を見ない": (
+        "freertos",
+        "落ちた",
+        ((OS_FREERTOS, "bool ready = Os_TaskCount <= OS_MAX_TASKS;", "bool ready = true;"),),
+    ),
+    "FreeRTOS 時計の合図で中断された書き出しを続けない": (
+        "freertos",
+        "落ちた",
+        ((OS_FREERTOS, "action.sa_flags |= SA_RESTART;", "action.sa_flags |= 0;"),),
+    ),
+    "FreeRTOS 周期を1つずらす": ("freertos", "落ちた", (SHIFTED_PERIOD,)),
+    "自作 処理の数の上限を見ない": (
+        "own",
+        "落ちた",
+        ((OS_OWN, "if (Os_TaskCount <= OS_MAX_TASKS)", "if (true)"),),
+    ),
+    "自作 周期を1つずらす": ("own", "落ちた", (SHIFTED_PERIOD,)),
+}
+
+
+def make_copy(work: Path, *changes: Change | None) -> str:
+    """写しを作り、changes があれば壊す。壊せなければ、その理由を返す。"""
     shutil.copytree(
         ROOT, work, ignore=shutil.ignore_patterns("build", ".git", ".venv", "tmp", ".claude", "docs")
     )
-    if change:
-        file, old, new = change
+    for change in changes:
+        if change is None:
+            continue
+        file, old, new, *rest = change
         text = (work / file).read_text(encoding="utf-8")
-        if text.count(old) != 1:
+        if text.count(old) != (rest[0] if rest else 1):
             return f"設定の誤り（元の文が {text.count(old)} 個ある）"
         (work / file).write_text(text.replace(old, new), encoding="utf-8")
     return ""
@@ -723,11 +931,15 @@ def fuzz_copy(name: str, work: Path) -> str:
     if error:
         return error
     env = {**os.environ, "FUZZ_BUILD": str(work / "build/fuzz")}
-    if rule.startswith("F-"):
+    if rule.startswith(("F-", "C-RUST")):
         # 期待した決まりだけを見る。ほかの決まりが先に破れた入力は、そこで捨てる
         env["FUZZ_ONLY"] = rule
     run = subprocess.run(
-        ["sh", "tools/fuzz.sh", "short", ecu], cwd=work, env=env, capture_output=True, timeout=600
+        ["sh", "tools/fuzz.sh", *(["parse"] if ecu == "parse" else ["short", ecu])],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        timeout=600,
     )
     output = (run.stdout + run.stderr).decode(errors="replace")
     if run.returncode == 0:
@@ -772,6 +984,36 @@ def test_copy(name: str, work: Path) -> str:
     return "通った" if integration else "落ちた"
 
 
+def os_copy(name: str, work: Path) -> str:
+    """写しで OS の層を壊し、その版のテスト（単体の test_os*.c と、書き出しの中断の結合1件）の結果を返す。"""
+    version, _, changes = OS_MUTANTS[name]
+    error = make_copy(work, *changes)
+    if error:
+        return error
+    build = str(work / "build/os")
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(work / "tools"),
+        "VECU_BUILD_DIR": build,
+        "VECU_OS": version,
+    }
+
+    def run(*command: str) -> bool:
+        return subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300).returncode == 0
+
+    options = ("-G", "Ninja", "-DPython3_EXECUTABLE=/opt/venv/bin/python", f"-DVECU_OS={version}")
+    if not (
+        run("cmake", "-S", ".", "-B", build, *options)
+        and run("cmake", "--build", build, "--target", "test_os", "test_os_limit", "ecu_b")
+    ):
+        return "ビルドできない"
+    tests = ("ctest", "--test-dir", build, "-R", "^test_os", "--no-tests=error", "--timeout", "60")
+    if not run(*tests):
+        return "落ちた"
+    stalled = ("python", "-m", "pytest", "tests/integration/test_os_version.py", "-q", "-k", "lose_output")
+    return "通った" if version == "own" or run(*stalled) else "落ちた"
+
+
 def audit_copy(name: str, work: Path) -> str:
     """写しで部品の脆弱性の検査を弱め、tests/ci の結果を返す。"""
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
@@ -784,9 +1026,9 @@ def audit_copy(name: str, work: Path) -> str:
 
 
 def main() -> int:
-    """引数に fuzz・audit を付けると、その壊し方だけを流す。"""
+    """引数に fuzz・audit・os を付けると、その壊し方だけを流す。"""
     only = sys.argv[1] if len(sys.argv) > 1 else ""
-    if only not in ("", "fuzz", "audit"):
+    if only not in ("", "fuzz", "audit", "os"):
         print(f"知らない引数：{only}")
         return 2
     failed = 0
@@ -797,7 +1039,13 @@ def main() -> int:
             ok = result == ("落ちた" if name else "通った")
             failed += not ok
             print(f"{'OK' if ok else 'NG'} {name or '何も外さない'}：{result}", flush=True)
-        names = [] if only == "fuzz" else ["", *AUDIT_MUTANTS]
+        names = [*OS_MUTANTS] if only in ("", "os") else []
+        results = pool.map(lambda pair: os_copy(pair[1], Path(base) / f"os-{pair[0]}"), enumerate(names))
+        for name, result in zip(names, results, strict=True):
+            ok = result == OS_MUTANTS[name][1]
+            failed += not ok
+            print(f"{'OK' if ok else 'NG'} OS の層 {name}：{result}", flush=True)
+        names = ["", *AUDIT_MUTANTS] if only in ("", "audit") else []
         results = pool.map(
             lambda pair: audit_copy(pair[1], Path(base) / f"audit-{pair[0]}"), enumerate(names)
         )
@@ -806,7 +1054,7 @@ def main() -> int:
             failed += not ok
             print(f"{'OK' if ok else 'NG'} 脆弱性の検査 {name or '何も弱めない'}：{result}", flush=True)
         # 何も壊さない版が止まらないことは、tools/check.sh の短い版で確かめている
-        names = [] if only == "audit" else [*FUZZ_MUTANTS]
+        names = [*FUZZ_MUTANTS] if only in ("", "fuzz") else []
         results = pool.map(lambda pair: fuzz_copy(pair[1], Path(base) / f"fuzz-{pair[0]}"), enumerate(names))
         for name, result in zip(names, results, strict=True):
             ok = result == FUZZ_MUTANTS[name][1]

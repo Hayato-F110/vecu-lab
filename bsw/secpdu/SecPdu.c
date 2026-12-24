@@ -286,11 +286,11 @@ void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
         SecPdu_ParseResult parsed;
 
         SecPdu_Parse(ParseTable, Bsw_MessageCount, canId, data, length, &parsed);
-        if (parsed.status == (uint8_t)SECPDU_PARSE_BAD_LENGTH)
+        if (parsed.status == SECPDU_PARSE_BAD_LENGTH)
         {
             Dem_Report("LENGTH_INVALID", Bsw_Messages[parsed.messageIndex].name);
         }
-        else if (parsed.status == (uint8_t)SECPDU_PARSE_OK)
+        else if (parsed.status == SECPDU_PARSE_OK)
         {
             VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);
         }

@@ -1,4 +1,5 @@
-/* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる（DTE-20）。流し方は tools/fuzz.sh */
+/* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる（DTE-20）。流し方は tools/fuzz.sh
+ */
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +24,8 @@ typedef enum
     SEEN_COUNT
 } SeenKind;
 
-static const char *const SeenNames[SEEN_COUNT] = {"対象外", "長さの誤り", "正しい（全長32）", "正しい（全長48）"};
+static const char *const SeenNames[SEEN_COUNT] = {"対象外", "長さの誤り", "正しい（全長32）",
+                                                  "正しい（全長48）"};
 static uint64_t Seen[SEEN_COUNT];
 
 static const SecPdu_ParseEntry Table[] = {{.canId = 0x100U, .payloadLength = 8U, .isTx = false},
@@ -34,10 +36,11 @@ static void Report(void)
 {
     for (int i = 0; i < SEEN_COUNT; i++)
     {
-        (void)printf("%s parse %s %" PRIu64 "\n", (Seen[i] < ENOUGH) ? "MISSING" : "SEEN", SeenNames[i], Seen[i]);
+        (void)printf("%s parse %s %" PRIu64 "\n", (Seen[i] < ENOUGH) ? "MISSING" : "SEEN", SeenNames[i],
+                     Seen[i]);
     }
-    (void)printf("SUMMARY parse 対象外=%" PRIu64 " 長さの誤り=%" PRIu64 " 正しい=%" PRIu64 "\n", Seen[SEEN_IGNORED],
-                 Seen[SEEN_BAD_LENGTH], Seen[SEEN_SHORT] + Seen[SEEN_LONG]);
+    (void)printf("SUMMARY parse 対象外=%" PRIu64 " 長さの誤り=%" PRIu64 " 正しい=%" PRIu64 "\n",
+                 Seen[SEEN_IGNORED], Seen[SEEN_BAD_LENGTH], Seen[SEEN_SHORT] + Seen[SEEN_LONG]);
 }
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
@@ -73,14 +76,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         free(frame);
         if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
         {
-            (void)printf("VIOLATION C-RUST ID=%" PRIx32 " 長さ=%u C=%u/%u/%" PRIu64 " Rust=%u/%u/%" PRIu64 "\n",
-                         canId, length, c.status, c.messageIndex, c.counter, rust.status, rust.messageIndex,
-                         rust.counter);
+            (void)printf(
+                "VIOLATION C-RUST ID=%" PRIx32 " 長さ=%u C=%u/%u/%" PRIu64 " Rust=%u/%u/%" PRIu64 "\n", canId,
+                length, c.status, c.messageIndex, c.counter, rust.status, rust.messageIndex, rust.counter);
             (void)fflush(stdout);
             abort();
         }
-        Seen[(c.status == (uint8_t)SECPDU_PARSE_OK) ? ((length == 32U) ? SEEN_SHORT : SEEN_LONG)
-                                                    : (SeenKind)c.status]++;
+        Seen[(c.status == SECPDU_PARSE_OK) ? ((length == 32U) ? SEEN_SHORT : SEEN_LONG)
+                                           : (SeenKind)c.status]++;
     }
     return 0;
 }

@@ -87,7 +87,8 @@ long() {
   corpus="$BUILD/corpus-$1-$STAMP"
   mkdir -p "$corpus" || return 1
   fuzz "$1" "$BUILD/$1-long-$STAMP.txt" -max_total_time="$SECONDS_LONG" "$corpus" || return 1
-  "$BUILD/fuzz_$1" -runs=0 "$corpus" > "$BUILD/$1-again-$STAMP.txt" 2>&1 \
+  # 種と順番を固定する。要約（digest）は流した順番で変わるので、固定しないと、同じ入力でも毎回違う値になる
+  "$BUILD/fuzz_$1" -runs=0 -shuffle=0 -seed="$SEED" "$corpus" > "$BUILD/$1-again-$STAMP.txt" 2>&1 \
     || { cat "$BUILD/$1-again-$STAMP.txt"; echo "NG $1：たまった入力の流し直しで止まった"; return 1; }
   echo "OK $1 流し直し：$(find "$corpus" -type f | wc -l) 件 $(grep '^SUMMARY ' "$BUILD/$1-again-$STAMP.txt" | cut -d' ' -f3-)"
 }

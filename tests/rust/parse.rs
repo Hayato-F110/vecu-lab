@@ -14,7 +14,7 @@ pub struct Entry {
     is_tx: bool,
 }
 
-/// C の SecPdu_ParseStatus と同じ値
+/// C の SECPDU_PARSE_xxx と同じ値
 #[repr(u8)]
 pub enum Status {
     Ignored = 0,

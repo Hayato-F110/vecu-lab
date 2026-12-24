@@ -119,12 +119,23 @@ def run(*command: str) -> str:
     return result.stdout
 
 
+def compile_commands(build: str) -> list[dict[str, str]]:
+    """ビルドの指定のうち、リポジトリの中の C ファイルの分。"""
+    commands = json.loads(Path(build, "compile_commands.json").read_text(encoding="utf-8"))
+    return [c for c in commands if c["file"].startswith("/work/")]
+
+
 def export() -> None:
     """イメージの中で動く。設定を生成し、各 C ファイルが読むヘッダーを gcc に数えさせて、tar にする。"""
     run("cmake", "-S", "/work", "-B", BUILD, "-G", "Ninja", "-DPython3_EXECUTABLE=/opt/venv/bin/python")
     run("cmake", "--build", BUILD, "--target", "generate")
-    commands = json.loads(Path(BUILD, "compile_commands.json").read_text(encoding="utf-8"))
-    commands = [c for c in commands if c["file"].startswith("/work/")]
+    # FreeRTOS の版でだけ使うファイルもある。両方にあるファイルは、生成ずみの自作の版の指定で読む
+    rtos = f"{BUILD}/freertos"
+    python = "-DPython3_EXECUTABLE=/opt/venv/bin/python"
+    run("cmake", "-S", "/work", "-B", rtos, "-G", "Ninja", python, "-DVECU_OS=freertos")
+    commands = compile_commands(BUILD)
+    known = {c["file"] for c in commands}
+    commands += [c for c in compile_commands(rtos) if c["file"] not in known]
 
     headers: set[str] = set()
     for command in commands:

@@ -37,6 +37,7 @@ flowchart TB
         sec["SecPdu<br/>再送の検知<br/>組み立て"]:::warn --> csm["Csm<br/>鍵と乱数の窓口"] --> cry["Crypto<br/>wolfSSL を呼ぶ"]:::warn
         sec <--> cha["Challenge<br/>問いの管理"]:::warn
         sec <--> km["KeyM<br/>鍵の更新"]:::warn --> csm
+        bswm["BswM<br/>車の状態"] --> km
         sec <--> can["CanIf<br/>SocketCAN を呼ぶ"]:::warn
         sec --> nvm["NvM<br/>カウンターと<br/>鍵の保存"]
         csm --> nvm
@@ -46,6 +47,7 @@ flowchart TB
     kr & ss & su <-->|"Rte.h だけ"| rte
     rte <--> sec
     rte <--> other
+    rte --> bswm
     can <--> linux
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -55,6 +57,7 @@ flowchart TB
 
 - **SWC が呼んでよいのは `Rte_*` だけ。** `#include` は `Rte.h` だけにする
 - **確かめに通った要求だけが、`Rte_OnMessage` から上へ届く。** 復号・認証・再送の検知は `SecPdu` で終わらせる
+- 処理の動かし方（OS）が違うのは `bsw/os/OsOwn.c` と `bsw/os_freertos/OsFreeRtos.c` だけ。SWC も、ほかの BSW も、版で変わらない
 - wolfSSL を呼ぶのは `bsw/crypto/`、SocketCAN を呼ぶのは `bsw/platform/CanIf.c` だけ。替えるときは、そこだけを直す
 
 ### 1回の解錠の流れ
@@ -116,6 +119,8 @@ sequenceDiagram
 
 「古い」の判断は RTE がする（設定の `max_age_ms`）。SWC は、値が「分からない」かどうかだけを見る。
 
+車速は、鍵の更新を断るためにも使う（SWR-036）。**SWC が車の状態（停車中・走行中・分からない）だけを知らせ、断ると決めるのは BSW**。SWC は鍵のことを知らず、BSW は車速の値もしきい値も知らない。
+
 ### 本物の AUTOSAR との対応
 
 ![本物の AUTOSAR Classic の積み重ね（SWC、RTE、Com、PduR、SecOC、CanIf、Can）と、この教材（SWC、RTE、SecPdu、CanIf）を並べた図。Com と PduR は省き、RTE が値の詰め替えまで行う。暗号は、本物が Csm・CryIf・Crypto（HSM）、教材が Csm・Crypto（wolfSSL）](../images/autosar-stack.png)
@@ -125,21 +130,22 @@ sequenceDiagram
 | SecOC（新しさの値の管理 FVM を含む） | `bsw/secpdu`・`bsw/challenge` | SecOC は認証だけ。ここは暗号化もする（AES-128-GCM）。値を切り詰めない |
 | Csm / CryIf / Crypto | `bsw/csm`・`bsw/crypto` | CryIf を省いた。同期の呼び出しだけ。乱数は、HSM の真性乱数の代わりに、OS の乱数を種にして wolfSSL で作る |
 | KeyM | `bsw/keym` | 本物は、診断のサービスから呼ばれ、証明書も扱う。ここは CAN の1フレームで鍵を1つ替えることと、起動のときに同じ値の鍵がないかを確かめることだけ。形は SHE（鍵を安全に持つ部品の仕様）の M1〜M5 の考え方に合わせたが、同じ形ではない |
+| BswM | `bsw/bswm` | 本物は、SWC の知らせを決まりで裁き、動作を起こす。ここは最後の車の状態を持ち、KeyM が聞くだけ |
 | PduR / Com | なし | メッセージが少ないので、RTE が値の詰め替えまで行う。増えたら分ける |
 | RTE の `aliveTimeout`（古くなった値を知らせる） | 生成した RTE（`max_age_ms`） | 本物は「古い」という印を付けて渡し、値は SWC に任せる。ここは値そのものを「分からない」に替え、SWC が見落とせないようにする |
 | NvM / Dem / EcuM / IoHwAb | `bsw/platform` | PC のファイルと標準入出力で真似る |
-| Os | `bsw/os` | 周期の表を順に動かすだけ。優先度と割り込みはない |
+| Os | `bsw/os`（自作）か `bsw/os_freertos`（FreeRTOS） | 周期の表を順に動かすだけ。FreeRTOS の版でも、1つずつ終わりを待つので、処理どうしの割り込みはない |
 
 ## OS と言語の位置づけ
 
 | もの | 今 | あとで試すこと |
 | --- | --- | --- |
-| OS | 自作の周期スケジューラ（10 ms）。`--manual` で時間を手で進められる | `bsw/os` だけを FreeRTOS の Linux 版に替え、優先度・遅れを測る |
+| OS | 自作の周期スケジューラ（10 ms）。`--manual` で時間を手で進められる。ビルドのときに `-DVECU_OS=freertos` を付けると、FreeRTOS の Linux 版に替わる（[違いの実測](../os-comparison.md)） | — |
 | Automotive Linux | ECU の中身ではなく、動かす土台（Docker・SocketCAN）の学習の文脈 | 上位の機器として、CAN の記録や更新を受け持つノードを足す |
 | C（C11） | ECU のすべて | — |
 | C++ | 使わない | AUTOSAR Adaptive を学ぶときに検討する |
 | Python | 生成器・試験・攻撃の道具 | — |
-| Rust | 使わない | 受信フレームの解析だけを書き、メモリーの安全・書きやすさ・大きさを C と比べる |
+| Rust | ECU では使わない。受信フレームの解析だけを試験用に書き、C と比べた（[結果](../c-and-rust.md)） | — |
 
 ## 設計の判断
 
@@ -154,3 +160,6 @@ sequenceDiagram
 | DD-007 | 解錠は、`ecu_b` が毎回出す問いに答えさせる。問いはフレームに入れず、認証の計算にだけ含める | カウンターだけでは、止めておいたフレームが「新しい」ので見分けられない。問いを送らないので 32 バイトのまま | 攻撃者が止めておいた解錠のフレームで、いつでも解錠できる |
 | DD-008 | 鍵の更新は、ECU ごとの更新専用の鍵で守る。保存し終えたらすぐ替え、新しい鍵で返事をする | 1つの鍵は1つの用途にだけ使う（NIST SP 800-57 Part 1 の 5.2）。前の鍵が使える時間を作らない | 解錠用の鍵で守ると、その鍵が漏れたとき、攻撃者が鍵を自分のものに替えられる |
 | DD-009 | 車速も、問いに答えさせて受け取る。500 ms 以上たった・届かない・範囲外なら「分からない」とし、解錠を断る | カウンターだけでは、全部のフレームを少しずつ遅らせて流されると、古い「停車中」を信じ続ける | 攻撃者は車速のフレームを止めるか遅らせるだけで、走行中に解錠できる |
+| DD-010 | 鍵の更新は、停車中だけ受ける。SWC が車の状態を BswM に知らせ、KeyM が断ると決める | 走行中の決め方は SWC に、鍵の守りは BSW に残る。本物の診断の部品 Dcm も、SWC が出した値を条件と比べて、要求を受けるかを決める | SWC が「替えてよいか」を答えると、鍵の決まりが SWC に入り、SWC の誤り1つで鍵の守りが外れる |
+| DD-011 | 車速の3つのメッセージは、車速専用の鍵で守る | 片方の ECU だけ解錠用の鍵を替えた間も、車速が届く | `ecu_a` だけ鍵を替えた時点で `ecu_b` に車速が届かなくなり、`ecu_b` の更新が「分からない」で断られ続ける |
+| DD-012 | FreeRTOS の版でも、時計は `EcuM` が進め、Runnable を1つずつ、終わるまで待って動かす | 動く順番と結果が、自作の版と同じになる。同じテストを、両方の版にそのまま使える | 受信と SWC が同時に動き、カウンター・問い・RTE の値を守る排他（同時に触らせない仕組み）が全部に要る。FreeRTOS の Linux 版の時計は遅れがたまるので、10秒の再ロックも遅れる（[違いの実測](../os-comparison.md)） |

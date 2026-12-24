@@ -1,4 +1,4 @@
-/* 鍵の更新（SWR-030〜SWR-034）と、起動のときの鍵の確かめ（SWR-037）。AUTOSAR の KeyM に当たる。
+/* 鍵の更新（SWR-030〜SWR-036）と、起動のときの鍵の確かめ（SWR-037）。AUTOSAR の KeyM に当たる。
  * 更新の道具が、更新専用の鍵で守った新しい鍵を送る → 保存して切り替える → 新しい鍵で作った返事を送る。
  * 暗号化・認証・再送の検知は SecPdu がする。ここに来る値は、どれも認証に通っている。
  * 中身：[替える鍵の番号 1][0 が7つ][新しい鍵 16]。返事の中身：[受け入れた更新のカウンター 8]
@@ -6,6 +6,23 @@
 #include "Bsw.h"
 
 #define KEY_OFFSET (KEYM_UPDATE_LENGTH - CSM_KEY_LENGTH)
+
+/* 新しい鍵が、替える鍵のほかに、この ECU が持つどれかの鍵と同じ値か。
+ * 更新専用の鍵と同じ値にすると、解錠用の鍵の漏れで、鍵を替えられてしまう。
+ * 車速の鍵と同じ値にすると、用途を分けた意味がなくなる */
+static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey)
+{
+    bool inUse = false;
+
+    for (uint8_t i = 0U; (i < Bsw_MessageCount) && (!inUse); i++)
+    {
+        const uint8_t keyId = Bsw_Messages[i].keyId;
+
+        /* 替える鍵と同じ値は、道具の送り直しなので受け入れる */
+        inUse = (keyId != targetKeyId) && Csm_IsKeyEqual(keyId, newKey);
+    }
+    return inUse;
+}
 
 /* 断るときは、何も変えない（SWR-030） */
 static bool IsPayloadValid(const Bsw_MessageConfig *message, const uint8_t *payload)
@@ -16,9 +33,28 @@ static bool IsPayloadValid(const Bsw_MessageConfig *message, const uint8_t *payl
     {
         rest |= payload[i];
     }
-    /* 更新専用の鍵と同じ値にすると、解錠用の鍵の漏れで、鍵を替えられてしまう */
     return (payload[0] == message->targetKeyId) && (rest == 0U) &&
-           (!Csm_IsKeyEqual(message->keyId, &payload[KEY_OFFSET]));
+           (!IsKeyInUse(message->targetKeyId, &payload[KEY_OFFSET]));
+}
+
+/* 走行中と、車の状態が分からないときは、正しい更新でも鍵を替えない（SWR-036） */
+static bool IsVehicleStopped(const char *name)
+{
+    const uint8_t motion = BswM_GetVehicleMotion();
+
+    if (motion == BSWM_MOTION_MOVING)
+    {
+        Dem_Report("KEY_UPDATE_DENIED_MOVING", name);
+    }
+    else if (motion != BSWM_MOTION_STOPPED)
+    {
+        Dem_Report("KEY_UPDATE_DENIED_SPEED_UNKNOWN", name);
+    }
+    else
+    {
+        /* 停車中。鍵を替えてよい */
+    }
+    return motion == BSWM_MOTION_STOPPED;
 }
 
 static void SendStatus(uint8_t statusIndex, uint64_t counter)
@@ -68,6 +104,11 @@ Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8
     if (!IsPayloadValid(message, payload))
     {
         result = E_NOT_OK;
+    }
+    else if (!IsVehicleStopped(message->name))
+    {
+        /* 理由はもう記録した。E_NOT_OK を返すと、SecPdu が「中身の誤り」も記録してしまう。
+         * カウンターは使い終わっているので、録っておいて停車後に流しても通らない */
     }
     else if (Csm_KeyUpdate(message->targetKeyId, &payload[KEY_OFFSET]) != E_OK)
     {

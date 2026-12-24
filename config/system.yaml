@@ -25,6 +25,10 @@ types:
     base: uint8
     values: { UNKNOWN: 254 }
     range: { min: 0, max: 250 }
+  # 車の状態。SWC が BSW に知らせる（SWR-036）。番号は bsw/include/Bsw.h の BSWM_MOTION_* と同じにする
+  - name: VehicleMotion
+    base: uint8
+    values: { UNKNOWN: 0, MOVING: 1, STOPPED: 2 }
   # 解錠の要求を断った理由（SWR-043）
   - name: UnlockDenied
     base: uint8
@@ -36,6 +40,8 @@ keys:
   # 更新専用の鍵。ECU ごとに分け、鍵の更新のほかには使わない（SWR-030）
   - { id: 2, name: KEY_UPDATE_A }
   - { id: 3, name: KEY_UPDATE_B }
+  # 車速専用の鍵。解錠用と分けるので、片方の ECU だけ解錠用の鍵を替えた間も、車速が届く
+  - { id: 4, name: SPEED }
 
 # ECU ではない送り手・受け手。コードは作らない。key_tool は、鍵を更新する道具（工場の設備・診断機に当たる）
 externals: [key_tool]
@@ -113,7 +119,7 @@ messages:
   - name: VehicleSpeed
     can_id: 0x140
     data_id: 0x0140
-    key: UNLOCK_CMD
+    key: SPEED
     sender: ecu_a
     receivers: [ecu_b]
     payload_bytes: 8
@@ -123,7 +129,7 @@ messages:
   - name: SpeedStart
     can_id: 0x141
     data_id: 0x0141
-    key: UNLOCK_CMD
+    key: SPEED
     sender: ecu_a
     receivers: [ecu_b]
     payload_bytes: 8
@@ -131,7 +137,7 @@ messages:
   - name: SpeedChallenge
     can_id: 0x142
     data_id: 0x0142
-    key: UNLOCK_CMD
+    key: SPEED
     sender: ecu_b
     receivers: [ecu_a]
     payload_bytes: 8
@@ -148,12 +154,18 @@ ecus:
           - { name: KeyInput, direction: in, kind: event, type: KeyRequest, io: key_input }
           - { name: UnlockRequest, direction: out, kind: event, type: KeyRequest, signal: UnlockCmd.request }
       - name: SpeedSender
+        params:
+          # 要求 SWR-036：この車速（km/h）以上を走行中とみなす。ecu_b の値と同じにする
+          - { name: MOVING_SPEED_KMH, value: 5 }
         runnables:
           # 要求 SWR-040：車速を送る周期
           - { name: SpeedSender_Step, period_ms: 200 }
+          # 要求 SWR-036：車の状態を知らせる周期
+          - { name: SpeedSender_ReportMotion, period_ms: 10 }
         ports:
           - { name: SpeedInput, direction: in, kind: state, type: VehicleSpeed, io: vehicle_speed, initial: UNKNOWN }
           - { name: SpeedOutput, direction: out, kind: state, type: VehicleSpeed, signal: VehicleSpeed.speed }
+          - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }
 
   ecu_b:
     role: ドア制御。確かめに通った要求だけで、停車中に解錠し、10秒で自動再ロックする
@@ -162,7 +174,7 @@ ecus:
         params:
           # 要求 SWR-003：解錠してからドアが開かないとき、再ロックするまでの時間
           - { name: RELOCK_TIMEOUT_MS, value: 10000 }
-          # 要求 SWR-043：この車速（km/h）以上を走行中とみなし、解錠を断る
+          # 要求 SWR-036・SWR-043：この車速（km/h）以上を走行中とみなす。ecu_a の値と同じにする
           - { name: MOVING_SPEED_KMH, value: 5 }
         runnables:
           - { name: SmartUnlock_Step, period_ms: 10 }
@@ -174,3 +186,4 @@ ecus:
           - { name: DoorInput, direction: in, kind: state, type: DoorState, io: door_state, initial: UNKNOWN }
           - { name: LockOutput, direction: out, kind: state, type: LockCommand, io: lock_command }
           - { name: DoorFault, direction: out, kind: state, type: FaultState, io: door_fault }
+          - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }

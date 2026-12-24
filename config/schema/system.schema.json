@@ -161,10 +161,11 @@
                       "type": { "$ref": "#/$defs/ident" },
                       "io": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$" },
                       "signal": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*\\.[A-Za-z][A-Za-z0-9_]*$" },
+                      "mode": { "enum": ["vehicle_motion"] },
                       "initial": { "$ref": "#/$defs/upper" },
                       "max_age_ms": { "type": "integer", "minimum": 1, "maximum": 60000 }
                     },
-                    "oneOf": [{ "required": ["io"] }, { "required": ["signal"] }]
+                    "oneOf": [{ "required": ["io"] }, { "required": ["signal"] }, { "required": ["mode"] }]
                   }
                 }
               }

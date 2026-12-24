@@ -1,4 +1,4 @@
-/* 車速を送る SWC（SWR-040）。
+/* 車速を送り、車の状態を知らせる SWC（SWR-040・SWR-036）。
  * 止まっていても送り続ける。届かないことを、受け手が「分からない」とみなせるため */
 #include "Rte.h"
 
@@ -12,4 +12,25 @@ void SpeedSender_Step(void)
     }
     /* 送れなかったことは、BSW が Dem に記録する。次の周期に、新しい値を送る */
     (void)Rte_Write_SpeedSender_SpeedOutput(speed);
+}
+
+/* 車速の送信（200 ms ごと）と分けるのは、走り出したことを早く知らせるため */
+void SpeedSender_ReportMotion(void)
+{
+    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
+    VehicleMotion_t motion = VEHICLEMOTION_STOPPED;
+
+    if ((Rte_Read_SpeedSender_SpeedInput(&speed) != E_OK) || (speed == VEHICLESPEED_UNKNOWN))
+    {
+        motion = VEHICLEMOTION_UNKNOWN;
+    }
+    else if (speed >= SPEEDSENDER_MOVING_SPEED_KMH)
+    {
+        motion = VEHICLEMOTION_MOVING;
+    }
+    else
+    {
+        /* 停車中 */
+    }
+    (void)Rte_Write_SpeedSender_VehicleMotion(motion);
 }

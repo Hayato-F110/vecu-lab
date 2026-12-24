@@ -9,7 +9,16 @@ import pytest
 import yaml
 from vecugen import cli
 from vecugen.generate import render, write_all
-from vecugen.model import CHALLENGE_BYTES, KEY_STATUS_BYTES, KEY_UPDATE_BYTES, MAX_MESSAGES, ConfigError, load
+from vecugen.model import (
+    CHALLENGE_BYTES,
+    KEY_STATUS_BYTES,
+    KEY_UPDATE_BYTES,
+    MAX_MESSAGES,
+    MAX_RUNNABLES,
+    VEHICLE_MOTION,
+    ConfigError,
+    load,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config/system.yaml"
@@ -36,10 +45,8 @@ def without_speed(c: dict[str, Any]) -> None:
     """車速の3つを外す。ECU のメッセージは8個までなので、試験用のメッセージを足す場所を空ける。"""
     names = ("VehicleSpeed", "SpeedStart", "SpeedChallenge")
     c["messages"] = [m for m in c["messages"] if m["name"] not in names]
-    for ecu in c["ecus"].values():
-        ecu["swcs"] = [s for s in ecu["swcs"] if s["name"] != "SpeedSender"]
-        for swc in ecu["swcs"]:
-            swc["ports"] = [p for p in swc["ports"] if p["type"] != "VehicleSpeed"]
+    for swc in (s for ecu in c["ecus"].values() for s in ecu["swcs"]):
+        swc["ports"] = [p for p in swc["ports"] if p.get("signal") != "VehicleSpeed.speed"]
 
 
 def message(c: dict[str, Any], name: str) -> dict[str, Any]:
@@ -94,6 +101,10 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "送り手でない ECU が送る": (
         lambda c: port(c, "ecu_b", "UnlockRequest").update(direction="out"),
         "送り手でない",
+    ),
+    "Runnable が多すぎる": (
+        lambda c: add_runnables(c, MAX_RUNNABLES + 1),
+        "Runnable が 9 個ある",
     ),
     "型の違い": (lambda c: port(c, "ecu_b", "UnlockRequest").update(type="DoorState"), "信号の型"),
     "initial がない": (lambda c: port(c, "ecu_b", "DoorInput").pop("initial"), "initial が要る"),
@@ -307,13 +318,69 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
 }
 
 
+def motion_type(c: dict[str, Any]) -> dict[str, Any]:
+    return next(t for t in c["types"] if t["name"] == "VehicleMotion")
+
+
+def motion_ports(c: dict[str, Any], ecu: str = "ecu_b") -> list[dict[str, Any]]:
+    """車の状態の口がある SWC の、口の一覧。"""
+    return next(s["ports"] for s in c["ecus"][ecu]["swcs"] if any("mode" in p for p in s["ports"]))
+
+
+def motion_port(c: dict[str, Any], ecu: str = "ecu_b") -> dict[str, Any]:
+    return next(p for p in motion_ports(c, ecu) if "mode" in p)
+
+
+# 車の状態を BSW に知らせる口の書き方の誤り（DTE-38 のテストの一覧 #25）
+BROKEN_MODE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
+    "ecu_a に状態の口がない": (
+        lambda c: motion_ports(c, "ecu_a").remove(motion_port(c, "ecu_a")),
+        "ecu_a：mode が vehicle_motion の口が 0 個ある",
+    ),
+    "ecu_b に状態の口がない": (
+        lambda c: motion_ports(c).remove(motion_port(c)),
+        "ecu_b：mode が vehicle_motion の口が 0 個ある",
+    ),
+    "状態の口が2つ": (
+        lambda c: motion_ports(c).append({**motion_port(c), "name": "Second"}),
+        "ecu_b：mode が vehicle_motion の口が 2 個ある",
+    ),
+    "状態の口が入力": (
+        lambda c: motion_port(c).update(direction="in", initial="UNKNOWN"),
+        "VehicleMotion：mode は、状態を送る口だけに書く",
+    ),
+    "状態の口が出来事": (
+        lambda c: motion_port(c).update(kind="event"),
+        "VehicleMotion：mode は、状態を送る口だけに書く",
+    ),
+    "状態の口が、ほかの型": (
+        lambda c: motion_port(c).update(type="DoorState"),
+        "型 DoorState の値が、BSW の決まり",
+    ),
+    "状態の型の値が足りない": (
+        lambda c: motion_type(c)["values"].pop("STOPPED"),
+        "型 VehicleMotion の値が、BSW の決まり",
+    ),
+    "状態の型の番号が違う": (
+        lambda c: motion_type(c)["values"].update(MOVING=2, STOPPED=1),
+        "型 VehicleMotion の値が、BSW の決まり",
+    ),
+    "状態の型に range がある": (
+        lambda c: motion_type(c).update(range={"min": 10, "max": 20}),
+        "型 VehicleMotion の値が、BSW の決まり",
+    ),
+    "つなぎ先を2つ書いた": (lambda c: motion_port(c).update(io="motion"), "valid under each of"),
+    "知らない mode": (lambda c: motion_port(c).update(mode="door"), "is not one of"),
+}
+
+
 def test_current_config_is_valid(config: dict[str, Any]) -> None:
     assert set(config["ecus"]) == {"ecu_a", "ecu_b"}
 
 
-@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE, *BROKEN_UPDATE, *BROKEN_SPEED])
+@pytest.mark.parametrize("name", [*BROKEN, *BROKEN_CHALLENGE, *BROKEN_UPDATE, *BROKEN_SPEED, *BROKEN_MODE])
 def test_broken_config_is_rejected(name: str, config: dict[str, Any], tmp_path: Path) -> None:
-    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE, **BROKEN_UPDATE, **BROKEN_SPEED}[name]
+    breaker, expected = {**BROKEN, **BROKEN_CHALLENGE, **BROKEN_UPDATE, **BROKEN_SPEED, **BROKEN_MODE}[name]
     breaker(config)
     with pytest.raises(ConfigError, match=expected):
         reload(config, tmp_path)
@@ -326,12 +393,27 @@ def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:
         load(path, SCHEMA)
 
 
+def add_runnables(c: dict[str, Any], total: int) -> None:
+    """ecu_a の Runnable の合計を total にする（2つの SWC に分かれた数を、合わせて数える）。"""
+    swcs = c["ecus"]["ecu_a"]["swcs"]
+    count = sum(len(s["runnables"]) for s in swcs)
+    swcs[0]["runnables"] += [{"name": f"Extra_{i}", "period_ms": 10} for i in range(total - count)]
+
+
+def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path: Path) -> None:
+    add_runnables(config, MAX_RUNNABLES)
+    reload(config, tmp_path)
+
+
 def test_message_limit_matches_c_code() -> None:
     header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
     assert f"#define BSW_MAX_MESSAGES ({MAX_MESSAGES}U)" in header
     assert f"#define CHALLENGE_LENGTH ({CHALLENGE_BYTES}U)" in header
     assert f"#define KEYM_UPDATE_LENGTH ({KEY_UPDATE_BYTES}U)" in header
     assert f"#define KEYM_STATUS_LENGTH ({KEY_STATUS_BYTES}U)" in header
+    assert f"#define OS_MAX_TASKS ({MAX_RUNNABLES}U)" in header
+    for name, value in VEHICLE_MOTION.items():
+        assert f"#define BSWM_MOTION_{name} ({value}U)" in header
 
 
 def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
@@ -407,6 +489,32 @@ def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
     files = render(config, "ecu_b")
     assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)7U)" in files["Rte.h"]
     assert ">= 30U" in files["Rte.c"]
+
+
+def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
+    """SWR-036：2つの ECU の「走行中」は、どちらも 5 km/h から。値を YAML から読まずに確かめる。"""
+    for ecu, swc in [("ecu_a", "SPEEDSENDER"), ("ecu_b", "SMARTUNLOCK")]:
+        assert f"#define {swc}_MOVING_SPEED_KMH ((uint32_t)5U)" in render(config, ecu)["Rte.h"]
+
+
+def test_speed_messages_use_their_own_key(config: dict[str, Any]) -> None:
+    """DTE-38 の D2：車速の鍵を解錠用に戻すと、片方の ECU だけ鍵を替えた間に、車速が届かなくなる。"""
+    ids = {k["name"]: k["id"] for k in config["keys"]}
+    assert ids["SPEED"] == 4
+    for name in ("VehicleSpeed", "SpeedStart", "SpeedChallenge"):
+        assert message(config, name)["key"] == "SPEED"
+        for ecu in ("ecu_a", "ecu_b"):
+            assert ".keyId = 4U" in config_line(config, ecu, name)
+
+
+def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
+    """SWR-036：SWC は車の状態だけを知らせる。何に使われるか（鍵の更新）は、口の名前にも出ない。"""
+    for ecu, swc in [("ecu_a", "SpeedSender"), ("ecu_b", "SmartUnlock")]:
+        files = render(config, ecu)
+        assert f"Std_ReturnType Rte_Write_{swc}_VehicleMotion(VehicleMotion_t value);" in files["Rte.h"]
+        assert "BswM_SetVehicleMotion(value);" in files["Rte.c"]
+        for word in ("update", "keym", "bswm", "secpdu", "unlock_cmd"):
+            assert word not in files["Rte.h"].lower()
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,6 @@
 /* 受信フレームの外側の解析（SWR-011・SWR-012 の入口）。
- * 同じ試験を、C（SecPdu_Parse）と Rust（Rust_Parse）に流す。どちらを試すかは、ビルドのときに PARSE で決める */
+ * 同じ試験を、C（SecPdu_Parse）と Rust（Rust_Parse）に流す。どちらを試すかは、ビルドのときに PARSE で決める
+ */
 #include <stdlib.h>
 #include <string.h>
 
@@ -43,7 +44,7 @@ static SecPdu_ParseResult Parse(uint32_t canId, uint8_t length, uint64_t counter
     return result;
 }
 
-static void Check(uint32_t canId, uint8_t length, uint64_t counter, SecPdu_ParseStatus status, uint8_t index)
+static void Check(uint32_t canId, uint8_t length, uint64_t counter, uint8_t status, uint8_t index)
 {
     const SecPdu_ParseResult result = Parse(canId, length, counter);
 
@@ -64,10 +65,10 @@ static void only_exact_length_is_accepted(void)
 {
     for (uint32_t length = 0U; length <= UINT8_MAX; length++)
     {
-        Check(0x100U, (uint8_t)length, 5U, (length == SHORT_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH,
-              0U);
-        Check(0x102U, (uint8_t)length, 5U, (length == LONG_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH,
-              2U);
+        Check(0x100U, (uint8_t)length, 5U,
+              (length == SHORT_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, 0U);
+        Check(0x102U, (uint8_t)length, 5U,
+              (length == LONG_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, 2U);
     }
 }
 

@@ -26,6 +26,8 @@ static Std_ReturnType SpeedResult;
 static uint32_t SpeedReads;
 static UnlockDenied_t Denied;
 static uint32_t DeniedCount;
+static VehicleMotion_t Motion;
+static uint32_t MotionWrites;
 
 Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
 {
@@ -74,6 +76,13 @@ Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
     return E_OK;
 }
 
+Std_ReturnType Rte_Write_SmartUnlock_VehicleMotion(VehicleMotion_t value)
+{
+    Motion = value;
+    MotionWrites++;
+    return E_OK;
+}
+
 static void Steps(uint32_t count)
 {
     for (uint32_t i = 0U; i < count; i++)
@@ -106,6 +115,8 @@ void setUp(void)
     SpeedReads = 0U;
     Denied = 0U;
     DeniedCount = 0U;
+    Motion = 0xFFU;
+    MotionWrites = 0U;
 }
 
 void tearDown(void)
@@ -294,6 +305,27 @@ static void SWR043_threshold(void)
     }
 }
 
+/* 要求がない周期にも、要求を断る周期にも知らせる。5 km/h は、設定から読まずに書く */
+static void SWR036_reports_motion_every_step(void)
+{
+    static const uint8_t speeds[] = {0U, 4U, 5U, 250U, VEHICLESPEED_UNKNOWN, 0U};
+    static const uint8_t motions[] = {VEHICLEMOTION_STOPPED, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING,
+                                      VEHICLEMOTION_MOVING,  VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED};
+
+    for (uint32_t i = 0U; i < sizeof(speeds); i++)
+    {
+        Speed = speeds[i];
+        Steps(1U);
+        TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
+        RequestUnlock();
+        TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
+        TEST_ASSERT_EQUAL_UINT32((i + 1U) * 2U, MotionWrites);
+    }
+    SpeedResult = E_NOT_OK; /* 読めないときは、置かれた値を信じない */
+    Steps(1U);
+    TEST_ASSERT_EQUAL_UINT8(VEHICLEMOTION_UNKNOWN, Motion);
+}
+
 static void SWR043_unknown_speed_is_denied(void)
 {
     Steps(1U);
@@ -447,6 +479,7 @@ int main(void)
         RUN_TEST(SWR006_read_failure_is_treated_as_unknown);
         RUN_TEST(SWR006_fault_clears_and_timer_still_relocks_when_door_known_again);
         RUN_TEST(SWR043_threshold);
+        RUN_TEST(SWR036_reports_motion_every_step);
         RUN_TEST(SWR043_unknown_speed_is_denied);
         RUN_TEST(SWR043_each_denial_is_reported);
         RUN_TEST(SWR043_denied_request_changes_nothing);

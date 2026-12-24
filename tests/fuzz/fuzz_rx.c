@@ -13,7 +13,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
-#include "Bsw.h"
+#include "SecPdu_Parse.h"
 
 #define MAX_OPS (48U) /* CanIf が1周期に読む上限（64）より小さくする */
 #define MAX_ITEMS (16U)
@@ -34,9 +34,13 @@ int Fuzz_Close(int fd);
 ssize_t Fuzz_Read(int fd, void *buffer, size_t size);
 ssize_t Fuzz_Write(int fd, const void *buffer, size_t size);
 Std_ReturnType Real_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
+/* 同じ解析を Rust で書いたもの（tests/rust/parse.rs）。ECU には入れず、結果だけを比べる */
+void Rust_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t canId, const uint8_t *data,
+                uint8_t length, SecPdu_ParseResult *result);
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
 void SpeedSender_Step(void);
+void SpeedSender_ReportMotion(void);
 void SmartUnlock_Step(void);
 /* libFuzzer が呼ぶ入口 */
 int LLVMFuzzerInitialize(int *argc, char ***argv);
@@ -136,7 +140,8 @@ enum
     KIND_PEER_KEY,
     KIND_NEW_KEY,
     KIND_FILL,
-    KIND_RANDOM
+    KIND_RANDOM,
+    KIND_SPEED_KEY
 };
 
 /* ---- 偽物の状態 ---- */
@@ -150,6 +155,7 @@ static bool HasStored[BSW_MAX_MESSAGES];
 static uint64_t Stored[BSW_MAX_MESSAGES];
 static uint8_t StoredUnlockKey[CSM_KEY_LENGTH];
 static uint8_t UpdateKey[CSM_KEY_LENGTH];
+static uint8_t SpeedKey[CSM_KEY_LENGTH];
 static uint8_t PeerKey[CSM_KEY_LENGTH];
 
 /* 起動のときに、設定から決まる番号 */
@@ -158,6 +164,7 @@ static uint8_t CommandCount;
 static uint8_t UpdateIndex;
 static uint8_t UnlockKeyId;
 static uint8_t UpdateKeyId;
+static uint8_t SpeedKeyId;
 static bool IsSender; /* ecu_a：要求の送り手 */
 
 /* ---- 模型の状態 ---- */
@@ -183,6 +190,7 @@ static struct
     uint8_t unlockKey[CSM_KEY_LENGTH];
     uint8_t previousKey[CSM_KEY_LENGTH];
     uint32_t keyChanges;
+    uint8_t motion; /* SWC が最後に知らせた車の状態 */
     Exchange exchange[BSW_MAX_MESSAGES];
     /* CAN の口 */
     bool open;
@@ -191,7 +199,7 @@ static struct
 
 typedef struct
 {
-    uint8_t unlockKey[CSM_KEY_LENGTH];
+    uint8_t key[CSM_KEY_LENGTH];
     uint32_t dataId;
     uint64_t counter;
 } Nonce;
@@ -216,6 +224,8 @@ static Sight Sights[] = {
     {"TX_FAILED", true, true, 0U},
     {"KEY_UPDATED", true, true, 0U},
     {"KEY_STORE_FAILED", true, true, 0U},
+    {"KEY_UPDATE_DENIED_MOVING", true, true, 0U},
+    {"KEY_UPDATE_DENIED_SPEED_UNKNOWN", true, true, 0U},
     {"CAN_READ_FAILED", true, true, 0U},
     {"RESTART", true, true, 0U},
     {"STATUS_SENT", true, true, 0U},
@@ -390,7 +400,21 @@ static bool IsZero(const uint8_t *data, uint32_t length)
 
 static const uint8_t *ModelKey(uint8_t keyId)
 {
-    return (keyId == UnlockKeyId) ? Model.unlockKey : UpdateKey;
+    const uint8_t *key = UpdateKey;
+
+    if (keyId == UnlockKeyId)
+    {
+        key = Model.unlockKey;
+    }
+    else if (keyId == SpeedKeyId)
+    {
+        key = SpeedKey;
+    }
+    else
+    {
+        /* 更新専用の鍵 */
+    }
+    return key;
 }
 
 /* ---- 模型の側のフレームの組み立てと確かめ。仕様（01・02）から、SecPdu.c とは別に書いた ---- */
@@ -492,6 +516,10 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
     {
         (void)memcpy(key, UpdateKey, CSM_KEY_LENGTH);
     }
+    else if (keyId == SpeedKeyId)
+    {
+        (void)memcpy(key, SpeedKey, CSM_KEY_LENGTH);
+    }
     else
     {
         result = E_NOT_OK;
@@ -566,6 +594,10 @@ void KeyReceiver_Step(void)
 }
 
 void SpeedSender_Step(void)
+{
+}
+
+void SpeedSender_ReportMotion(void)
 {
 }
 
@@ -748,7 +780,8 @@ static Judgement Judge(const Incoming *incoming)
 static bool IsUpdateValid(const uint8_t *payload)
 {
     return (payload[0] == UnlockKeyId) && IsZero(&payload[1], 7U) &&
-           (memcmp(&payload[8], UpdateKey, CSM_KEY_LENGTH) != 0);
+           (memcmp(&payload[8], UpdateKey, CSM_KEY_LENGTH) != 0) &&
+           (memcmp(&payload[8], SpeedKey, CSM_KEY_LENGTH) != 0);
 }
 
 static void ExpectDelivery(const Judgement *judged)
@@ -801,7 +834,15 @@ static void ExpectDelivery(const Judgement *judged)
     else if (message->role == BSW_ROLE_KEY_UPDATE)
     {
         valid = IsUpdateValid(judged->payload);
-        if (valid)
+        if (valid && (Model.motion == BSWM_MOTION_MOVING))
+        {
+            ExpectEvent("KEY_UPDATE_DENIED_MOVING", message->name);
+        }
+        else if (valid && (Model.motion != BSWM_MOTION_STOPPED))
+        {
+            ExpectEvent("KEY_UPDATE_DENIED_SPEED_UNKNOWN", message->name);
+        }
+        else if (valid)
         {
             Item *const item = Add(&Expected, ITEM_KEY);
 
@@ -822,7 +863,7 @@ static void ExpectDelivery(const Judgement *judged)
                 Model.keyChanges++;
                 for (uint8_t i = 0U; i < CommandCount; i++)
                 {
-                    /* どの要求も、替わった鍵を使う。前の鍵のときの問いと待ちは捨てる */
+                    /* 前の鍵のときの問いと待ちは捨てる。車速の組も、いっしょに捨てる */
                     Model.exchange[Commands[i]].issued = false;
                     Model.exchange[Commands[i]].waiting = false;
                 }
@@ -949,12 +990,14 @@ static void CheckSentCounters(void)
         {
             const uint8_t index = IndexOfCanId(item->id, true);
             const uint64_t counter = GetNumber(item->data, 8U);
+            const uint8_t *key;
 
             if (index >= BSW_MAX_MESSAGES)
             {
                 Violation("F-7", "送るはずのない CAN ID");
                 break;
             }
+            key = ModelKey(Bsw_Messages[index].keyId);
             if (counter > item->stored)
             {
                 Violation("F-3", "保存していないカウンターで送った");
@@ -962,14 +1005,14 @@ static void CheckSentCounters(void)
             for (uint32_t n = 0U; n < NonceCount; n++)
             {
                 if ((Nonces[n].dataId == Bsw_Messages[index].dataId) && (Nonces[n].counter == counter) &&
-                    (memcmp(Nonces[n].unlockKey, Model.unlockKey, CSM_KEY_LENGTH) == 0))
+                    (memcmp(Nonces[n].key, key, CSM_KEY_LENGTH) == 0))
                 {
                     Violation("F-3", "同じ鍵と nonce の組を2度使った");
                 }
             }
             if (NonceCount < MAX_NONCES)
             {
-                (void)memcpy(Nonces[NonceCount].unlockKey, Model.unlockKey, CSM_KEY_LENGTH);
+                (void)memcpy(Nonces[NonceCount].key, key, CSM_KEY_LENGTH);
                 Nonces[NonceCount].dataId = Bsw_Messages[index].dataId;
                 Nonces[NonceCount].counter = counter;
                 NonceCount++;
@@ -1020,7 +1063,7 @@ static void CheckBefore(const Judgement *judged)
             {
                 Violation("F-5", "頼んでいない・期限の切れた・使い終わった問いに答えた");
             }
-            else if (!Unseal(sent, Model.unlockKey, judged->payload, item->data, payload))
+            else if (!Unseal(sent, ModelKey(Bsw_Messages[sent].keyId), judged->payload, item->data, payload))
             {
                 Violation("F-5", "届いた問いと違う値で答えた");
             }
@@ -1036,6 +1079,10 @@ static void CheckBefore(const Judgement *judged)
                   (memcmp(item->data, &judged->payload[8], CSM_KEY_LENGTH) == 0)))
             {
                 Violation("F-6", "決まりと違う中身で、鍵を保存しようとした");
+            }
+            if (Model.motion != BSWM_MOTION_STOPPED)
+            {
+                Violation("F-6", "停車中でないのに、鍵を保存しようとした");
             }
             keyStored = item->ok;
         }
@@ -1070,6 +1117,10 @@ static void CheckAfter(void)
     if (!Csm_IsKeyEqual(UnlockKeyId, Model.unlockKey))
     {
         Violation("F-6", "使っている鍵が、替わるはずのないときに替わった（か、替わっていない）");
+    }
+    if ((!Csm_IsKeyEqual(UpdateKeyId, UpdateKey)) || (!Csm_IsKeyEqual(SpeedKeyId, SpeedKey)))
+    {
+        Violation("F-6", "替えられないはずの鍵が替わった");
     }
     if (memcmp(StoredUnlockKey, Model.unlockKey, CSM_KEY_LENGTH) != 0)
     {
@@ -1115,9 +1166,13 @@ static const uint8_t *ChooseKey(uint8_t index)
     {
         key = PeerKey;
     }
-    else if (choice >= 235U)
+    else if (choice >= 240U)
     {
         key = UpdateKey;
+    }
+    else if (choice >= 235U)
+    {
+        key = SpeedKey;
     }
     else if (choice >= 225U)
     {
@@ -1181,9 +1236,13 @@ static void ChooseUpdatePayload(uint8_t *payload)
     {
         (void)memcpy(&payload[8], Model.previousKey, CSM_KEY_LENGTH);
     }
-    else if (choice >= 230U)
+    else if (choice >= 237U)
     {
         (void)memcpy(&payload[8], UpdateKey, CSM_KEY_LENGTH);
+    }
+    else if (choice >= 230U)
+    {
+        (void)memcpy(&payload[8], SpeedKey, CSM_KEY_LENGTH);
     }
     else if (choice >= 215U)
     {
@@ -1373,6 +1432,7 @@ enum
     OP_RESTART,
     OP_READ_ERROR,
     OP_KEY,
+    OP_MOTION,
     OP_COUNT
 };
 
@@ -1493,6 +1553,36 @@ int Fuzz_Close(int fd)
     return 0;
 }
 
+/* 受信の処理へ渡すフレームを、C と Rust の解析に入れて比べる */
+static void CompareParsers(const struct canfd_frame *frame)
+{
+    const uint8_t length = (frame->len < CANFD_MAX_DLEN) ? frame->len : CANFD_MAX_DLEN;
+    uint8_t *const exact =
+        malloc((length > 0U) ? length : 1U); /* 長さちょうど。範囲外を読めば ASan が止める */
+    SecPdu_ParseEntry table[BSW_MAX_MESSAGES] = {0};
+    SecPdu_ParseResult c = {0};
+    SecPdu_ParseResult rust = {0};
+
+    if (exact == NULL)
+    {
+        abort();
+    }
+    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    {
+        table[i].canId = Bsw_Messages[i].canId;
+        table[i].payloadLength = Bsw_Messages[i].payloadLength;
+        table[i].isTx = Bsw_Messages[i].isTx;
+    }
+    (void)memcpy(exact, frame->data, length);
+    SecPdu_Parse(table, Bsw_MessageCount, frame->can_id, exact, length, &c);
+    Rust_Parse(table, Bsw_MessageCount, frame->can_id, exact, length, &rust);
+    free(exact);
+    if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
+    {
+        Violation("C-RUST", "C と Rust の解析の結果が違う");
+    }
+}
+
 /* 次に読みに来たら、前のフレームの処理は終わっている。そこで照らし合わせる */
 ssize_t Fuzz_Read(int fd, void *buffer, size_t size)
 {
@@ -1523,6 +1613,11 @@ ssize_t Fuzz_Read(int fd, void *buffer, size_t size)
         if (size < sizeof(Current.frame))
         {
             abort(); /* 受け手の置き場が足りない */
+        }
+        /* ほかの決まりだけを見るときは比べない（先に見つけて、その決まりの確かめを隠すため） */
+        if ((OnlyRule == NULL) || (strcmp(OnlyRule, "C-RUST") == 0))
+        {
+            CompareParsers(&Current.frame);
         }
         (void)memcpy(buffer, &Current.frame, sizeof(Current.frame));
         result = Current.size;
@@ -1608,6 +1703,13 @@ static void Transmit(void)
     CheckAfter();
 }
 
+/* SWC が車の状態を知らせる。決まりにない値は「分からない」になるはず */
+static void ReportMotion(uint8_t motion)
+{
+    BswM_SetVehicleMotion(motion);
+    Model.motion = (motion <= BSWM_MOTION_STOPPED) ? motion : BSWM_MOTION_UNKNOWN;
+}
+
 /* 保存した値だけを残して、起動し直す */
 static void Start(void)
 {
@@ -1615,6 +1717,8 @@ static void Start(void)
     uint8_t second;
 
     /* EcuM_Run と同じ順番 */
+    BswM_Init();
+    Model.motion = BSWM_MOTION_UNKNOWN;
     if ((Csm_Init() != E_OK) || (KeyM_Init(&first, &second) != E_OK) || (SecPdu_Init() != E_OK) ||
         (CanIf_Init(INTERFACE) != E_OK))
     {
@@ -1642,6 +1746,7 @@ static void Reset(void)
                                      UINT64_MAX - COUNTER_RESERVE + 1U, UINT64_MAX - 1U, UINT64_MAX};
     const uint8_t clock = TakeByte();
     const uint8_t edge = TakeByte();
+    const uint8_t motion = TakeByte();
 
     (void)memset(&Model, 0, sizeof(Model));
     (void)memset(Stored, 0, sizeof(Stored));
@@ -1668,6 +1773,10 @@ static void Reset(void)
     }
     Start();
     CanIf_MainFunction(); /* 前の入力で口が止まったままなら、戻す */
+    if (motion < 208U)
+    {
+        ReportMotion(BSWM_MOTION_STOPPED); /* 多くの入力では、鍵の更新の奥まで進ませる */
+    }
 }
 
 static void RunInput(const uint8_t *data, size_t size)
@@ -1711,6 +1820,12 @@ static void RunInput(const uint8_t *data, size_t size)
             ReadError = Errors[TakeByte() % (sizeof(Errors) / sizeof(Errors[0]))];
             RunCycle();
         }
+        else if (op == OP_MOTION)
+        {
+            const uint8_t choice = TakeByte();
+
+            ReportMotion((choice < 224U) ? (choice % 3U) : choice);
+        }
         else if ((op == OP_KEY) && IsSender)
         {
             Transmit();
@@ -1739,10 +1854,15 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
         {
             UpdateIndex = i;
         }
+        if (IsSpeed(i))
+        {
+            SpeedKeyId = Bsw_Messages[i].keyId;
+        }
     }
     UnlockKeyId = Bsw_Messages[UpdateIndex].targetKeyId;
     UpdateKeyId = Bsw_Messages[UpdateIndex].keyId;
     Derive(UpdateKey, CSM_KEY_LENGTH, KIND_UPDATE_KEY, 0U);
+    Derive(SpeedKey, CSM_KEY_LENGTH, KIND_SPEED_KEY, 0U);
     Derive(PeerKey, CSM_KEY_LENGTH, KIND_PEER_KEY, 0U);
     OnlyRule = getenv("FUZZ_ONLY");
     Trace = (getenv("FUZZ_TRACE") != NULL);

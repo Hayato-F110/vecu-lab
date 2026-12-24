@@ -1,0 +1,37 @@
+/* Runnable の数が上限（OS_MAX_TASKS）を超えた設定では、何も動かさない。
+ * 超えたまま動くと、タスクの表の外を書く */
+#include "Bsw.h"
+#include "unity.h"
+
+#define TOO_MANY (OS_MAX_TASKS + 1U)
+
+static uint32_t Runs;
+
+const Os_TaskConfig Os_Tasks[TOO_MANY] = {{.entry = NULL, .periodTicks = 1U}};
+const uint8_t Os_TaskCount = TOO_MANY;
+
+static void Body(void)
+{
+    Runs++;
+}
+
+void setUp(void)
+{
+}
+
+void tearDown(void)
+{
+}
+
+static void too_many_tasks_do_not_start(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Os_Start(Body));
+    TEST_ASSERT_EQUAL_UINT32(0U, Runs);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(too_many_tasks_do_not_start);
+    return UNITY_END();
+}

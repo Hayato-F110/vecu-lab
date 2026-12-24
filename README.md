@@ -81,7 +81,7 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 ### 部品の脆弱性を調べる
 
-使っている部品（wolfSSL・Unity・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・uv だけを調べるときは、次を流します。
+使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・uv だけを調べるときは、次を流します。
 
 ```sh
 uv run python tools/audit_native.py
@@ -91,7 +91,7 @@ uv run python tools/audit_native.py
 
 1. 出てきた番号のリンクを開き、使っている機能に当たるかを見る
 2. 当たるなら、直した版に上げる。その PR が入れたものでなければ、別の課題にする
-3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity・uv だけ）
+3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity・FreeRTOS・uv だけ）
 4. 「調べられない」と出たら、脆弱性の有無は分かっていない。通信の失敗なら流し直す
 
 ### VS Code で C のコードを読む
@@ -145,6 +145,7 @@ flowchart LR
 | 分野 | 技術 |
 | --- | --- |
 | ECU のソフト | C（C11）、CMake、Ninja |
+| OS の層 | 自作の周期スケジューラ。比べるために、FreeRTOS の Linux 版にも替えられる |
 | 通信 | CAN FD、SocketCAN の仮想 CAN（vcan） |
 | 暗号 | AES-128-GCM。ECU 側は wolfSSL、試験側は Python の cryptography（OpenSSL） |
 | 生成器 | Python、YAML、JSON Schema、Jinja2 |
@@ -154,7 +155,7 @@ flowchart LR
 | CI | GitHub Actions、CodeQL、Dependabot、Trivy・OSV・uv audit（部品の脆弱性） |
 | 進め方 | Jira（スクラム、2日で1スプリント）、Claude Code |
 
-後半に、FreeRTOS（Linux 版）・Rust・Simulink との比較を予定しています。Simulink は、無料で使えると確かめてから始めます。
+比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)。Simulink との比較は、進めている途中です。
 
 ## セキュリティ
 
@@ -203,7 +204,7 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 
 ## ライセンス
 
-このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）。
+このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）と [FreeRTOS](https://www.freertos.org/)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）。
 
 ## 素材の出典
 
