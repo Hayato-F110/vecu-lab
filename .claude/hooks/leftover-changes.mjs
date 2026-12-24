@@ -41,64 +41,86 @@ const exists = (name) => {
 };
 
 /** 作業場所の一覧 */
-const places = (root) =>
-  (git(root, ["worktree", "list", "--porcelain", "-z"]) ?? "")
-    .split("\0")
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => line.slice("worktree ".length));
+const places = (root) => {
+  const text = git(root, ["worktree", "list", "--porcelain", "-z"]);
+  if (text === null) return null;
+  const names = text.split("\0").filter((line) => line.startsWith("worktree "));
+  return names.map((line) => line.slice("worktree ".length)).filter(exists); // フォルダが消えた場所は見ない
+};
 
-/** main のファイルの名前 → 中身のハッシュ */
-const mainFiles = (root) => {
-  const lines = (git(root, ["ls-tree", "-r", "-z", "--full-tree", MAIN]) ?? "").split("\0").filter(Boolean);
+/** その版のファイルの名前 → 中身のハッシュ。読めなければ null */
+const filesOf = (cwd, commit) => {
+  const text = git(cwd, ["ls-tree", "-r", "-z", "--full-tree", commit]);
+  if (text === null) return null;
+  const lines = text.split("\0").filter(Boolean);
   return new Map(lines.map((line) => [line.slice(line.indexOf("\t") + 1), line.split(/[ \t]/)[2]]));
 };
 
-/** 未コミットのファイルを、main と同じ中身（same）と、違う中身（other）に分ける */
+/** 未コミットのファイルを、main と同じ中身（same）と、違う中身（other）に分ける。調べられなければ null */
 const sortChanges = (place, main) => {
   const status = git(place, ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"]);
-  const changes = (status ?? "").split("\0").filter(Boolean);
-  const same = [];
-  const other = [];
-  const compare = [];
-  for (const line of changes) {
-    const name = line.slice(3);
-    const file = path.join(place, name);
+  if (status === null) return null;
+  const changes = status
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => ({ index: line[0], work: line[1], name: line.slice(3) }));
+  if (changes.length === 0) return { same: [], other: [] };
+
+  // この場所のブランチが触ったファイルは、main と同じ中身でも、取り消しの途中かもしれない
+  const base = git(place, ["merge-base", "HEAD", MAIN])?.trim();
+  const before = base && filesOf(place, base);
+  const head = before && filesOf(place, "HEAD");
+  if (!head) return null;
+
+  const compare = changes.map(({ name }) => name).filter((name) => isFile(path.join(place, name)));
+  // 改行の違いなどは、Git がコミットするときと同じ形にそろえてから比べる
+  const hashes = compare.length > 0 ? git(place, ["hash-object", "--stdin-paths"], `${compare.join("\n")}\n`) : "";
+  if (hashes === null) return null;
+  const lines = hashes.split("\n");
+  const now = new Map(compare.map((name, i) => [name, lines[i]]));
+
+  const isSame = ({ index, work, name }) => {
+    if (head.get(name) !== before.get(name)) return false;
     // コミットの準備をしたあとに、また直したもの。準備した中身は、main にないかもしれない
-    const stagedToo = line[0] !== " " && line[0] !== "?" && line[1] !== " ";
-    if (stagedToo) other.push(name);
-    else if (isFile(file)) compare.push(name);
-    else (exists(file) || main.has(name) ? other : same).push(name);
-  }
-  if (compare.length > 0) {
-    // 改行の違いなどは、Git がコミットするときと同じ形にそろえてから比べる
-    const hashes = (git(place, ["hash-object", "--stdin-paths"], `${compare.join("\n")}\n`) ?? "").split("\n");
-    compare.forEach((name, i) => (hashes[i] && hashes[i] === main.get(name) ? same : other).push(name));
-  }
-  return { same: same.sort(), other: other.sort() };
+    if (index !== " " && index !== "?" && work !== " ") return false;
+    // 消した（Git の管理から外しただけのものも含む）
+    if (index === "D" || work === "D") return !main.has(name) && !exists(path.join(place, name));
+    return now.has(name) && now.get(name) === main.get(name);
+  };
+  const different = new Set(changes.filter((c) => !isSame(c)).map(({ name }) => name));
+  const label = (names) => {
+    const added = new Set(changes.filter((c) => c.index === "?" || c.index === "A").map(({ name }) => name));
+    return [...new Set(names)].sort().map((name) => (added.has(name) && !head.has(name) ? `${name}（新規）` : name));
+  };
+  const all = changes.map(({ name }) => name);
+  return { same: label(all.filter((name) => !different.has(name))), other: label(all.filter((name) => different.has(name))) };
 };
 
 const list = (names) =>
   names.slice(0, SHOWN).join("、") + (names.length > SHOWN ? ` ほか${names.length - SHOWN}件` : "");
 
-/** 残っている変更の知らせ。なければ空の文字列 */
-const leftoverWarning = (root) => {
-  const main = mainFiles(root);
-  if (main.size === 0) return "";
-  const found = places(root)
-    .map((place) => ({ place, ...sortChanges(place, main) }))
-    .filter(({ same }) => same.length > 0)
+/** 残っている変更の知らせ（なければ空の文字列）と、全部の場所を調べられたか */
+const leftovers = (root) => {
+  const main = filesOf(root, MAIN);
+  const all = main && places(root);
+  if (!all) return { warning: "", complete: false };
+  const results = all.map((place) => ({ place, sorted: sortChanges(place, main) }));
+  const found = results
+    .filter(({ sorted }) => sorted !== null && sorted.same.length > 0)
     .map(
-      ({ place, same, other }) =>
+      ({ place, sorted: { same, other } }) =>
         `場所：${place}。main と同じ中身：${list(same)}。` +
         (other.length > 0 ? `まだ main にない変更（消さない）：${list(other)}。` : ""),
     );
-  if (found.length === 0) return "";
-  return (
-    "注意：マージ済みの変更が、未コミットのまま残っています。" +
-    found.join("") +
-    "main と同じ中身のものだけを片付けます（変更は git restore。新規のファイルを消すのは、オーナーの承認をもらう）。" +
-    "ほかの作業場所を動かせない会話なら、オーナーに伝えて引き継ぎに書きます。"
-  );
+  const warning =
+    found.length === 0
+      ? ""
+      : "注意：マージ済みの変更が、未コミットのまま残っています。" +
+        found.join("") +
+        "main と同じ中身のものだけを、名前を指定して片付けます（変更と削除は git restore --staged --worktree。" +
+        "（新規）のファイルを消すのは、オーナーの承認をもらう）。" +
+        "ほかの作業場所を動かせない会話なら、オーナーに伝えて引き継ぎに書きます。";
+  return { warning, complete: results.every(({ sorted }) => sorted !== null) };
 };
 
 // 前に見た origin/main の番号を、一時フォルダに置く（テストでは LEFTOVER_CHANGES_STATE_DIR で場所を変える）
@@ -139,8 +161,9 @@ const main = async () => {
   const file = stateFile(root);
   // コマンドのたびに全部の場所を見ると遅い。main が変わったときだけ見る
   if (hookEventName === "PostToolUse" && seen(file) === commit) return;
-  const additionalContext = leftoverWarning(root);
-  remember(file, commit);
+  const { warning: additionalContext, complete } = leftovers(root);
+  // Git が一時的に失敗したときは、見たことにしない（次のコマンドのあとに、もう一度見る）
+  if (complete) remember(file, commit);
   if (additionalContext === "") return;
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext } }));
 };

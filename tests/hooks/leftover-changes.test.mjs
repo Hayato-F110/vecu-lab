@@ -2,7 +2,7 @@
 // 本物の Git の一時フォルダを作り、Hook を実際に動かして確かめる。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -70,7 +70,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     ]) {
       const text = run(event, cwd);
       assert.match(text, /same\/home/);
-      assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md/);
+      assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md（新規）/);
       assert.doesNotMatch(text, /まだ main にない変更/);
       assert.doesNotMatch(text, /same\/other/);
     }
@@ -84,8 +84,8 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     writeFileSync(`${home}/b.md`, "working\n");
     writeFileSync(`${home}/draft.md`, "working\n");
     const text = run();
-    assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md/);
-    assert.match(text, /まだ main にない変更（消さない）：b\.md、draft\.md/);
+    assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md（新規）/);
+    assert.match(text, /まだ main にない変更（消さない）：b\.md、draft\.md（新規）/);
   });
   test("4：中身が違うファイルだけ（作業中）なら、何も出さない", () => {
     const { home, run } = setup("working", change);
@@ -122,8 +122,8 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     add(home);
     writeFileSync(`${home}/sub/d.md`, "d\n");
     const text = run();
-    assert.match(text, /main と同じ中身：sub\/c\.md/);
-    assert.match(text, /まだ main にない変更（消さない）：sub\/d\.md/);
+    assert.match(text, /main と同じ中身：sub\/c\.md（新規）/);
+    assert.match(text, /まだ main にない変更（消さない）：sub\/d\.md（新規）/);
   });
   test("8：コマンドのあとは、main が変わったときに1回だけ。会話の始めは毎回", () => {
     const { home, merge, run } = setup("once");
@@ -145,6 +145,44 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     git(home, "update-ref", "-d", "refs/remotes/origin/main");
     assert.equal(run("SessionStart"), "");
   });
+  test("レビュー1回目の指摘1：その場所のブランチが触ったファイルは、中身が main と同じでも、取り消しの途中なので分ける", () => {
+    const { home, run } = setup("revert");
+    git(home, "switch", "-q", "-c", "feature");
+    writeFileSync(`${home}/a.md`, "feat\n");
+    writeFileSync(`${home}/added.md`, "feat\n");
+    git(home, "add", "-A");
+    git(home, "commit", "-q", "-m", "feat");
+    writeFileSync(`${home}/a.md`, "old\n");
+    rmSync(`${home}/added.md`);
+    assert.equal(run(), "");
+  });
+  test("レビュー1回目の指摘2：Git が失敗したら、見たことにしない（次のコマンドのあとに、もう一度見る）", () => {
+    const { home, run } = setup("fail", change);
+    change(home);
+    const index = readFileSync(`${home}/.git/index`);
+    writeFileSync(`${home}/.git/index`, "broken");
+    assert.equal(run(), "");
+    writeFileSync(`${home}/.git/index`, index);
+    assert.match(run(), /main と同じ中身/);
+  });
+  test("レビュー1回目の指摘3：コミットの準備をした変更も、案内した方法で元に戻る", () => {
+    const { home, run } = setup("staged-same", change);
+    writeFileSync(`${home}/a.md`, "new\n");
+    git(home, "add", "a.md");
+    const text = run();
+    assert.match(text, /main と同じ中身：a\.md。/);
+    const command = text.match(/git (restore(?: --[a-z]+)*)/)[1].split(" ");
+    git(home, ...command, "a.md");
+    assert.equal(git(home, "status", "--porcelain"), "");
+  });
+  test("レビュー1回目の指摘4：Git の管理から外しただけ（git rm --cached）のファイルは、違う変更。名前は1回だけ出す", () => {
+    const { home, run } = setup("untrack", change);
+    change(home);
+    git(home, "rm", "-q", "--cached", "b.md");
+    const text = run();
+    assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md（新規）。/);
+    assert.match(text, /まだ main にない変更（消さない）：b\.md。/);
+  });
   test("数が多いときは、10件までの名前と、残りの数を出す", () => {
     const many = (place) => {
       for (let i = 10; i < 22; i++) writeFileSync(`${place}/f${i}.md`, "x\n");
@@ -152,7 +190,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     const { home, run } = setup("many", many);
     many(home);
     const text = run();
-    assert.match(text, /f19\.md ほか2件/);
+    assert.match(text, /f19\.md（新規） ほか2件/);
     assert.doesNotMatch(text, /f20\.md/);
   });
 });
