@@ -98,11 +98,17 @@ def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path
 
 
 def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
+    """ほかの時間は周期の倍数でなければ断られるので、設定の時間を全部、周期の倍数にそろえる。"""
     config["tick_ms"] = MAX_TICK_MS
-    for runnable in (r for e in config["ecus"].values() for s in e["swcs"] for r in s["runnables"]):
-        runnable["period_ms"] = MAX_TICK_MS
     for entry in (m for m in config["messages"] if "challenge" in m):
         entry["challenge"]["timeout_ms"] = 3 * MAX_TICK_MS
+    for swc in (s for ecu in config["ecus"].values() for s in ecu["swcs"]):
+        for runnable in swc["runnables"]:
+            runnable["period_ms"] = MAX_TICK_MS
+        for param in (p for p in swc.get("params", []) if p["name"].endswith("_MS")):
+            param["value"] = 3 * MAX_TICK_MS
+        for entry in (p for p in swc["ports"] if "max_age_ms" in p):
+            entry["max_age_ms"] = 3 * MAX_TICK_MS
     assert reload(config, tmp_path)["tick_ms"] == MAX_TICK_MS
 
 

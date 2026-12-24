@@ -20,9 +20,9 @@ OS_MAX_TASKS = 8
 MAX_INPUTS = 9
 # io につなぐ口の上限。番号と数が uint8_t に収まる
 MAX_IO = 255
-# OS の基本の周期の上限。bsw/secpdu/SecPdu.c の HOLD_LIMIT_MS（カウンターの保存を待つ上限）の半分。
-# 保存は次の周期で終わるので、待つ上限の中に周期が2つ入らないと、正しいフレームも必ず捨ててしまう
-MAX_TICK_MS = 100
+# OS の基本の周期の上限。bsw/secpdu/SecPdu.c の HOLD_LIMIT_MS（カウンターの保存を待つ上限）の3分の1。
+# 車速と同じ周期に届いた鍵の更新は、2周期待つ。待つ上限の中に周期が3つ入らないと、正しい更新を捨ててしまう
+MAX_TICK_MS = 66
 # bsw/include/Bsw.h の CHALLENGE_LENGTH と同じ値
 CHALLENGE_LENGTH = 8
 # bsw/include/Bsw.h の KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
@@ -122,7 +122,7 @@ def check(config: Config) -> list[str]:
     if config["tick_ms"] > MAX_TICK_MS:
         problems.append(
             f"tick_ms の {config['tick_ms']} は長すぎる（{MAX_TICK_MS} まで）。"
-            "カウンターの保存を待てないので、届いたフレームを全部捨ててしまう"
+            "カウンターの保存を待つ間に、正しいフレームを捨ててしまう"
         )
     for t in config["types"]:
         problems += _check_type(t)
