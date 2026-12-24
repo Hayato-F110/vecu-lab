@@ -34,10 +34,14 @@ def read_current(dockerfile: Path) -> dict[str, str]:
     """公式のリポジトリの場所 → 今の版のタグ。読めない部品があれば止める。"""
     lines = dockerfile.read_text(encoding="utf-8").splitlines()
     text = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+    text = re.sub(r"\s*\\\n\s*", " ", text)  # 次の行に続く命令は、1行にする
     found = CLONE.findall(text)
     if not found or len(found) != len(re.findall(r"\bgit\b[^&|;\n]*\bclone\b", text)):
         raise NotExaminedError("Dockerfile の git clone の行が読めない")
-    return {url: tag for tag, url in found}
+    current = {url: tag for tag, url in found}
+    if len(current) != len(found):  # 片方の版だけを見て「最新」と言わないため
+        raise NotExaminedError("同じ部品の git clone が2回出てくる")
+    return current
 
 
 def number(url: str, tag: str) -> tuple[int, ...] | None:
@@ -77,7 +81,8 @@ def examine(current: dict[str, str]) -> tuple[int, list[str]]:
             latest = find_latest(url, tag)
         except (NotExaminedError, OSError, subprocess.SubprocessError) as error:
             failed = True
-            messages.append(f"NG {name}：{tag}。調べられない：{error}")
+            stderr = getattr(error, "stderr", None) or ""  # git が出した理由も残す
+            messages.append(f"NG {name}：{tag}。調べられない：{error} {stderr}".strip())
             continue
         if latest == tag:
             messages.append(f"OK {name}：{tag}（最新）")

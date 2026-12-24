@@ -857,6 +857,13 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
         "if not found or len(found) != len(",
         "if not found or 0 > len(",
     ),
+    "A-11 同じ部品が2回あっても、あとの版だけを見る": (
+        VERSIONS,
+        "if len(current) != len(found):",
+        "if len(current) > len(found):",
+    ),
+    "A-11 次の行に続く命令をつながない": (VERSIONS, '" ", text)', 'r"\\g<0>", text)'),
+    "A-11 git が出した理由を捨てる": (VERSIONS, '"stderr", None', '"none", None'),
     "A-11 失敗を隠す": (VERSIONS_YML, "tools/new_versions.py\n", "tools/new_versions.py || true\n"),
 }
 

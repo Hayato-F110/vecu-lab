@@ -117,6 +117,14 @@ def test_v5_not_examined_is_not_green(run: Run, changes: dict[str, Any]) -> None
     assert "調べられない" in output
 
 
+def test_v5_reason_from_git_is_shown(run: Run) -> None:
+    """通信の失敗か、場所が変わったのかを、記録だけで見分けられるように。"""
+    reason = "fatal: Could not resolve host: github.com"
+    code, output = run({UNITY: subprocess.CalledProcessError(128, "git", stderr=f"{reason}\n")})
+    assert code == 2
+    assert reason in output
+
+
 def test_v5_other_parts_are_still_shown(run: Run) -> None:
     """1つが調べられなくても、ほかの部品の新しい版は知らせる。"""
     code, output = run({WOLFSSL: subprocess.TimeoutExpired("git", 60), FREERTOS: ["V11.3.3", "V11.4.0"]})
@@ -132,12 +140,28 @@ def test_v5_other_parts_are_still_shown(run: Run) -> None:
         pytest.param(DOCKERFILE.replace("--branch v2.7.0 ", "--branch main "), id="版の名前が枝"),
         pytest.param(DOCKERFILE.replace("ThrowTheSwitch/Unity", "x/new"), id="タグの形を決めていない部品"),
         pytest.param(DOCKERFILE + "RUN git clone git@github.com:x/b.git /src/b\n", id="読めない clone"),
+        pytest.param(
+            DOCKERFILE.replace(
+                "# Unity：", f"RUN git clone --depth 1 --branch v2.6.1 {UNITY} /src/old\n# Unity："
+            ),
+            id="同じ部品が2回（古い版が先）",
+        ),
     ],
 )
 def test_v6_unreadable_dockerfile_is_not_green(run: Run, dockerfile: str) -> None:
     code, output = run(dockerfile=dockerfile)
     assert code == 2
     assert "調べられない" in output
+
+
+def test_v6_clone_split_over_lines_is_examined(run: Run) -> None:
+    split = DOCKERFILE.replace(
+        "git clone --depth 1 --branch v2.7.0", "git \\\n clone --depth 1 --branch v2.7.0"
+    )
+    assert split != DOCKERFILE
+    code, output = run({UNITY: ["v2.7.0", "v2.8.0"]}, dockerfile=split)
+    assert code == 1
+    assert "v2.8.0" in output
 
 
 # ---- versions.yml ----
