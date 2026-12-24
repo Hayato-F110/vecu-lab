@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 
-# 印を付けたテストは、イメージの中では飛ばさない。道具がなければ、落ちて気づける
-IN_IMAGE = Path("/opt/wolfssl").exists()
+# イメージの中にだけある場所。docker/Dockerfile と違うと、イメージの中でも飛ばしてしまう
+ONLY_IN_IMAGE = "/opt/wolfssl"
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
-    if item.get_closest_marker("only_in_image") and not IN_IMAGE:
+    # イメージの中では飛ばさない。道具がなければ、落ちて気づける
+    if item.get_closest_marker("only_in_image") and not Path(ONLY_IN_IMAGE).exists():
         pytest.skip("開発用のイメージの中だけで見る")

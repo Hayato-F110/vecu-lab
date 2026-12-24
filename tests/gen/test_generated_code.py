@@ -28,7 +28,10 @@ GENERATED_FILES = 3 * ECUS
 # 長い名前にする所：メッセージ・信号・SWC・Runnable・口・io
 LONG_NAMES = 6
 
-CLANG = "clang-19"
+SPEC = importlib.util.spec_from_file_location("c_rules", ROOT / "tools/c_rules.py")
+assert SPEC and SPEC.loader
+c_rules = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(c_rules)
 
 
 def load_changed(change: Callable[[dict[str, Any]], Any], tmp_path: Path) -> dict[str, Any]:
@@ -47,10 +50,6 @@ def test_generated_code_follows_c_rules(
     config: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """手書きの C と同じ決まり（docs/standard/03-coding.md）を、例外なしで守る。"""
-    spec = importlib.util.spec_from_file_location("c_rules", ROOT / "tools/c_rules.py")
-    assert spec and spec.loader
-    c_rules = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(c_rules)
     out = tmp_path / "generated"
     write_all(config, out)
     rules = tmp_path / "rules.yaml"
@@ -62,7 +61,7 @@ def test_generated_code_follows_c_rules(
 
 
 @pytest.mark.only_in_image
-@pytest.mark.parametrize("compiler", ["gcc", CLANG])
+@pytest.mark.parametrize("compiler", ["gcc", c_rules.CLANG])
 def test_generated_code_has_no_warning(config: dict[str, Any], tmp_path: Path, compiler: str) -> None:
     write_all(config, tmp_path)
     flags = "-std=c11 -fsyntax-only -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow"

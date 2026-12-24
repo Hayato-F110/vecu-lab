@@ -34,7 +34,7 @@ types:
     base: uint8
     values: { MOVING: 1, SPEED_UNKNOWN: 2 }
 
-# 鍵は番号だけを書く。値はリポジトリに入れず、起動のたびに keys/ に作る
+# 鍵は番号だけを書く。値はリポジトリに入れない。ECU が、起動のときに環境変数 VECU_KEY_DIR の場所から読む
 keys:
   - { id: 1, name: UNLOCK_CMD }
   # 更新専用の鍵。ECU ごとに分け、鍵の更新のほかには使わない（SWR-030）

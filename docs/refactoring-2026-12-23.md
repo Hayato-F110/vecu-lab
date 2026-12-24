@@ -55,12 +55,12 @@
 | ☑ | 2 流用の妨げ | `tests/gen/test_vecugen.py` の課題番号5か所を消した | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。残り 0。同じ検査が戻りを防ぐ |
 | ☑ | 3 理解を助けるコメント | `Rte.c.j2`（else の理由）、`generate.py`・`model.py`・`c_rules.py`（なぜそうするか。更新専用の鍵を替えさせない理由、形の誤りで先に止まる理由も）、`Bsw_Cfg.c.j2`（配列ごとの説明）、`test_vecugen.py` の断る設定の表（まとまりごとに、何を防ぐか） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。残り 0。40行以上コメントなしの所は、テストも入れて 0 |
 | ☑ | 4 長さ | `generate.py` の `build_context`（76行）と `model.py` の `check`（81行）・`_check_key_updates`（59行）を、役割ごとに分けた。500行を超えそうになった `test_vecugen.py` から、断る設定の表を `broken.py` に分けた | 残り 0。この PR が見る19ファイルでは、関数は40行以内、ファイルは500行以内。ほかの PR が見るファイルには、500行を超えるものが6つ残っている |
-| ☐ | 5 重なり | 「ECU が扱うメッセージか」（4か所）と「時間の値か」（2か所）を、`nodes`・`is_time` にまとめた。`variants.py` の部品3つと、設定を読み直す・SWC を取り出す・型を取り出す部品を、`broken.py` の1つに寄せた。口ごとの C の名前の組み立て（`generate.py`・`model.py`）を、`names.py` の `port_id` にまとめた。BSW だけが扱うメッセージの確かめ2つを `_check_bsw_part` に、イメージの中だけで流すテストの見分け方3つを `tests/conftest.py` にまとめた | 別の Claude の判定待ち。残り 0。`model.py` と `Bsw.h` の上限は、Python と C の両方に要るので残す。`tests/gen` が突き合わせる（中身の長さの上限には突き合わせがなかったので足した）。`names.py` とひな形の、定数の名前の組み立ても残す。名前の重なりは、C を作る前に断る必要があり、食い違えば `test_macro_list_matches_generated_code` が落ちる |
-| ☐ | 6 古い記述 | `04-config-and-generator.md`：断る設定と、欄の説明。`03-coding.md`：複雑さの数え方と、ファジングの前提。`pyproject.toml`・`c_rules.py`：複雑さの言い方。2回目：消えた出来事を読んだときの返り値（文書と図）、テストに cppcheck をかけないこと、誤りを全部出す決まりの例外、`names.py`・`model.py` の説明。3回目：`broken.py` の使い手の説明。4回目：`judge.py` の関数の見分け方の説明と、`variants.py` の設定の名前。5回目：`03-coding.md` の MISRA の図に、足りない部品4つを足した。`generate.py` とテスト2つの説明 | 別の Claude の判定待ち。突き合わせた記録（2026-12-24）：`04-config-and-generator.md` は、項目の表・手順・図をスキーマと生成器と比べ、書いてあるコマンド2つ（`uv run vecugen check`・`generate`）を流して、どちらも正常に終わった。`03-coding.md` は、決まり・検査の表・逸脱5つ・図を、`tools/check.sh`・`config/c_rules.yaml`・コードと比べた（コマンドは書いていない）。上限の数は、テストが毎回突き合わせる |
+| ☐ | 5 重なり | 「ECU が扱うメッセージか」（4か所）と「時間の値か」（2か所）を、`nodes`・`is_time` にまとめた。`variants.py` の部品3つと、設定を読み直す・SWC を取り出す・型を取り出す部品を、`broken.py` の1つに寄せた。口ごとの C の名前の組み立て（`generate.py`・`model.py`）を、`names.py` の `port_id` にまとめた。BSW だけが扱うメッセージの確かめ2つを `_check_bsw_part` に、イメージの中だけで流すテストの見分け方3つを `tests/conftest.py` にまとめた | 別の Claude の判定待ち。残り 0。`model.py` と `Bsw.h` の上限は、Python と C の両方に要るので残す。`tests/gen` が突き合わせる（中身の長さの上限には突き合わせがなかったので足した）。`names.py` とひな形の、定数の名前の組み立ても残す。名前の重なりは、C を作る前に断る必要があり、食い違えば `test_macro_list_matches_generated_code` が落ちる。鍵の更新のメッセージ自身の確かめ（`_check_update_message`）は、`_check_bsw_part` と似ているが残す。送り手が ECU ではなく外の道具で、`key_update` を持つのが正しいので、条件が逆になる |
+| ☐ | 6 古い記述 | `04-config-and-generator.md`：断る設定と、欄の説明。`03-coding.md`：複雑さの数え方と、ファジングの前提。`pyproject.toml`・`c_rules.py`：複雑さの言い方。2回目：消えた出来事を読んだときの返り値（文書と図）、テストに cppcheck をかけないこと、誤りを全部出す決まりの例外、`names.py`・`model.py` の説明。3回目：`broken.py` の使い手の説明。4回目：`judge.py` の関数の見分け方の説明と、`variants.py` の設定の名前。5回目：`03-coding.md` の MISRA の図に、足りない部品4つを足した。`generate.py` とテスト2つの説明。6回目：`test_c_rules.py` の説明、`mutate.py` が流れる時、ECU の入口が MISRA の範囲の外であること、`Dockerfile` の clang の使い道、`system.yaml` の鍵の説明 | 別の Claude の判定待ち。突き合わせた記録（2026-12-24）：`04-config-and-generator.md` は、項目の表・手順・図をスキーマと生成器と比べ、書いてあるコマンド2つ（`uv run vecugen check`・`generate`）を流して、どちらも正常に終わった。`03-coding.md` は、決まり・検査の表・逸脱5つ・図を、`tools/check.sh`・`config/c_rules.yaml`・コードと比べた（コマンドは書いていない）。上限の数は、テストが毎回突き合わせる |
 | ☑ | 7 複雑さ | `pyproject.toml` に ruff C901（上限10）を足し、超えていた3つの関数を分けた | 残り 0。`uv run ruff check`（C901）の指摘 0。生成した C は、`tests/gen/test_generated_code.py` が16通りの設定で確かめる |
 | ☑ | 8 名前 | 定数の名前の書き方を、`Rte.h` の形（`SMARTUNLOCK_…`・`VEHICLESPEED_…`）に1つにした。生成器が使う定数の名前の一覧を `names.py` に作り、重なりを断る。C にもある上限と長さは、Python でも C と同じ名前にした（`OS_MAX_TASKS` など6つ） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。1回目に未達だった、2通りの書き方を直した。`SecPdu`・`Csm` などは、AUTOSAR の呼び方なので変えない。設定の欄 `payload_bytes` と C の `payloadLength` は、設定の書き方と C の書き方が違うので、そのまま残す |
 | ☑ | 9 使っていないもの | 設定の `ecus.*.role`（どこも読んでいなかった）を、コメントに変えた | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。1回目に未達だった1つを直した。残すもの：`base` と `schema_version`。スキーマが1つの値だけを許し、型の大きさと、設定の形の版を示すため |
-| ☐ | 10 環境や流用で変わる値 | 生成した C の先頭から、決めつけていた設定ファイルの場所を消した。1行の長さは `.clang-format` から読む。C の決まりの上限と標準の表、io の入力の上限と複雑さの上限を、テストで突き合わせた。Python の複雑さの上限（`pyproject.toml`）と、`judge.py` が使う決まりの名前も突き合わせた。生成器の上限と `04-config-and-generator.md` の数、clang の名前と wolfSSL の場所（`docker/Dockerfile`）、3章の線と `judge.py` の数、名前の長さの上限とスキーマも、テストで突き合わせた | 別の Claude の判定待ち。clang の名前と wolfSSL の場所は、イメージを作る Dockerfile と、使う側の両方に要るので残す（食い違うと `test_image_has_what_the_tests_look_for` が落ちる）。設定とスキーマの場所は、生成器の入口（`cli.py`）とテスト（`broken.py`）に、`c_rules.yaml` の場所は、それを使う道具2つに残す（食い違うと、ビルドかテストがすぐ止まる）。`judge.py` のフォルダの一覧は1つにし、`c_rules.py` から ECU の名前をなくした。残すもの：`vehicle_motion`（車の状態）。生成器と BSW の約束の名前で、テストが `Bsw.h` と突き合わせている。ECU・SWC の名前は、生成器に入っていない |
+| ☐ | 10 環境や流用で変わる値 | 生成した C の先頭から、決めつけていた設定ファイルの場所を消した。1行の長さは `.clang-format` から読む。C の決まりの上限と標準の表、io の入力の上限と複雑さの上限を、テストで突き合わせた。Python の複雑さの上限（`pyproject.toml`）と、`judge.py` が使う決まりの名前も突き合わせた。生成器の上限と `04-config-and-generator.md` の数、clang の名前と wolfSSL の場所（`docker/Dockerfile`）、3章の線と `judge.py` の数、名前の長さの上限とスキーマも、テストで突き合わせた | 別の Claude の判定待ち。clang の名前と wolfSSL の場所は、イメージを作る Dockerfile と、使う側の両方に要るので残す（食い違うと `test_image_has_what_the_tests_look_for` が落ちる）。設定とスキーマの場所は、生成器の入口（`cli.py`）とテスト（`broken.py`）に、`c_rules.yaml` の場所は、それを使う道具2つに残す（食い違うと、ビルドかテストがすぐ止まる）。`judge.py` は、開く場所と担当の PR を1つの表にし、`c_rules.py` から ECU の名前をなくした。残すもの：`vehicle_motion`（車の状態）。生成器と BSW の約束の名前で、テストが `Bsw.h` と突き合わせている。ECU・SWC の名前は、生成器に入っていない |
 | ☑ | 11 エラーの扱い | `model.py`：悪い C になる設定（メッセージなし・io なし・名前の重なり・io の入力が10個以上）を、理由を付けて断る。小数・並びのキー・UTF-8 でない設定も、理由を付けて断る（小数は、前は通ってしまい、コンパイルできない C になった） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。小数などを断る直しは、そのあとに足した。残り 0。設定の誤りは、形の誤りか、つじつまの誤りを、まとめて出し、終了コード 1 で終わる（形の誤りがあると、つじつまは見ない。同じキーの2回書きは、最初の1つで止まる） |
 | ☑ | 14 C の決まり4つ | `Rte.c.j2`：else の理由と、信号ごとの関数 | 残り 0。`tests/gen/test_generated_code.py` が、16通りの設定で作った C を、例外なしで確かめる。`tools/judge.py` の 0 は、手書きの C の数だけを見ている |
 | ☐ | 15 MISRA C・CERT C | `system.schema.json`：周期の上限（60000 ミリ秒）。`model.py`：io の数の上限（255） | 別の Claude の判定待ち。1回目の判定（2026-12-24）で未達だった INT31-C を直した。CERT C の結果は、5章の表。MISRA C は `tools/check.sh` が確かめる |
@@ -258,7 +258,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/vecugen/__init__.py` | なし | 1行の説明だけ |
 | `tools/vecugen/__main__.py` | なし | 入口を呼ぶだけ |
 | `tools/vecugen/cli.py` | なし | 線を超えた所がない |
-| `tools/vecugen/generate.py` | 3・4・5・7・16 | — |
+| `tools/vecugen/generate.py` | 3・4・5・6・7・16 | — |
 | `tools/vecugen/model.py` | 3・4・5・6・7・8・10・11・15 | `BSWM_MOTION` は BSW との約束の値。`Bsw.h` と突き合わせるので残す |
 | `tools/vecugen/names.py` | 5・6・8・10・11 | この PR で新しく作った |
 | `tools/vecugen/templates/Bsw_Cfg.c.j2` | 1・3・10 | 数字は、欄の名前が意味を示すので残す |
@@ -269,10 +269,10 @@ PR が終わるたびに、見たファイルを全部書く。
 | `config/c_rules.yaml` | 14 | この PR で新しく作った |
 | `tests/gen/test_vecugen.py` | 2・3・4・5・10・16 | 断る設定の表を `broken.py` に分けた。残りなし |
 | `tests/gen/broken.py` | 3・4・5・6・8 | この PR で、`test_vecugen.py` から分けた |
-| `tests/gen/test_generated_code.py` | 5・10・14・16 | この PR で新しく作った |
+| `tests/gen/test_generated_code.py` | 5・6・10・14・16 | この PR で新しく作った |
 | `tests/gen/variants.py` | 5・6・10 | この PR で新しく作った |
-| `tests/gen/test_ide_setup.py` | なし | 線を超えた所がない |
-| `tests/ci/test_c_rules.py` | 10・14 | この PR で新しく作った |
+| `tests/gen/test_ide_setup.py` | 5・6 | — |
+| `tests/ci/test_c_rules.py` | 5・6・10・14 | この PR で新しく作った |
 | `tests/ci/test_judge.py` | — | この PR で新しく作った |
 
 ### PR ① で直した、ほかの PR のファイル
@@ -282,8 +282,10 @@ PR が終わるたびに、見たファイルを全部書く。
 | ファイル | 受け持つ PR | 直した観点 | 直したこと |
 | --- | --- | --- | --- |
 | `config/schema/system.schema.json` | ③ | 1・9・15 | 題名、使わない欄 `role`、周期の上限 |
-| `config/system.yaml` | ③ | 9 | `role` の欄を、コメントに変えた |
-| `pyproject.toml` | ③ | 6・7 | 複雑さの検査（C901、上限10） |
+| `config/system.yaml` | ③ | 6・9 | `role` の欄を、コメントに変えた。鍵の値をどこから読むかの説明を、今の動きに合わせた |
+| `docker/Dockerfile` | ③ | 6 | clang を何に使うかの説明を、今の動きに合わせた |
+| `tests/conftest.py` | ③ | 5 | 新しく作った。イメージの中だけで流すテストの見分け方 |
+| `pyproject.toml` | ③ | 5・6・7 | 複雑さの検査（C901、上限10）と、`only_in_image` の印 |
 | `tools/check.sh` | ③ | 14 | 決まり4つの検査と、生成した C の整形の検査を足した |
 | `tests/unit/test_rte.c`・`tests/unit/test_rte_a.c` | ③ | — | 番号・値・中身を取り違えると落ちるようにした（6章の順3） |
 | `tests/mutation/mutate.py` | ③ | — | 生成器を壊す確かめを足した（7章の #14） |

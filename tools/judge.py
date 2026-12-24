@@ -60,10 +60,16 @@ PLAN = {
 }
 
 # 開いてよい場所と種類。ここにないものは開かない（公開しないものを、まちがって読まないため）
-FOLDERS = {"bsw", "ecu_a", "ecu_b", "tools", "tests", "config", "docs", "docker", ".claude", ".github"}
+# 値は、そこを見る PR。FIRST に当たるファイルだけは、先に ① が見る
+FOLDERS = {
+    **dict.fromkeys(("bsw", "ecu_a", "ecu_b"), "②"),
+    **dict.fromkeys(("tools", "tests", "config", "docker", ".github"), "③"),
+    **dict.fromkeys(("docs", ".claude"), "④"),
+}
 TOP_FILES = {
-    *("CMakeLists.txt", "pyproject.toml", "docker-compose.yml", "README.md", "SECURITY.md", "CLAUDE.md"),
-    *("LICENSE", ".clang-format", ".dockerignore", ".gitattributes", ".gitignore"),
+    **dict.fromkeys(("CMakeLists.txt", "pyproject.toml", "docker-compose.yml", ".clang-format"), "③"),
+    **dict.fromkeys((".dockerignore", ".gitattributes", ".gitignore"), "③"),
+    **dict.fromkeys(("CLAUDE.md", "README.md", "SECURITY.md", "LICENSE"), "④"),
 }
 KINDS = re.compile(
     r"\.(c|h|py|sh|mjs|j2|rs|m|ya?ml|toml|txt|md|json|svg|mmd|dbc|cmake|csv)$|/(Dockerfile|LICENSE)$"
@@ -123,11 +129,8 @@ def owner(name: str) -> str:
     """そのファイルを見る PR。どのファイルも、1つの PR だけが見る。"""
     if FIRST.match(name):
         return "①"
-    if name.startswith(("bsw/", "ecu_a/", "ecu_b/")):
-        return "②"
-    if name.startswith(("docs/", ".claude/")) or name in ("CLAUDE.md", "README.md", "SECURITY.md", "LICENSE"):
-        return "④"
-    return "③"
+    folder, slash, _ = name.partition("/")
+    return FOLDERS[folder] if slash else TOP_FILES[name]
 
 
 def filled(lines: Iterable[str]) -> int:

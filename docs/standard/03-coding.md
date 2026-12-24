@@ -43,7 +43,7 @@ flowchart LR
 | `tools/fuzz.sh`（libFuzzer。でたらめな入力を大量に入れる） | **人が思いつかなかった入力**での異常終了と、守りの決まりの違反 | 短い版は `tools/check.sh`（種と件数が固定で、毎回同じ結果）。長い版は、受信の処理を変えたとき |
 | `audit.yml`（OSV・Trivy・`uv audit`） | 使っている部品に、**あとから公開された脆弱性** | 毎週と PR のとき。マージの条件にはしない |
 | `versions.yml` | git から取る部品（wolfSSL・Unity・FreeRTOS）の**新しい版** | 毎週。PR では動かない |
-| `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき |
+| `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき。CI では毎回流れる |
 | `tools/coverage.sh`（gcovr） | **テストが一度も通っていない行と分岐** | テストを足したとき。CI では毎回、実行の画面の「Summary」に出る |
 
 行の割合が高くても、テストが正しいとは言えない（通っただけで、結果を見ていないことがある）。だから `mutate.py` と組で使う。合格の線は、実績を見てから決める。電源を急に切るテストの分は、数に入らない（記録は、正常に終わるときに書かれるため）。
@@ -71,7 +71,7 @@ flowchart LR
 ```
 
 **適用の範囲**：SWC、生成した RTE と設定、PC に頼らない BSW（`bsw/secpdu`・`bsw/challenge`・`bsw/keym`・`bsw/bswm`・`bsw/csm`・`bsw/os`・`bsw/os_freertos`）。
-`bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）は範囲の外とし、cppcheck の一般の検査だけをかける。テストには、どちらもかけない（コンパイラーの警告と整形の検査だけ）。
+`bsw/platform`（Linux と標準入出力で、マイコンの周辺を真似る層）と `bsw/crypto`（wolfSSL を呼ぶ薄い層）、ECU の入口（`ecu_a/main.c`・`ecu_b/main.c`。`EcuM_Run` を呼ぶだけ）は範囲の外とし、cppcheck の一般の検査だけをかける。テストには、どちらもかけない（コンパイラーの警告と整形の検査だけ）。
 `bsw/os_freertos` は、自分で書いた所だけを見る。FreeRTOS の中身は、直せない外の部品なので見ない（自分の誤りが、大量の指摘に埋もれないように）。
 
 無料の cppcheck が見るのは、ルールの一部だけ。**通っても「MISRA C に適合」とは言えない**。ルールの本文は自由に配れないので、このリポジトリには番号と、自分の言葉の説明だけを書く。

@@ -4,6 +4,7 @@
 """
 
 import importlib.util
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -329,7 +330,10 @@ def test_limits_match_the_standard() -> None:
 
 
 def test_image_has_what_the_tests_look_for() -> None:
-    """場所や名前が変わると、「イメージの中だけで見る」テストが、黙って飛ばされる。"""
+    """場所が違うと、イメージの中だけのテストが、黙って飛ばされる。clang の名前が違うと、検査が動かない。"""
     dockerfile = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8")
-    assert "COPY --from=wolfssl /opt/wolfssl /opt/wolfssl\n" in dockerfile
+    place = re.search(
+        r'^ONLY_IN_IMAGE = "(.+)"$', (ROOT / "tests/conftest.py").read_text("utf-8"), re.MULTILINE
+    )
+    assert place and f"COPY --from=wolfssl {place[1]} {place[1]}\n" in dockerfile
     assert f" {c_rules.CLANG} " in dockerfile
