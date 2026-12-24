@@ -222,7 +222,7 @@ def read_tree(source: Path, options: list[str]) -> tuple[Node, str]:
 def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(description="C の書き方の決まりを確かめる")
     parser.add_argument("--config", type=Path, default=ROOT / "config/c_rules.yaml")
-    parser.add_argument("--generated", type=Path, help="生成した C の場所。下に ecu_a・ecu_b がある")
+    parser.add_argument("--generated", type=Path, help="生成した C の場所。下に ECU ごとのフォルダがある")
     parser.add_argument("-I", dest="own", type=Path, action="append", default=[], help="自分のヘッダーの場所")
     parser.add_argument("--outside", action="append", default=[], help="外の部品のヘッダーの場所")
     parser.add_argument("files", type=Path, nargs="+")
@@ -233,9 +233,10 @@ def main(arguments: list[str]) -> int:
     total = 0
     for source in options.files:
         own = list(options.own)
-        # 生成したヘッダーは ECU ごとに違う。どちらの ECU でも使う BSW は、ecu_b のもので読む
+        # 生成したヘッダーは ECU ごとに違う。どの ECU でも使う BSW は、最後の ECU のもので読む
         if options.generated:
-            own.append(options.generated / ("ecu_a" if "ecu_a" in source.parts else "ecu_b"))
+            ecus = sorted(path for path in options.generated.iterdir() if path.is_dir())
+            own.append(next((ecu for ecu in ecus if ecu.name in source.parts), ecus[-1]))
         includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
         tree, error = read_tree(source, includes)
         if error:

@@ -24,7 +24,10 @@ packages = ["tools/vecugen"]
 [tool.pytest.ini_options]
 testpaths = ["tests/gen", "tests/docs", "tests/ci"]
 addopts = "-ra --strict-markers"
-markers = ["realtime: 本当の時計で時間を測る。ほかの重い検査と同時に流さない（tools/check.sh）"]
+markers = [
+    "realtime: 本当の時計で時間を測る。ほかの重い検査と同時に流さない（tools/check.sh）",
+    "only_in_image: 開発用のイメージの中だけで流す（tests/conftest.py）",
+]
 
 [tool.ruff]
 line-length = 110

@@ -168,7 +168,7 @@ BROKEN_CHALLENGE: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "自分自身を使う": (lambda c: challenge(c).update(start="UnlockCmd"), "UnlockCmd に信号"),
     "開始の合図が、自分の challenge を持つ": (
         lambda c: message(c, "UnlockStart").update(challenge=copy.deepcopy(challenge(c))),
-        "UnlockStart は自分の challenge を持てない",
+        "UnlockStart は、自分の challenge・key_update を持てない",
     ),
     "開始の合図に信号がある": (
         lambda c: message(c, "UnlockStart").update(signals=[{"name": "x", "type": "KeyRequest", "byte": 0}]),

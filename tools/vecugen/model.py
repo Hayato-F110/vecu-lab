@@ -253,26 +253,27 @@ def _check_challenges(config: Config, messages: Config) -> list[str]:
             part["challenge"]: (m["receivers"][0], [m["sender"]]),
         }
         for name, direction in directions.items():
-            problems += _check_challenge_part(f"{where}：", name, messages.get(name), direction)
+            if name in messages:
+                problems += _check_bsw_part(where, name, messages[name], direction, CHALLENGE_LENGTH)
+            else:
+                problems.append(f"{where}：メッセージ {name} がない")
     return problems
 
 
-def _check_challenge_part(
-    where: str, name: str, part: Config | None, direction: tuple[str, list[str]]
+def _check_bsw_part(
+    where: str, name: str, part: Config, direction: tuple[str, list[str]], length: int
 ) -> list[str]:
-    """開始の合図か、問いのメッセージ1つ。direction は、あるべき送り手と受け手。"""
-    if part is None:
-        return [f"{where}メッセージ {name} がない"]
+    """開始の合図・問い・鍵の更新の返事のどれか1つ。direction は、あるべき送り手と受け手。"""
     problems = []
     if (part["sender"], part["receivers"]) != direction:
-        problems.append(f"{where}{name} の送り手・受け手が、{direction[0]} → {direction[1][0]} でない")
-    if part["payload_bytes"] != CHALLENGE_LENGTH:
-        problems.append(f"{where}{name} の中身は {CHALLENGE_LENGTH} バイトにする")
-    if "challenge" in part:
+        problems.append(f"{where}：{name} の送り手・受け手が、{direction[0]} → {direction[1][0]} でない")
+    if part["payload_bytes"] != length:
+        problems.append(f"{where}：{name} の中身は {length} バイトにする")
+    if "challenge" in part or "key_update" in part:
         # 役割は1つのメッセージに1つ。重ねると、片方の守りが黙って消える
-        problems.append(f"{where}{name} は自分の challenge を持てない")
+        problems.append(f"{where}：{name} は、自分の challenge・key_update を持てない")
     if part["signals"]:
-        problems.append(f"{where}{name} に信号は書けない（BSW だけが扱う）")
+        problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
     return problems
 
 
@@ -344,18 +345,10 @@ def _check_update_status(m: Config, where: str, messages: Config) -> list[str]:
     status = messages.get(name)
     if status is None:
         return [f"{where}：メッセージ {name} がない"]
-    problems = []
-    if (status["sender"], status["receivers"]) != (ecu, [m["sender"]]):
-        problems.append(f"{where}：{name} の送り手・受け手が、{ecu} → {m['sender']} でない")
+    problems = _check_bsw_part(where, name, status, (ecu, [m["sender"]]), KEYM_STATUS_LENGTH)
     if status["key"] != target:
         # 新しい鍵で返事を作れることが、替わった証拠になる
         problems.append(f"{where}：{name} の鍵は {target} にする")
-    if status["payload_bytes"] != KEYM_STATUS_LENGTH:
-        problems.append(f"{where}：{name} の中身は {KEYM_STATUS_LENGTH} バイトにする")
-    if status["signals"]:
-        problems.append(f"{where}：{name} に信号は書けない（BSW だけが扱う）")
-    if "challenge" in status or "key_update" in status:
-        problems.append(f"{where}：{name} は、自分の challenge・key_update を持てない")
     return problems
 
 

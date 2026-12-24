@@ -90,9 +90,7 @@ DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b", re.ASCII)
 TRACE = re.compile(rf"\b(?:DTE|SC\d|ABC)-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
 KEPT = re.compile(r"docs/(test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md", re.ASCII)
 DATED = re.compile(r"期限|出典|expires")
-OWN_PATH = re.compile(
-    r"`((?:bsw|ecu_a|ecu_b|tools|tests|config|docs|docker|\.claude|\.github)/[^`\s*<…]+\.\w+)`"
-)
+OWN_PATH = re.compile(rf"`((?:{'|'.join(map(re.escape, sorted(FOLDERS)))})/[^`\s*<…]+\.\w+)`")
 LINK = re.compile(r"\]\(([^)#\s]+)[^)]*\)")
 NUMBER = re.compile(r"(?<![\w.])(?:0x[0-9A-Fa-f]+|[2-9]|\d{2,})[UuLl]*\b")
 

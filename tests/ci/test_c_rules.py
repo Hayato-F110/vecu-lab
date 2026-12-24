@@ -4,7 +4,6 @@
 """
 
 import importlib.util
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,12 +14,6 @@ SPEC = importlib.util.spec_from_file_location("c_rules", ROOT / "tools/c_rules.p
 assert SPEC and SPEC.loader
 c_rules = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(c_rules)
-
-# イメージの中（/opt/wolfssl がある）では飛ばさない。clang がなければ、テストが落ちて気づける
-needs_clang = pytest.mark.skipif(
-    shutil.which(c_rules.CLANG) is None and not Path("/opt/wolfssl").exists(),
-    reason="開発用のイメージの中だけで見る",
-)
 
 Run = Callable[..., tuple[int, str]]
 
@@ -47,11 +40,11 @@ def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Run:
     return call
 
 
-ELSE = "else の説明がない"
-RETURN = "return が最後でない"
-PARAMS = "引数が多い"
-NEST = "if が深い"
-BRANCH = "分かれ道が多い"
+ELSE = c_rules.ELSE
+RETURN = c_rules.RETURN
+PARAMS = c_rules.PARAMS
+NEST = c_rules.NEST
+BRANCH = c_rules.BRANCH
 
 ONE_IF = """int f(int a)
 {
@@ -95,7 +88,7 @@ BROKEN = {
 broken = pytest.mark.parametrize(("source", "rule", "line"), BROKEN.values(), ids=BROKEN.keys())
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @broken
 def test_broken_rule_is_reported(run: Run, source: str, rule: str, line: int) -> None:
     code, output = run(source)
@@ -103,7 +96,7 @@ def test_broken_rule_is_reported(run: Run, source: str, rule: str, line: int) ->
     assert f"part.c:{line} f：{rule}" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @broken
 def test_function_after_include_is_checked(run: Run, source: str, rule: str, line: int) -> None:
     code, output = run('#include <outside.h>\n#include "part.h"\n' + source, header="int g(int a);\n")
@@ -111,7 +104,7 @@ def test_function_after_include_is_checked(run: Run, source: str, rule: str, lin
     assert f"part.c:{line + 2} f：{rule}" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @broken
 def test_function_in_own_header_is_checked(run: Run, source: str, rule: str, line: int) -> None:
     code, output = run(
@@ -121,7 +114,7 @@ def test_function_in_own_header_is_checked(run: Run, source: str, rule: str, lin
     assert f"part.h:{line} f：{rule}" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @broken
 def test_function_made_by_own_macro_is_checked(run: Run, source: str, rule: str, line: int) -> None:
     body = source.replace(" f(", " name##_f(").rstrip("\n").replace("\n", " \\\n")
@@ -141,7 +134,7 @@ def function(body: str) -> str:
     return f"int f(int a)\n{{\n    {body}\n    return a;\n}}\n"
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @pytest.mark.parametrize(("depth", "code"), [(3, 0), (4, 1)])
 def test_if_depth_limit(run: Run, depth: int, code: int) -> None:
     result, output = run(function(nested(depth)))
@@ -149,7 +142,7 @@ def test_if_depth_limit(run: Run, depth: int, code: int) -> None:
     assert (NEST in output) == bool(code)
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_loop_between_ifs_does_not_reset_depth(run: Run) -> None:
     code, output = run(
         function(f"if (a > 5) {{ while (a > 9) {{ {nested(3)} }} }} else {{ /* 何もしない */ }}")
@@ -172,7 +165,7 @@ BRANCHES: dict[str, Callable[[int], str]] = {
 }
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @pytest.mark.parametrize("make", BRANCHES.values(), ids=BRANCHES.keys())
 @pytest.mark.parametrize(("count", "code"), [(9, 0), (10, 1)])
 def test_branch_limit(run: Run, make: Callable[[int], str], count: int, code: int) -> None:
@@ -208,28 +201,28 @@ int h(int a);
 """
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_good_code_passes(run: Run) -> None:
     code, output = run(GOOD, system="#define OUTSIDE(x) do { if (x) { x = 0; } } while (0)\n")
     assert code == 0, output
     assert "関数 2個" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_unreadable_c_fails(run: Run) -> None:
     code, output = run("int f(\n")
     assert code == 1
     assert "読めない" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_file_whose_functions_are_not_found_fails(run: Run) -> None:
     code, output = run("#ifdef NEVER\n" + FOUR + "#endif\nint unused;\n")
     assert code == 1
     assert "関数が1つも見つからない" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_file_with_only_data_passes(run: Run) -> None:
     code, output = run("/* f(x) { のような説明 */\nconst int Table[] = {1, 2};\n")
     assert code == 0, output
@@ -245,13 +238,13 @@ def exception(file: str = "part.c", function: str = "f", reason: str = "外の�
     return f"exceptions:\n  - {{file: {file}, function: {function}, rule: {PARAMS}, reason: {reason}}}\n"
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_exception_with_reason_passes(run: Run) -> None:
     code, output = run(FOUR, config=exception())
     assert code == 0, output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @pytest.mark.parametrize("reason", ["''", "'  '", "null"])
 def test_exception_without_reason_fails(run: Run, reason: str) -> None:
     code, output = run(FOUR, config=exception(reason=reason))
@@ -259,7 +252,7 @@ def test_exception_without_reason_fails(run: Run, reason: str) -> None:
     assert "理由がない" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @pytest.mark.parametrize("wrong", [{"file": "other.c"}, {"function": "g"}])
 def test_exception_that_matches_nothing_fails(run: Run, wrong: dict[str, str]) -> None:
     code, output = run(FOUR, config=exception(**wrong))
@@ -268,7 +261,7 @@ def test_exception_that_matches_nothing_fails(run: Run, wrong: dict[str, str]) -
     assert f"part.c:1 f：{PARAMS}" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_exception_does_not_hide_another_rule(run: Run) -> None:
     source = FOUR.replace("{\n", "{\n    if (a > 0)\n    {\n        b = 1;\n    }\n", 1)
     code, output = run(source, config=exception())
@@ -276,7 +269,7 @@ def test_exception_does_not_hide_another_rule(run: Run) -> None:
     assert f"part.c:3 f：{ELSE}" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @pytest.mark.parametrize(
     ("allowed", "code"),
     [
@@ -291,7 +284,7 @@ def test_known_violations_are_counted_per_file_and_rule(run: Run, allowed: str, 
     assert result == code, output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_function_that_returns_a_system_macro_type_is_checked(run: Run) -> None:
     """bool は、システムのヘッダーのマクロ。戻り値の型の場所で見分けると、関数ごと見落とす。"""
     source = (
@@ -303,7 +296,7 @@ def test_function_that_returns_a_system_macro_type_is_checked(run: Run) -> None:
     assert "part.c：関数 1個" in output
 
 
-@needs_clang
+@pytest.mark.only_in_image
 @pytest.mark.parametrize(("count", "code"), [(9, 0), (10, 1)])
 def test_condition_that_starts_with_a_system_macro_is_counted(run: Run, count: int, code: int) -> None:
     condition = "true" + " && a" * count
@@ -313,7 +306,7 @@ def test_condition_that_starts_with_a_system_macro_is_counted(run: Run, count: i
     assert (BRANCH in output) == bool(code)
 
 
-@needs_clang
+@pytest.mark.only_in_image
 def test_labels_with_the_same_body_are_one_branch(run: Run) -> None:
     """値が増えても、道は増えない。"""
     labels = "".join(f"case {i}: " for i in range(20))

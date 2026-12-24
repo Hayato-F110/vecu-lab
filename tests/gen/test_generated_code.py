@@ -6,7 +6,6 @@
 import copy
 import importlib.util
 import re
-import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -30,11 +29,6 @@ GENERATED_FILES = 3 * ECUS
 LONG_NAMES = 6
 
 CLANG = "clang-19"
-# イメージの中（/opt/wolfssl がある）では飛ばさない。道具がなければ、テストが落ちて気づける
-only_in_image = pytest.mark.skipif(
-    shutil.which(CLANG) is None and not Path("/opt/wolfssl").exists(),
-    reason="開発用のイメージの中だけで見る",
-)
 
 
 def load_changed(change: Callable[[dict[str, Any]], Any], tmp_path: Path) -> dict[str, Any]:
@@ -48,7 +42,7 @@ def config(request: pytest.FixtureRequest, tmp_path: Path) -> dict[str, Any]:
     return load_changed(request.param, tmp_path)
 
 
-@only_in_image
+@pytest.mark.only_in_image
 def test_generated_code_follows_c_rules(
     config: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -67,7 +61,7 @@ def test_generated_code_follows_c_rules(
     assert code == 0, capsys.readouterr().out
 
 
-@only_in_image
+@pytest.mark.only_in_image
 @pytest.mark.parametrize("compiler", ["gcc", CLANG])
 def test_generated_code_has_no_warning(config: dict[str, Any], tmp_path: Path, compiler: str) -> None:
     write_all(config, tmp_path)
@@ -234,7 +228,7 @@ def test_config_that_cannot_become_good_c_is_rejected(
 
 
 def test_template_uses_only_prepared_values() -> None:
-    """判断は Python の側に置く。テンプレートで絞り込みを始めると、どの設定で何が出るか追えなくなる。"""
+    """判断は Python の側に置く。テンプレートの中で値を選んで名前を付けると、何が出るか追えなくなる。"""
     env = jinja2.Environment(autoescape=True)
     for template in generate.TEMPLATES.glob("*.j2"):
         text = template.read_text(encoding="utf-8")

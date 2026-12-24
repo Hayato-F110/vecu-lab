@@ -2,7 +2,7 @@ flowchart LR
     subgraph IN["MISRA C の検査をかける"]
         swc["SWC"]:::main
         rte["生成した RTE<br/>と設定"]:::main
-        bsw["bsw/secpdu<br/>csm・os"]:::main
+        bsw["bsw/secpdu・challenge<br/>keym・bswm・csm<br/>os・os_freertos"]:::main
     end
     subgraph OUT["一般の検査だけ"]
         plat["bsw/platform<br/>Linux の口"]:::base
