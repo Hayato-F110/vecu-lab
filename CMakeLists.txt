@@ -84,8 +84,8 @@ if(VECU_FUZZ)
     "socket=Fuzz_Socket;setsockopt=Fuzz_Setsockopt;ioctl=Fuzz_Ioctl;bind=Fuzz_Bind;close=Fuzz_Close;read=Fuzz_Read;write=Fuzz_Write")
   # 乱数だけを偽物に替え、暗号の計算は本物を使う
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
-  # 入口、共通、代役、模型、照らし合わせ
-  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_model.c
+  # 入口、フレームを作る、共通、代役、模型、照らし合わせ
+  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_model.c
     tests/fuzz/fuzz_check.c)
   # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
   # 深い再帰を見つけるための記録で、ECU のコードは再帰を使わない（03-coding.md）

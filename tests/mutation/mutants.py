@@ -20,6 +20,7 @@ CANIF = "bsw/platform/CanIf.c"
 BSWM = "bsw/bswm/BswM.c"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
+FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
 MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 GENERATE = "tools/vecugen/generate.py"
@@ -1001,7 +1002,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_b",
         "OLD_KEY_REJECTED",
         (
-            FUZZ,
+            FUZZ_FRAME,
             "key = Fuzz_Model.previousKey;",
             "key = (Bsw_Messages[index].keyId == Fuzz_UnlockKeyId) ? key : Fuzz_Model.previousKey;",
         ),
@@ -1010,7 +1011,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_b",
         "STASHED_UNLOCK_REJECTED",
         (
-            FUZZ,
+            FUZZ_FRAME,
             "Stash[StashCount % SLOTS] = made.frame;",
             "made.frame.data[8] ^= 1U; Stash[StashCount % SLOTS] = made.frame;",
         ),

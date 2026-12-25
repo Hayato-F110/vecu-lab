@@ -310,7 +310,10 @@ bool Fuzz_WasStoppedBefore(const FactList *targets, uint64_t counter);
 void Fuzz_CheckBefore(const Judgement *judged);
 void Fuzz_CheckAfter(void);
 
-/* ---- fuzz_rx.c ---- */
+/* ---- fuzz_frame.c ---- */
+/* 前の入力で取っておいたフレームは、忘れる */
+void Fuzz_StartInput(const uint8_t *data, size_t size);
+void Fuzz_StashFrame(void);
 uint8_t Fuzz_TakeByte(void);
 void Fuzz_ChooseFailure(uint8_t choice);
 /* フレームの操作なら、Fuzz_Current に作って true */
