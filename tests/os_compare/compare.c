@@ -163,6 +163,11 @@ static void FastAdd(void *unused)
     vTaskSuspend(NULL);
 }
 
+/* 優先度。大きいほうが先に動く */
+#define SLOW_PRIORITY (1)
+#define FAST_PRIORITY (2)
+#define MAIN_PRIORITY (3)
+
 static TaskHandle_t Create(TaskFunction_t run, UBaseType_t priority)
 {
     enum
@@ -186,9 +191,9 @@ static void MeasurePeriod(const char *name, bool withLong)
     WithLong = withLong;
     if (withLong)
     {
-        (void)Create(LongTask, 1); /* 作れないときは、中で止まる */
+        (void)Create(LongTask, SLOW_PRIORITY); /* 作れないときは、中で止まる */
     }
-    (void)Create(ShortTask, 2);                     /* 同上 */
+    (void)Create(ShortTask, FAST_PRIORITY);         /* 同上 */
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     WithLong = false;
     Report(name);
@@ -198,8 +203,8 @@ static void MeasureSharing(const char *name, bool withMutex)
 {
     Shared = 0;
     WithMutex = withMutex;
-    (void)Create(SlowAdd, 1);                       /* 作れないときは、中で止まる */
-    (void)Create(FastAdd, 2);                       /* 同上 */
+    (void)Create(SlowAdd, SLOW_PRIORITY);           /* 作れないときは、中で止まる */
+    (void)Create(FastAdd, FAST_PRIORITY);           /* 同上 */
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     (void)printf("%s 期待=%d 結果=%d\n", name, 2 * ADDITIONS, Shared);
@@ -222,7 +227,7 @@ static void RunAll(void)
     static StaticSemaphore_t memory;
 
     Mutex = xSemaphoreCreateMutexStatic(&memory);
-    Main = Create(MainTask, 3);
+    Main = Create(MainTask, MAIN_PRIORITY);
     vTaskStartScheduler();
 }
 #else
