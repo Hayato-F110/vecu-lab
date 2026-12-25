@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import judge
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = next((ROOT / "docs").glob("refactoring-*.md"))
@@ -77,10 +78,14 @@ def test_every_file_of_started_pr_is_recorded() -> None:
         assert sorted(listed) == sorted(name for name in names if judge.owner(name) == pr)
 
 
-def test_cert_c_rules_are_all_checked_for_generated_code() -> None:
-    table = rows(section("### PR ① の CERT C の16個"))[2:]
+@pytest.mark.parametrize(
+    ("title", "columns"),
+    [("### PR ① の CERT C の16個", 4), ("### PR ② の CERT C の16個", 6)],
+)
+def test_cert_c_rules_are_all_checked(title: str, columns: int) -> None:
+    table = rows(section(title))[2:]
     assert [row[0] for row in table] == [f"{name}-C" for name in CERT]
-    assert all(len(row) == 4 and all(row) for row in table)
+    assert all(len(row) == columns and all(row) for row in table)
 
 
 def test_limits_match_the_lines() -> None:

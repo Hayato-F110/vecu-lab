@@ -287,14 +287,19 @@ static void SWR010_unknown_key_is_never_used(void)
     uint8_t untouched[CSM_KEY_LENGTH];
     uint8_t output[CSM_KEY_LENGTH];
     uint8_t tag[SECPDU_TAG_LENGTH];
-    const Csm_AeadInput in = {
-        .nonce = zero, .aad = zero, .aadLength = 6U, .input = UnlockPayload, .inputLength = PAYLOAD_LENGTH};
+    const Csm_AeadInput in = {.nonce = zero,
+                              .aad = zero,
+                              .aadLength = 6U,
+                              .input = UnlockPayload,
+                              .inputLength = PAYLOAD_LENGTH,
+                              .tag = zero};
+    const Csm_AeadOutput out = {.data = output, .tag = tag};
 
     (void)memset(untouched, 0xA5, sizeof(untouched));
     (void)memset(output, 0xA5, sizeof(output));
     (void)memset(tag, 0xA5, sizeof(tag));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(9U, &in, output, tag));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(9U, &in, tag, output));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(9U, &in, &out));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(9U, &in, output));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, output, sizeof(output));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
     TEST_ASSERT_FALSE(Csm_IsKeyEqual(9U, zero));

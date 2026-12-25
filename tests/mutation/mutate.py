@@ -17,6 +17,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PARALLEL = 4
 SEC = "bsw/secpdu/SecPdu.c"
+TX = "bsw/secpdu/SecPdu_Tx.c"
+BIND = "bsw/secpdu/SecPdu_Bind.c"
 PARSE = "bsw/secpdu/SecPdu_Parse.c"
 RUST = "tests/rust/parse.rs"
 CHAL = "bsw/challenge/Challenge.c"
@@ -53,13 +55,13 @@ Change = tuple[str, str, str] | tuple[str, str, str, int]
 MUTANTS: dict[str, Change] = {
     "SWR-010 認証の結果を見ない": (
         "bsw/csm/Csm.c",
-        "return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, tag, output);",
-        "(void)Crypto_Decrypt(key, in, tag, output);\n    return E_OK;",
+        "return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, output);",
+        "(void)Crypto_Decrypt(key, in, output);\n    return E_OK;",
     ),
     "SWR-011 AAD に CAN ID を入れない": (
-        SEC,
-        "PutBigEndian(&aad[0], message->canId, 4U);",
-        "PutBigEndian(&aad[0], 0U, 4U);",
+        BIND,
+        "SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);",
+        "SecPdu_PutBigEndian(&out->aad[0], 0U, SECPDU_CAN_ID_LENGTH);",
     ),
     "SWR-012 再送を見ない": (SEC, "if (counter <= last)", "if ((counter == 0U) || (last == UINT64_MAX))"),
     "SWR-012 同じ値を受け入れる": (
@@ -79,11 +81,11 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 壊れた値でも起動する": (SEC, "if (read == E_NOT_OK)", "if (read == 0xFFU)"),
     "SWR-014 送り手が先に保存しない": (
-        SEC,
-        "if (current >= ReservedTo[messageIndex])",
-        "if (false)",
+        TX,
+        "ready = (current < ReservedTo[messageIndex]);",
+        "ready = true;",
     ),
-    "SWR-014 使い切りを見ない": (SEC, "if (current > (UINT64_MAX - COUNTER_RESERVE))", "if (false)"),
+    "SWR-014 使い切りを見ない": (TX, "if (current > (UINT64_MAX - COUNTER_RESERVE))", "if (false)"),
     "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return true;"),
     "SWR-016 1周期の上限を下げすぎる": (
         "bsw/platform/CanIf.c",
@@ -116,8 +118,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-003 周期でなく tick で割る": (SWC, "/ SMARTUNLOCK_STEP_PERIOD_MS)", "/ RTE_TICK_MS)"),
     "SWR-006 値の後ろの余分を見ない": (
         ECUM,
-        "(fields == 2) ? ParseIoValue(text)",
-        "(fields >= 2) ? ParseIoValue(text)",
+        "(fields == SET_WITH_VALUE) ? ParseIoValue(text)",
+        "(fields >= SET_WITH_VALUE) ? ParseIoValue(text)",
     ),
     "SWR-006 数字でない文字を見ない": (ECUM, "(*end == '\\0')", "true"),
     "SWR-006 符号つきの値を受け入れる": (
@@ -127,11 +129,11 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-006 長すぎる行を切り詰めて読む": (ECUM, "line[used - 1U] = '?';", ""),
     "SWR-013 フォルダがなくても起動する": (NVM, "(!CheckFolder(NVM_FOLDER, false))", "false"),
-    "SWR-013 フォルダを書き込まない": (NVM, "CheckFolder(variable, true)", "true"),
+    "SWR-013 フォルダを書き込まない": (NVM, "CheckFolder(name->variable, true)", "true"),
     "SWR-014 保存先の名前に ECU を入れない": (
         NVM,
-        "directory, kind, Bsw_EcuName, id, suffix",
-        "directory, kind, (kind[0] == 'c') ? \"ecu_b\" : Bsw_EcuName, id, suffix",
+        "name->kind, Bsw_EcuName, name->id",
+        "name->kind, (name->kind[0] == 'c') ? \"ecu_b\" : Bsw_EcuName, name->id",
     ),
     "SWR-019 CAN の口の停止を記録しない": (CANIF, "if (!Failed)", "if (false)"),
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
@@ -142,9 +144,9 @@ MUTANTS: dict[str, Change] = {
         '_{{ "CLOSED" if p.type == "DoorState" else "UNKNOWN" }};',
     ),
     "SWR-021 問いを認証の計算に入れない": (
-        SEC,
-        "        (void)memcpy(&aad[AAD_BASE_LENGTH], challenge, CHALLENGE_LENGTH);\n",
-        "        (void)memset(&aad[AAD_BASE_LENGTH], 0, CHALLENGE_LENGTH);\n",
+        BIND,
+        "        (void)memcpy(&out->aad[SECPDU_AAD_BASE_LENGTH], fresh->challenge, CHALLENGE_LENGTH);\n",
+        "        (void)memset(&out->aad[SECPDU_AAD_BASE_LENGTH], 0, CHALLENGE_LENGTH);\n",
     ),
     "SWR-021 受け手だけが問いを見ない": (
         SEC,
@@ -367,12 +369,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 ecu_b が、解錠の要求のある周期だけ知らせる": (
         SWC,
-        "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n"
+        "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */\n"
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) &&"
         " (request == KEYREQUEST_UNLOCK);\n",
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) &&"
         " (request == KEYREQUEST_UNLOCK);\n"
-        "    if (requested)\n    {\n        (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n    }\n",
+        "    if (requested)\n    {\n        (void)Rte_Write_SmartUnlock_VehicleMotion(motion);"
+        " /* 失敗しない。BSW が値を確かめる */\n    }\n",
     ),
     "SWR-036 車速を、解錠用の鍵で守る": (YAML, "    key: SPEED\n", "    key: UNLOCK_CMD\n", 3),
     "整備で、鍵より先にカウンターを消す": (
@@ -443,7 +446,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-031 保存の失敗を見ない": (
         CSM,
         "            if (result == E_OK)\n            {\n                (void)memcpy(Slots",
-        "            result = E_OK;\n            {\n                (void)memcpy(Slots",
+        "            result = E_OK;\n            if (result == E_OK)\n            {\n"
+        "                (void)memcpy(Slots",
     ),
     "SWR-031 保存の前に、使う鍵を替える": (
         CSM,
@@ -453,8 +457,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-031 一時のファイルを使わず、直に上書きする": (
         NVM,
-        'MakePath(temporary, variable, kind, id, ".new")',
-        'MakePath(temporary, variable, kind, id, ".bin")',
+        'MakePath(temporary, name, ".new")',
+        'MakePath(temporary, name, ".bin")',
     ),
     "SWR-031 ファイルを記憶装置に書き込まない": (
         NVM,
@@ -463,13 +467,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-031 鍵のフォルダでなく、カウンターのフォルダを書き込む": (
         NVM,
-        "CheckFolder(variable, true)",
+        "CheckFolder(name->variable, true)",
         "CheckFolder(NVM_FOLDER, true)",
     ),
     "SWR-031 鍵のファイルの名前を、2つの ECU で同じにする": (
         NVM,
-        "directory, kind, Bsw_EcuName, id, suffix",
-        "directory, kind, (kind[0] == 'k') ? \"ecu_b\" : Bsw_EcuName, id, suffix",
+        "name->kind, Bsw_EcuName, name->id",
+        "name->kind, (name->kind[0] == 'k') ? \"ecu_b\" : Bsw_EcuName, name->id",
     ),
     "SWR-032 反転した値と比べない": (NVM, "if (wrong == 0U)", "if ((wrong == 0U) || (result == E_NOT_OK))"),
     "SWR-033 保存だけして、使う鍵を替えない": (
@@ -503,8 +507,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-034 鍵を標準エラーに出す": (
         NVM,
-        "    result = Replace(KEY_FOLDER,",
-        "    (void)fwrite(key, 1U, CSM_KEY_LENGTH, stderr);\n    result = Replace(KEY_FOLDER,",
+        "    result = Replace(&name, record,",
+        "    (void)fwrite(key, 1U, CSM_KEY_LENGTH, stderr);\n    result = Replace(&name, record,",
     ),
     "SWR-034 鍵を 16 進で標準出力に出す": (
         NVM,
@@ -559,14 +563,17 @@ MUTANTS: dict[str, Change] = {
         SWC,
         "    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)\n    {\n"
         "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
-        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n"
+        "    else\n    {\n        /* 読めた値を使う */\n    }\n"
+        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);"
+        " /* 失敗しない。BSW が値を確かめる */\n"
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
         "(request == KEYREQUEST_UNLOCK);\n",
         "    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && "
         "(request == KEYREQUEST_UNLOCK);\n"
         "    if (requested && (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK))\n    {\n"
         "        speed = VEHICLESPEED_UNKNOWN;\n    }\n"
-        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);\n",
+        "    motion = ToMotion(speed);\n    (void)Rte_Write_SmartUnlock_VehicleMotion(motion);"
+        " /* 失敗しない。BSW が値を確かめる */\n",
     ),
     "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_macro }})", ">= UINT32_MAX)"),
     "SWR-042 古さの境目を1周期ずらす": (
@@ -614,14 +621,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-041 車速だけ、問いを含めずに計算したものも受け入れる": (
         SEC,
-        "                            payload) != E_OK)",
-        "                            payload) != E_OK &&\n"
+        "if (Csm_AeadDecrypt(message->keyId, &in, payload) != E_OK)",
+        "if ((Csm_AeadDecrypt(message->keyId, &in, payload) != E_OK) &&\n"
         "            ((message->dataId != 0x140U) ||\n"
         "             (Csm_AeadDecrypt(message->keyId,\n"
-        "                              &(const Csm_AeadInput){.nonce = nonce, .aad = aad,\n"
-        "                                  .aadLength = AAD_BASE_LENGTH, .input = in.input,\n"
-        "                                  .inputLength = in.inputLength},\n"
-        "                              &data[SECPDU_COUNTER_LENGTH + message->payloadLength],\n"
+        "                              &(const Csm_AeadInput){.nonce = in.nonce, .aad = in.aad,\n"
+        "                                  .aadLength = SECPDU_AAD_BASE_LENGTH, .input = in.input,\n"
+        "                                  .inputLength = in.inputLength, .tag = in.tag},\n"
         "                              payload) != E_OK)))",
     ),
     # DTE-36：カバレッジで見つけた、どのテストも通っていなかった守り
@@ -657,9 +663,9 @@ MUTANTS: dict[str, Change] = {
         "(Initialized && ",
     ),
     "SWR-010 暗号化に失敗しても送る": (
-        SEC,
-        "            if (result == E_OK)\n            {\n                result = CanIf_Transmit(",
-        "            if (result <= E_NOT_OK)\n            {\n                result = CanIf_Transmit(",
+        TX,
+        "    if (result == E_OK)\n    {\n        result = CanIf_Transmit(",
+        "    if (result <= E_NOT_OK)\n    {\n        result = CanIf_Transmit(",
     ),
     "SWR-010 知らない鍵の暗号化を成功にする": (CSM, "E_NOT_OK : Crypto_Encrypt", "E_OK : Crypto_Encrypt"),
     "SWR-010 知らない鍵の復号を成功にする": (CSM, "E_NOT_OK : Crypto_Decrypt", "E_OK : Crypto_Decrypt"),
@@ -687,17 +693,17 @@ MUTANTS: dict[str, Change] = {
     "終わりの命令のあとの行も実行する": (ECUM, "(i < size) && Running", "i < size"),
     "解析（C） 長さを見ない": (
         PARSE,
-        "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))",
-        "if (length == 255U)",
+        "if (frame->length != (SECPDU_OVERHEAD + entry->payloadLength))",
+        "if (frame->length == 255U)",
     ),
     "解析（C） 1つ短い長さを受け入れる": (
         PARSE,
-        "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))",
-        "if ((length + 1U) != (SECPDU_OVERHEAD + table[i].payloadLength))",
+        "if (frame->length != (SECPDU_OVERHEAD + entry->payloadLength))",
+        "if ((frame->length + 1U) != (SECPDU_OVERHEAD + entry->payloadLength))",
     ),
     "解析（C） カウンターの並びを逆にする": (PARSE, "| data[i];", "| data[7U - i];"),
-    "解析（C） 送る側の ID も受ける": (PARSE, "(!table[i].isTx) && ", ""),
-    "解析（C） ID を比べない": (PARSE, "(table[i].canId == canId)", "(canId != 0U)"),
+    "解析（C） 送る側の ID も受ける": (PARSE, "(!entry->isTx) && ", ""),
+    "解析（C） ID を比べない": (PARSE, "(entry->canId == frame->canId)", "(frame->canId != 0U)"),
     # 保存を待つ間も周期を止めない（DTE-47）
     "SWR-024 保存の終わりを待たずに渡す": (
         SEC,
@@ -766,18 +772,23 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-012 捨てた番号の保存に失敗したら忘れる": (
         SEC,
-        "            Counter[messageIndex] = held->counter; /* 捨てた",
-        "            /* 捨てた",
+        "        Counter[messageIndex] = held->counter; /* 捨てた",
+        "        /* 捨てた",
     ),
     "SWR-024 遅れて捨てた車速のあとも、前の車速を信じる": (
         SEC,
-        "            newerIsLost = true;\n",
-        "",
+        "inTime = Release(messageIndex);",
+        "(void)Release(messageIndex);",
     ),
     "SWR-024 待つ間に車速を捨てても、前の車速を信じる": (
         SEC,
-        "bool newerIsLost = newerDropped;",
-        "bool newerIsLost = false;",
+        "(newerDropped || (!inTime))",
+        "(!inTime)",
+    ),
+    "SWR-024 保存に失敗したときだけ、捨てた車速のあとも前の車速を信じる": (
+        SEC,
+        "(newerDropped || (!inTime))",
+        "((newerDropped && stored) || (!inTime))",
     ),
     "SWR-042 渡せなかった車速を「分からない」にしない": (
         RTE,
@@ -791,13 +802,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 捨てたフレームの中身を渡す": (
         SEC,
-        "        if (held->dropped)\n        {\n            /*",
-        "        if (held->dropped && (held->counter == 0U))\n        {\n            /*",
+        "    if (held->dropped)\n    {\n        /*",
+        "    if (held->dropped && (held->counter == 0U))\n    {\n        /*",
     ),
     "SWR-036 渡したことを、呼び出しのたびに忘れる": (
         SEC,
-        "周期 */\n    bool ready = true;\n",
-        "周期 */\n    bool ready = true;\n    DataDelivered = false;\n",
+        "    static uint32_t deliveredTick = 0U;\n    bool ready = true;\n",
+        "    static uint32_t deliveredTick = 0U;\n    bool ready = true;\n    DataDelivered = false;\n",
     ),
     "SWR-022 操作の前に届いた問いに答える": (
         CHAL,
@@ -815,17 +826,17 @@ MUTANTS: dict[str, Change] = {
         "    (void)commandIndex;\n",
     ),
     "SWR-014 起動のときの予約の失敗を見ない": (
-        SEC,
-        "result = NvM_WriteCounter(message->dataId, ReservedTo[messageIndex]);",
-        "(void)NvM_WriteCounter(message->dataId, ReservedTo[messageIndex]);",
+        TX,
+        "result = NvM_WriteCounter(Bsw_Messages[messageIndex].dataId, ReservedTo[messageIndex]);",
+        "(void)NvM_WriteCounter(Bsw_Messages[messageIndex].dataId, ReservedTo[messageIndex]);",
     ),
     "SWR-014 次の予約を、保存が終わる前に使う": (
-        SEC,
+        TX,
         "        if (status == NVM_DONE)\n",
         "        if (status != NVM_FAILED)\n",
     ),
     "SWR-014 予約を1つの欄にだけ書く": (
-        SEC,
+        TX,
         "ReservingTo[messageIndex], true);",
         "ReservingTo[messageIndex], false);",
     ),
@@ -882,7 +893,11 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-1 長さを見ない": (
         "ecu_b",
         "F-2",
-        (PARSE, "if (length != (SECPDU_OVERHEAD + table[i].payloadLength))", "if (length == 255U)"),
+        (
+            PARSE,
+            "if (frame->length != (SECPDU_OVERHEAD + entry->payloadLength))",
+            "if (frame->length == 255U)",
+        ),
     ),
     "M-2 拡張 ID の印を消してから渡す": (
         "ecu_b",
@@ -912,7 +927,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-8 保存した範囲の外のカウンターで送る": (
         "ecu_a",
         "F-3",
-        (SEC, "const uint64_t next = current + 1U;", "const uint64_t next = current + 1U + COUNTER_RESERVE;"),
+        (TX, "LastUsed[messageIndex] + 1U,", "LastUsed[messageIndex] + 1U + COUNTER_RESERVE,"),
     ),
     "M-9 認証の前にカウンターを進める": ("ecu_b", "F-7", MUTANTS["SWR-012 認証の前にカウンターを進める"]),
     "M-10 鍵の保存に失敗しても、新しい鍵を使う": (
@@ -1198,8 +1213,8 @@ OS_FREERTOS = "bsw/os_freertos/OsFreeRtos.c"
 LOW_PRIORITY = (OS_FREERTOS, "#define RUNNABLE_PRIORITY (2U)", "#define RUNNABLE_PRIORITY (0U)")
 NO_WAIT = (
     OS_FREERTOS,
-    "    (void)xTaskNotifyGive(Tasks[index]);\n    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);\n",
-    "    (void)xTaskNotifyGive(Tasks[index]);\n",
+    "    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* 期限なしで待つ */\n",
+    "",
 )
 SHIFTED_PERIOD = (
     OS,
@@ -1350,10 +1365,17 @@ def run_tests(work: Path, *tests: str) -> str:
 
 
 def audit_copy(name: str, work: Path) -> str:
-    """部品の脆弱性の検査を弱め、tests/ci の結果を返す（C の決まりと観点の判定のテストは除く）。"""
+    """部品の脆弱性の検査を弱め、tests/ci の結果を返す。
+
+    C の決まり・観点の判定・元の文があるかのテストは、壊しただけで落ちるので除く。
+    """
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
     return error or run_tests(
-        work, "tests/ci", "--ignore=tests/ci/test_c_rules.py", "--ignore=tests/ci/test_judge.py"
+        work,
+        "tests/ci",
+        "--ignore=tests/ci/test_c_rules.py",
+        "--ignore=tests/ci/test_judge.py",
+        "--ignore=tests/ci/test_mutation_texts.py",
     )
 
 

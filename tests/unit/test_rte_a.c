@@ -7,7 +7,8 @@
 
 #define KEY_INPUT (0U) /* config/system.yaml の、io につなぐ口の順 */
 #define SPEED_INPUT (1U)
-#define UNLOCK_CMD (0U) /* 同じく、messages の順 */
+#define NO_SUCH_INPUT (200U) /* 設定にない番号 */
+#define UNLOCK_CMD (0U)      /* 同じく、messages の順 */
 #define VEHICLE_SPEED (5U)
 
 static uint32_t Transmits;
@@ -95,6 +96,8 @@ static void SWR015_undefined_key_operation_is_not_delivered(void)
     KeyRequest_t value = KEYREQUEST_NONE;
 
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(KEY_INPUT, 2U));
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(NO_SUCH_INPUT, KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(KEY_INPUT, KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_KeyReceiver_KeyInput(&value));

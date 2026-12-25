@@ -21,7 +21,11 @@ static void Close(void)
 {
     if (Socket >= 0)
     {
-        (void)close(Socket);
+        (void)close(Socket); /* 失敗しても、この番号はもう使わない */
+    }
+    else
+    {
+        /* もう閉じている */
     }
     Socket = -1;
 }
@@ -46,10 +50,22 @@ static Std_ReturnType Open(void)
         {
             result = E_OK;
         }
+        else
+        {
+            /* 口につなげない。下で閉じる */
+        }
+    }
+    else
+    {
+        /* 口を用意できない。下で閉じる */
     }
     if (result != E_OK)
     {
         Close();
+    }
+    else
+    {
+        /* 開けた */
     }
     return result;
 }
@@ -62,6 +78,10 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
     {
         (void)strcpy(Interface, interfaceName);
         result = Open();
+    }
+    else
+    {
+        /* 名前が長すぎる。切り詰めて、別の口を開かない */
     }
     return result;
 }
@@ -79,10 +99,18 @@ static void HandleReadError(int error)
         {
             Dem_Report("CAN_READ_FAILED", Interface);
         }
+        else
+        {
+            /* 記録ずみ */
+        }
         Failed = true;
         if (error == ENODEV)
         {
             Close();
+        }
+        else
+        {
+            /* 口は残っている。次の周期も、同じ口から読む */
         }
     }
 }
@@ -102,6 +130,14 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
         {
             result = E_OK;
         }
+        else
+        {
+            /* 送れない。記録は SecPdu がする */
+        }
+    }
+    else
+    {
+        /* 長すぎる。切り詰めて送らない */
     }
     return result;
 }

@@ -10,8 +10,7 @@
 /* それぞれの結果が、最後までに、これより少なければ、奥まで試せていない */
 #define ENOUGH (1000U)
 
-void Rust_Parse(const SecPdu_ParseEntry *table, uint8_t tableLength, uint32_t canId, const uint8_t *data,
-                uint8_t length, SecPdu_ParseResult *result);
+void Rust_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
 int LLVMFuzzerInitialize(int *argc, char ***argv);
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
@@ -63,6 +62,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             ((data[1] & 0x80U) != 0U) ? (data[1] & 0x7FU) : lengths[data[1] % sizeof(lengths)];
         const size_t given = size - 2U;
         uint8_t *const frame = calloc((length > 0U) ? length : 1U, 1U); /* 長さちょうど */
+        const SecPdu_ParseTable table = {.entries = Table, .length = 3U};
+        const SecPdu_Frame received = {.data = frame, .canId = canId, .length = length};
         SecPdu_ParseResult c = {0};
         SecPdu_ParseResult rust = {0};
 
@@ -71,8 +72,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             abort();
         }
         (void)memcpy(frame, &data[2], (given < length) ? given : length);
-        SecPdu_Parse(Table, 3U, canId, frame, length, &c);
-        Rust_Parse(Table, 3U, canId, frame, length, &rust);
+        SecPdu_Parse(&table, &received, &c);
+        Rust_Parse(&table, &received, &rust);
         free(frame);
         if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
         {

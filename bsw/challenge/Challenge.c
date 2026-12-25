@@ -29,7 +29,8 @@ static IssuedChallenge Issued[BSW_MAX_MESSAGES];
 static WaitingRequest Waiting[BSW_MAX_MESSAGES];
 
 /* 時計の値が 0 に戻っても、符号なしの引き算なので正しい経過になる。ただし、経過が時計の一周より
- * 短い間だけ。それより長く残る値は、Challenge_MainFunction が片付ける */
+ * 短い間だけ。それより長く残る値は、Challenge_MainFunction が片付ける。
+ * 例外は、問いが届いて保存を待つ間（docs/standard/06-safety-and-security.md の「残るリスク」） */
 static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick)
 {
     return (Os_GetTick() - startTick) < Bsw_Messages[commandIndex].timeoutTicks;
@@ -61,6 +62,14 @@ void Challenge_MainFunction(void)
                 Waiting[i].pending = false;
                 Dem_Report("CHALLENGE_TIMEOUT", Bsw_Messages[i].name);
             }
+            else
+            {
+                /* 時間内。まだ待つ */
+            }
+        }
+        else
+        {
+            /* 待っていない。または、問いは時間内に届いている */
         }
     }
 }
@@ -99,10 +108,10 @@ void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
 
     if (request->pending && request->arrived)
     {
-        /* 1回の操作に、答えは1回だけ。送信の失敗は SecPdu が記録する */
+        /* 1回の操作に、答えは1回だけ */
         request->pending = false;
         request->arrived = false;
-        (void)SecPdu_Send(commandIndex, request->payload, challenge);
+        (void)SecPdu_Send(commandIndex, request->payload, challenge); /* 失敗は SecPdu が記録する */
     }
     else
     {
@@ -155,6 +164,10 @@ bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
     if (valid)
     {
         (void)memcpy(challenge, issued->value, CHALLENGE_LENGTH);
+    }
+    else
+    {
+        /* 有効な問いがない。challenge には書かない */
     }
     return valid;
 }

@@ -35,6 +35,7 @@ def found(name: str, text: str) -> list[int]:
         ("a.mjs", "// 説明\nexport function f() {\n" + "  a = b; // 1\n" * 39 + "}\n", 4),
         ("a.md", "# 題\n`tools/ない.py`\n", 6),
         ("a.c", HEAD + "int a;\n(void)Send(a);\n", 11),
+        ("a.c", HEAD + "int a;\n(void)memcpy_s(a, b);\n", 11),
         ("a.py", '"""説明"""\ntry:\n    f()\nexcept OSError:\n    pass\n', 11),
         ("a.py", '"""説明"""\ndef f():  # ' + "noqa: C901\n    g()\n", 7),
         ("a.c", HEAD + "if (a > 12U)\n", 16),
@@ -54,6 +55,8 @@ def test_over_the_line_is_found(name: str, text: str, point: int) -> None:
         ("a.c", HEAD + "void f(void)\n{\n" + "    a = b; /* 1 */\n" * 38 + "}\n"),
         ("a.c", HEAD + "(void)Send(a); /* 送れなくても、次の周期でまた送る */\n"),
         ("a.c", HEAD + "/* 送れなくても、次の周期でまた送る */\n(void)Send(a);\n"),
+        # 失敗を返さない関数は、捨てる理由がなくてよい
+        ("a.c", HEAD + "int a;\n(void)memcpy(a, b, c);\n(void)memset(a, 0, c);\n"),
         ("a.c", HEAD + "#define LIMIT (12U)\nif (a > 0U)\n"),
         ("a.py", '"""説明"""\ntry:\n    f()\nexcept OSError:\n    pass  # なくてもよい\n'),
         ("a.md", "# 題\n[x](https://example.com) `tools/judge.py`\n"),
@@ -67,6 +70,14 @@ def test_same_ten_lines_in_two_files_are_found() -> None:
     text = HEAD + "".join(f"value{i} = other{i};\n" for i in range(10))
     assert {hit.point for hit in judge.repeats({"a.c": text, "b.c": text})} == {5}
     assert not judge.repeats({"a.c": text, "b.c": text.replace("value5", "value_five")})
+
+
+def test_empty_else_is_not_a_repeat() -> None:
+    """何もしない else は、必ず書く決まり。それだけで8行に届いた並びは、重なりに数えない。"""
+    text = HEAD + "a = b;\n}\nelse\n{\n/* 何もしない */\n}\nc = d;\n}\nelse\n{\n/* 何もしない */\n}\n"
+    assert not judge.repeats({"a.c": text, "b.c": text})
+    busy = text.replace("/* 何もしない */", "e = f;")
+    assert judge.repeats({"a.c": busy, "b.c": busy})
 
 
 def test_long_repeat_is_counted_once() -> None:
