@@ -20,9 +20,18 @@ void PARSE(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_Par
 #define SHORT_LENGTH (32U)
 #define LONG_LENGTH (48U)
 
-static const SecPdu_ParseEntry Table[] = {{.canId = 0x100U, .payloadLength = 8U, .isTx = false},
-                                          {.canId = 0x101U, .payloadLength = 8U, .isTx = true},
-                                          {.canId = 0x102U, .payloadLength = 24U, .isTx = false}};
+/* 表の並びの順。受ける・送る・受ける */
+#define SHORT_ID (0x100U)
+#define OWN_ID (0x101U)
+#define LONG_ID (0x102U)
+#define SHORT_INDEX (0U)
+#define LONG_INDEX (2U)
+#define COUNTER_LENGTH (8U)
+#define ANY_COUNTER (5U)
+
+static const SecPdu_ParseEntry Table[] = {{.canId = SHORT_ID, .payloadLength = 8U, .isTx = false},
+                                          {.canId = OWN_ID, .payloadLength = 8U, .isTx = true},
+                                          {.canId = LONG_ID, .payloadLength = 24U, .isTx = false}};
 
 /* 長さちょうどの置き場に入れて渡す。範囲の外を読めば、メモリーの検査（ASan）が止める */
 static SecPdu_ParseResult Parse(uint32_t canId, uint8_t length, uint64_t counter)
@@ -30,13 +39,14 @@ static SecPdu_ParseResult Parse(uint32_t canId, uint8_t length, uint64_t counter
     SecPdu_ParseResult result;
     uint8_t frame[255] = {0};
     uint8_t *const exact = malloc((length > 0U) ? length : 1U);
-    const SecPdu_ParseTable table = {.entries = Table, .length = 3U};
+    const SecPdu_ParseTable table = {.entries = Table, .length = sizeof(Table) / sizeof(Table[0])};
     const SecPdu_Frame given = {.data = exact, .canId = canId, .length = length};
 
     TEST_ASSERT_NOT_NULL(exact);
-    for (uint8_t i = 0U; i < 8U; i++)
+    for (uint8_t i = 0U; i < COUNTER_LENGTH; i++)
     {
-        frame[i] = (uint8_t)(counter >> (56U - (8U * i)));
+        /* 上の桁から並べる（02） */
+        frame[i] = (uint8_t)(counter >> (8U * (COUNTER_LENGTH - 1U - i)));
     }
     (void)memcpy(exact, frame, length);
     (void)memset(&result, 0xAA, sizeof(result)); /* 書き忘れた欄が、0 に見えないように */
@@ -66,27 +76,27 @@ static void only_exact_length_is_accepted(void)
 {
     for (uint32_t length = 0U; length <= UINT8_MAX; length++)
     {
-        Check(0x100U, (uint8_t)length, 5U,
-              (length == SHORT_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, 0U);
-        Check(0x102U, (uint8_t)length, 5U,
-              (length == LONG_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, 2U);
+        Check(SHORT_ID, (uint8_t)length, ANY_COUNTER,
+              (length == SHORT_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, SHORT_INDEX);
+        Check(LONG_ID, (uint8_t)length, ANY_COUNTER,
+              (length == LONG_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, LONG_INDEX);
     }
 }
 
 static void unknown_and_own_ids_are_ignored(void)
 {
     const uint32_t ids[] = {0U,
-                            0x0FFU,
-                            0x101U, /* 自分が送る側 */
-                            0x103U,
-                            0x100U | EXTENDED,
-                            0x100U | REMOTE,
-                            0x100U | ERROR_FRAME,
+                            SHORT_ID - 1U,
+                            OWN_ID, /* 自分が送る側 */
+                            LONG_ID + 1U,
+                            SHORT_ID | EXTENDED,
+                            SHORT_ID | REMOTE,
+                            SHORT_ID | ERROR_FRAME,
                             UINT32_MAX};
 
     for (size_t i = 0U; i < (sizeof(ids) / sizeof(ids[0])); i++)
     {
-        Check(ids[i], SHORT_LENGTH, 5U, SECPDU_PARSE_IGNORED, 0U);
+        Check(ids[i], SHORT_LENGTH, ANY_COUNTER, SECPDU_PARSE_IGNORED, 0U);
     }
 }
 
@@ -96,8 +106,8 @@ static void counter_is_big_endian(void)
 
     for (size_t i = 0U; i < (sizeof(counters) / sizeof(counters[0])); i++)
     {
-        Check(0x100U, SHORT_LENGTH, counters[i], SECPDU_PARSE_OK, 0U);
-        Check(0x102U, LONG_LENGTH, counters[i], SECPDU_PARSE_OK, 2U);
+        Check(SHORT_ID, SHORT_LENGTH, counters[i], SECPDU_PARSE_OK, SHORT_INDEX);
+        Check(LONG_ID, LONG_LENGTH, counters[i], SECPDU_PARSE_OK, LONG_INDEX);
     }
 }
 
