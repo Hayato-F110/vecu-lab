@@ -246,7 +246,7 @@ def lost_paths(name: str, text: str) -> Found:
 
 
 # 失敗を返さないか、返しても見なくてよい C の関数（CERT C の ERR33-C の例外 EX1）。捨てる理由は求めない
-NO_REASON = re.compile(r"\s*\(void\)(memcpy|memset|strcpy|printf)\(")
+NO_REASON = re.compile(r"\s*\(void\)(memcpy|memmove|memset|strcpy|strncat|printf)\(")
 
 
 def dropped_errors(name: str, text: str) -> Found:

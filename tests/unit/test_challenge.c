@@ -11,6 +11,9 @@
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
 #define LENGTH (8U)
+/* 送ったフレームの置き場の番号（CAN ID の下の桁） */
+#define START (START_ID - CMD_ID)
+#define CHALLENGE (CHALLENGE_ID - CMD_ID)
 #define FRAME_LENGTH (32U)
 #define TIMEOUT (20U) /* 200 ms */
 
@@ -182,12 +185,12 @@ static void Receive(uint32_t id, const uint8_t *frame)
 static void RequestChallenge(uint8_t *challenge)
 {
     uint8_t frame[FRAME_LENGTH];
-    const uint32_t before = SentCount[2];
+    const uint32_t before = SentCount[CHALLENGE];
 
     Craft(frame, START_ID, NextCounter++, Zero, NULL);
     Receive(START_ID, frame);
-    TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[2]);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Frame_Read(Sent[2], CHALLENGE_ID, Key, challenge, LENGTH));
+    TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[CHALLENGE]);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Frame_Read(Sent[CHALLENGE], CHALLENGE_ID, Key, challenge, LENGTH));
 }
 
 static void Command(const uint8_t *challenge)
@@ -242,10 +245,10 @@ static void Advance(uint32_t ticks)
 static void SWR020_press_start_challenge_command(void)
 {
     Press();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[1]);
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[START]);
     TEST_ASSERT_EQUAL_UINT32(0U, SentCount[0]); /* 問いが来るまで、解錠の要求は出さない */
     Receive(START_ID, Sent[1]);
-    Receive(CHALLENGE_ID, Sent[2]);
+    Receive(CHALLENGE_ID, Sent[CHALLENGE]);
     Receive(CMD_ID, Sent[0]);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
     TEST_ASSERT_EQUAL_UINT32(0U, Events);
@@ -278,7 +281,7 @@ static void StartThatCannotIssue(const char *event)
     Craft(frame, START_ID, NextCounter++, Zero, NULL);
     Receive(START_ID, frame);
     TEST_ASSERT_EQUAL_STRING(event, LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[2]);
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CHALLENGE]);
     RandomFails = false;
     TransmitResult = E_OK;
     Command(challenge); /* 前の問い */
@@ -313,7 +316,7 @@ static void SWR020_undefined_start_keeps_challenge(void)
         Receive(START_ID, frame);
         AssertRejected("PAYLOAD_INVALID");
     }
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[2]);
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CHALLENGE]);
     Command(challenge);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
 }
@@ -508,7 +511,7 @@ static void SWR023_second_press_restarts(void)
     Press();
     Advance(TIMEOUT - 5U);
     Press();
-    TEST_ASSERT_EQUAL_UINT32(2U, SentCount[1]);
+    TEST_ASSERT_EQUAL_UINT32(2U, SentCount[START]);
     Advance(TIMEOUT - 1U);
     TEST_ASSERT_EQUAL_UINT32(0U, Events);
     Answer();

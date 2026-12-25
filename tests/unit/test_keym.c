@@ -13,6 +13,7 @@
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
 #define UPDATE_ID (0x130U)
+#define STATUS_ID (0x132U)
 #define LENGTH (8U)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
@@ -62,8 +63,8 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
      .targetKeyId = UNLOCK_KEY,
      .statusIndex = STATUS},
     {.name = "STATUS",
-     .canId = 0x132U,
-     .dataId = 0x132U,
+     .canId = STATUS_ID,
+     .dataId = STATUS_ID,
      .keyId = UNLOCK_KEY,
      .payloadLength = KEYM_STATUS_LENGTH,
      .isTx = true,
@@ -364,8 +365,8 @@ static void SWR034_status_carries_counter_under_new_key(void)
     NextCounter = 0x0102030405060708U;
     Update();
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, ReadSent(0x132U, OldKey, payload));
-    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(0x132U, NewKey, payload));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, ReadSent(STATUS_ID, OldKey, payload));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(STATUS_ID, NewKey, payload));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, payload, LENGTH);
 }
 
@@ -378,7 +379,7 @@ static void SWR034_status_failure_does_not_undo(void)
     TransmitResult = E_OK;
     AssertUnlocksWith(NewKey);
     Update(); /* 同じ鍵でもう一度。道具が送り直した場合 */
-    TEST_ASSERT_EQUAL_HEX32(0x132U, SentId);
+    TEST_ASSERT_EQUAL_HEX32(STATUS_ID, SentId);
     AssertUnlocksWith(NewKey);
 }
 

@@ -33,6 +33,15 @@ const char *const Bsw_EcuName = "ecu_x";
 #define KEY (1U)
 #define KEY_FILE_LENGTH (32U)
 #define NO_STEP (99U)
+#define KEY_STEPS (8U)   /* 鍵の保存で OS を呼ぶ回数。最後は、フォルダを閉じる */
+#define RENAME_STEP (5U) /* そのうち、名前の置き換え。ここから新しい鍵になる */
+/* 2つの欄に入れておく値と、そのあとに書く値 */
+#define OLDER (5U)
+#define NEWER (9U)
+#define NEXT (10U)
+#define AFTER_NEXT (11U)
+#define SLOT_STEPS (4U) /* 欄を1つ書くときに OS を呼ぶ回数：開く・書く・確定する・閉じる */
+#define HALF_WRITE (5U) /* 書き込みの途中で終わらせる場合 */
 
 static char Folder[] = "/tmp/nvm_XXXXXX";
 static char KeyFolder[] = "/tmp/key_XXXXXX";
@@ -426,17 +435,16 @@ static int KeyAfterStop(void)
 
 static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 {
-    /* 8つの呼び出しのうち、5番目が名前の置き換え */
-    for (uint32_t step = 1U; step <= 8U; step++)
+    for (uint32_t step = 1U; step <= KEY_STEPS; step++)
     {
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         StopBefore = step;
         StopAfter = NO_STEP;
-        TEST_ASSERT_EQUAL_INT((step <= 5U) ? 0 : 1, KeyAfterStop());
+        TEST_ASSERT_EQUAL_INT((step <= RENAME_STEP) ? 0 : 1, KeyAfterStop());
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         StopBefore = NO_STEP;
         StopAfter = step;
-        TEST_ASSERT_EQUAL_INT((step < 5U) ? 0 : 1, KeyAfterStop());
+        TEST_ASSERT_EQUAL_INT((step < RENAME_STEP) ? 0 : 1, KeyAfterStop());
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     StopAfter = NO_STEP;
@@ -450,14 +458,14 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 static void SWR031_failure_at_every_step_is_reported(void)
 {
     /* 最後（フォルダを閉じる）の失敗だけは、書き込みに関係しない */
-    for (uint32_t step = 1U; step <= 7U; step++)
+    for (uint32_t step = 1U; step < KEY_STEPS; step++)
     {
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         FailAt = step;
         Arm();
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
         Armed = false;
-        TEST_ASSERT_EQUAL_INT((step <= 5U) ? 0 : 1, StoredKey());
+        TEST_ASSERT_EQUAL_INT((step <= RENAME_STEP) ? 0 : 1, StoredKey());
         TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
         TEST_ASSERT_EQUAL_INT(1, StoredKey());
     }
@@ -553,15 +561,15 @@ static void SWR013_reads_larger_valid_slot(void)
 {
     uint64_t value = 0U;
 
-    WriteSlots(5U, 9U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
-    WriteSlots(9U, 5U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    WriteSlots(NEWER, OLDER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     for (uint32_t bit = 0U; bit < (RECORD_LENGTH * BITS_PER_BYTE); bit++)
     {
-        WriteSlots(9U, 5U);
+        WriteSlots(NEWER, OLDER);
         FlipBit(0, bit);
-        TEST_ASSERT_EQUAL_UINT64(5U, Stored()); /* 壊れた欄は使わない */
+        TEST_ASSERT_EQUAL_UINT64(OLDER, Stored()); /* 壊れた欄は使わない */
         FlipBit(SLOT, bit);
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     }
@@ -590,22 +598,22 @@ static void SWR013_start_value_is_in_both_slots(void)
 /* 新しいほうの欄は残し、古いほうに上書きする */
 static void SWR013_overwrites_older_slot_in_order(void)
 {
-    WriteSlots(5U, 9U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     Arm();
-    NvM_RequestCounter(BLOCK, 10U, false);
+    NvM_RequestCounter(BLOCK, NEXT, false);
     Armed = false;
     TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
     TEST_ASSERT_EQUAL_STRING("open:ファイル pwrite:0 fsync:ファイル close:ファイル ", Calls);
-    NvM_RequestCounter(BLOCK, 11U, false);
-    TEST_ASSERT_EQUAL_UINT64(10U, SlotValue(0));
-    TEST_ASSERT_EQUAL_UINT64(11U, SlotValue(SLOT));
+    NvM_RequestCounter(BLOCK, AFTER_NEXT, false);
+    TEST_ASSERT_EQUAL_UINT64(NEXT, SlotValue(0));
+    TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, SlotValue(SLOT));
 }
 
 static void SWR014_both_slots_survive_one_broken_slot(void)
 {
-    WriteSlots(5U, 9U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     Arm();
     NvM_RequestCounter(BLOCK, 20U, true);
     Armed = false;
@@ -622,53 +630,53 @@ static void SWR013_failure_at_every_step_keeps_a_valid_slot(void)
 {
     for (uint32_t both = 0U; both < 2U; both++)
     {
-        for (uint32_t step = 1U; step <= ((both == 0U) ? 4U : 8U); step++)
+        for (uint32_t step = 1U; step <= ((both == 0U) ? SLOT_STEPS : (2U * SLOT_STEPS)); step++)
         {
-            WriteSlots(9U, 5U);
-            TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+            WriteSlots(NEWER, OLDER);
+            TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
             FailAt = step;
             Arm();
-            NvM_RequestCounter(BLOCK, 10U, both == 1U);
+            NvM_RequestCounter(BLOCK, NEXT, both == 1U);
             Armed = false;
             TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
-            if (step <= 4U)
+            if (step <= SLOT_STEPS)
             {
-                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+                TEST_ASSERT_EQUAL_UINT64(NEWER, SlotValue(0));
                 Arm(); /* 続けて失敗しても、確かな欄には書かない */
-                NvM_RequestCounter(BLOCK, 10U, both == 1U);
+                NvM_RequestCounter(BLOCK, NEXT, both == 1U);
                 Armed = false;
                 TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
-                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+                TEST_ASSERT_EQUAL_UINT64(NEWER, SlotValue(0));
             }
-            NvM_RequestCounter(BLOCK, 11U, both == 1U);
+            NvM_RequestCounter(BLOCK, AFTER_NEXT, both == 1U);
             TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
-            TEST_ASSERT_EQUAL_UINT64(11U, Stored());
+            TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, Stored());
         }
     }
 }
 
 static void SWR013_stop_at_every_step_leaves_old_or_new(void)
 {
-    for (uint32_t step = 1U; step <= 5U; step++) /* 5：書き込みの途中 */
+    for (uint32_t step = 1U; step <= HALF_WRITE; step++)
     {
         int status = -1;
         pid_t child;
 
-        WriteSlots(9U, 5U);
-        TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+        WriteSlots(NEWER, OLDER);
+        TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
         child = fork();
         TEST_ASSERT_TRUE(child >= 0);
         if (child == 0)
         {
-            StopAfter = (step <= 4U) ? step : NO_STEP;
-            HalfWrite = step == 5U;
+            StopAfter = (step <= SLOT_STEPS) ? step : NO_STEP;
+            HalfWrite = step == HALF_WRITE;
             Arm();
-            NvM_RequestCounter(BLOCK, 10U, false);
+            NvM_RequestCounter(BLOCK, NEXT, false);
             _exit(1);
         }
         TEST_ASSERT_TRUE(waitpid(child, &status, 0) == child);
         TEST_ASSERT_EQUAL_INT(0, status);
-        TEST_ASSERT_EQUAL_UINT64(((step == 1U) || (step == 5U)) ? 9U : 10U, Stored());
+        TEST_ASSERT_EQUAL_UINT64(((step == 1U) || (step == HALF_WRITE)) ? NEWER : NEXT, Stored());
     }
 }
 

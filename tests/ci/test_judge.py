@@ -36,6 +36,7 @@ def found(name: str, text: str) -> list[int]:
         ("a.md", "# 題\n`tools/ない.py`\n", 6),
         ("a.c", HEAD + "int a;\n(void)Send(a);\n", 11),
         ("a.c", HEAD + "int a;\n(void)memcpy_s(a, b);\n", 11),
+        ("a.c", HEAD + "int a;\n(void)strncat_s(a, b);\n", 11),
         ("a.py", '"""説明"""\ntry:\n    f()\nexcept OSError:\n    pass\n', 11),
         ("a.py", '"""説明"""\ndef f():  # ' + "noqa: C901\n    g()\n", 7),
         ("a.c", HEAD + "if (a > 12U)\n", 16),
@@ -57,6 +58,7 @@ def test_over_the_line_is_found(name: str, text: str, point: int) -> None:
         ("a.c", HEAD + "/* 送れなくても、次の周期でまた送る */\n(void)Send(a);\n"),
         # 失敗を返さない関数は、捨てる理由がなくてよい
         ("a.c", HEAD + "int a;\n(void)memcpy(a, b, c);\n(void)memset(a, 0, c);\n"),
+        ("a.c", HEAD + "int a;\n(void)memmove(a, b, c);\n(void)strncat(a, b, c);\n"),
         ("a.c", HEAD + "#define LIMIT (12U)\nif (a > 0U)\n"),
         ("a.py", '"""説明"""\ntry:\n    f()\nexcept OSError:\n    pass  # なくてもよい\n'),
         ("a.md", "# 題\n[x](https://example.com) `tools/judge.py`\n"),

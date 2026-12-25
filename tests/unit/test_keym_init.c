@@ -8,24 +8,28 @@
 #define KEYS (3U)
 #define MESSAGES (4U)
 #define NOT_REPORTED (0xEEU)
+/* 鍵の番号は、並びの番号と取り違えると分かるように、続きでない値にする。
+ * UNLOCK_KEY は2回使う。同じ鍵を2つのメッセージで使うのは誤りではない */
+#define UNLOCK_KEY (4U)
+#define UPDATE_KEY (7U)
+#define SPEED_KEY (9U)
+#define NO_KEY (200U) /* 設定にない番号 */
 
 #define MESSAGE(id, key)                                                                                     \
     {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = true}
 
-/* 鍵の番号は、並びの番号と取り違えると分かるように、続きでない値にする。
- * 番号 4 は2回使う。同じ鍵を2つのメッセージで使うのは誤りではない */
-static const uint8_t KeyIds[KEYS] = {4U, 7U, 9U};
+static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
-const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, 4U),
-                                                  MESSAGE(0x101U, 4U),
+const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, UNLOCK_KEY),
+                                                  MESSAGE(0x101U, UNLOCK_KEY),
                                                   {.name = "UPDATE",
                                                    .canId = 0x102U,
                                                    .dataId = 0x102U,
-                                                   .keyId = 7U,
+                                                   .keyId = UPDATE_KEY,
                                                    .role = BSW_ROLE_KEY_UPDATE,
-                                                   .targetKeyId = 4U},
-                                                  MESSAGE(0x103U, 9U)};
+                                                   .targetKeyId = UNLOCK_KEY},
+                                                  MESSAGE(0x103U, SPEED_KEY)};
 const uint8_t Bsw_MessageCount = MESSAGES;
 
 static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
@@ -161,15 +165,15 @@ static void SWR037_unknown_key_is_not_equal(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
     TEST_ASSERT_TRUE(Csm_AreKeysEqual(KeyIds[0], KeyIds[0]));
-    TEST_ASSERT_FALSE(Csm_AreKeysEqual(KeyIds[0], 200U));
-    TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, KeyIds[0]));
-    TEST_ASSERT_FALSE(Csm_AreKeysEqual(200U, 201U));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(KeyIds[0], NO_KEY));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(NO_KEY, KeyIds[0]));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(NO_KEY, NO_KEY + 1U));
 }
 
 /* 新しい鍵は、替える鍵のほかの、どの鍵とも違う値にする。保存を必ず失敗させ、鍵は替えずに見る */
 static void SWR030_new_key_differs_from_all_other_keys(void)
 {
-    uint8_t payload[KEYM_UPDATE_LENGTH] = {4U};
+    uint8_t payload[KEYM_UPDATE_LENGTH] = {UNLOCK_KEY};
     static const Std_ReturnType expected[KEYS] = {E_OK, E_NOT_OK, E_NOT_OK};
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Start());

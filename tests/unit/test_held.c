@@ -8,6 +8,9 @@
 #include "frame.h"
 #include "unity.h"
 
+#define COUNTER_LOW_AT (7U) /* フレームの中の、カウンターのいちばん下のバイト */
+#define OLD_FILL (0x11)     /* 始めの解錠用の鍵の、どのバイトも同じ値（0x10 + 鍵の番号） */
+#define NEW_FILL (0x77)     /* 更新で届く鍵の、どのバイトも同じ値 */
 #define UNLOCK_KEY (1U)
 #define UPDATE_KEY (2U)
 #define SPEED_KEY (3U)
@@ -300,7 +303,7 @@ static Frame CraftUpdate(void)
 {
     uint8_t payload[KEYM_UPDATE_LENGTH] = {UNLOCK_KEY};
 
-    (void)memset(&payload[8], 0x77, CSM_KEY_LENGTH);
+    (void)memset(&payload[8], NEW_FILL, CSM_KEY_LENGTH);
     return Craft(UPDATE, payload, NULL);
 }
 
@@ -638,7 +641,7 @@ static void SWR033_replaced_key_drops_held_frames(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("S", Delivered);
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD ", Events);
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
     AssertStillUnlocks();
 }
 
@@ -662,13 +665,13 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
         Complete(UPDATE, true);
         NextTick();
         TEST_ASSERT_EQUAL_STRING(reasons[i], Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
     ReceiveUpdate();
     Complete(UPDATE, true);
     NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
 }
 
 /* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
@@ -704,13 +707,13 @@ static void SWR036_update_waits_for_speed_delivered_before_it(void)
         BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
         NextTick();
         TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
     ReceiveUpdate();
     Complete(UPDATE, true);
     NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
 }
 
 /* 周期の初めに車速を渡したあと、同じ周期に届いた鍵の更新が、すぐ保存できても、次の周期まで渡さない */
@@ -726,11 +729,11 @@ static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void)
         Complete(UPDATE, true);
         SecPdu_MainFunction(); /* 同じ周期に次のフレームが届いたときも、保存できた分を見る */
         TEST_ASSERT_EQUAL_STRING("", Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
         BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
         NextTick();
         TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
 }
 
@@ -761,11 +764,11 @@ static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE FRESHNESS_FAILED:UPDATE KEY_UPDATE_DENIED_MOVING:UPDATE "
                              "FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE ",
                              Events);
-    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     ReceiveUpdate(); /* 新しい正規の更新は通る */
     Complete(UPDATE, true);
     NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
 }
 
 /* 捨てた番号の保存に失敗しても、動いている間は、流されたら断る */
@@ -786,11 +789,11 @@ static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE KEY_UPDATE_DENIED_MOVING:UPDATE NVM_WRITE_FAILED:UPDATE "
                              "FRESHNESS_FAILED:UPDATE ",
                              Events);
-    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     ReceiveUpdate();
     Complete(UPDATE, true);
     NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
 }
 
 /* ---- 送り手の予約 ---- */
@@ -851,12 +854,12 @@ static void SWR014_stops_at_end_of_reservation(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(A_CMD, One)); /* もう一度頼む */
     Complete(A_START, true);
     Press();
-    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[A_START][6]); /* 1025 = 0x0401 */
-    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][7]);
+    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[A_START][COUNTER_LOW_AT - 1U]); /* 1025 = 0x0401 */
+    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][COUNTER_LOW_AT]);
     Start();
     Press();
-    TEST_ASSERT_EQUAL_HEX8(0x08U, Sent[A_START][6]); /* 2049 = 0x0801 */
-    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][7]);
+    TEST_ASSERT_EQUAL_HEX8(0x08U, Sent[A_START][COUNTER_LOW_AT - 1U]); /* 2049 = 0x0801 */
+    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][COUNTER_LOW_AT]);
 }
 
 int main(void)
