@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "Bsw.h"
-#include "nvm_inline.h"
 #include "unity.h"
 
 #define TX (0U)

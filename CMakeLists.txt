@@ -1,3 +1,4 @@
+# 仮想 ECU（ecu_a・ecu_b）と、C のテストのビルド。C を生成してから作る。流し方は tools/check.sh
 cmake_minimum_required(VERSION 3.28)
 project(vecu_lab C)
 
@@ -183,6 +184,14 @@ foreach(name test_secpdu test_held test_held_66ms test_challenge test_keym test_
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE crypto)
+endforeach()
+# テストの代役（頼まれた保存を、その場で終える）。test_held は、保存が遅れる代役を自分で持つ
+foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
+  target_sources(${name} PRIVATE tests/unit/nvm_inline.c)
+endforeach()
+# テストの側の、フレームの組み立て
+foreach(name test_held test_held_66ms test_challenge test_keym)
+  target_sources(${name} PRIVATE tests/unit/frame.c)
 endforeach()
 target_compile_definitions(test_held_66ms PRIVATE TICK_MS=66U)
 # 乱数の失敗を試すため、テストの中の __wrap_Crypto_Random に差し替える

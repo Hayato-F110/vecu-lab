@@ -4,9 +4,12 @@
 #include <string.h>
 
 #include "Bsw.h"
-#include "nvm_inline.h"
+#include "frame.h"
 #include "unity.h"
 
+#define CMD_ID (0x120U)
+#define START_ID (0x121U)
+#define CHALLENGE_ID (0x122U)
 #define LENGTH (8U)
 #define FRAME_LENGTH (32U)
 #define TIMEOUT (20U) /* 200 ms */
@@ -39,16 +42,17 @@ enum
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    MESSAGE("A_CMD", 0x120U, true, BSW_ROLE_COMMAND, 0U),
-    MESSAGE("A_START", 0x121U, true, BSW_ROLE_START, 0U),
-    MESSAGE("A_CHALLENGE", 0x122U, false, BSW_ROLE_CHALLENGE, 0U),
-    MESSAGE("B_CMD", 0x120U, false, BSW_ROLE_COMMAND, 3U),
-    MESSAGE("B_START", 0x121U, false, BSW_ROLE_START, 3U),
-    MESSAGE("B_CHALLENGE", 0x122U, true, BSW_ROLE_CHALLENGE, 3U),
+    MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U),
+    MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U),
+    MESSAGE("A_CHALLENGE", CHALLENGE_ID, false, BSW_ROLE_CHALLENGE, 0U),
+    MESSAGE("B_CMD", CMD_ID, false, BSW_ROLE_COMMAND, 3U),
+    MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U),
+    MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U),
 };
 const uint8_t Bsw_MessageCount = MESSAGES;
 
 static const uint8_t Unlock[LENGTH] = {1U};
+static const uint8_t Key[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッセージも、同じ鍵を使う */
 static const uint8_t Zero[LENGTH] = {0U};
 
 static uint32_t Tick;
@@ -70,7 +74,7 @@ uint32_t Os_GetTick(void)
 
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
-    const uint32_t i = canId - 0x120U;
+    const uint32_t i = canId - CMD_ID;
 
     TEST_ASSERT_EQUAL_UINT8(FRAME_LENGTH, length);
     if (TransmitResult == E_OK)
@@ -120,7 +124,8 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
-    (void)memset(key, keyId, CSM_KEY_LENGTH);
+    (void)keyId;
+    (void)memcpy(key, Key, CSM_KEY_LENGTH);
     return E_OK;
 }
 
@@ -161,44 +166,10 @@ void tearDown(void)
 {
 }
 
-/* ---- 仕様の「形」の表から作る、フレームの組み立てと読み取り ---- */
-
-static void Nonce(uint32_t id, uint64_t counter, uint8_t *nonce)
-{
-    (void)memset(nonce, 0, CSM_NONCE_LENGTH);
-    nonce[0] = (uint8_t)(id >> 8U);
-    nonce[1] = (uint8_t)id;
-    for (uint32_t i = 0U; i < 8U; i++)
-    {
-        nonce[11U - i] = (uint8_t)(counter >> (8U * i));
-    }
-}
-
-static uint32_t Aad(uint32_t id, const uint8_t *challenge, uint8_t *aad)
-{
-    const uint8_t head[6] = {0U, 0U, (uint8_t)(id >> 8U), (uint8_t)id, (uint8_t)(id >> 8U), (uint8_t)id};
-
-    (void)memcpy(aad, head, sizeof(head));
-    if (challenge != NULL)
-    {
-        (void)memcpy(&aad[6], challenge, LENGTH);
-    }
-    return (challenge != NULL) ? 14U : 6U;
-}
-
 static void Craft(uint8_t *frame, uint32_t id, uint64_t counter, const uint8_t *payload,
                   const uint8_t *challenge)
 {
-    uint8_t nonce[CSM_NONCE_LENGTH];
-    uint8_t aad[14];
-    const uint32_t aadLength = Aad(id, challenge, aad);
-    const Csm_AeadInput in = {
-        .nonce = nonce, .aad = aad, .aadLength = aadLength, .input = payload, .inputLength = LENGTH};
-    const Csm_AeadOutput out = {.data = &frame[8], .tag = &frame[16]};
-
-    Nonce(id, counter, nonce);
-    (void)memcpy(frame, &nonce[4], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_AeadEncrypt(1U, &in, &out));
+    Frame_Make(frame, id, counter, Key, payload, LENGTH, challenge);
 }
 
 static void Receive(uint32_t id, const uint8_t *frame)
@@ -211,30 +182,20 @@ static void Receive(uint32_t id, const uint8_t *frame)
 static void RequestChallenge(uint8_t *challenge)
 {
     uint8_t frame[FRAME_LENGTH];
-    uint8_t nonce[CSM_NONCE_LENGTH];
-    uint8_t aad[14];
     const uint32_t before = SentCount[2];
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = Aad(0x122U, NULL, aad),
-                              .input = &Sent[2][8],
-                              .inputLength = LENGTH,
-                              .tag = &Sent[2][16]};
 
-    Craft(frame, 0x121U, NextCounter++, Zero, NULL);
-    Receive(0x121U, frame);
+    Craft(frame, START_ID, NextCounter++, Zero, NULL);
+    Receive(START_ID, frame);
     TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[2]);
-    Nonce(0x122U, 0U, nonce);
-    (void)memcpy(&nonce[4], Sent[2], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_AeadDecrypt(1U, &in, challenge));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Frame_Read(Sent[2], CHALLENGE_ID, Key, challenge, LENGTH));
 }
 
 static void Command(const uint8_t *challenge)
 {
     uint8_t frame[FRAME_LENGTH];
 
-    Craft(frame, 0x120U, NextCounter++, Unlock, challenge);
-    Receive(0x120U, frame);
+    Craft(frame, CMD_ID, NextCounter++, Unlock, challenge);
+    Receive(CMD_ID, frame);
 }
 
 static void AssertRejected(const char *event)
@@ -263,8 +224,8 @@ static void Answer(void)
     static const uint8_t value[LENGTH] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
     uint8_t frame[FRAME_LENGTH];
 
-    Craft(frame, 0x122U, NextCounter++, value, NULL);
-    Receive(0x122U, frame);
+    Craft(frame, CHALLENGE_ID, NextCounter++, value, NULL);
+    Receive(CHALLENGE_ID, frame);
 }
 
 static void Advance(uint32_t ticks)
@@ -283,9 +244,9 @@ static void SWR020_press_start_challenge_command(void)
     Press();
     TEST_ASSERT_EQUAL_UINT32(1U, SentCount[1]);
     TEST_ASSERT_EQUAL_UINT32(0U, SentCount[0]); /* 問いが来るまで、解錠の要求は出さない */
-    Receive(0x121U, Sent[1]);
-    Receive(0x122U, Sent[2]);
-    Receive(0x120U, Sent[0]);
+    Receive(START_ID, Sent[1]);
+    Receive(CHALLENGE_ID, Sent[2]);
+    Receive(CMD_ID, Sent[0]);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
     TEST_ASSERT_EQUAL_UINT32(0U, Events);
 }
@@ -314,8 +275,8 @@ static void StartThatCannotIssue(const char *event)
     RequestChallenge(challenge);
     RandomFails = (strcmp(event, "RANDOM_FAILED") == 0);
     TransmitResult = RandomFails ? E_OK : E_NOT_OK;
-    Craft(frame, 0x121U, NextCounter++, Zero, NULL);
-    Receive(0x121U, frame);
+    Craft(frame, START_ID, NextCounter++, Zero, NULL);
+    Receive(START_ID, frame);
     TEST_ASSERT_EQUAL_STRING(event, LastEvent);
     TEST_ASSERT_EQUAL_UINT32(1U, SentCount[2]);
     RandomFails = false;
@@ -348,8 +309,8 @@ static void SWR020_undefined_start_keeps_challenge(void)
         uint8_t payload[LENGTH] = {0U};
 
         payload[i] = 1U;
-        Craft(frame, 0x121U, NextCounter++, payload, NULL);
-        Receive(0x121U, frame);
+        Craft(frame, START_ID, NextCounter++, payload, NULL);
+        Receive(START_ID, frame);
         AssertRejected("PAYLOAD_INVALID");
     }
     TEST_ASSERT_EQUAL_UINT32(1U, SentCount[2]);
@@ -402,13 +363,13 @@ static void SWR021_expired_keeps_counter(void)
     uint8_t frame[FRAME_LENGTH];
 
     RequestChallenge(challenge);
-    Craft(frame, 0x120U, 100U, Unlock, challenge);
+    Craft(frame, CMD_ID, 100U, Unlock, challenge);
     Advance(TIMEOUT);
-    Receive(0x120U, frame);
+    Receive(CMD_ID, frame);
     AssertRejected("CHALLENGE_MISSING");
     RequestChallenge(challenge);
-    Craft(frame, 0x120U, 100U, Unlock, challenge); /* 同じカウンター */
-    Receive(0x120U, frame);
+    Craft(frame, CMD_ID, 100U, Unlock, challenge); /* 同じカウンター */
+    Receive(CMD_ID, frame);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
 }
 
@@ -460,13 +421,13 @@ static void SWR021_rejection_keeps_challenge(void)
     uint8_t frame[FRAME_LENGTH];
 
     RequestChallenge(challenge);
-    Craft(old, 0x120U, NextCounter++, Unlock, challenge);
-    Receive(0x120U, old);
+    Craft(old, CMD_ID, NextCounter++, Unlock, challenge);
+    Receive(CMD_ID, old);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
     Deliveries = 0U;
 
     RequestChallenge(challenge);
-    Receive(0x120U, old);
+    Receive(CMD_ID, old);
     AssertRejected("FRESHNESS_FAILED");
     (void)memcpy(other, challenge, sizeof(other));
     other[7] ^= 1U;
@@ -475,11 +436,11 @@ static void SWR021_rejection_keeps_challenge(void)
     Command(NULL);
     AssertRejected("AUTH_FAILED");
 
-    Craft(frame, 0x120U, 0x100U, Unlock, challenge);
+    Craft(frame, CMD_ID, 0x100U, Unlock, challenge);
     for (uint32_t bit = 0U; bit < (FRAME_LENGTH * 8U); bit++)
     {
         frame[bit / 8U] ^= (uint8_t)(1U << (bit % 8U));
-        Receive(0x120U, frame);
+        Receive(CMD_ID, frame);
         TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
         frame[bit / 8U] ^= (uint8_t)(1U << (bit % 8U));
     }
@@ -490,11 +451,11 @@ static void SWR021_rejection_keeps_challenge(void)
         (void)memcpy(data, frame, sizeof(frame));
         if (length != FRAME_LENGTH)
         {
-            SecPdu_RxIndication(0x120U, data, length);
+            SecPdu_RxIndication(CMD_ID, data, length);
             AssertRejected("LENGTH_INVALID");
         }
     }
-    Receive(0x120U, frame);
+    Receive(CMD_ID, frame);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
 }
 

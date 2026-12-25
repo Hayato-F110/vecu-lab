@@ -5,11 +5,16 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "frame.h"
 #include "unity.h"
 
 #define UNLOCK_KEY (1U)
 #define UPDATE_KEY (2U)
 #define SPEED_KEY (3U)
+#define CMD_ID (0x120U)
+#define START_ID (0x121U)
+#define CHALLENGE_ID (0x122U)
+#define UPDATE_ID (0x130U)
 #define LENGTH (8U)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
@@ -48,12 +53,12 @@ enum
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = TICK_MS;
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    MESSAGE("CMD", 0x120U, false, BSW_ROLE_COMMAND, B_CMD),
-    MESSAGE("START", 0x121U, false, BSW_ROLE_START, B_CMD),
-    MESSAGE("CHALLENGE", 0x122U, true, BSW_ROLE_CHALLENGE, B_CMD),
+    MESSAGE("CMD", CMD_ID, false, BSW_ROLE_COMMAND, B_CMD),
+    MESSAGE("START", START_ID, false, BSW_ROLE_START, B_CMD),
+    MESSAGE("CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, B_CMD),
     {.name = "UPDATE",
-     .canId = 0x130U,
-     .dataId = 0x130U,
+     .canId = UPDATE_ID,
+     .dataId = UPDATE_ID,
      .keyId = UPDATE_KEY,
      .payloadLength = KEYM_UPDATE_LENGTH,
      .role = BSW_ROLE_KEY_UPDATE,
@@ -247,33 +252,14 @@ typedef struct
     uint8_t length;
 } Frame;
 
-/* 仕様の「形」の表から作る */
 static Frame Craft(uint8_t index, const uint8_t *payload, const uint8_t *challenge)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[index];
-    const uint8_t high = (uint8_t)(message->canId >> 8U);
-    const uint8_t low = (uint8_t)message->canId;
-    uint8_t nonce[CSM_NONCE_LENGTH] = {high, low};
-    uint8_t aad[14] = {0U, 0U, high, low, high, low};
-    Frame frame = {.index = index, .length = (uint8_t)(24U + message->payloadLength)};
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = (challenge != NULL) ? 14U : 6U,
-                              .input = payload,
-                              .inputLength = message->payloadLength};
-    const Csm_AeadOutput out = {.data = &frame.data[8], .tag = &frame.data[8U + message->payloadLength]};
+    Frame frame = {.index = index, .length = (uint8_t)(SECPDU_OVERHEAD + message->payloadLength)};
 
-    for (uint32_t i = 0U; i < 8U; i++)
-    {
-        frame.data[7U - i] = (uint8_t)(NextCounter >> (8U * i));
-    }
+    Frame_Make(frame.data, message->canId, NextCounter, Keys[message->keyId], payload, message->payloadLength,
+               challenge);
     NextCounter++;
-    (void)memcpy(&nonce[4], frame.data, 8U);
-    if (challenge != NULL)
-    {
-        (void)memcpy(&aad[6], challenge, LENGTH);
-    }
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(Keys[message->keyId], &in, &out));
     return frame;
 }
 
@@ -292,22 +278,14 @@ static void ReceiveNew(uint8_t index, const uint8_t *payload, const uint8_t *cha
 /* 開始の合図を受けさせ、出てきた問いを読む */
 static void IssueChallenge(uint8_t *challenge)
 {
-    uint8_t nonce[CSM_NONCE_LENGTH] = {0x01U, 0x22U};
-    const uint8_t aad[6] = {0U, 0U, 0x01U, 0x22U, 0x01U, 0x22U};
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = 6U,
-                              .input = &Sent[B_CHALLENGE][8],
-                              .inputLength = LENGTH,
-                              .tag = &Sent[B_CHALLENGE][16]};
     const uint32_t before = SentCount[B_CHALLENGE];
 
     ReceiveNew(B_START, Zero, NULL);
     Complete(B_START, true);
     NextTick();
     TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[B_CHALLENGE]);
-    (void)memcpy(&nonce[4], Sent[B_CHALLENGE], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Decrypt(Keys[UNLOCK_KEY], &in, challenge));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Frame_Read(Sent[B_CHALLENGE], CHALLENGE_ID, Keys[UNLOCK_KEY], challenge, LENGTH));
 }
 
 static void ReceiveCommand(void)
