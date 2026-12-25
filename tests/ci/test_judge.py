@@ -162,3 +162,44 @@ def test_template_needs_its_own_introduction(text: str, expected: list[int]) -> 
 
 def test_introduction_of_generated_file_is_not_enough_for_template() -> None:
     assert found("a.c.j2", "/* 生成したファイル。手で直さない */\nint a;\n") == [1]
+
+
+def filled_in(line: str) -> str:
+    """見本の課題番号・日付・PR の番号を入れる。そのまま書くと、この見本が「残り」に数えられる。"""
+    return line.replace("@KEY", "ABC" + "-8").replace("@DAY", "2020-01" + "-31").replace("@PR", "PR" + " #7")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'test("止める（@KEY）", () => {});',
+        'describe("@DAY に見つけた形", () => {',
+        "test(`@KEY の形：${c}`, () => run(c));",
+        "// @PR で直した",
+        'run("a"); // @KEY のあと',
+    ],
+)
+def test_history_in_words_of_hook_tests_is_found(line: str) -> None:
+    assert list(judge.traces("tests/hooks/a.test.mjs", f"// 説明\n{filled_in(line)}\n"))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'test("番号のない題を止める", () => run("@KEY", "@DAY"));',
+        'assert.equal(blocks("@PR https://github.com/o/r/pull/42"), true);',
+        'const BRANCH = "feature/@KEY-x";',
+    ],
+)
+def test_values_given_to_hooks_are_not_history(line: str) -> None:
+    assert not list(judge.traces("tests/hooks/a.test.mjs", filled_in(line)))
+    # Hook の本体や、ほかの道具では、値も数える
+    assert list(judge.traces(".claude/hooks/a.mjs", filled_in(line)))
+
+
+def test_matlab_introduction_is_below_the_function_line() -> None:
+    """MATLAB の help は、function の行のすぐ下のコメントを出す。"""
+    assert judge.has_introduction("a.m", "function a(b)\n% 何をするか\nb = 1;\n")
+    assert judge.has_introduction("a.m", "% 何をするか\nb = 1;\n")
+    assert not judge.has_introduction("a.m", "function a(b)\nb = 1;\n% 何をするか\n")
+    assert not judge.has_introduction("a.c", "function a(b)\n% 何をするか\n")

@@ -1,4 +1,4 @@
-/* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる（DTE-20）。流し方は tools/fuzz.sh
+/* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる。流し方は tools/fuzz.sh
  */
 #include <inttypes.h>
 #include <stdio.h>

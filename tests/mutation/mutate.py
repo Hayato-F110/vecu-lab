@@ -515,7 +515,7 @@ MUTANTS: dict[str, Change] = {
         "        record[i] = key[i];\n",
         '        record[i] = key[i];\n        (void)printf("%02x%s", key[i], (i == 15U) ? "\\n" : "");\n',
     ),
-    # 走行中の解錠を断る（DTE-18）
+    # 走行中の解錠を断る
     "SWR-043 車速を見ずに解錠する": (
         SWC,
         "requested = IsUnlockAllowed(motion);",
@@ -630,7 +630,7 @@ MUTANTS: dict[str, Change] = {
         "                                  .inputLength = in.inputLength, .tag = in.tag},\n"
         "                              payload) != E_OK)))",
     ),
-    # DTE-36：カバレッジで見つけた、どのテストも通っていなかった守り
+    # カバレッジで見つけた、テストが通りにくい守り
     "SWR-013 メッセージの上限を見ない（SecPdu）": (
         SEC,
         "Bsw_MessageCount > BSW_MAX_MESSAGES",
@@ -704,7 +704,7 @@ MUTANTS: dict[str, Change] = {
     "解析（C） カウンターの並びを逆にする": (PARSE, "| data[i];", "| data[7U - i];"),
     "解析（C） 送る側の ID も受ける": (PARSE, "(!entry->isTx) && ", ""),
     "解析（C） ID を比べない": (PARSE, "(entry->canId == frame->canId)", "(frame->canId != 0U)"),
-    # 保存を待つ間も周期を止めない（DTE-47）
+    # 保存を待つ間も周期を止めない
     "SWR-024 保存の終わりを待たずに渡す": (
         SEC,
         "const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);",
@@ -959,7 +959,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),
     "M-15 車速の鍵と同じ値を受け入れる": ("ecu_a", "F-6", MUTANTS["SWR-030 更新専用の鍵とだけ比べる"]),
-    # 保存を待つ道（DTE-48）。DTE-47 で直した抜けを、1つずつ戻す
+    # 保存を待つ道。前に見つけた抜けを、1つずつ戻す
     "L-1a 車速を渡した周期に、鍵の更新も渡す": (
         "ecu_b",
         "F-8",

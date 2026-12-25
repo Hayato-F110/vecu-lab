@@ -1,4 +1,4 @@
-/* 受信フレームの解析のファジング（DTE-15。決まり F-1〜F-7 は docs/test-plans/DTE-15.md）。
+/* 受信フレームの解析のファジング（決まり F-1〜F-7 は docs/test-plans/DTE-15.md）。
  * 入力のバイト列を「操作」の列に読みかえ、本物の CanIf → SecPdu → Challenge・KeyM → Csm → Crypto に入れる。
  * 1操作ごとに、小さな模型（仕様から書いた、正しければこうなるはず）と照らし合わせ、違えば番号を出して止まる。
  * CAN・不揮発メモリー・乱数・時計は偽物。設定（Bsw_Cfg.c）と RTE は、ECU ごとに生成した本物を使う。
@@ -272,7 +272,7 @@ static Sight Sights[] = {
     {"COMMAND_SENT", true, false, 0U},
     {"SPEED_SENT", true, false, 0U},
     {"BOTH_WAITING", true, false, 0U},
-    /* 保存を待つ道（DTE-48） */
+    /* 保存を待つ道 */
     {"NVM_BUSY", true, true, 0U},
     {"NVM_LATE", true, true, 0U},
     {"KEY_REPLACED", true, true, 0U},

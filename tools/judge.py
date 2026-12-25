@@ -101,6 +101,9 @@ KEPT = re.compile(
     r"|docs/(?:test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md",
     re.ASCII,
 )
+# Hook のテストの中の、言葉の部分：コメントと、テストの名前。ほかは Hook に渡す値で、課題番号や日付が要る
+HOOK_TESTS = "tests/hooks/"
+HOOK_WORDS = re.compile(r"""^\s*/?\*.*|(?:^|\s)//.*|\b(?:test|describe)\((["'`]).*?\1""")
 # 期限と出典は、日付がないと意味がない
 DATED = re.compile(r"期限|出典|expires")
 OWN_PATH = re.compile(rf"`((?:{'|'.join(map(re.escape, sorted(FOLDERS)))})/[^`\s*<…]+\.\w+)`")
@@ -154,10 +157,13 @@ Found = Iterator[tuple[int, str]]
 
 
 def has_introduction(name: str, text: str) -> bool:
-    """はじめの行（#! を除く）が、説明のコメントか。JSON は title か description を見る。"""
+    """はじめの行（#! と MATLAB の function を除く）が、説明か。JSON は title か description を見る。"""
     if name.endswith(".json"):
         return bool(re.match(r'\s*\{\s*("\$\w+":\s*"[^"]*",\s*)*"(title|description)":\s*"[^"]+"', text))
     body = re.sub(r"\A#!.*\n", "", text).lstrip()
+    if name.endswith(".m"):
+        # MATLAB の help は、function の行のすぐ下のコメントを出す
+        body = re.sub(r"\Afunction\b.*\n", "", body)
     if name.endswith(".j2"):
         # ひな形の先頭の C のコメントは、生成したファイルの説明。ひな形の説明は {# #} に書く
         return bool(re.match(r"\{#\s*\S", body))
@@ -171,7 +177,10 @@ def no_introduction(name: str, text: str) -> Found:
 
 def traces(name: str, text: str) -> Found:
     for number, line in enumerate(text.splitlines(), 1):
-        rest = KEPT.sub("", line)
+        words = line
+        if name.startswith(HOOK_TESTS):
+            words = " ".join(part[0] for part in HOOK_WORDS.finditer(line))
+        rest = KEPT.sub("", words)
         if DATED.search(line):
             rest = DATE.sub("", rest)
         if TRACE.search(rest):
