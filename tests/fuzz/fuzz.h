@@ -18,9 +18,16 @@
 #define FAKE_SOCKET (1000)
 #define COUNTER_RESERVE (1024U)
 #define INTERFACE "fuzz0"
-#define MOVING_SPEED (5U)  /* km/h。これ以上は走行中（SWR-043） */
-#define HOLD_CYCLES (20U)  /* 200 ms。これ以上待った分は渡さない（SWR-024） */
-#define SPEED_CYCLES (50U) /* 500 ms。渡した車速を使ってよい時間（SWR-042） */
+/* フレームの形（docs/standard/02-requirements.md）：[カウンター][暗号文][認証タグ]。ECU の定数は使わない */
+#define COUNTER_BYTES (8U)
+#define TAG_BYTES (16U)
+/* 鍵の更新の中身：[替える鍵の番号 1][0 が7つ][新しい鍵 16] */
+#define UPDATE_ZEROS_AT (1U)
+#define UPDATE_ZEROS (7U)
+#define UPDATE_KEY_AT (8U)
+#define DIGEST_START (0xCBF29CE484222325U) /* 要約（ハッシュ）の始めの値。方式は FNV-1a の 64 ビット */
+#define HOLD_CYCLES (20U)                  /* 200 ms。これ以上待った分は渡さない（SWR-024） */
+#define SPEED_CYCLES (50U)                 /* 500 ms。渡した車速を使ってよい時間（SWR-042） */
 
 typedef enum
 {
@@ -234,7 +241,8 @@ extern uint64_t Fuzz_InputCount;
 extern uint64_t Fuzz_FrameCount;
 extern uint64_t Fuzz_Digest;
 extern uint64_t Fuzz_InputDigest;
-extern const char *Fuzz_OnlyRule; /* 1つの決まりだけを見る（mutate.py が使う） */
+uint64_t Fuzz_Mix(uint64_t digest, uint64_t value); /* 要約に、値を1つ混ぜる */
+extern const char *Fuzz_OnlyRule;                   /* 1つの決まりだけを見る（mutate.py が使う） */
 extern bool Fuzz_Trace;
 extern bool Fuzz_Abandoned;
 extern FactList Fuzz_Speeds;

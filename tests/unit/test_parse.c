@@ -45,7 +45,7 @@ static SecPdu_ParseResult Parse(uint32_t canId, uint8_t length, uint64_t counter
     TEST_ASSERT_NOT_NULL(exact);
     for (uint8_t i = 0U; i < COUNTER_LENGTH; i++)
     {
-        /* 上の桁から並べる（02） */
+        /* 上の桁から並べる（docs/standard/02-requirements.md） */
         frame[i] = (uint8_t)(counter >> (8U * (COUNTER_LENGTH - 1U - i)));
     }
     (void)memcpy(exact, frame, length);

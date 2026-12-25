@@ -12,6 +12,7 @@ HEAD = "/* 説明 */\n"
 COMBINATIONS = 58
 # 見本の番号。このファイル自身が「番号が残っている」と数えられないよう、分けて書く
 TRACE = "ABC" + "-12"
+DAY = "11" + "/13"
 LINES = "".join(f"a{i} = b{i} + c{i};\n" for i in range(60))
 
 
@@ -27,6 +28,7 @@ def found(name: str, text: str) -> list[int]:
         ("a.py", "import os\n", 1),
         ("a.m", "x = 1;\n", 1),
         ("a.c", HEAD + f"/* {TRACE}で直した */\n", 2),
+        ("a.c", HEAD + f"/* {DAY}に直した */\n", 2),
         ("a.c", HEAD + LINES, 3),
         ("Rte.c.j2", "{# 何を作るひな形か #}\n" + "{% if a %}\n" * 41, 3),
         ("a.c", HEAD + "/* 1 */ a = b;\n" * 500, 4),
@@ -52,6 +54,8 @@ def test_over_the_line_is_found(name: str, text: str, point: int) -> None:
     ("name", "text"),
     [
         ("a.c", HEAD + "/* SWR-012 再送を断る */\n"),
+        # 分数と割合は、日付とみなさない
+        ("a.c", HEAD + "/* 1/2 と 2/2 に分ける。分岐 38/38、条件 0/12 */\n"),
         ("a.c", HEAD + "\n".join([*LINES.splitlines()[:39], "/* 次 */", *LINES.splitlines()[:39]])),
         ("a.c", HEAD + "void f(void)\n{\n" + "    a = b; /* 1 */\n" * 38 + "}\n"),
         ("a.c", HEAD + "(void)Send(a); /* 送れなくても、次の周期でまた送る */\n"),

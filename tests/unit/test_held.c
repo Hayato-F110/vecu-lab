@@ -5,20 +5,21 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "exchange.h"
 #include "frame.h"
 #include "unity.h"
 
 #define COUNTER_LOW_AT (7U) /* フレームの中の、カウンターのいちばん下のバイト */
 #define OLD_FILL (0x11)     /* 始めの解錠用の鍵の、どのバイトも同じ値（0x10 + 鍵の番号） */
 #define NEW_FILL (0x77)     /* 更新で届く鍵の、どのバイトも同じ値 */
-#define UNLOCK_KEY (1U)
+#define UNLOCK_KEY (EXCHANGE_KEY)
 #define UPDATE_KEY (2U)
 #define SPEED_KEY (3U)
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
 #define UPDATE_ID (0x130U)
-#define LENGTH (8U)
+#define LENGTH (EXCHANGE_LENGTH)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
 #define LIMIT (20U) /* 200 ms */
@@ -40,18 +41,7 @@ enum
     MESSAGES
 };
 
-#define MESSAGE(text, id, tx, part, first)                                                                   \
-    {.name = (text),                                                                                         \
-     .canId = (id),                                                                                          \
-     .dataId = (id),                                                                                         \
-     .keyId = UNLOCK_KEY,                                                                                    \
-     .payloadLength = LENGTH,                                                                                \
-     .isTx = (tx),                                                                                           \
-     .role = (part),                                                                                         \
-     .commandIndex = (first),                                                                                \
-     .startIndex = (first) + 1U,                                                                             \
-     .challengeIndex = (first) + 2U,                                                                         \
-     .timeoutTicks = LIMIT}
+#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, LIMIT)
 
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = TICK_MS;
@@ -303,7 +293,7 @@ static Frame CraftUpdate(void)
 {
     uint8_t payload[KEYM_UPDATE_LENGTH] = {UNLOCK_KEY};
 
-    (void)memset(&payload[8], NEW_FILL, CSM_KEY_LENGTH);
+    (void)memset(&payload[KEYM_KEY_AT], NEW_FILL, CSM_KEY_LENGTH);
     return Craft(UPDATE, payload, NULL);
 }
 
@@ -418,7 +408,7 @@ static void SWR024_frames_while_saving(void)
     AssertStillUnlocks();
 }
 
-/* 設定で許すいちばん長い周期（100 ms）でも、次の周期で保存できたフレームは渡す */
+/* 設定で許すいちばん長い周期でも、次の周期で保存できたフレームは渡す */
 static void SWR024_saved_by_next_tick_is_delivered(void)
 {
     ReceiveNew(SPEED, One, NULL);

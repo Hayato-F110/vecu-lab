@@ -1,7 +1,7 @@
 // gh pr merge のとき、PR の最後のコミットが、PR の説明の「実施したテスト」の表のコミットと違えば止める。
 // 実行：node --test tests/hooks/
-// 防ぐこと：実装のコミットを push せず、設計案の文書だけの PR（59bcfd1）をマージする事故が起きた。
-// 説明の表には 2d985d6 と書いてあったが、マージの前に PR の最後のコミットと比べていなかった。
+// 防ぐこと：実装のコミットを push せず、設計案の文書だけの PR をマージする事故が起きた。
+// 説明の表には実装のコミットが書いてあったが、マージの前に PR の最後のコミットと比べていなかった。
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -35,7 +35,7 @@ ${commits.map((c) => `| ${c} | \`backend\` abc1234 | \`uv run pytest\` | Windows
 const HEAD = "2d985d6f0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 
 describe("guard-merge-head", () => {
-  test("gh pr merge のコマンドだけを対象にする（D1）", () => {
+  test("gh pr merge のコマンドだけを対象にする", () => {
     assert.equal(isPrMerge("gh pr merge 121 --merge"), true);
     assert.equal(isPrMerge("cd x && gh pr merge --squash"), true);
     assert.equal(isPrMerge("GH_PROMPT_DISABLED=1 gh pr merge 5"), true);
@@ -56,7 +56,7 @@ describe("guard-merge-head", () => {
     assert.equal(mergeTarget("gh pr merge -t x 8 --merge"), "8");
   });
 
-  test("説明の「実施したテスト」の表の1列目のコミットだけを読む（D2）", () => {
+  test("説明の「実施したテスト」の表の1列目のコミットだけを読む", () => {
     assert.deepEqual(testedCommits(body(["2d985d6", "`c85bbcc`"])), ["2d985d6", "c85bbcc"]);
     // 別の見出し（NG から OK まで）の表のコミットは読まない
     assert.equal(testedCommits(body(["2d985d6"])).includes("9999999"), false);
@@ -84,11 +84,11 @@ describe("guard-merge-head", () => {
     assert.equal(mergeDecision({ head: HEAD, body: body([HEAD]) }).block, false);
   });
 
-  test("表がない PR は通す（D3。完了条件）", () => {
+  test("表がない PR は通す", () => {
     assert.equal(mergeDecision({ head: HEAD, body: "## 何を変えるか\n\n文書だけ" }).block, false);
   });
 
-  test("PR の情報を読めなければ止める（D4）", () => {
+  test("PR の情報を読めなければ止める", () => {
     const failing = () => {
       throw new Error("gh: network down");
     };

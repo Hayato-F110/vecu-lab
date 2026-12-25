@@ -91,7 +91,7 @@ describe("protect-secrets", () => {
   });
   // パイプで渡す、前置きのコマンド、find -exec、隣の作業場所
   test("パイプ・前置き・find -exec・infra を含むフォルダで写すコマンドも止める", () => {
-    const sibling = mkdtempSync(path.join(os.tmpdir(), "sc3-72-"));
+    const sibling = mkdtempSync(path.join(os.tmpdir(), "hook-secrets-"));
     mkdirSync(path.join(sibling, "infra", "classic"), { recursive: true });
     try {
       for (const c of [

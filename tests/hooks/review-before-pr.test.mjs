@@ -474,7 +474,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       assert.equal(run("origin/main...feature/DTE-98-y"), true);
     });
     test("B18 前の会話で作業場所で ...HEAD と呼んだレビューと直しの証拠の表があれば通す", () => {
-      // 記録のブランチ名（gitBranch）は呼んだ場所とずれることがある（12/10 に分かった）ので、main にしておく
+      // 記録のブランチ名（gitBranch）は呼んだ場所とずれることがあるので、main にしておく
       const past = reviewArgs(WT, "high origin/main...HEAD", "p").map((e) => ({ ...e, gitBranch: "main", timestamp: "2026-11-22T12:00:00Z" }));
       const fix = { ...bash(WT, 'git commit -m "fix"', "f"), timestamp: "2026-11-22T13:00:00Z" };
       const run = (pastList, extra = {}) =>
@@ -520,7 +520,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
       );
     });
     // 前の会話で ...HEAD と呼び、そのあと同じ場所で古いコミットを取り出し、直して、表つきで PR を出す。
-    // 12/8 は、取り出し・直し・PR が同じ会話（今の会話＝entries）にあった（記録 adcbe560 で確かめた）。where で置き場所を変える
+    // 取り出し・直し・PR が同じ会話（今の会話＝entries）にある場合。where で置き場所を変える
     const at = (t) => (e) => ({ ...e, timestamp: t });
     const detachRun = (args, { where = "current", ...extra } = {}) => {
       const detach = at("2026-11-22T12:30:00Z")(bash(WT, "git checkout -q --detach 866ba2a && git log --oneline -1", "d"));
@@ -546,7 +546,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
         assert.equal(detachRun(`high origin/main...${X}`, { where }), false, where);
       }
     });
-    test("B22 取り出したまま --head なしで PR を出す（PR のブランチが分からない）と、ブランチ名つきのレビューでも通さない（B8 の決まりを 12/8 の形で確かめる）", () => {
+    test("B22 取り出したまま --head なしで PR を出す（PR のブランチが分からない）と、ブランチ名つきのレビューでも通さない（B8 の決まりを、取り出し・直し・PR が同じ会話にある形で確かめる）", () => {
       assert.equal(detachRun("high origin/main...HEAD", { branch: null }), true);
       assert.equal(detachRun(`high origin/main...${X}`, { branch: null }), true);
     });

@@ -10,12 +10,22 @@ import itertools
 import secrets
 
 import pytest
-from conftest import START_PAYLOAD, Bench, Ecu, press_and_unlock, protect, share_speed, unprotect
+from conftest import (
+    CAN_FD_LENGTHS,
+    LOCKED,
+    START_PAYLOAD,
+    UNLOCKED,
+    Bench,
+    Ecu,
+    next_period,
+    press_and_unlock,
+    protect,
+    share_speed,
+    unprotect,
+)
 
-LOCKED, UNLOCKED = 0, 1
 MOVING, SPEED_UNKNOWN = 1, 2
 UNKNOWN_SPEED = 254
-CAN_FD_LENGTHS = [0, 8, 24, 48, 64]
 COUNTERS = itertools.count(1)  # 試験が送る UnlockCmd のカウンター
 
 BAD_NAMES = [
@@ -26,11 +36,6 @@ BAD_NAMES = [
     "大きなカウンター",
     *(f"長さ {n}" for n in CAN_FD_LENGTHS),
 ]
-
-
-@pytest.fixture
-def key(bench: Bench) -> Ecu:
-    return bench.start("ecu_a")
 
 
 def bad_frame(bench: Bench, name: str, message: str, payload: bytes, extra: bytes = b"") -> tuple[bytes, str]:
@@ -469,10 +474,6 @@ def test_held_speed_start_gives_no_speed(bench: Bench, door: Ecu) -> None:
 
 
 # ---- 問い（SpeedChallenge）への攻撃：ecu_a は答えない ----
-
-
-def next_period(ecu_a: Ecu) -> None:
-    ecu_a.tick(20 - ecu_a.now % 20)
 
 
 def assert_answers(bench: Bench, key: Ecu, counter: int, kmh: int) -> None:

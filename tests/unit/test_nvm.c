@@ -1,4 +1,4 @@
-/* 不揮発メモリーの模擬の単体テスト（SWR-013・SWR-014・SWR-031・SWR-032）。
+/* 不揮発メモリーの模擬の単体テスト（SWR-013・SWR-014・SWR-024・SWR-031・SWR-032）。
  * ファイルを書く関数を差し替え（リンカーの --wrap）、呼ぶ順番と対象を見る・途中で止める・失敗させる */
 #include <errno.h>
 #include <fcntl.h>
@@ -583,7 +583,7 @@ static void SWR013_wrong_file_length_is_an_error(void)
     for (uint32_t i = 0U; i < (sizeof(lengths) / sizeof(lengths[0])); i++)
     {
         WriteSlots(3U, 4U);
-        TEST_ASSERT_EQUAL_INT(0, truncate(CounterPath(), lengths[i])); /* 16：前の版の形 */
+        TEST_ASSERT_EQUAL_INT(0, truncate(CounterPath(), lengths[i])); /* 16：欄が1つだけの長さ */
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     }
 }

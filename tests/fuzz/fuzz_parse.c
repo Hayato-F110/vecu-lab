@@ -1,16 +1,14 @@
-/* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる。流し方は tools/fuzz.sh
- */
+/* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる。流し方は tools/fuzz.sh */
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "SecPdu_Parse.h"
+#include "rust_parse.h"
 
 /* それぞれの結果が、最後までに、これより少なければ、奥まで試せていない */
 #define ENOUGH (1000U)
 
-void Rust_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
 int LLVMFuzzerInitialize(int *argc, char ***argv);
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
@@ -75,7 +73,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         SecPdu_Parse(&table, &received, &c);
         Rust_Parse(&table, &received, &rust);
         free(frame);
-        if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
+        if (!RustParse_IsSame(&c, &rust))
         {
             (void)printf(
                 "VIOLATION C-RUST ID=%" PRIx32 " 長さ=%u C=%u/%u/%" PRIu64 " Rust=%u/%u/%" PRIu64 "\n", canId,

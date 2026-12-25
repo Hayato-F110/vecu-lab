@@ -15,7 +15,7 @@
 ## 足し方
 
 1. 止まると、`build/fuzz/` に `ecu_a-crash-…` のようなファイルが残る。CI ではファイルが残らないので、ログの `Base64:` の文字を使う
-2. 流し直して、同じ番号（F-1〜F-8。意味は [テストの一覧](../../../docs/test-plans/DTE-15.md)）で止まることを確かめる
+2. 流し直して、同じ番号（F-1〜F-8。意味は [テストの一覧](../../../docs/test-plans/DTE-15.md)）で止まることを確かめる。ほかに、`C-RUST`（C と Rust の解析の結果が違う）と `R-1`（同じ入力を2回流すと、結果が違う）でも止まる
 
    ```sh
    docker compose run --rm dev sh tools/fuzz.sh replay ecu_b build/fuzz/ecu_b-crash-…

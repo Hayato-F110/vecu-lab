@@ -6,7 +6,7 @@
 #   止まった入力を流し直す      ：docker compose run --rm dev sh tools/fuzz.sh replay ecu_b ファイル…
 #   Base64 の文字から流し直す   ：docker compose run --rm dev sh tools/fuzz.sh base64 ecu_b 文字
 # 環境変数で変えられるもの：FUZZ_SEED（種）・FUZZ_RUNS（短い版の件数）・FUZZ_SECONDS（長い版の秒数）・
-#   FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
+#   FUZZ_PARSE_RUNS（C と Rust の比較の件数）・FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
 set -u
 cd "$(dirname "$0")/.." || exit 1
 export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1

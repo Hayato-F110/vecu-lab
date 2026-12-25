@@ -65,7 +65,7 @@ describe("guard-jira-fields", () => {
     for (const entry of [
       { id: "customfield_10020", value: 15 },
       { name: "Sprint", value: 15 },
-      { name: "スプリント", value: "DTE Sprint 6" },
+      { name: "スプリント", value: `${JIRA_KEY} Sprint 6` },
     ])
       assert.equal(findSprintAssignment({ ...base, fields: [...list, entry] }).length, 1, JSON.stringify(entry));
     // 空のスプリントの欄は「指定しない」
@@ -104,7 +104,7 @@ describe("guard-jira-fields", () => {
       assert.equal(
         findSprintMove("mcp__x__executeWrite", {
           name: "createJiraIssue",
-          inputs: { projectKey: "DTE", fields: [...list, entry] },
+          inputs: { projectKey: JIRA_KEY, fields: [...list, entry] },
         }).length,
         1,
         JSON.stringify(entry),
@@ -113,7 +113,7 @@ describe("guard-jira-fields", () => {
     assert.equal(
       findSprintMove("mcp__x__executeWrite", {
         name: "createJiraIssue",
-        inputs: { projectKey: "DTE", fields: [...list, { name: "Sprint", value: null }] },
+        inputs: { projectKey: JIRA_KEY, fields: [...list, { name: "Sprint", value: null }] },
       }).length,
       0,
     );

@@ -4,9 +4,11 @@ import time
 
 import pytest
 from conftest import (
+    LOCKED,
     START_PAYLOAD,
     SYSTEM,
     UNLOCK_PAYLOAD,
+    UNLOCKED,
     Bench,
     Ecu,
     press_and_unlock,
@@ -14,8 +16,6 @@ from conftest import (
     unprotect,
 )
 from cryptography.exceptions import InvalidTag
-
-LOCKED, UNLOCKED = 0, 1
 
 
 def press_key(ecu_a: Ecu) -> None:

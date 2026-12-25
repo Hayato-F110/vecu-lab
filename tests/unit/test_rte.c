@@ -3,9 +3,9 @@
 #include "Rte.h"
 #include "unity.h"
 
-#define UNLOCK_CMD (0U) /* config/system.yaml の messages の順 */
+#define UNLOCK_CMD (0U) /* この ECU が送受信するものだけの、config/system.yaml の messages の順 */
 #define VEHICLE_SPEED (5U)
-#define UNLOCK_DENIED (0U) /* 同じく、io につなぐ口の順 */
+#define UNLOCK_DENIED (0U) /* 同じ設定の、io につなぐ口の順 */
 #define DOOR_STATE (1U)
 #define LOCK_COMMAND (2U)
 #define DOOR_FAULT (3U)

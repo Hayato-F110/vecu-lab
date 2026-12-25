@@ -42,14 +42,14 @@ jobs:
       - name: Python の部品
         run: uv audit --locked
 
-  native: # git から取る wolfSSL・Unity。除外の一覧（tools/audit_ignore.toml）にないものが1件でもあれば赤
+  native: # git から取る wolfSSL・Unity・FreeRTOS と、uv。除外の一覧（tools/audit_ignore.toml）にないものが1件でもあれば赤
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: wolfSSL と Unity
+      - name: wolfSSL・Unity・FreeRTOS・uv
         run: python3 tools/audit_native.py
 
   image: # 開発用のイメージの中の部品（apt で入れた道具など）。直した版がある HIGH 以上があれば赤

@@ -5,6 +5,7 @@
 #include <sys/socket.h>
 
 #include "fuzz.h"
+#include "rust_parse.h"
 
 int Fuzz_Socket(int domain, int type, int protocol);
 int Fuzz_Setsockopt(int fd, int level, int name, const void *value, socklen_t length);
@@ -15,7 +16,6 @@ ssize_t Fuzz_Read(int fd, void *buffer, size_t size);
 ssize_t Fuzz_Write(int fd, const void *buffer, size_t size);
 
 /* 同じ解析を Rust で書いたもの（tests/rust/parse.rs）。ECU には入れず、結果だけを比べる */
-void Rust_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
 
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
@@ -341,7 +341,7 @@ static void CompareParsers(const struct canfd_frame *frame)
     SecPdu_Parse(&table, &received, &c);
     Rust_Parse(&table, &received, &rust);
     free(exact);
-    if ((c.status != rust.status) || (c.messageIndex != rust.messageIndex) || (c.counter != rust.counter))
+    if (!RustParse_IsSame(&c, &rust))
     {
         Fuzz_Violation("C-RUST", "C と Rust の解析の結果が違う");
     }

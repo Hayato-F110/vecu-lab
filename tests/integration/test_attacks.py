@@ -6,9 +6,7 @@
 import secrets
 
 import pytest
-from conftest import UNLOCK_CMD, UNLOCK_PAYLOAD, Bench, Ecu, protect
-
-LOCKED, UNLOCKED = 0, 1
+from conftest import LOCKED, UNLOCK_CMD, UNLOCK_PAYLOAD, UNLOCKED, Bench, Ecu, protect
 
 
 def assert_rejected(door: Ecu, event: str | None) -> None:
@@ -65,13 +63,13 @@ def test_replay_does_not_extend_timer(bench: Bench, door: Ecu) -> None:
     assert_still_accepts_valid(bench, door)
 
 
-@pytest.mark.parametrize(("position", "event"), [(0, "AUTH_FAILED"), (8, "AUTH_FAILED"), (31, "AUTH_FAILED")])
-def test_tampering(bench: Bench, door: Ecu, position: int, event: str) -> None:
+@pytest.mark.parametrize("position", [0, 8, 31])
+def test_tampering(bench: Bench, door: Ecu, position: int) -> None:
     """TS-002：カウンター・暗号文・認証タグのどれを変えても通らない。"""
     frame = bytearray(protect(bench.key, 1, challenge=bench.request_challenge(door)))
     frame[position] ^= 0x01
     bench.inject(bytes(frame))
-    assert_rejected(door, event)
+    assert_rejected(door, "AUTH_FAILED")
     assert_still_accepts_valid(bench, door)
 
 

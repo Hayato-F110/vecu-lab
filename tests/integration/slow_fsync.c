@@ -1,6 +1,7 @@
 /* 遅い記憶装置の真似。LD_PRELOAD で ECU に入れ、fsync だけを遅くする。ECU のコードは変えない。
  * 遅さ（ms）は、環境変数 SLOW_FSYNC_FILE が指すファイルから毎回読むので、試験の途中で変えられる */
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
 #include <time.h>
@@ -19,7 +20,16 @@ static long Milliseconds(void)
 
     if (file >= 0)
     {
-        (void)!read(file, text, sizeof(text) - 1U);
+        if (read(file, text, sizeof(text) - 1U) <= 0)
+        {
+            /* 遅くならないまま、試験が合格になることを防ぐ */
+            perror(path);
+            abort();
+        }
+        else
+        {
+            /* 読めた */
+        }
         (void)close(file); /* 読むだけなので、失う内容はない */
     }
     return strtol(text, NULL, DECIMAL);

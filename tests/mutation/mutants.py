@@ -16,6 +16,7 @@ ECUM = "bsw/platform/EcuM.c"
 NVM = "bsw/platform/NvM.c"
 KEYM = "bsw/keym/KeyM.c"
 CSM = "bsw/csm/Csm.c"
+CRYPTO = "bsw/crypto/Crypto.c"
 CANIF = "bsw/platform/CanIf.c"
 BSWM = "bsw/bswm/BswM.c"
 YAML = "config/system.yaml"
@@ -42,7 +43,7 @@ Change = tuple[str, str, str] | tuple[str, str, str, int]
 # 守りの名前 → 壊し方
 MUTANTS: dict[str, Change] = {
     "SWR-010 認証の結果を見ない": (
-        "bsw/csm/Csm.c",
+        CSM,
         "return (key == NULL) ? E_NOT_OK : Crypto_Decrypt(key, in, output);",
         "(void)Crypto_Decrypt(key, in, output);\n    return E_OK;",
     ),
@@ -76,7 +77,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-014 使い切りを見ない": (TX, "if (current > (UINT64_MAX - COUNTER_RESERVE))", "if (false)"),
     "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return true;"),
     "SWR-016 1周期の上限を下げすぎる": (
-        "bsw/platform/CanIf.c",
+        CANIF,
         "#define MAX_FRAMES_PER_TICK (64U)",
         "#define MAX_FRAMES_PER_TICK (1U)",
     ),
@@ -192,7 +193,7 @@ MUTANTS: dict[str, Change] = {
         "    if (counter <= last)",
     ),
     "SWR-020 問いを毎回同じ値にする": (
-        "bsw/crypto/Crypto.c",
+        CRYPTO,
         "wc_RNG_GenerateBlock(&rng, output, length) == 0",
         "memset(output, 0x5A, length) != NULL",
     ),
@@ -859,7 +860,7 @@ MUTANTS: dict[str, Change] = {
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
-# 番号は docs/test-plans/DTE-15.md の F-1〜F-7
+# 番号は docs/test-plans/DTE-15.md の F-1〜F-8
 # 守りの名前 → （流す ECU、期待する番号、（ファイル、元の文、外した文））
 # 流す ECU が parse のものは、C と Rust の解析を比べる版（docs/test-plans/DTE-20.md の #9）。単体は流さない
 FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
@@ -1094,7 +1095,9 @@ GEN_MUTANTS: dict[str, Change] = {
     "整形の検査から、生成した C を外す": (CHECK, "find build/cmake/generated -name", "find bsw -name"),
 }
 
-# 部品の脆弱性の検査を弱める。tests/ci が落ちれば OK。番号は docs/test-plans/DTE-16.md の A-1〜A-8
+# 部品の脆弱性の検査を弱める。tests/ci が落ちれば OK。番号は docs/test-plans/DTE-16.md の A-1〜A-9。
+# A-10 は、FreeRTOS も調べていること。A-11 は、部品の新しい版の知らせ（tools/new_versions.py）が、
+# 調べられなかったことを隠さないこと（docs/test-plans/DTE-43.md）
 AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-4 調べられなくても緑にする": (AUDIT, "        return 2\n", "        return 0\n"),
     "A-4 知らない形の答えを0件とみなす": (

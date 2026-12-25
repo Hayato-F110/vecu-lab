@@ -85,10 +85,10 @@ if(VECU_FUZZ)
   # 乱数だけを偽物に替え、暗号の計算は本物を使う
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
   # 入口、フレームを作る、共通、代役、模型、照らし合わせ
-  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_model.c
+  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/rust_parse.c tests/fuzz/fuzz_model.c
     tests/fuzz/fuzz_check.c)
   # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
-  # 深い再帰を見つけるための記録で、ECU のコードは再帰を使わない（03-coding.md）
+  # 深い再帰を見つけるための記録で、ECU のコードは再帰を使わない（docs/standard/03-coding.md）
   set(FUZZ_COVERAGE -fsanitize=fuzzer-no-link -fno-sanitize-coverage=stack-depth)
   foreach(ecu ecu_a ecu_b)
     # RTE に渡るところを記録してから、本物を呼ぶ
@@ -104,7 +104,7 @@ if(VECU_FUZZ)
     target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl ${RUST_PARSE})
   endforeach()
   # C と Rust に同じ入力を入れて比べる
-  add_executable(fuzz_parse tests/fuzz/fuzz_parse.c bsw/secpdu/SecPdu_Parse.c)
+  add_executable(fuzz_parse tests/fuzz/fuzz_parse.c tests/fuzz/rust_parse.c bsw/secpdu/SecPdu_Parse.c)
   add_dependencies(fuzz_parse rust_parse)
   target_include_directories(fuzz_parse PRIVATE bsw/include bsw/secpdu)
   target_compile_options(fuzz_parse PRIVATE -O1 ${FUZZ_COVERAGE})

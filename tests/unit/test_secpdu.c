@@ -11,7 +11,8 @@
 #define FRAME_LENGTH (32U)
 #define CAN_ID (0x120U)
 #define DATA_ID (0x0120U)
-#define PAYLOAD_AT (8U)     /* フレームの中の位置。前の8バイトはカウンター（02） */
+/* フレームの中の位置。前の8バイトはカウンター（docs/standard/02-requirements.md） */
+#define PAYLOAD_AT (8U)
 #define COUNTER_LOW_AT (7U) /* カウンターのいちばん下のバイト */
 #define RESERVE (1024U)     /* 送り手がまとめて予約する数（SWR-014）。設定から読まずに書く */
 #define NO_KEY (9U)         /* 設定にない鍵の番号 */

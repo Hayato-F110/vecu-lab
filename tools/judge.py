@@ -92,7 +92,10 @@ CODE = (*C_FILES, ".py", ".sh", ".mjs", ".j2", ".rs", ".m", ".yml", ".yaml", ".t
 SETTINGS = (".yml", ".yaml", ".toml", ".txt")
 
 # 日本語がすぐ隣にある番号も見つけるため、re.ASCII を付ける
-DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b", re.ASCII)
+# 「月/日」は、日が2けたのものだけ。1/2（前の半分）や 38/38（割合）と見分けるため
+DATE = re.compile(
+    r"\b20\d\d-[01]\d-[0-3]\d\b|(?<![\d/.])(?:0?[1-9]|1[0-2])/(?:[12]\d|3[01])(?![\d/.])", re.ASCII
+)
 # 課題のキーはプロジェクトごとに違うので、決めつけない。「英大文字-数字」は、KEPT のほかを全部見つける
 TRACE = re.compile(rf"\b[A-Z][A-Z\d]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
 # 残すもの：標準でたどれる番号（docs/standard/05-process.md）、外の規格・脆弱性の番号、記録の文書の名前

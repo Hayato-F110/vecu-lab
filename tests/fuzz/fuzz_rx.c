@@ -281,7 +281,7 @@ static void Reset(void)
     }
     Fuzz_UseSwc = (!Fuzz_IsSender) && ((motion % 4U) != 3U); /* 4つに1つは、車の状態をでたらめに決める */
     Fuzz_OpsLeft = MAX_OPS;
-    Fuzz_InputDigest = 0xCBF29CE484222325U;
+    Fuzz_InputDigest = DIGEST_START;
 
     Fuzz_Derive(Fuzz_StoredUnlockKey, CSM_KEY_LENGTH, KIND_UNLOCK_KEY, 0U);
     (void)memcpy(Fuzz_Model.unlockKey, Fuzz_StoredUnlockKey, CSM_KEY_LENGTH);
@@ -417,7 +417,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     RunInput(data, size);
-    Fuzz_Digest = (Fuzz_Digest ^ Fuzz_InputDigest) * 0x100000001B3U;
+    Fuzz_Digest = Fuzz_Mix(Fuzz_Digest, Fuzz_InputDigest);
     if (((Fuzz_InputCount % RERUN_EVERY) == 0U) && !Fuzz_Abandoned)
     {
         /* 前の入力の影響が残っていれば、同じ入力でも結果が変わる */

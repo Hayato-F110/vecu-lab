@@ -3,7 +3,6 @@
 テストの一覧：docs/test-plans/DTE-29.md。
 """
 
-import os
 import secrets
 import subprocess
 
@@ -11,7 +10,9 @@ import pytest
 from conftest import (
     BUILD,
     KEY_IDS,
+    LOCKED,
     UNLOCK_CMD,
+    UNLOCKED,
     UPDATE_KEY_NAMES,
     Bench,
     Ecu,
@@ -20,7 +21,6 @@ from conftest import (
 )
 from key_tool import UPDATE, update_payload
 
-LOCKED, UNLOCKED = 0, 1
 ECUS = ["ecu_a", "ecu_b"]
 
 
@@ -29,12 +29,7 @@ def start_output(bench: Bench, name: str, channel: str | None = None) -> tuple[i
 
     出力は文字に直さない。直すと、生のままの鍵が別の形に変わり、出ていても見つからない。
     """
-    env = {
-        **os.environ,
-        "VECU_KEY_DIR": str(bench.keys),
-        "VECU_NVM_DIR": str(bench.nvm[name]),
-        "VECU_CAN_IF": channel or bench.channel,
-    }
+    env = bench.env(name) | {"VECU_CAN_IF": channel or bench.channel}
     # 入力は閉じておく。起動してしまっても、すぐに正常に終わる（終了コード 0）
     result = subprocess.run(
         [str(BUILD / name), "--manual"], env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=20

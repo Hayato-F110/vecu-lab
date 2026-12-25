@@ -17,7 +17,7 @@ def changes() -> Iterator[tuple[str, tuple[str, ...]]]:
     for group in (mutants.MUTANTS, mutants.GEN_MUTANTS, mutants.AUDIT_MUTANTS):
         yield from group.items()
     for name, (_, _, change) in mutants.FUZZ_MUTANTS.items():
-        yield from [(name, change)] if change is not None else []
+        yield name, change
     for name, (_, _, several) in mutants.OS_MUTANTS.items():
         yield from ((name, change) for change in several)
 

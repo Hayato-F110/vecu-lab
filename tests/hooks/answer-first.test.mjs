@@ -32,7 +32,7 @@ const runHook = (lines, toolName = "Bash") => {
 };
 
 describe("answer-first：答えを求めるメッセージか", () => {
-  // 12/9・12/10 に、作業を続けてオーナーを待たせた実際のメッセージ
+  // 作業を続けてオーナーを待たせた実際のメッセージ
   for (const text of [
     "DTE-22 の残りを一覧化して",
     "一覧表で示して",
@@ -155,7 +155,7 @@ describe("answer-first：Hook として動かす", () => {
     assert.equal(run([stopSummary, assistant, queued("一覧で見せて")]).status, 0);
     assert.equal(run([stopSummary, assistant, queued("開始日と期限を更新して。")]).status, 2);
   });
-  test("止める文に「直す行だけ」を書く（設計案の 3）", () => {
+  test("止める文に「直す行だけ」を書く", () => {
     assert.match(runHook([stopSummary, queued("一覧で見せて")]).stderr, /直す行だけ/);
   });
   test("記録が読めないときは止めない（応答を止め続けないため）", () => {

@@ -5,15 +5,17 @@
 """
 
 import secrets
-from pathlib import Path
 
 import pytest
 from conftest import (
+    LOCKED,
     MESSAGES,
     START_PAYLOAD,
+    UNLOCKED,
     UPDATE_KEY_NAMES,
     Bench,
     Ecu,
+    door_closed,
     key_record,
     press_and_unlock,
     protect,
@@ -23,21 +25,7 @@ from conftest import (
 from cryptography.exceptions import InvalidTag
 from key_tool import STATUS, UPDATE, KeyTool, exchange, update, update_payload
 
-LOCKED, UNLOCKED = 0, 1
 ECUS = ["ecu_a", "ecu_b"]
-
-
-@pytest.fixture
-def tool(bench: Bench, tmp_path: Path) -> KeyTool:
-    folder = tmp_path / "tool"
-    folder.mkdir()
-    KeyTool.initialize(folder)
-    return KeyTool(folder, bench.update_keys, bench.speed_key)
-
-
-@pytest.fixture
-def key(bench: Bench) -> Ecu:
-    return bench.start("ecu_a")
 
 
 def assert_update_and_unlock(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu) -> None:
@@ -55,14 +43,6 @@ def assert_unlocks_and_relocks(key: Ecu, door: Ecu) -> None:
     assert door.io["lock_command"] == UNLOCKED
     door.tick(1000)
     assert door.io["lock_command"] == LOCKED
-
-
-def door_closed(bench: Bench) -> Ecu:
-    door = bench.start("ecu_b")
-    door.send("set door_state 0")
-    door.tick()
-    assert door.io["lock_command"] == LOCKED
-    return door
 
 
 # ---- 正規の更新 ----

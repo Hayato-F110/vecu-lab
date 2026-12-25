@@ -8,9 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import SPEED_PERIOD_TICKS, Bench, Ecu, press_and_unlock
-
-LOCKED, UNLOCKED = 0, 1
+from conftest import LOCKED, SPEED_PERIOD_TICKS, UNLOCKED, Bench, Ecu, press_and_unlock
 
 
 @pytest.mark.parametrize(

@@ -1,9 +1,8 @@
-// 2つ以上の Hook にまたがるテストと、settings.json のつなぎ方のテスト
+// 短い Hook（japanese-reply・plain-terms・wait-needs-next など）のテストと、settings.json のつなぎ方のテスト
 // 実行：node --test tests/hooks/
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 

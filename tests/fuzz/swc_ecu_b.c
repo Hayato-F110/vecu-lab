@@ -2,8 +2,6 @@
 #include "Rte.h"
 #include "fuzz_swc.h"
 
-#define MOVING_SPEED (5U)
-
 /* 起動の直後：車速は「分からない」、届いた要求はない */
 void Swc_Reset(void)
 {

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 一括の検査。コンテナの中で流す：docker compose run --rm dev tools/check.sh
+# 一括の検査。コンテナの中で流す：docker compose run --rm dev sh tools/check.sh
 # ビルドのあと、互いに頼らない検査を同時に流す。1つでも落ちたら、その出力を全部出して 1 で終わる。
 set -u
 cd "$(dirname "$0")/.." || exit 1

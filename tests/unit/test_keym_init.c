@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "frame.h"
 #include "unity.h"
 
 #define KEYS (3U)
@@ -181,9 +182,9 @@ static void SWR030_new_key_differs_from_all_other_keys(void)
     for (uint32_t i = 0U; i < KEYS; i++)
     {
         /* 替える鍵の今の値（0番目）は、道具が送り直したときに届くので、断らない */
-        (void)memcpy(&payload[8], Keys[i], CSM_KEY_LENGTH);
+        (void)memcpy(&payload[KEYM_KEY_AT], Keys[i], CSM_KEY_LENGTH);
         TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(2U, 1U, payload));
-        payload[23] ^= 0x01U;
+        payload[KEYM_UPDATE_LENGTH - 1U] ^= 0x01U;
         TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(2U, 1U, payload));
     }
 }

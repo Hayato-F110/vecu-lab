@@ -5,7 +5,7 @@
 
 #include "fuzz.h"
 
-#define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。ここから下は、仕様（02）から書く */
+#define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。ここから下は、docs/standard/02-requirements.md から書く */
 
 ItemList Fuzz_Actual;
 ItemList Fuzz_Expected;
@@ -23,15 +23,25 @@ Item *Fuzz_Add(ItemList *list, ItemKind kind)
     return item;
 }
 
+uint64_t Fuzz_Mix(uint64_t digest, uint64_t value)
+{
+    const uint64_t prime = 0x100000001B3U; /* FNV-1a の決まりの素数（64 ビット） */
+
+    return (digest ^ value) * prime;
+}
+
 /* 試験のための鍵や中身を、番号から作る（値をファイルにも、この文にも書かない） */
 void Fuzz_Derive(uint8_t *out, uint32_t length, uint32_t kind, uint32_t number)
 {
+    /* SplitMix64（公開された、簡単な乱数の作り方）の決まりの値。散らばればよいので、最後の1段は省いた */
+    const uint64_t step = 0x9E3779B97F4A7C15U;
+    const uint64_t multiplier = 0xBF58476D1CE4E5B9U;
     uint64_t state = ((uint64_t)kind << 32U) | number;
 
     for (uint32_t i = 0U; i < length; i++)
     {
-        state += 0x9E3779B97F4A7C15U;
-        uint64_t mixed = (state ^ (state >> 30U)) * 0xBF58476D1CE4E5B9U;
+        state += step;
+        uint64_t mixed = (state ^ (state >> 30U)) * multiplier;
         mixed ^= mixed >> 27U;
         out[i] = (uint8_t)(mixed >> 24U);
     }

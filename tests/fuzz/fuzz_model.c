@@ -1,8 +1,19 @@
-/* 模型：仕様（01・02）から、1つの操作で起きるはずのことを Fuzz_Expected に並べる。SecPdu.c とは別に書いた */
+/* 模型：docs/standard/ の 01-architecture.md と 02-requirements.md から、1つの操作で起きるはずのことを
+ * Fuzz_Expected に並べる。SecPdu.c とは別に書いた */
 #include <stdlib.h>
 #include <string.h>
 
 #include "fuzz.h"
+
+/* 暗号の入力の形（docs/standard/02-requirements.md）。
+ * nonce：[data_id 2][0 が 2][カウンター 8]、AAD：[CAN ID 4][data_id 2][問い 8（あれば）] */
+#define NONCE_COUNTER_AT (4U)
+#define AAD_BASE (6U)
+#define DATA_ID_BITS (16U)
+/* SWC の値の範囲（config/system.yaml） */
+#define SPEED_HIGHEST (250U)
+#define SPEED_UNKNOWN (254U)
+#define REQUEST_UNLOCK (1U) /* いちばん大きい値でもある */
 
 Fuzz_ModelState Fuzz_Model;
 Nonce Fuzz_Nonces[MAX_NONCES];
@@ -11,7 +22,7 @@ uint32_t Fuzz_NonceCount;
 typedef struct
 {
     uint8_t nonce[CSM_NONCE_LENGTH];
-    uint8_t aad[6U + CHALLENGE_LENGTH];
+    uint8_t aad[AAD_BASE + CHALLENGE_LENGTH];
     Csm_AeadInput in;
 } Aead;
 
@@ -20,16 +31,16 @@ static void PrepareAead(Aead *aead, uint8_t index, uint64_t counter, const uint8
     const Bsw_MessageConfig *const message = &Bsw_Messages[index];
 
     (void)memset(aead, 0, sizeof(*aead));
-    Fuzz_PutNumber(aead->nonce, (uint64_t)message->dataId << 16U, 4U);
-    Fuzz_PutNumber(&aead->nonce[4], counter, 8U);
-    Fuzz_PutNumber(aead->aad, ((uint64_t)message->canId << 16U) | message->dataId, 6U);
+    Fuzz_PutNumber(aead->nonce, (uint64_t)message->dataId << DATA_ID_BITS, NONCE_COUNTER_AT);
+    Fuzz_PutNumber(&aead->nonce[NONCE_COUNTER_AT], counter, COUNTER_BYTES);
+    Fuzz_PutNumber(aead->aad, ((uint64_t)message->canId << DATA_ID_BITS) | message->dataId, AAD_BASE);
     aead->in.nonce = aead->nonce;
     aead->in.aad = aead->aad;
-    aead->in.aadLength = 6U;
+    aead->in.aadLength = AAD_BASE;
     aead->in.inputLength = message->payloadLength;
     if (challenge != NULL)
     {
-        (void)memcpy(&aead->aad[6], challenge, CHALLENGE_LENGTH);
+        (void)memcpy(&aead->aad[AAD_BASE], challenge, CHALLENGE_LENGTH);
         aead->in.aadLength += CHALLENGE_LENGTH;
     }
 }
@@ -38,12 +49,12 @@ void Fuzz_Seal(uint8_t index, const uint8_t *key, uint64_t counter, const uint8_
                const uint8_t *payload, uint8_t *frame)
 {
     const uint8_t length = Bsw_Messages[index].payloadLength;
-    const Csm_AeadOutput out = {.data = &frame[8], .tag = &frame[8U + length]};
+    const Csm_AeadOutput out = {.data = &frame[COUNTER_BYTES], .tag = &frame[COUNTER_BYTES + length]};
     Aead aead;
 
     PrepareAead(&aead, index, counter, challenge);
     aead.in.input = payload;
-    Fuzz_PutNumber(frame, counter, 8U);
+    Fuzz_PutNumber(frame, counter, COUNTER_BYTES);
     if (Crypto_Encrypt(key, &aead.in, &out) != E_OK)
     {
         abort(); /* 試験の側の誤り */
@@ -56,9 +67,9 @@ bool Fuzz_Unseal(uint8_t index, const uint8_t *key, const uint8_t *challenge, co
     const uint8_t length = Bsw_Messages[index].payloadLength;
     Aead aead;
 
-    PrepareAead(&aead, index, Fuzz_GetNumber(frame, 8U), challenge);
-    aead.in.input = &frame[8];
-    aead.in.tag = &frame[8U + length];
+    PrepareAead(&aead, index, Fuzz_GetNumber(frame, COUNTER_BYTES), challenge);
+    aead.in.input = &frame[COUNTER_BYTES];
+    aead.in.tag = &frame[COUNTER_BYTES + length];
     return Crypto_Decrypt(key, &aead.in, payload) == E_OK;
 }
 
@@ -199,8 +210,8 @@ Judgement Fuzz_Judge(const Incoming *incoming)
         const Bsw_MessageConfig *const message = &Bsw_Messages[judged.index];
         const bool isCommand = (message->role == BSW_ROLE_COMMAND);
 
-        judged.counter = Fuzz_GetNumber(frame->data, 8U);
-        if (frame->len != (8U + message->payloadLength + 16U))
+        judged.counter = Fuzz_GetNumber(frame->data, COUNTER_BYTES);
+        if (frame->len != (COUNTER_BYTES + message->payloadLength + TAG_BYTES))
         {
             judged.verdict = REJECT_LENGTH;
         }
@@ -228,9 +239,9 @@ Judgement Fuzz_Judge(const Incoming *incoming)
 
 bool Fuzz_IsUpdateValid(const uint8_t *payload)
 {
-    return (payload[0] == Fuzz_UnlockKeyId) && Fuzz_IsZero(&payload[1], 7U) &&
-           (memcmp(&payload[8], Fuzz_UpdateKey, CSM_KEY_LENGTH) != 0) &&
-           (memcmp(&payload[8], Fuzz_SpeedKey, CSM_KEY_LENGTH) != 0);
+    return (payload[0] == Fuzz_UnlockKeyId) && Fuzz_IsZero(&payload[UPDATE_ZEROS_AT], UPDATE_ZEROS) &&
+           (memcmp(&payload[UPDATE_KEY_AT], Fuzz_UpdateKey, CSM_KEY_LENGTH) != 0) &&
+           (memcmp(&payload[UPDATE_KEY_AT], Fuzz_SpeedKey, CSM_KEY_LENGTH) != 0);
 }
 
 /* 開始の合図：新しい問いを作って送る */
@@ -289,7 +300,7 @@ static void ExpectKeyReplaced(const Bsw_MessageConfig *message, const Judgement 
     uint8_t status[KEYM_STATUS_LENGTH];
 
     (void)memcpy(Fuzz_Model.previousKey, Fuzz_Model.unlockKey, CSM_KEY_LENGTH);
-    (void)memcpy(Fuzz_Model.unlockKey, &judged->payload[8], CSM_KEY_LENGTH);
+    (void)memcpy(Fuzz_Model.unlockKey, &judged->payload[UPDATE_KEY_AT], CSM_KEY_LENGTH);
     Fuzz_Model.keyChanges++;
     for (uint8_t i = 0U; i < Fuzz_CommandCount; i++)
     {
@@ -319,7 +330,7 @@ static void ExpectKeyStore(const Bsw_MessageConfig *message, const Judgement *ju
     item->id = Fuzz_UnlockKeyId;
     item->ok = !Fuzz_FailKey;
     item->length = CSM_KEY_LENGTH;
-    (void)memcpy(item->data, &judged->payload[8], CSM_KEY_LENGTH);
+    (void)memcpy(item->data, &judged->payload[UPDATE_KEY_AT], CSM_KEY_LENGTH);
     if (Fuzz_FailKey)
     {
         Fuzz_ExpectEvent("KEY_STORE_FAILED", message->name);
@@ -342,13 +353,13 @@ static bool ExpectRte(const Bsw_MessageConfig *message, const Judgement *judged)
     if (Fuzz_IsSpeed(judged->index))
     {
         /* VehicleSpeed：0〜250 km/h と、分からない（254） */
-        valid = (judged->payload[0] <= 250U) || (judged->payload[0] == 254U);
+        valid = (judged->payload[0] <= SPEED_HIGHEST) || (judged->payload[0] == SPEED_UNKNOWN);
         Fuzz_Saw(valid ? "SPEED_DELIVERED" : "SPEED_OUT_OF_RANGE");
     }
     else
     {
-        valid = (judged->payload[0] <= 1U); /* KeyRequest：NONE か UNLOCK */
-        if (valid && (judged->payload[0] == 1U))
+        valid = (judged->payload[0] <= REQUEST_UNLOCK); /* KeyRequest：NONE か UNLOCK */
+        if (valid && (judged->payload[0] == REQUEST_UNLOCK))
         {
             Fuzz_Saw("UNLOCK_DELIVERED");
         }
@@ -356,11 +367,26 @@ static bool ExpectRte(const Bsw_MessageConfig *message, const Judgement *judged)
     return valid;
 }
 
+/* 中身の正しい鍵の更新 */
+static void ExpectUpdate(const Bsw_MessageConfig *message, const Judgement *judged, uint8_t motion)
+{
+    if (motion == BSWM_MOTION_MOVING)
+    {
+        Fuzz_ExpectEvent("KEY_UPDATE_DENIED_MOVING", message->name);
+    }
+    else if (motion != BSWM_MOTION_STOPPED)
+    {
+        Fuzz_ExpectEvent("KEY_UPDATE_DENIED_SPEED_UNKNOWN", message->name);
+    }
+    else
+    {
+        ExpectKeyStore(message, judged);
+    }
+}
+
 static void ExpectDelivery(const Pending *pending)
 {
     const Judgement *const judged = &pending->judged;
-    /* 届いた時点と渡す時点の、両方とも停車中でなければ断る（SWR-036） */
-    const uint8_t motion = (pending->motion == BSWM_MOTION_STOPPED) ? Fuzz_Model.motion : pending->motion;
     const Bsw_MessageConfig *const message = &Bsw_Messages[judged->index];
     const uint8_t command = Fuzz_CommandOf(judged->index);
     bool valid = true;
@@ -380,17 +406,11 @@ static void ExpectDelivery(const Pending *pending)
     else if (message->role == BSW_ROLE_KEY_UPDATE)
     {
         valid = Fuzz_IsUpdateValid(judged->payload);
-        if (valid && (motion == BSWM_MOTION_MOVING))
+        if (valid)
         {
-            Fuzz_ExpectEvent("KEY_UPDATE_DENIED_MOVING", message->name);
-        }
-        else if (valid && (motion != BSWM_MOTION_STOPPED))
-        {
-            Fuzz_ExpectEvent("KEY_UPDATE_DENIED_SPEED_UNKNOWN", message->name);
-        }
-        else if (valid)
-        {
-            ExpectKeyStore(message, judged);
+            /* 届いた時点と渡す時点の、両方とも停車中でなければ断る（SWR-036） */
+            ExpectUpdate(message, judged,
+                         (pending->motion == BSWM_MOTION_STOPPED) ? Fuzz_Model.motion : pending->motion);
         }
     }
     else
@@ -453,6 +473,21 @@ static void ExpectDiscard(uint8_t index, const char *reason)
     }
 }
 
+/* 新しい値を渡せなかった。SWC が使うものなら、前の値を「分からない」にさせる */
+static void ExpectLost(uint8_t index)
+{
+    if (IsForSwc(index))
+    {
+        Item *const item = Fuzz_Add(&Fuzz_Expected, ITEM_LOST);
+
+        item->id = index;
+        if (Fuzz_IsSpeed(index))
+        {
+            Fuzz_Saw("SPEED_LOST");
+        }
+    }
+}
+
 /* 列の先頭の保存が終わった */
 static void ExpectFinish(const Pending *pending)
 {
@@ -493,15 +528,9 @@ static void ExpectFinish(const Pending *pending)
             ExpectDelivery(pending);
         }
     }
-    if (lost && IsForSwc(index))
+    if (lost)
     {
-        Item *const item = Fuzz_Add(&Fuzz_Expected, ITEM_LOST);
-
-        item->id = index;
-        if (Fuzz_IsSpeed(index))
-        {
-            Fuzz_Saw("SPEED_LOST");
-        }
+        ExpectLost(index);
     }
     if (newer)
     {
@@ -585,6 +614,38 @@ static void ExpectArrival(const Judgement *judged)
     }
 }
 
+static void ExpectAccepted(const Bsw_MessageConfig *message, const Incoming *incoming,
+                           const Judgement *judged)
+{
+    if (message->role == BSW_ROLE_COMMAND)
+    {
+        Fuzz_Model.exchange[judged->index].issued = false; /* 認証に通った要求1回で使い終わる */
+    }
+    Fuzz_Accepted[Fuzz_AcceptedCount % SLOTS] = incoming->frame;
+    Fuzz_AcceptedCount++;
+    if ((message->keyId == Fuzz_UnlockKeyId) && (Fuzz_Model.keyChanges > 0U))
+    {
+        Fuzz_Saw("NEW_KEY_ACCEPTED");
+    }
+    ExpectArrival(judged);
+}
+
+/* 攻撃の形のフレームを断った場面まで届いたか */
+static void SawAttackRejected(const Bsw_MessageConfig *message, const Incoming *incoming,
+                              const Judgement *judged)
+{
+    if ((judged->verdict != ACCEPT) && (incoming->origin == FROM_REPLAY))
+    {
+        Fuzz_Saw("REPLAY_REJECTED");
+    }
+    /* カウンターは新しいのに、問いで断られたものだけを数える（止めておく攻撃。TS-006） */
+    if (((judged->verdict == REJECT_CHALLENGE) || (judged->verdict == REJECT_AUTH)) && incoming->wasValid &&
+        (message->role == BSW_ROLE_COMMAND))
+    {
+        Fuzz_Saw(Fuzz_IsSpeed(judged->index) ? "STASHED_SPEED_REJECTED" : "STASHED_UNLOCK_REJECTED");
+    }
+}
+
 void Fuzz_ExpectFrame(const Incoming *incoming, const Judgement *judged)
 {
     if (judged->index < BSW_MAX_MESSAGES)
@@ -610,31 +671,12 @@ void Fuzz_ExpectFrame(const Incoming *incoming, const Judgement *judged)
                 }
                 break;
             case ACCEPT:
-                if (message->role == BSW_ROLE_COMMAND)
-                {
-                    Fuzz_Model.exchange[judged->index].issued = false; /* 認証に通った要求1回で使い終わる */
-                }
-                Fuzz_Accepted[Fuzz_AcceptedCount % SLOTS] = incoming->frame;
-                Fuzz_AcceptedCount++;
-                if ((message->keyId == Fuzz_UnlockKeyId) && (Fuzz_Model.keyChanges > 0U))
-                {
-                    Fuzz_Saw("NEW_KEY_ACCEPTED");
-                }
-                ExpectArrival(judged);
+                ExpectAccepted(message, incoming, judged);
                 break;
             case REJECT_SILENT:
             default:
                 break;
         }
-        if ((judged->verdict != ACCEPT) && (incoming->origin == FROM_REPLAY))
-        {
-            Fuzz_Saw("REPLAY_REJECTED");
-        }
-        /* カウンターは新しいのに、問いで断られたものだけを数える（止めておく攻撃。TS-006） */
-        if (((judged->verdict == REJECT_CHALLENGE) || (judged->verdict == REJECT_AUTH)) &&
-            incoming->wasValid && (message->role == BSW_ROLE_COMMAND))
-        {
-            Fuzz_Saw(Fuzz_IsSpeed(judged->index) ? "STASHED_SPEED_REJECTED" : "STASHED_UNLOCK_REJECTED");
-        }
+        SawAttackRejected(message, incoming, judged);
     }
 }

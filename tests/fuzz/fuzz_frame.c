@@ -121,22 +121,22 @@ static void ChooseUpdatePayload(uint8_t *payload)
     const uint8_t choice = Fuzz_TakeByte();
 
     payload[0] = Fuzz_UnlockKeyId;
-    Fuzz_Derive(&payload[8], CSM_KEY_LENGTH, KIND_NEW_KEY, Fuzz_TakeByte());
+    Fuzz_Derive(&payload[UPDATE_KEY_AT], CSM_KEY_LENGTH, KIND_NEW_KEY, Fuzz_TakeByte());
     if (choice >= 245U)
     {
-        (void)memcpy(&payload[8], Fuzz_Model.previousKey, CSM_KEY_LENGTH);
+        (void)memcpy(&payload[UPDATE_KEY_AT], Fuzz_Model.previousKey, CSM_KEY_LENGTH);
     }
     else if (choice >= 237U)
     {
-        (void)memcpy(&payload[8], Fuzz_UpdateKey, CSM_KEY_LENGTH);
+        (void)memcpy(&payload[UPDATE_KEY_AT], Fuzz_UpdateKey, CSM_KEY_LENGTH);
     }
     else if (choice >= 230U)
     {
-        (void)memcpy(&payload[8], Fuzz_SpeedKey, CSM_KEY_LENGTH);
+        (void)memcpy(&payload[UPDATE_KEY_AT], Fuzz_SpeedKey, CSM_KEY_LENGTH);
     }
     else if (choice >= 215U)
     {
-        payload[1U + (Fuzz_TakeByte() % 7U)] = Fuzz_TakeByte();
+        payload[UPDATE_ZEROS_AT + (Fuzz_TakeByte() % UPDATE_ZEROS)] = Fuzz_TakeByte();
     }
     else if (choice >= 200U)
     {

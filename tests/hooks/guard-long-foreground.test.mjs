@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { findCheckPipe, findLongForeground } from "../../.claude/hooks/guard-long-foreground.mjs";
 
 describe("guard-long-foreground", () => {
-  test("長い処理を表で流すと止める", () => {
+  test("表で流した長い処理を見分ける", () => {
     assert.equal(findLongForeground("uv run pytest", false), "pytest");
     assert.equal(findLongForeground("cd backend && pytest -q", false), "pytest");
     assert.equal(findLongForeground("docker compose up", false), "docker compose up（-d なし）");

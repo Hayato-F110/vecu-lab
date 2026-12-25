@@ -1,20 +1,21 @@
-/* 鍵の更新の単体テスト（SWR-030〜SWR-034）。
+/* 鍵の更新の単体テスト（SWR-030〜SWR-034・SWR-036）。
  * 1つのプログラムで、解錠の要求の送り手と受け手の両方の設定を持つ。暗号は本物（wolfSSL）、
  * 時計・不揮発メモリー・CAN は差し替える */
 #include <string.h>
 
 #include "Bsw.h"
+#include "exchange.h"
 #include "frame.h"
 #include "unity.h"
 
-#define UNLOCK_KEY (1U)
+#define UNLOCK_KEY (EXCHANGE_KEY)
 #define UPDATE_KEY (2U)
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
 #define UPDATE_ID (0x130U)
 #define STATUS_ID (0x132U)
-#define LENGTH (8U)
+#define LENGTH (EXCHANGE_LENGTH)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
 
@@ -31,18 +32,7 @@ enum
     MESSAGES
 };
 
-#define MESSAGE(text, id, tx, part, first)                                                                   \
-    {.name = (text),                                                                                         \
-     .canId = (id),                                                                                          \
-     .dataId = (id),                                                                                         \
-     .keyId = UNLOCK_KEY,                                                                                    \
-     .payloadLength = LENGTH,                                                                                \
-     .isTx = (tx),                                                                                           \
-     .role = (part),                                                                                         \
-     .commandIndex = (first),                                                                                \
-     .startIndex = (first) + 1U,                                                                             \
-     .challengeIndex = (first) + 2U,                                                                         \
-     .timeoutTicks = 20U}
+#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, 20U)
 
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
@@ -198,7 +188,7 @@ static void MakePayload(uint8_t *payload, uint8_t keyId, const uint8_t *key)
 {
     (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
     payload[0] = keyId;
-    (void)memcpy(&payload[8], key, CSM_KEY_LENGTH);
+    (void)memcpy(&payload[KEYM_KEY_AT], key, CSM_KEY_LENGTH);
 }
 
 static void SendUpdate(const uint8_t *payload)
@@ -316,7 +306,7 @@ static void SWR030_undefined_payload_changes_nothing(void)
         MakePayload(payload, wrongIds[i], NewKey);
         AssertRejectedPayload(payload);
     }
-    for (uint32_t i = 1U; i < 8U; i++)
+    for (uint32_t i = 1U; i < KEYM_KEY_AT; i++)
     {
         MakePayload(payload, UNLOCK_KEY, NewKey);
         payload[i] = 0x80U;

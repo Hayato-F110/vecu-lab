@@ -5,6 +5,8 @@
 
 #include "Bsw.h"
 
+#define KEYM_KEY_AT (8U) /* 鍵の更新の中身で、新しい鍵が始まる位置（docs/standard/02-requirements.md） */
+
 /* カウンターが counter のフレームを作る。challenge（問い）が NULL なら、問いを使わないメッセージ */
 void Frame_Make(uint8_t *frame, uint32_t id, uint64_t counter, const uint8_t *key, const uint8_t *payload,
                 uint32_t length, const uint8_t *challenge);

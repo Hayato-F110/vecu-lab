@@ -77,7 +77,7 @@ describe("guard-settings-stash", () => {
   });
   describe("実際に動かす", () => {
     const hook = fileURLToPath(new URL("../../.claude/hooks/guard-settings-stash.mjs", import.meta.url));
-    const work = mkdtempSync(path.join(os.tmpdir(), "sc3-94-"));
+    const work = mkdtempSync(path.join(os.tmpdir(), "hook-stash-"));
     after(() => rmSync(work, { recursive: true, force: true }));
     const git = (dir, ...args) =>
       spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {

@@ -16,12 +16,15 @@ import time
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import can
 import pytest
 import yaml
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+if TYPE_CHECKING:
+    from key_tool import KeyTool
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = Path(os.environ.get("VECU_BUILD_DIR", ROOT / "build/cmake"))
@@ -37,6 +40,8 @@ START_PAYLOAD = bytes(8)
 # 車速の3つ。ecu_a が 200 ms ごとに送り続けるので、解錠のテストでは分けて数える
 SPEED_MESSAGES = {"VehicleSpeed", "SpeedStart", "SpeedChallenge"}
 SPEED_PERIOD_TICKS = 20
+LOCKED, UNLOCKED = 0, 1  # 錠の状態（lock_command の値）
+CAN_FD_LENGTHS = [0, 8, 24, 48, 64]  # 長さの誤りを試すときに使う、CAN FD で送れる長さの一部
 
 
 def protect(
@@ -392,20 +397,45 @@ def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
             subprocess.run([*ip, "del", channel], check=True)
 
 
-@pytest.fixture
-def door(bench: Bench) -> Ecu:
-    """ドアが閉まり、施錠されている ecu_b。"""
+def door_closed(bench: Bench) -> Ecu:
+    """ドアが閉まり、施錠されている ecu_b を始める。"""
     ecu = bench.start("ecu_b")
     ecu.send("set door_state 0")
     ecu.tick()
-    assert ecu.io["lock_command"] == 0
+    assert ecu.io["lock_command"] == LOCKED
     return ecu
+
+
+@pytest.fixture
+def door(bench: Bench) -> Ecu:
+    return door_closed(bench)
+
+
+@pytest.fixture
+def key(bench: Bench) -> Ecu:
+    return bench.start("ecu_a")
+
+
+@pytest.fixture
+def tool(bench: Bench, tmp_path: Path) -> "KeyTool":
+    """鍵を更新する道具。"""
+    from key_tool import KeyTool  # key_tool もこのファイルを読むので、先頭では読めない
+
+    folder = tmp_path / "tool"
+    folder.mkdir()
+    KeyTool.initialize(folder)
+    return KeyTool(folder, bench.update_keys, bench.speed_key)
+
+
+def next_period(ecu_a: Ecu) -> None:
+    """ecu_a が次に車速を送る周期まで進める。"""
+    ecu_a.tick(SPEED_PERIOD_TICKS - ecu_a.now % SPEED_PERIOD_TICKS)
 
 
 def share_speed(ecu_a: Ecu, door: Ecu, kmh: int | str = 0) -> None:
     """ecu_a が次に車速を送る周期まで進め、2つの ECU のやり取りで ecu_b に届ける。受け取るのは、次の周期。"""
     ecu_a.send(f"set vehicle_speed {kmh}")
-    ecu_a.tick(SPEED_PERIOD_TICKS - ecu_a.now % SPEED_PERIOD_TICKS)
+    next_period(ecu_a)
     door.tick()
     ecu_a.tick()
 

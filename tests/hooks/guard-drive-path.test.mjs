@@ -36,7 +36,7 @@ describe("guard-inline-backslash：Windows のプログラムに /c/ の場所�
     for (const c of ["cd /c/Users/x && ls /c/", "cat /c/x/a.txt", "mkdir -p /c/x/tmp/new", "test -f /c/x/a.md && echo ok"])
       assert.equal(findDrivePathRisk(c), null, c);
   });
-  test("4：プロジェクトの中からの相対の場所・C:/… は通す（Q1）", () => {
+  test("4：プロジェクトの中からの相対の場所・C:/… は通す", () => {
     for (const c of [
       "uv run pytest --junitxml=../tmp/a.xml",
       "node C:/x/a.mjs",

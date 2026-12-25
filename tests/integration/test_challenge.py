@@ -7,15 +7,18 @@
 import secrets
 
 import pytest
-from conftest import MESSAGES, START_PAYLOAD, Bench, Ecu, press_and_unlock, protect, share_speed
-
-LOCKED, UNLOCKED = 0, 1
-CAN_FD_LENGTHS = [0, 8, 24, 48, 64]
-
-
-@pytest.fixture
-def key(bench: Bench) -> Ecu:
-    return bench.start("ecu_a")
+from conftest import (
+    CAN_FD_LENGTHS,
+    LOCKED,
+    MESSAGES,
+    START_PAYLOAD,
+    UNLOCKED,
+    Bench,
+    Ecu,
+    press_and_unlock,
+    protect,
+    share_speed,
+)
 
 
 def press(ecu_a: Ecu) -> None:

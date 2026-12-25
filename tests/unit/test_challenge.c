@@ -4,16 +4,19 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "exchange.h"
 #include "frame.h"
 #include "unity.h"
 
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
-#define LENGTH (8U)
+#define LENGTH (EXCHANGE_LENGTH)
 /* 送ったフレームの置き場の番号（CAN ID の下の桁） */
+#define CMD (0U)
 #define START (START_ID - CMD_ID)
 #define CHALLENGE (CHALLENGE_ID - CMD_ID)
+#define SENT_KINDS (3U)
 #define FRAME_LENGTH (32U)
 #define TIMEOUT (20U) /* 200 ms */
 
@@ -28,19 +31,7 @@ enum
     MESSAGES
 };
 
-/* 送り手と受け手の組の番号だけが違う */
-#define MESSAGE(text, id, tx, part, first)                                                                   \
-    {.name = (text),                                                                                         \
-     .canId = (id),                                                                                          \
-     .dataId = (id),                                                                                         \
-     .keyId = 1U,                                                                                            \
-     .payloadLength = LENGTH,                                                                                \
-     .isTx = (tx),                                                                                           \
-     .role = (part),                                                                                         \
-     .commandIndex = (first),                                                                                \
-     .startIndex = (first) + 1U,                                                                             \
-     .challengeIndex = (first) + 2U,                                                                         \
-     .timeoutTicks = TIMEOUT}
+#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, TIMEOUT)
 
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
@@ -59,8 +50,8 @@ static const uint8_t Key[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッセー
 static const uint8_t Zero[LENGTH] = {0U};
 
 static uint32_t Tick;
-static uint8_t Sent[3][FRAME_LENGTH]; /* CAN ID ごとの、最後に送ったフレーム */
-static uint32_t SentCount[3];
+static uint8_t Sent[SENT_KINDS][FRAME_LENGTH]; /* CAN ID ごとの、最後に送ったフレーム */
+static uint32_t SentCount[SENT_KINDS];
 static Std_ReturnType TransmitResult;
 static Std_ReturnType WriteResult;
 static Std_ReturnType RteResult;
@@ -246,10 +237,10 @@ static void SWR020_press_start_challenge_command(void)
 {
     Press();
     TEST_ASSERT_EQUAL_UINT32(1U, SentCount[START]);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[0]); /* 問いが来るまで、解錠の要求は出さない */
-    Receive(START_ID, Sent[1]);
+    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]); /* 問いが来るまで、解錠の要求は出さない */
+    Receive(START_ID, Sent[START]);
     Receive(CHALLENGE_ID, Sent[CHALLENGE]);
-    Receive(CMD_ID, Sent[0]);
+    Receive(CMD_ID, Sent[CMD]);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
     TEST_ASSERT_EQUAL_UINT32(0U, Events);
 }
@@ -470,11 +461,11 @@ static void SWR022_answers_only_within_timeout(void)
     Tick += TIMEOUT; /* 時間切れの処理より先に、問いが届いた場合 */
     Answer();
     TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[0]);
+    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
     Press();
     Advance(TIMEOUT - 1U);
     Answer();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[0]);
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]);
 }
 
 static void SWR022_answers_once(void)
@@ -483,7 +474,7 @@ static void SWR022_answers_once(void)
     Answer();
     Answer();
     TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[0]);
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]);
     Advance(TIMEOUT); /* 答えたあとは、時間切れを記録しない */
     TEST_ASSERT_EQUAL_UINT32(1U, Events);
 }
@@ -492,7 +483,7 @@ static void SWR022_does_not_answer_without_press(void)
 {
     Answer();
     TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[0]);
+    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
 }
 
 static void SWR023_gives_up_once_at_timeout(void)
@@ -515,7 +506,7 @@ static void SWR023_second_press_restarts(void)
     Advance(TIMEOUT - 1U);
     TEST_ASSERT_EQUAL_UINT32(0U, Events);
     Answer();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[0]);
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]);
 }
 
 static void SWR023_failed_start_does_not_wait(void)
@@ -526,7 +517,7 @@ static void SWR023_failed_start_does_not_wait(void)
     TransmitResult = E_OK;
     Answer();
     TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[0]);
+    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
 }
 
 int main(void)
