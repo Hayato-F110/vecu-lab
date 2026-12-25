@@ -1002,8 +1002,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "OLD_KEY_REJECTED",
         (
             FUZZ,
-            "key = Model.previousKey;",
-            "key = (Bsw_Messages[index].keyId == UnlockKeyId) ? key : Model.previousKey;",
+            "key = Fuzz_Model.previousKey;",
+            "key = (Bsw_Messages[index].keyId == Fuzz_UnlockKeyId) ? key : Fuzz_Model.previousKey;",
         ),
     ),
     "W-2 取っておくフレームを、始めから壊しておく": (
@@ -1020,15 +1020,15 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "比べる前に止まった",
         (
             FUZZ,
-            "    (void)atexit(PrintSummary);",
+            "    (void)atexit(Fuzz_PrintSummary);",
             '    for (int i = 1; i < *argc; i++) { if (!strcmp((*argv)[i], "-runs=5000")) { abort(); } }\n'
-            "    (void)atexit(PrintSummary);",
+            "    (void)atexit(Fuzz_PrintSummary);",
         ),
     ),
     "W-4 保存を、いつもその場で終える": (
         "ecu_b",
         "NVM_BUSY",
-        (FUZZ, "    SaveDelay[index] = delay;\n", "    SaveDelay[index] = delay * 0U;\n"),
+        (FUZZ, "    Fuzz_SaveDelay[index] = delay;\n", "    Fuzz_SaveDelay[index] = delay * 0U;\n"),
     ),
 }
 

@@ -31,6 +31,7 @@ OPTIONS="-max_len=256 -len_control=0 -timeout=10 -print_final_stats=1"
 #   use_cmp：比べた値をまねる機能。毎回変わる
 #   detect_leaks：メモリーの漏れを見る機能。たまに同じ入力をもう一度動かし、件数を1つ使う（600回中17回ずれた）
 # 長い版では、どちらも使う
+# スタックの深さの記録も同じ理由で外す。こちらはビルドのときに決まるので、CMakeLists.txt の FUZZ_COVERAGE で外し、長い版でも使わない
 SAME="-use_cmp=0 -detect_leaks=0"
 
 fuzz() { # fuzz ECU 結果のファイル 追加の指定…：流して、異常終了と、奥まで届いたかを見る

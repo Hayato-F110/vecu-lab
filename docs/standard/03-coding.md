@@ -48,7 +48,7 @@ flowchart LR
 
 行の割合が高くても、テストが正しいとは言えない（通っただけで、結果を見ていないことがある）。だから `mutate.py` と組で使う。合格の線は、実績を見てから決める。電源を急に切るテストの分は、数に入らない（記録は、正常に終わるときに書かれるため）。
 
-受信のメッセージを足す・変えるときは、ファジングの模型（[fuzz_rx.c](../../tests/fuzz/fuzz_rx.c)）も直す。模型は長さや鍵を設定（`Bsw_Messages`）から読むが、「SWC に届くのは、問いに答えた解錠の要求と車速だけ」とみなしている。SWC に届く別のメッセージを足すと、正しいコードでも F-4 で止まる。止まった入力は [regressions](../../tests/fuzz/regressions/README.md) に置き、毎回流す。
+受信のメッセージを足す・変えるときは、ファジングの模型（[fuzz_model.c](../../tests/fuzz/fuzz_model.c)）と照らし合わせ（[fuzz_check.c](../../tests/fuzz/fuzz_check.c)）も直す。模型は長さや鍵を設定（`Bsw_Messages`）から読むが、「SWC に届くのは、問いに答えた解錠の要求と車速だけ」とみなしている。SWC に届く別のメッセージを足すと、正しいコードでも F-4 で止まる。止まった入力は [regressions](../../tests/fuzz/regressions/README.md) に置き、毎回流す。
 
 ## MISRA C の扱い
 

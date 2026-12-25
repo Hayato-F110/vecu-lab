@@ -79,21 +79,27 @@ if(VECU_FUZZ)
   if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "VECU_FUZZ は clang でだけ使える（tools/fuzz.sh で流す）")
   endif()
-  # OS の関数を、fuzz_rx.c の偽物に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
+  # OS の関数を、fuzz_fakes.c の代役に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
   set_source_files_properties(bsw/platform/CanIf.c PROPERTIES COMPILE_DEFINITIONS
     "socket=Fuzz_Socket;setsockopt=Fuzz_Setsockopt;ioctl=Fuzz_Ioctl;bind=Fuzz_Bind;close=Fuzz_Close;read=Fuzz_Read;write=Fuzz_Write")
   # 乱数だけを偽物に替え、暗号の計算は本物を使う
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
+  # 入口、共通、代役、模型、照らし合わせ
+  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_model.c
+    tests/fuzz/fuzz_check.c)
+  # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
+  # 深い再帰を見つけるための記録で、ECU のコードは再帰を使わない（03-coding.md）
+  set(FUZZ_COVERAGE -fsanitize=fuzzer-no-link -fno-sanitize-coverage=stack-depth)
   foreach(ecu ecu_a ecu_b)
     # RTE に渡るところを記録してから、本物を呼ぶ
     set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
       "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost")
-    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+    add_executable(fuzz_${ecu} ${FUZZ_SOURCES} tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
       bsw/platform/CanIf.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
     add_dependencies(fuzz_${ecu} generate rust_parse)
     target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu tests/fuzz)
-    target_compile_options(fuzz_${ecu} PRIVATE -O1 -fsanitize=fuzzer-no-link)
+    target_compile_options(fuzz_${ecu} PRIVATE -O1 ${FUZZ_COVERAGE})
     target_link_options(fuzz_${ecu} PRIVATE -fsanitize=fuzzer)
     target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl ${RUST_PARSE})
   endforeach()
@@ -101,7 +107,7 @@ if(VECU_FUZZ)
   add_executable(fuzz_parse tests/fuzz/fuzz_parse.c bsw/secpdu/SecPdu_Parse.c)
   add_dependencies(fuzz_parse rust_parse)
   target_include_directories(fuzz_parse PRIVATE bsw/include bsw/secpdu)
-  target_compile_options(fuzz_parse PRIVATE -O1 -fsanitize=fuzzer-no-link)
+  target_compile_options(fuzz_parse PRIVATE -O1 ${FUZZ_COVERAGE})
   target_link_options(fuzz_parse PRIVATE -fsanitize=fuzzer)
   target_link_libraries(fuzz_parse PRIVATE vecu_options ${RUST_PARSE})
   return()
