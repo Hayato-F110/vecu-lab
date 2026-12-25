@@ -24,7 +24,7 @@ packages = ["tools/vecugen"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/gen", "tests/docs", "tests/ci"]
-pythonpath = ["tools"]  # 検査の道具を、テストから import で読む
+pythonpath = ["tools", "tests/mutation"]  # 検査の道具と、守りを外す確かめを、テストから import で読む
 addopts = "-ra --strict-markers"
 markers = [
     "realtime: 本当の時計で時間を測る。ほかの重い検査と同時に流さない（tools/check.sh）",
