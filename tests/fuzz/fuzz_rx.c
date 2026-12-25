@@ -379,6 +379,7 @@ void Fuzz_FinishFrame(void)
         Fuzz_InFlight = false;
         if (Fuzz_Trace)
         {
+            /* 表示だけなので、書けたかは見ない */
             (void)fprintf(stderr, "frame id=0x%x len=%u verdict=%d\n", Fuzz_Current.frame.can_id,
                           Fuzz_Current.frame.len, (int)judged.verdict);
         }
@@ -414,15 +415,9 @@ static void StepSwc(void)
     }
 }
 
-/* 本物（EcuM.c）と同じ順番：時計 → SecPdu → CanIf → Challenge → SWC */
-static void RunCycle(void)
+/* 模型：この周期に保存が終わる分を片付ける */
+static void SettleQueue(void)
 {
-    Fuzz_Tick++;
-    Fuzz_AdvanceSaves();
-    Fuzz_ChooseFailure(Fuzz_LateFailure);
-    Fuzz_LateFailure = 0U;
-    SecPdu_MainFunction(); /* 前の周期までに届き、保存を待っていた分 */
-    Fuzz_CheckBefore(NULL);
     for (uint32_t i = 0U; i < Fuzz_QueueCount; i++)
     {
         if (Fuzz_Queue[i].left > 0U)
@@ -434,13 +429,11 @@ static void RunCycle(void)
             }
         }
     }
-    Fuzz_ExpectDrain();
-    Fuzz_CheckAfter();
+}
 
-    Fuzz_Model.open = true; /* 閉じていれば、CanIf が開き直す */
-    CanIf_MainFunction();
-    Fuzz_FinishFrame();
-    Fuzz_HasNext = false;
+/* 模型：読み取りの失敗は、続いている間に1回だけ記録する */
+static void ExpectReadError(void)
+{
     if ((Fuzz_ReadError != 0) && (Fuzz_ReadError != EINTR))
     {
         if (!Fuzz_Model.readFailed)
@@ -455,11 +448,11 @@ static void RunCycle(void)
         Fuzz_Model.readFailed = false;
     }
     Fuzz_ReadError = 0;
-    Fuzz_CheckBefore(NULL);
-    Fuzz_CheckAfter();
+}
 
-    Challenge_MainFunction();
-    Fuzz_CheckBefore(NULL);
+/* 模型：待ちきれなかった問いを、時間切れにする */
+static void ExpectTimeouts(void)
+{
     for (uint8_t i = 0U; i < Fuzz_CommandCount; i++)
     {
         if (Fuzz_Model.exchange[Fuzz_Commands[i]].waiting &&
@@ -469,6 +462,32 @@ static void RunCycle(void)
             Fuzz_ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[Fuzz_Commands[i]].name);
         }
     }
+}
+
+/* 本物（EcuM.c）と同じ順番：時計 → SecPdu → CanIf → Challenge → SWC */
+static void RunCycle(void)
+{
+    Fuzz_Tick++;
+    Fuzz_AdvanceSaves();
+    Fuzz_ChooseFailure(Fuzz_LateFailure);
+    Fuzz_LateFailure = 0U;
+    SecPdu_MainFunction(); /* 前の周期までに届き、保存を待っていた分 */
+    Fuzz_CheckBefore(NULL);
+    SettleQueue();
+    Fuzz_ExpectDrain();
+    Fuzz_CheckAfter();
+
+    Fuzz_Model.open = true; /* 閉じていれば、CanIf が開き直す */
+    CanIf_MainFunction();
+    Fuzz_FinishFrame();
+    Fuzz_HasNext = false;
+    ExpectReadError();
+    Fuzz_CheckBefore(NULL);
+    Fuzz_CheckAfter();
+
+    Challenge_MainFunction();
+    Fuzz_CheckBefore(NULL);
+    ExpectTimeouts();
     Fuzz_CheckAfter();
     StepSwc();
 }
@@ -483,7 +502,7 @@ static void Transmit(void)
     uint8_t payload[BSW_MAX_PAYLOAD] = {Fuzz_IsSpeed(command) ? choice : 1U};
 
     Fuzz_ChooseFailure(choice);
-    (void)SecPdu_Transmit(command, payload);
+    (void)SecPdu_Transmit(command, payload); /* 断られたかは、模型との照らし合わせで見る */
     Fuzz_CheckBefore(NULL);
     exchange->waiting = Fuzz_ExpectSend(Bsw_Messages[command].startIndex, zero, NULL);
     exchange->arrived = false; /* 前の操作への問いには答えない */
@@ -562,11 +581,12 @@ static void Start(void)
         if (Bsw_Messages[i].isTx && (Fuzz_Model.stored[i] <= (UINT64_MAX - COUNTER_RESERVE)))
         {
             Fuzz_Model.reserved[i] = Fuzz_Model.counter[i] + COUNTER_RESERVE;
+            /* 起動のときは失敗を起こさない（失敗すれば、起動しないので F-7 で止まる） */
             (void)Fuzz_ExpectStore(i, Fuzz_Model.reserved[i]);
         }
         else if (!Fuzz_Model.exists[i])
         {
-            (void)Fuzz_ExpectStore(i, 0U);
+            (void)Fuzz_ExpectStore(i, 0U); /* 同じく、失敗を起こさない */
         }
         else
         {
@@ -602,15 +622,9 @@ static void ChooseSave(uint8_t index, uint8_t choice)
     Fuzz_SaveFails[index] = (choice >= 230U);
 }
 
-static void Reset(void)
+/* 前の入力の影響を残さない */
+static void ClearState(void)
 {
-    static const uint64_t Edges[] = {UINT64_MAX - COUNTER_RESERVE - 1U, UINT64_MAX - COUNTER_RESERVE,
-                                     UINT64_MAX - COUNTER_RESERVE + 1U, UINT64_MAX - 1U, UINT64_MAX};
-    const uint8_t clock = Fuzz_TakeByte();
-    const uint8_t edge = Fuzz_TakeByte();
-    const uint8_t motion = Fuzz_TakeByte();
-    const uint8_t slow = Fuzz_TakeByte();
-
     (void)memset(&Fuzz_Model, 0, sizeof(Fuzz_Model));
     (void)memset(Fuzz_Stored, 0, sizeof(Fuzz_Stored));
     (void)memset(Fuzz_HasStored, 0, sizeof(Fuzz_HasStored));
@@ -623,6 +637,18 @@ static void Reset(void)
     Fuzz_ArrivalOrder = 0U;
     (void)memset(Fuzz_SaveDelay, 0, sizeof(Fuzz_SaveDelay));
     (void)memset(Fuzz_SaveFails, 0, sizeof(Fuzz_SaveFails));
+}
+
+static void Reset(void)
+{
+    static const uint64_t Edges[] = {UINT64_MAX - COUNTER_RESERVE - 1U, UINT64_MAX - COUNTER_RESERVE,
+                                     UINT64_MAX - COUNTER_RESERVE + 1U, UINT64_MAX - 1U, UINT64_MAX};
+    const uint8_t clock = Fuzz_TakeByte();
+    const uint8_t edge = Fuzz_TakeByte();
+    const uint8_t motion = Fuzz_TakeByte();
+    const uint8_t slow = Fuzz_TakeByte();
+
+    ClearState();
     for (uint8_t i = 0U; (slow >= 128U) && (i < Bsw_MessageCount); i++)
     {
         /* 半分の入力は、始めから保存が遅い。メッセージごとに散らす */
@@ -661,6 +687,67 @@ static void Reset(void)
     }
 }
 
+static void RunOperation(uint8_t op)
+{
+    if (op == OP_STASH)
+    {
+        Incoming made = {.size = (ssize_t)CANFD_MTU};
+
+        BuildFrame(&made);
+        Stash[StashCount % SLOTS] = made.frame;
+        StashValid[StashCount % SLOTS] = (Fuzz_Judge(&made).verdict == ACCEPT);
+        StashCount++;
+    }
+    else if ((op == OP_TIME_FIRST) || (op == OP_TIME_LAST))
+    {
+        const uint8_t choice = Fuzz_TakeByte();
+        const uint32_t cycles = (choice < 128U) ? (choice % 4U) : (choice % 31U);
+
+        for (uint32_t i = 0U; (i < cycles) && !Fuzz_Abandoned; i++)
+        {
+            RunCycle();
+        }
+    }
+    else if (op == OP_SAVE)
+    {
+        const uint8_t index = Fuzz_TakeByte() % Bsw_MessageCount;
+
+        ChooseSave(index, Fuzz_TakeByte());
+        Fuzz_LateFailure = Fuzz_TakeByte();
+    }
+    else if (op == OP_RESTART)
+    {
+        StopWhileSaving(Fuzz_TakeByte());
+        Start();
+        Fuzz_Saw("RESTART");
+    }
+    else if (op == OP_READ_ERROR)
+    {
+        static const int Errors[] = {ENODEV, ENETDOWN, EINTR, EIO};
+
+        Fuzz_ReadError = Errors[Fuzz_TakeByte() % (sizeof(Errors) / sizeof(Errors[0]))];
+        RunCycle();
+    }
+    else if (op == OP_MOTION)
+    {
+        const uint8_t choice = Fuzz_TakeByte();
+
+        if (!Fuzz_UseSwc)
+        {
+            ReportMotion((choice < 224U) ? (choice % 3U) : choice);
+        }
+    }
+    else if ((op == OP_KEY) && Fuzz_IsSender)
+    {
+        Transmit();
+    }
+    else
+    {
+        Fuzz_HasFirst = Fuzz_MakeFrame((op == OP_KEY) ? (uint8_t)OP_BUILD_FIRST : op);
+        RunCycle();
+    }
+}
+
 static void RunInput(const uint8_t *data, size_t size)
 {
     Input = data;
@@ -671,63 +758,7 @@ static void RunInput(const uint8_t *data, size_t size)
         const uint8_t op = Fuzz_TakeByte() % OP_COUNT;
 
         Fuzz_OpsLeft--;
-        if (op == OP_STASH)
-        {
-            Incoming made = {.size = (ssize_t)CANFD_MTU};
-
-            BuildFrame(&made);
-            Stash[StashCount % SLOTS] = made.frame;
-            StashValid[StashCount % SLOTS] = (Fuzz_Judge(&made).verdict == ACCEPT);
-            StashCount++;
-        }
-        else if ((op == OP_TIME_FIRST) || (op == OP_TIME_LAST))
-        {
-            const uint8_t choice = Fuzz_TakeByte();
-            const uint32_t cycles = (choice < 128U) ? (choice % 4U) : (choice % 31U);
-
-            for (uint32_t i = 0U; (i < cycles) && !Fuzz_Abandoned; i++)
-            {
-                RunCycle();
-            }
-        }
-        else if (op == OP_SAVE)
-        {
-            const uint8_t index = Fuzz_TakeByte() % Bsw_MessageCount;
-
-            ChooseSave(index, Fuzz_TakeByte());
-            Fuzz_LateFailure = Fuzz_TakeByte();
-        }
-        else if (op == OP_RESTART)
-        {
-            StopWhileSaving(Fuzz_TakeByte());
-            Start();
-            Fuzz_Saw("RESTART");
-        }
-        else if (op == OP_READ_ERROR)
-        {
-            static const int Errors[] = {ENODEV, ENETDOWN, EINTR, EIO};
-
-            Fuzz_ReadError = Errors[Fuzz_TakeByte() % (sizeof(Errors) / sizeof(Errors[0]))];
-            RunCycle();
-        }
-        else if (op == OP_MOTION)
-        {
-            const uint8_t choice = Fuzz_TakeByte();
-
-            if (!Fuzz_UseSwc)
-            {
-                ReportMotion((choice < 224U) ? (choice % 3U) : choice);
-            }
-        }
-        else if ((op == OP_KEY) && Fuzz_IsSender)
-        {
-            Transmit();
-        }
-        else
-        {
-            Fuzz_HasFirst = Fuzz_MakeFrame((op == OP_KEY) ? (uint8_t)OP_BUILD_FIRST : op);
-            RunCycle();
-        }
+        RunOperation(op);
     }
 }
 
@@ -760,7 +791,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     Fuzz_Derive(Fuzz_PeerKey, CSM_KEY_LENGTH, KIND_PEER_KEY, 0U);
     Fuzz_OnlyRule = getenv("FUZZ_ONLY");
     Fuzz_Trace = (getenv("FUZZ_TRACE") != NULL);
-    (void)atexit(Fuzz_PrintSummary);
+    (void)atexit(Fuzz_PrintSummary); /* 登録できなければ、fuzz.sh が SUMMARY の行がないことで気づく */
     return 0;
 }
 

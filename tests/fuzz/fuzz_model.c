@@ -233,6 +233,129 @@ bool Fuzz_IsUpdateValid(const uint8_t *payload)
            (memcmp(&payload[8], Fuzz_SpeedKey, CSM_KEY_LENGTH) != 0);
 }
 
+/* 開始の合図：新しい問いを作って送る */
+static void ExpectIssue(const Bsw_MessageConfig *message, Exchange *exchange)
+{
+    exchange->issued = false;
+    uint8_t value[CHALLENGE_LENGTH] = {0};
+
+    if (!Fuzz_FailRandom)
+    {
+        Fuzz_Model.randomCalls++;
+        Fuzz_Derive(value, CHALLENGE_LENGTH, KIND_RANDOM, Fuzz_Model.randomCalls);
+    }
+    if (Fuzz_FailRandom)
+    {
+        Fuzz_ExpectEvent("RANDOM_FAILED", Bsw_Messages[message->challengeIndex].name);
+    }
+    else if (Fuzz_ExpectSend(message->challengeIndex, value, NULL))
+    {
+        (void)memcpy(exchange->previousValue, exchange->issuedValue, CHALLENGE_LENGTH);
+        (void)memcpy(exchange->issuedValue, value, CHALLENGE_LENGTH);
+        exchange->issuedTick = Fuzz_Tick;
+        exchange->issued = true;
+        Fuzz_Saw("CHALLENGE_SENT");
+        Fuzz_SawBoth(Fuzz_IsIssued, "BOTH_CHALLENGES_ACTIVE");
+    }
+    else
+    {
+        /* 送れなかった問いは使わない */
+    }
+}
+
+/* 問い：待っている操作があれば、答えて送る */
+static void ExpectAnswer(const Bsw_MessageConfig *message, const Judgement *judged, uint8_t command)
+{
+    Exchange *const exchange = &Fuzz_Model.exchange[command % BSW_MAX_MESSAGES];
+
+    if (exchange->waiting && exchange->arrived)
+    {
+        exchange->waiting = false;
+        exchange->arrived = false;
+        if (Fuzz_ExpectSend(command, exchange->waitingPayload, judged->payload))
+        {
+            Fuzz_Saw(Fuzz_IsSpeed(command) ? "SPEED_SENT" : "COMMAND_SENT");
+        }
+    }
+    else
+    {
+        Fuzz_ExpectEvent("CHALLENGE_UNEXPECTED", message->name);
+    }
+}
+
+/* 鍵を替えたあと：前の鍵で守ったものを捨て、返事を送る */
+static void ExpectKeyReplaced(const Bsw_MessageConfig *message, const Judgement *judged)
+{
+    uint8_t status[KEYM_STATUS_LENGTH];
+
+    (void)memcpy(Fuzz_Model.previousKey, Fuzz_Model.unlockKey, CSM_KEY_LENGTH);
+    (void)memcpy(Fuzz_Model.unlockKey, &judged->payload[8], CSM_KEY_LENGTH);
+    Fuzz_Model.keyChanges++;
+    for (uint8_t i = 0U; i < Fuzz_CommandCount; i++)
+    {
+        /* 前の鍵のときの問いと待ちは捨てる。車速の組も、いっしょに捨てる */
+        Fuzz_Model.exchange[Fuzz_Commands[i]].issued = false;
+        Fuzz_Model.exchange[Fuzz_Commands[i]].waiting = false;
+        Fuzz_Model.exchange[Fuzz_Commands[i]].arrived = false;
+    }
+    for (uint32_t i = 0U; i < Fuzz_QueueCount; i++)
+    {
+        /* 前の鍵で守ったフレームは渡さない（SWR-033） */
+        Fuzz_Queue[i].keyReplaced =
+            Fuzz_Queue[i].keyReplaced || (Bsw_Messages[Fuzz_Queue[i].judged.index].keyId == Fuzz_UnlockKeyId);
+    }
+    Fuzz_ExpectEvent("KEY_UPDATED", message->name);
+    Fuzz_PutNumber(status, judged->counter, KEYM_STATUS_LENGTH);
+    if (Fuzz_ExpectSend(message->statusIndex, status, NULL))
+    {
+        Fuzz_Saw("STATUS_SENT");
+    }
+}
+
+static void ExpectKeyStore(const Bsw_MessageConfig *message, const Judgement *judged)
+{
+    Item *const item = Fuzz_Add(&Fuzz_Expected, ITEM_KEY);
+
+    item->id = Fuzz_UnlockKeyId;
+    item->ok = !Fuzz_FailKey;
+    item->length = CSM_KEY_LENGTH;
+    (void)memcpy(item->data, &judged->payload[8], CSM_KEY_LENGTH);
+    if (Fuzz_FailKey)
+    {
+        Fuzz_ExpectEvent("KEY_STORE_FAILED", message->name);
+    }
+    else
+    {
+        ExpectKeyReplaced(message, judged);
+    }
+}
+
+/* SWC への受け渡し。値の範囲は、生成した RTE が確かめる。範囲の中なら true */
+static bool ExpectRte(const Bsw_MessageConfig *message, const Judgement *judged)
+{
+    bool valid;
+    Item *const item = Fuzz_Add(&Fuzz_Expected, ITEM_RTE);
+
+    item->id = judged->index;
+    item->length = message->payloadLength;
+    (void)memcpy(item->data, judged->payload, item->length);
+    if (Fuzz_IsSpeed(judged->index))
+    {
+        /* VehicleSpeed：0〜250 km/h と、分からない（254） */
+        valid = (judged->payload[0] <= 250U) || (judged->payload[0] == 254U);
+        Fuzz_Saw(valid ? "SPEED_DELIVERED" : "SPEED_OUT_OF_RANGE");
+    }
+    else
+    {
+        valid = (judged->payload[0] <= 1U); /* KeyRequest：NONE か UNLOCK */
+        if (valid && (judged->payload[0] == 1U))
+        {
+            Fuzz_Saw("UNLOCK_DELIVERED");
+        }
+    }
+    return valid;
+}
+
 static void ExpectDelivery(const Pending *pending)
 {
     const Judgement *const judged = &pending->judged;
@@ -240,7 +363,6 @@ static void ExpectDelivery(const Pending *pending)
     const uint8_t motion = (pending->motion == BSWM_MOTION_STOPPED) ? Fuzz_Model.motion : pending->motion;
     const Bsw_MessageConfig *const message = &Bsw_Messages[judged->index];
     const uint8_t command = Fuzz_CommandOf(judged->index);
-    Exchange *const exchange = &Fuzz_Model.exchange[command % BSW_MAX_MESSAGES];
     bool valid = true;
 
     if (message->role == BSW_ROLE_START)
@@ -248,48 +370,12 @@ static void ExpectDelivery(const Pending *pending)
         valid = Fuzz_IsZero(judged->payload, message->payloadLength);
         if (valid)
         {
-            exchange->issued = false;
-            uint8_t value[CHALLENGE_LENGTH] = {0};
-
-            if (!Fuzz_FailRandom)
-            {
-                Fuzz_Model.randomCalls++;
-                Fuzz_Derive(value, CHALLENGE_LENGTH, KIND_RANDOM, Fuzz_Model.randomCalls);
-            }
-            if (Fuzz_FailRandom)
-            {
-                Fuzz_ExpectEvent("RANDOM_FAILED", Bsw_Messages[message->challengeIndex].name);
-            }
-            else if (Fuzz_ExpectSend(message->challengeIndex, value, NULL))
-            {
-                (void)memcpy(exchange->previousValue, exchange->issuedValue, CHALLENGE_LENGTH);
-                (void)memcpy(exchange->issuedValue, value, CHALLENGE_LENGTH);
-                exchange->issuedTick = Fuzz_Tick;
-                exchange->issued = true;
-                Fuzz_Saw("CHALLENGE_SENT");
-                Fuzz_SawBoth(Fuzz_IsIssued, "BOTH_CHALLENGES_ACTIVE");
-            }
-            else
-            {
-                /* 送れなかった問いは使わない */
-            }
+            ExpectIssue(message, &Fuzz_Model.exchange[command % BSW_MAX_MESSAGES]);
         }
     }
     else if (message->role == BSW_ROLE_CHALLENGE)
     {
-        if (exchange->waiting && exchange->arrived)
-        {
-            exchange->waiting = false;
-            exchange->arrived = false;
-            if (Fuzz_ExpectSend(command, exchange->waitingPayload, judged->payload))
-            {
-                Fuzz_Saw(Fuzz_IsSpeed(command) ? "SPEED_SENT" : "COMMAND_SENT");
-            }
-        }
-        else
-        {
-            Fuzz_ExpectEvent("CHALLENGE_UNEXPECTED", message->name);
-        }
+        ExpectAnswer(message, judged, command);
     }
     else if (message->role == BSW_ROLE_KEY_UPDATE)
     {
@@ -304,67 +390,12 @@ static void ExpectDelivery(const Pending *pending)
         }
         else if (valid)
         {
-            Item *const item = Fuzz_Add(&Fuzz_Expected, ITEM_KEY);
-
-            item->id = Fuzz_UnlockKeyId;
-            item->ok = !Fuzz_FailKey;
-            item->length = CSM_KEY_LENGTH;
-            (void)memcpy(item->data, &judged->payload[8], CSM_KEY_LENGTH);
-            if (Fuzz_FailKey)
-            {
-                Fuzz_ExpectEvent("KEY_STORE_FAILED", message->name);
-            }
-            else
-            {
-                uint8_t status[KEYM_STATUS_LENGTH];
-
-                (void)memcpy(Fuzz_Model.previousKey, Fuzz_Model.unlockKey, CSM_KEY_LENGTH);
-                (void)memcpy(Fuzz_Model.unlockKey, &judged->payload[8], CSM_KEY_LENGTH);
-                Fuzz_Model.keyChanges++;
-                for (uint8_t i = 0U; i < Fuzz_CommandCount; i++)
-                {
-                    /* 前の鍵のときの問いと待ちは捨てる。車速の組も、いっしょに捨てる */
-                    Fuzz_Model.exchange[Fuzz_Commands[i]].issued = false;
-                    Fuzz_Model.exchange[Fuzz_Commands[i]].waiting = false;
-                    Fuzz_Model.exchange[Fuzz_Commands[i]].arrived = false;
-                }
-                for (uint32_t i = 0U; i < Fuzz_QueueCount; i++)
-                {
-                    /* 前の鍵で守ったフレームは渡さない（SWR-033） */
-                    Fuzz_Queue[i].keyReplaced =
-                        Fuzz_Queue[i].keyReplaced ||
-                        (Bsw_Messages[Fuzz_Queue[i].judged.index].keyId == Fuzz_UnlockKeyId);
-                }
-                Fuzz_ExpectEvent("KEY_UPDATED", message->name);
-                Fuzz_PutNumber(status, judged->counter, KEYM_STATUS_LENGTH);
-                if (Fuzz_ExpectSend(message->statusIndex, status, NULL))
-                {
-                    Fuzz_Saw("STATUS_SENT");
-                }
-            }
+            ExpectKeyStore(message, judged);
         }
     }
     else
     {
-        Item *const item = Fuzz_Add(&Fuzz_Expected, ITEM_RTE);
-
-        item->id = judged->index;
-        item->length = message->payloadLength;
-        (void)memcpy(item->data, judged->payload, item->length);
-        if (Fuzz_IsSpeed(judged->index))
-        {
-            /* VehicleSpeed：0〜250 km/h と、分からない（254） */
-            valid = (judged->payload[0] <= 250U) || (judged->payload[0] == 254U);
-            Fuzz_Saw(valid ? "SPEED_DELIVERED" : "SPEED_OUT_OF_RANGE");
-        }
-        else
-        {
-            valid = (judged->payload[0] <= 1U); /* KeyRequest：NONE か UNLOCK */
-            if (valid && (judged->payload[0] == 1U))
-            {
-                Fuzz_Saw("UNLOCK_DELIVERED");
-            }
-        }
+        valid = ExpectRte(message, judged);
     }
     if (!valid)
     {

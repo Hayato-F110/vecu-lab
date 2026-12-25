@@ -126,18 +126,20 @@ void Fuzz_PrintSummary(void)
     (void)printf("SUMMARY %s inputs=%llu frames=%llu digest=%016llx\n", Bsw_EcuName,
                  (unsigned long long)Fuzz_InputCount, (unsigned long long)Fuzz_FrameCount,
                  (unsigned long long)Fuzz_Digest);
-    (void)fflush(stdout);
+    (void)fflush(stdout); /* 出なければ、fuzz.sh が SUMMARY の行がないことで気づく */
 }
 
 void Fuzz_PrintList(const char *title, const ItemList *list)
 {
     static const char *const Names[] = {"event", "counter", "key", "rte", "lost", "tx"};
 
+    /* 表示だけ。違反は、このあとの abort で必ず伝わるので、書けたかは見ない */
     (void)fprintf(stderr, "  %s:\n", title);
     for (uint32_t i = 0U; (i < list->count) && (i < MAX_ITEMS); i++)
     {
         const Item *const item = &list->items[i];
 
+        /* 表示だけなので、書けたかは見ない */
         (void)fprintf(stderr, "    %s %s %s id=0x%x value=%llu length=%u %s\n", Names[item->kind],
                       item->event, item->source, item->id, (unsigned long long)item->value, item->length,
                       item->ok ? "ok" : "failed");
@@ -152,11 +154,12 @@ void Fuzz_Violation(const char *rule, const char *text)
         Fuzz_Abandoned = true;
         if ((Fuzz_OnlyRule == NULL) || (strcmp(Fuzz_OnlyRule, rule) == 0))
         {
+            /* 書けなくても、下の abort で止まる */
             (void)fprintf(stderr, "VIOLATION %s %s tick=%u：%s\n", rule, Bsw_EcuName,
                           Fuzz_Tick - Fuzz_StartTick, text);
             Fuzz_PrintList("expected", &Fuzz_Expected);
             Fuzz_PrintList("actual", &Fuzz_Actual);
-            (void)fflush(stderr);
+            (void)fflush(stderr); /* 書けなくても、次の行で止まる */
             abort();
         }
     }

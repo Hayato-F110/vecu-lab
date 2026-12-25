@@ -146,6 +146,65 @@ static bool IsAnswerable(uint8_t command, const Pending *challenge)
                 : Fuzz_IsWaiting(command));
 }
 
+/* F-2・F-3：渡した中身には、認証に通り、番号を保存したフレームがある */
+static void CheckSource(const Judgement *judged, const Item *item)
+{
+    const uint8_t from = (item->kind == ITEM_RTE) ? (uint8_t)item->id : Fuzz_UpdateIndex;
+    const Pending *const source = FindDeliverable(judged, from);
+
+    if (source == NULL)
+    {
+        Fuzz_Violation("F-2", "渡してよいフレームがないのに、中身を渡した");
+    }
+    else if (item->stored != source->judged.counter)
+    {
+        Fuzz_Violation("F-3", "カウンターを保存する前に、中身を渡した");
+    }
+    else
+    {
+        /* 決まりどおり */
+    }
+}
+
+/* F-5：要求を送ったのは、頼んだ問いに答えたときだけ */
+static void CheckAnswer(const Judgement *judged, const Item *item, uint8_t sent)
+{
+    const Pending *const challenge = FindDeliverable(judged, Bsw_Messages[sent].challengeIndex);
+    uint8_t payload[BSW_MAX_PAYLOAD];
+
+    if (!IsAnswerable(sent, challenge))
+    {
+        Fuzz_Violation("F-5", "頼んでいない・期限の切れた・使い終わった問いに答えた");
+    }
+    else if (!Fuzz_Unseal(sent, Fuzz_ModelKey(Bsw_Messages[sent].keyId), challenge->judged.payload,
+                          item->data, payload))
+    {
+        Fuzz_Violation("F-5", "届いた問いと違う値で答えた");
+    }
+    else
+    {
+        /* 決まりどおり */
+    }
+}
+
+/* F-6・F-8：保存した鍵は、停車中に届いた更新の中身と同じ */
+static void CheckKeyStore(bool hasUpdate, const Pending *update, const Item *item)
+{
+    if (!(hasUpdate && Fuzz_IsUpdateValid(update->judged.payload) && (item->id == Fuzz_UnlockKeyId) &&
+          (memcmp(item->data, &update->judged.payload[8], CSM_KEY_LENGTH) == 0)))
+    {
+        Fuzz_Violation("F-6", "決まりと違う中身で、鍵を保存しようとした");
+    }
+    if ((Fuzz_Model.motion != BSWM_MOTION_STOPPED) || (update->motion != BSWM_MOTION_STOPPED))
+    {
+        Fuzz_Violation("F-6", "停車中でないのに、鍵を保存しようとした");
+    }
+    if (Fuzz_UseSwc && !Fuzz_WasStoppedBefore(&Fuzz_Updates, item->stored))
+    {
+        Fuzz_Violation("F-8", "先に届いた車速が停車中でないのに、鍵を保存しようとした");
+    }
+}
+
 /* 模型を進める前に見る決まり。judged がなければ、フレーム以外の操作 */
 void Fuzz_CheckBefore(const Judgement *judged)
 {
@@ -178,59 +237,17 @@ void Fuzz_CheckBefore(const Judgement *judged)
         }
         if ((item->kind == ITEM_RTE) || (item->kind == ITEM_KEY))
         {
-            const uint8_t from = (item->kind == ITEM_RTE) ? (uint8_t)item->id : Fuzz_UpdateIndex;
-            const Pending *const source = FindDeliverable(judged, from);
-
-            if (source == NULL)
-            {
-                Fuzz_Violation("F-2", "渡してよいフレームがないのに、中身を渡した");
-            }
-            else if (item->stored != source->judged.counter)
-            {
-                Fuzz_Violation("F-3", "カウンターを保存する前に、中身を渡した");
-            }
-            else
-            {
-                /* 決まりどおり */
-            }
+            CheckSource(judged, item);
         }
         const uint8_t sent = (item->kind == ITEM_TX) ? Fuzz_IndexOfCanId(item->id, true) : BSW_MAX_MESSAGES;
 
         if ((sent < BSW_MAX_MESSAGES) && (Bsw_Messages[sent].role == BSW_ROLE_COMMAND))
         {
-            const Pending *const challenge = FindDeliverable(judged, Bsw_Messages[sent].challengeIndex);
-            uint8_t payload[BSW_MAX_PAYLOAD];
-
-            if (!IsAnswerable(sent, challenge))
-            {
-                Fuzz_Violation("F-5", "頼んでいない・期限の切れた・使い終わった問いに答えた");
-            }
-            else if (!Fuzz_Unseal(sent, Fuzz_ModelKey(Bsw_Messages[sent].keyId), challenge->judged.payload,
-                                  item->data, payload))
-            {
-                Fuzz_Violation("F-5", "届いた問いと違う値で答えた");
-            }
-            else
-            {
-                /* 決まりどおり */
-            }
+            CheckAnswer(judged, item, sent);
         }
         if (item->kind == ITEM_KEY)
         {
-            if (!((update != NULL) && Fuzz_IsUpdateValid(updateCopy.judged.payload) &&
-                  (item->id == Fuzz_UnlockKeyId) &&
-                  (memcmp(item->data, &updateCopy.judged.payload[8], CSM_KEY_LENGTH) == 0)))
-            {
-                Fuzz_Violation("F-6", "決まりと違う中身で、鍵を保存しようとした");
-            }
-            if ((Fuzz_Model.motion != BSWM_MOTION_STOPPED) || (updateCopy.motion != BSWM_MOTION_STOPPED))
-            {
-                Fuzz_Violation("F-6", "停車中でないのに、鍵を保存しようとした");
-            }
-            if (Fuzz_UseSwc && !Fuzz_WasStoppedBefore(&Fuzz_Updates, item->stored))
-            {
-                Fuzz_Violation("F-8", "先に届いた車速が停車中でないのに、鍵を保存しようとした");
-            }
+            CheckKeyStore(update != NULL, &updateCopy, item);
             keyStored = item->ok;
         }
         if ((item->kind == ITEM_TX) &&

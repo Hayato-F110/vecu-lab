@@ -80,7 +80,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             (void)printf(
                 "VIOLATION C-RUST ID=%" PRIx32 " 長さ=%u C=%u/%u/%" PRIu64 " Rust=%u/%u/%" PRIu64 "\n", canId,
                 length, c.status, c.messageIndex, c.counter, rust.status, rust.messageIndex, rust.counter);
-            (void)fflush(stdout);
+            (void)fflush(stdout); /* 書けなくても、次の行で止まる */
             abort();
         }
         Seen[(c.status == SECPDU_PARSE_OK) ? ((length == 32U) ? SEEN_SHORT : SEEN_LONG)
