@@ -172,6 +172,12 @@ add_dependencies(smart_unlock_csv generate)
 target_include_directories(smart_unlock_csv PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_link_libraries(smart_unlock_csv PRIVATE vecu_options)
 
+# 同じことを、モデルから自動生成した C で行う。ECU には入れない
+add_executable(codegen_csv tests/model/codegen_csv.c
+  tests/model/generated/smart_unlock_model.c tests/model/generated/smart_unlock_model_data.c)
+target_include_directories(codegen_csv PRIVATE tests/model/generated tests/model/matlab_types)
+target_link_libraries(codegen_csv PRIVATE vecu_options)
+
 add_executable(test_speed_sender tests/unit/test_speed_sender.c)
 add_dependencies(test_speed_sender generate)
 target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)

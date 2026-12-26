@@ -94,7 +94,10 @@ def test_long_repeat_is_counted_once() -> None:
     ]
 
 
-@pytest.mark.parametrize("name", ["private/a.txt", "local.txt", "docker/local", "tools/a.bin", "build/a.c"])
+@pytest.mark.parametrize(
+    "name",
+    ["private/a.txt", "local.txt", "docker/local", "tools/a.bin", "build/a.c", "tests/model/generated/a.c"],
+)
 def test_only_listed_places_and_kinds_are_opened(name: str) -> None:
     """公開しないものを、まちがって読まない。知らない場所・知らない種類は、名前だけで断る。"""
     assert not judge.is_target(name)
