@@ -49,6 +49,15 @@ BROKEN = {
     "上限なし": (OVERFLOW, body("static uint8_t n;\nn++;")),
     "上限なしの +=": (OVERFLOW, body("static uint8_t n;\nn += a;")),
     "別の変数を確かめている": (OVERFLOW, body(f"static uint8_t n;\nif (a < LIMIT)\n{{\nn++;\n}}{ELSE}")),
+    "上限を超えても足すことがある if": (
+        OVERFLOW,
+        body(f"static uint8_t n;\nif ((n < LIMIT) || (a != b))\n{{\nn++;\n}}{ELSE}"),
+    ),
+    "下限だけを確かめている": (OVERFLOW, body(f"static uint8_t n;\nif (n > 0U)\n{{\nn++;\n}}{ELSE}")),
+    "上限を超えた側で足す": (
+        OVERFLOW,
+        body("static uint8_t n;\nif (n < LIMIT)\n{\n(void)Get();\n}\nelse\n{\nn++;\n}"),
+    ),
     "上限を超えても続くことがある for": (
         OVERFLOW,
         body("uint8_t i;\nfor (i = 0U; (i < LIMIT) || (a != b); i++)\n{\n(void)Get();\n}"),
@@ -81,6 +90,10 @@ GOOD = {
     "上限と、ほかの条件を見る for": (
         OVERFLOW,
         body("uint8_t i;\nfor (i = 0U; (i < LIMIT) && (a != b); i++)\n{\n(void)Get();\n}"),
+    ),
+    "上限に届いた側と分けて足す": (
+        OVERFLOW,
+        body("static uint8_t n;\nif ((n >= LIMIT) || (a != b))\n{\nn = 0U;\n}\nelse\n{\nn++;\n}"),
     ),
     "先に上限を確かめる": (OVERFLOW, body(f"static uint8_t n;\nif (n < LIMIT)\n{{\nn++;\n}}{ELSE}")),
 }

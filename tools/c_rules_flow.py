@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from itertools import pairwise
 
 from c_rules_syntax import WRAPPERS, called_name, type_of
 from c_tree import Node, children, descendants
@@ -150,24 +151,35 @@ def signed_declarations(declaration: Node, allowed: set[str]) -> Iterator[Node]:
             yield part
 
 
-def always_compared(condition: Node) -> Iterator[Node]:
-    """成り立つなら必ず成り立っている比較。a && b は両方を見る。a || b は、片方だけのことがあるので見ない。"""
+def known_order(condition: Node, holds: bool) -> Iterator[tuple[Node, Node]]:
+    """条件が成り立つ（holds）か、成り立たないと分かったときに、必ず言える大小。（小さいほう、大きいほう）。
+
+    a && b が成り立てば両方が成り立ち、a || b が成り立たなければ両方が成り立たない。
+    その逆は、片方だけのことがあるので、何も言えない。
+    """
     condition = bare(condition)
-    if condition.get("opcode") in COMPARE:
-        yield condition
-    elif condition.get("opcode") == "&&":
+    operator = condition.get("opcode")
+    if operator in COMPARE:
+        left, right = children(condition)
+        yield (left, right) if (operator in ("<", "<=")) == holds else (right, left)
+    elif operator == ("&&" if holds else "||"):
         for part in children(condition):
-            yield from always_compared(part)
+            yield from known_order(part, holds)
+    elif operator == "!":
+        yield from known_order(children(condition)[0], not holds)
 
 
 def has_limit(node: Node, outer: tuple[Node, ...]) -> bool:
-    """足す変数を、囲んでいる if か for の条件で、上限と比べているか。"""
+    """足す変数が、囲んでいる if か for の条件で、上から押さえられているか。"""
     name = target(children(node)[0])
-    conditions = [children(part)[0] for part in outer if part["kind"] == "IfStmt"]
-    for loop in (part for part in outer if part["kind"] == "ForStmt"):
-        conditions += [found for part in children(loop)[:-1] for found in always_compared(part)]
-    compared = [part for x in conditions for part in descendants(x) if part.get("opcode") in COMPARE]
-    return any(name in targets(part) for part in compared)
+    orders: list[tuple[Node, Node]] = []
+    for inner, statement in pairwise((node, *outer)):
+        parts = children(statement)
+        if statement["kind"] == "IfStmt" and inner is not parts[0]:
+            orders += known_order(parts[0], holds=inner is parts[1])
+        elif statement["kind"] == "ForStmt":
+            orders += [order for part in parts[:-1] for order in known_order(part, holds=True)]
+    return any(name in targets(small) - targets(large) for small, large in orders)
 
 
 def unlimited_increments(node: Node, outer: tuple[Node, ...] = ()) -> Iterator[Node]:
