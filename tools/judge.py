@@ -79,7 +79,7 @@ NOT_TEXT = re.compile(r"\.png$|^tests/fuzz/regressions/")
 # 対象にしないもの：道具が作るもの・写し・その時の記録（理由は文書の「対象のファイル」）
 SKIPPED_FOLDERS = {"build", "worktrees", "agent-reports", "node_modules"}
 OUTSIDE = re.compile(
-    r"docs/(devlog|retro|test-plans|manual|reference)/|docs/(handoff|backlog)\.md|tests/model/recorded/"
+    r"docs/(devlog|retro|test-plans|manual|reference)/|docs/(handoff|backlog)\.md|tests/model/(recorded|generated)/"
     r"|uv\.lock|\.claude/settings\.local\.json|\.env"
 )
 FIRST = re.compile(

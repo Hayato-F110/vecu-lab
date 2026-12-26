@@ -43,7 +43,8 @@ run fuzz nice -n 19 sh tools/fuzz.sh short
 run ruff ruff check --no-cache .
 run ruff-format ruff format --no-cache --check .
 run mypy mypy --cache-dir=/tmp/mypy
-run clang-format sh -c 'find bsw ecu_a ecu_b tests -name "*.[ch]" -exec clang-format --style=file:.clang-format --dry-run --Werror {} +'
+# Simulink が生成した C（tests/model/generated/）は、手で直さないので見ない
+run clang-format sh -c 'find bsw ecu_a ecu_b tests -path tests/model/generated -prune -o -name "*.[ch]" -exec clang-format --style=file:.clang-format --dry-run --Werror {} +'
 # 生成した C も見る。破っていたら、生成したファイルではなく、生成器（tools/vecugen/）を直す。
 # 行の長さは、設定に書いた名前の長さで変わり、設定を書く人には直せないので、見ない
 run clang-format-generated sh -c 'sed "s/^ColumnLimit:.*/ColumnLimit: 0/" .clang-format > /tmp/generated.clang-format \

@@ -264,6 +264,7 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：学習マニュアル | 2 | — | `docs/manual/`（PDF・PowerPoint） | DTE-39 で直した（完了） |
 | 対象外：その時の記録 | 20 | — | `docs/devlog/`・`docs/retro/`・`docs/test-plans/`・`docs/handoff.md`・`docs/backlog.md` | 書き直すと、当時の証拠でなくなる（SC3-47 の D1 と同じ） |
 | 対象外：モデルの実行結果 | 42 | — | `tests/model/recorded/` | Simulink が出した記録。書き直すと、C と比べる証拠でなくなる |
+| 対象外：モデルから生成した C | 7 | — | `tests/model/generated/` | Simulink Coder が作る。手で直すと、モデルと合わなくなる |
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
 - ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
@@ -467,6 +468,13 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/integration/test_vehicle_speed.py` | 5・16 | 残すもの：期待の値・入力の列 1 |
 | `tests/model/build_smart_unlock_model.m` | 8 | — |
 | `tests/model/cases.py` | 2・16 | 残すもの：期待の値・入力の列 1 |
+| `tests/model/codegen.py` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/model/codegen_csv.c` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/model/generate_smart_unlock_c.m` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/model/matlab_types/rtw_continuous.h` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/model/matlab_types/rtw_solver.h` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/model/matlab_types/tmwtypes.h` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/model/test_codegen.py` | — | モデルから C を生成する課題で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/model/export_smart_unlock_image.m` | なし | 線を超えた所がない |
 | `tests/model/mutate_smart_unlock_model.m` | 3 | — |
 | `tests/model/records.py` | 2・11 | — |
