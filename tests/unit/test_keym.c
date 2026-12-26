@@ -1,15 +1,21 @@
-/* 鍵の更新の単体テスト（SWR-030〜SWR-034）。
+/* 鍵の更新の単体テスト（SWR-030〜SWR-034・SWR-036）。
  * 1つのプログラムで、解錠の要求の送り手と受け手の両方の設定を持つ。暗号は本物（wolfSSL）、
  * 時計・不揮発メモリー・CAN は差し替える */
 #include <string.h>
 
 #include "Bsw.h"
-#include "nvm_inline.h"
+#include "exchange.h"
+#include "frame.h"
 #include "unity.h"
 
-#define UNLOCK_KEY (1U)
+#define UNLOCK_KEY (EXCHANGE_KEY)
 #define UPDATE_KEY (2U)
-#define LENGTH (8U)
+#define CMD_ID (0x120U)
+#define START_ID (0x121U)
+#define CHALLENGE_ID (0x122U)
+#define UPDATE_ID (0x130U)
+#define STATUS_ID (0x132U)
+#define LENGTH (EXCHANGE_LENGTH)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
 
@@ -26,31 +32,20 @@ enum
     MESSAGES
 };
 
-#define MESSAGE(text, id, tx, part, first)                                                                   \
-    {.name = (text),                                                                                         \
-     .canId = (id),                                                                                          \
-     .dataId = (id),                                                                                         \
-     .keyId = UNLOCK_KEY,                                                                                    \
-     .payloadLength = LENGTH,                                                                                \
-     .isTx = (tx),                                                                                           \
-     .role = (part),                                                                                         \
-     .commandIndex = (first),                                                                                \
-     .startIndex = (first) + 1U,                                                                             \
-     .challengeIndex = (first) + 2U,                                                                         \
-     .timeoutTicks = 20U}
+#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, 20U)
 
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    MESSAGE("A_CMD", 0x120U, true, BSW_ROLE_COMMAND, 0U),
-    MESSAGE("A_START", 0x121U, true, BSW_ROLE_START, 0U),
-    MESSAGE("A_CHALLENGE", 0x122U, false, BSW_ROLE_CHALLENGE, 0U),
-    MESSAGE("B_CMD", 0x120U, false, BSW_ROLE_COMMAND, 3U),
-    MESSAGE("B_START", 0x121U, false, BSW_ROLE_START, 3U),
-    MESSAGE("B_CHALLENGE", 0x122U, true, BSW_ROLE_CHALLENGE, 3U),
+    MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U),
+    MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U),
+    MESSAGE("A_CHALLENGE", CHALLENGE_ID, false, BSW_ROLE_CHALLENGE, 0U),
+    MESSAGE("B_CMD", CMD_ID, false, BSW_ROLE_COMMAND, 3U),
+    MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U),
+    MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U),
     {.name = "UPDATE",
-     .canId = 0x130U,
-     .dataId = 0x130U,
+     .canId = UPDATE_ID,
+     .dataId = UPDATE_ID,
      .keyId = UPDATE_KEY,
      .payloadLength = KEYM_UPDATE_LENGTH,
      .isTx = false,
@@ -58,8 +53,8 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
      .targetKeyId = UNLOCK_KEY,
      .statusIndex = STATUS},
     {.name = "STATUS",
-     .canId = 0x132U,
-     .dataId = 0x132U,
+     .canId = STATUS_ID,
+     .dataId = STATUS_ID,
      .keyId = UNLOCK_KEY,
      .payloadLength = KEYM_STATUS_LENGTH,
      .isTx = true,
@@ -176,73 +171,32 @@ void tearDown(void)
 {
 }
 
-/* ---- 仕様の「形」の表から作る、フレームの組み立てと読み取り ---- */
-
-static void NonceAndAad(uint32_t id, const uint8_t *counter, uint8_t *nonce, uint8_t *aad)
-{
-    const uint8_t head[6] = {0U, 0U, (uint8_t)(id >> 8U), (uint8_t)id, (uint8_t)(id >> 8U), (uint8_t)id};
-
-    (void)memset(nonce, 0, CSM_NONCE_LENGTH);
-    nonce[0] = (uint8_t)(id >> 8U);
-    nonce[1] = (uint8_t)id;
-    (void)memcpy(&nonce[4], counter, 8U);
-    (void)memcpy(aad, head, sizeof(head));
-}
-
 static void Craft(uint8_t *frame, uint32_t id, const uint8_t *key, const uint8_t *payload, uint32_t length,
                   const uint8_t *challenge)
 {
-    uint8_t nonce[CSM_NONCE_LENGTH];
-    uint8_t aad[14];
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = (challenge != NULL) ? 14U : 6U,
-                              .input = payload,
-                              .inputLength = length};
-    const Csm_AeadOutput out = {.data = &frame[8], .tag = &frame[8U + length]};
-
-    for (uint32_t i = 0U; i < 8U; i++)
-    {
-        frame[7U - i] = (uint8_t)(NextCounter >> (8U * i));
-    }
+    Frame_Make(frame, id, NextCounter, key, payload, length, challenge);
     NextCounter++;
-    NonceAndAad(id, frame, nonce, aad);
-    if (challenge != NULL)
-    {
-        (void)memcpy(&aad[6], challenge, LENGTH);
-    }
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(key, &in, &out));
 }
 
 static Std_ReturnType ReadSent(uint32_t id, const uint8_t *key, uint8_t *payload)
 {
-    uint8_t nonce[CSM_NONCE_LENGTH];
-    uint8_t aad[14];
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = 6U,
-                              .input = &Sent[8],
-                              .inputLength = LENGTH,
-                              .tag = &Sent[16]};
-
     TEST_ASSERT_EQUAL_HEX32(id, SentId);
-    NonceAndAad(id, Sent, nonce, aad);
-    return Crypto_Decrypt(key, &in, payload);
+    return Frame_Read(Sent, id, key, payload, LENGTH);
 }
 
 static void MakePayload(uint8_t *payload, uint8_t keyId, const uint8_t *key)
 {
     (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
     payload[0] = keyId;
-    (void)memcpy(&payload[8], key, CSM_KEY_LENGTH);
+    (void)memcpy(&payload[KEYM_KEY_AT], key, CSM_KEY_LENGTH);
 }
 
 static void SendUpdate(const uint8_t *payload)
 {
     uint8_t frame[UPDATE_FRAME];
 
-    Craft(frame, 0x130U, UpdateKey, payload, KEYM_UPDATE_LENGTH, NULL);
-    SecPdu_RxIndication(0x130U, frame, UPDATE_FRAME);
+    Craft(frame, UPDATE_ID, UpdateKey, payload, KEYM_UPDATE_LENGTH, NULL);
+    SecPdu_RxIndication(UPDATE_ID, frame, UPDATE_FRAME);
 }
 
 static void Update(void)
@@ -259,17 +213,17 @@ static void RequestChallenge(const uint8_t *key, uint8_t *challenge)
     static const uint8_t zero[LENGTH] = {0U};
     uint8_t frame[SMALL_FRAME];
 
-    Craft(frame, 0x121U, key, zero, LENGTH, NULL);
-    SecPdu_RxIndication(0x121U, frame, SMALL_FRAME);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(0x122U, key, challenge));
+    Craft(frame, START_ID, key, zero, LENGTH, NULL);
+    SecPdu_RxIndication(START_ID, frame, SMALL_FRAME);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(CHALLENGE_ID, key, challenge));
 }
 
 static void Command(const uint8_t *key, const uint8_t *challenge)
 {
     uint8_t frame[SMALL_FRAME];
 
-    Craft(frame, 0x120U, key, Unlock, LENGTH, challenge);
-    SecPdu_RxIndication(0x120U, frame, SMALL_FRAME);
+    Craft(frame, CMD_ID, key, Unlock, LENGTH, challenge);
+    SecPdu_RxIndication(CMD_ID, frame, SMALL_FRAME);
 }
 
 static void AssertUnlocksWith(const uint8_t *key)
@@ -319,8 +273,8 @@ static void SWR033_update_cancels_challenge_and_request(void)
     Update();
     transmits = Transmits;
     Command(NewKey, challenge);
-    Craft(frame, 0x122U, NewKey, value, LENGTH, NULL);
-    SecPdu_RxIndication(0x122U, frame, SMALL_FRAME);
+    Craft(frame, CHALLENGE_ID, NewKey, value, LENGTH, NULL);
+    SecPdu_RxIndication(CHALLENGE_ID, frame, SMALL_FRAME);
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED CHALLENGE_MISSING CHALLENGE_UNEXPECTED ", Events);
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
     TEST_ASSERT_EQUAL_UINT32(transmits, Transmits);
@@ -337,8 +291,8 @@ static void AssertRejectedPayload(const uint8_t *payload)
     SendUpdate(payload);
     TEST_ASSERT_EQUAL_STRING("PAYLOAD_INVALID ", Events);
     TEST_ASSERT_EQUAL_UINT32(0U, KeyWrites);
-    TEST_ASSERT_EQUAL_HEX32(0x122U, SentId); /* 返事を送っていない */
-    Command(OldKey, challenge);              /* 前の鍵も、前の問いも、そのまま使える */
+    TEST_ASSERT_EQUAL_HEX32(CHALLENGE_ID, SentId); /* 返事を送っていない */
+    Command(OldKey, challenge);                    /* 前の鍵も、前の問いも、そのまま使える */
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
 }
 
@@ -352,7 +306,7 @@ static void SWR030_undefined_payload_changes_nothing(void)
         MakePayload(payload, wrongIds[i], NewKey);
         AssertRejectedPayload(payload);
     }
-    for (uint32_t i = 1U; i < 8U; i++)
+    for (uint32_t i = 1U; i < KEYM_KEY_AT; i++)
     {
         MakePayload(payload, UNLOCK_KEY, NewKey);
         payload[i] = 0x80U;
@@ -385,7 +339,7 @@ static void SWR031_store_failure_keeps_old_key(void)
     Update();
     TEST_ASSERT_EQUAL_STRING("KEY_STORE_FAILED ", Events);
     TEST_ASSERT_EQUAL_UINT32(1U, KeyWrites);
-    TEST_ASSERT_EQUAL_HEX32(0x122U, SentId); /* 返事を送っていない */
+    TEST_ASSERT_EQUAL_HEX32(CHALLENGE_ID, SentId); /* 返事を送っていない */
     Command(OldKey, challenge);
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
     KeyWriteResult = E_OK;
@@ -401,8 +355,8 @@ static void SWR034_status_carries_counter_under_new_key(void)
     NextCounter = 0x0102030405060708U;
     Update();
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, ReadSent(0x132U, OldKey, payload));
-    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(0x132U, NewKey, payload));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, ReadSent(STATUS_ID, OldKey, payload));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(STATUS_ID, NewKey, payload));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, payload, LENGTH);
 }
 
@@ -415,7 +369,7 @@ static void SWR034_status_failure_does_not_undo(void)
     TransmitResult = E_OK;
     AssertUnlocksWith(NewKey);
     Update(); /* 同じ鍵でもう一度。道具が送り直した場合 */
-    TEST_ASSERT_EQUAL_HEX32(0x132U, SentId);
+    TEST_ASSERT_EQUAL_HEX32(STATUS_ID, SentId);
     AssertUnlocksWith(NewKey);
 }
 
@@ -430,8 +384,8 @@ static void AssertDenied(const char *event)
     Update();
     TEST_ASSERT_EQUAL_STRING(event, Events); /* 理由は1つだけ */
     TEST_ASSERT_EQUAL_UINT32(0U, KeyWrites);
-    TEST_ASSERT_EQUAL_HEX32(0x122U, SentId); /* 返事を送っていない */
-    Command(OldKey, challenge);              /* 前の鍵も、前の問いも、そのまま使える */
+    TEST_ASSERT_EQUAL_HEX32(CHALLENGE_ID, SentId); /* 返事を送っていない */
+    Command(OldKey, challenge);                    /* 前の鍵も、前の問いも、そのまま使える */
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
     /* E_NOT_OK を返すと、SecPdu が「中身の誤り」も記録してしまう */
     MakePayload(payload, UNLOCK_KEY, NewKey);

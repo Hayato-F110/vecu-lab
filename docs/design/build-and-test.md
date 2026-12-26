@@ -72,12 +72,14 @@ build/
 
 **判断**：でたらめな入力を大量に入れる試験（ファジング）で、異常終了だけでなく「断るべきものを断り、通すべきものを通したか」も1操作ごとに確かめる。要求から書いた小さな模型（正しければこうなるはず、という計算）を並べて動かし、本物と違えば止める。
 
-コードは [fuzz_rx.c](../../tests/fuzz/fuzz_rx.c)。
+照らし合わせのコードは [fuzz_check.c](../../tests/fuzz/fuzz_check.c)（模型は [fuzz_model.c](../../tests/fuzz/fuzz_model.c)）。
 
 ```c
-if ((Actual.items[i].kind == ITEM_RTE) && !(Model.issued && IsInTime(Model.issuedTick)))
+if ((Fuzz_Actual.items[i].kind == ITEM_RTE) && !Fuzz_IsIssued((uint8_t)Fuzz_Actual.items[i].id) &&
+    (Fuzz_FindPending((uint8_t)Fuzz_Actual.items[i].id) == NULL))
 {
-    Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
+    Fuzz_Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
+}
 ```
 
 **採らなかったら**：ふつうのファジングは、メモリーの壊れ方や異常終了しか見つけない。認証の結果を見ずに通す不具合は、異常終了しないので「異常なし」のまま終わる。しかも、でたらめなフレームはほとんどが認証で断られるので、その奥の処理は1回も試されない。

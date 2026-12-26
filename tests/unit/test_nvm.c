@@ -1,4 +1,4 @@
-/* 不揮発メモリーの模擬の単体テスト（SWR-013・SWR-014・SWR-031・SWR-032）。
+/* 不揮発メモリーの模擬の単体テスト（SWR-013・SWR-014・SWR-024・SWR-031・SWR-032）。
  * ファイルを書く関数を差し替え（リンカーの --wrap）、呼ぶ順番と対象を見る・途中で止める・失敗させる */
 #include <errno.h>
 #include <fcntl.h>
@@ -19,17 +19,33 @@
 #define BLOCK (7U)
 #define OTHER (8U)
 #define SLOT (4096U)
-#define FILE_LENGTH (SLOT + 16U)
+#define RECORD_LENGTH (16U) /* 1つの欄：番号と、その全ビットを反転した値 */
+#define FILE_LENGTH (SLOT + RECORD_LENGTH)
+#define RECORD_WORDS (2)
+#define BITS_PER_BYTE (8U)
+#define OWNER_ONLY (0600)
+#define WAIT_US (1000U)
+#define PATH_LENGTH (64)
+#define CALLS_LENGTH (256)
 
 const char *const Bsw_EcuName = "ecu_x";
 
 #define KEY (1U)
 #define KEY_FILE_LENGTH (32U)
 #define NO_STEP (99U)
+#define KEY_STEPS (8U)   /* 鍵の保存で OS を呼ぶ回数。最後は、フォルダを閉じる */
+#define RENAME_STEP (5U) /* そのうち、名前の置き換え。ここから新しい鍵になる */
+/* 2つの欄に入れておく値と、そのあとに書く値 */
+#define OLDER (5U)
+#define NEWER (9U)
+#define NEXT (10U)
+#define AFTER_NEXT (11U)
+#define SLOT_STEPS (4U) /* 欄を1つ書くときに OS を呼ぶ回数：開く・書く・確定する・閉じる */
+#define HALF_WRITE (5U) /* 書き込みの途中で終わらせる場合 */
 
 static char Folder[] = "/tmp/nvm_XXXXXX";
 static char KeyFolder[] = "/tmp/key_XXXXXX";
-static char KeyPath[64];
+static char KeyPath[PATH_LENGTH];
 static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
 static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
 
@@ -40,7 +56,7 @@ static uint32_t FailAt;     /* この番号の呼び出しを失敗させる */
 static uint32_t StopBefore; /* この番号の呼び出しの直前で、プロセスを終わらせる */
 static uint32_t StopAfter;  /* 直後で終わらせる */
 static bool HalfWrite;      /* 書き込みの途中で終わらせる */
-static char Calls[256];
+static char Calls[CALLS_LENGTH];
 static uint32_t FolderSyncs;
 static bool FolderSyncFails;
 static atomic_uint HeldSaves = 0U; /* 止めておく保存の、欄の先頭の値 */
@@ -99,8 +115,8 @@ static const char *Target(int file)
 
 static void Record(const char *call, const char *target)
 {
-    (void)strcat(strcat(strcat(Calls, call), ":"), target);
-    (void)strcat(Calls, " ");
+    (void)strcat(strcat(strcat(Calls, call), ":"), target); /* 失敗を返さない */
+    (void)strcat(Calls, " ");                               /* 同上 */
 }
 
 /* 呼び出しの前に呼ぶ。失敗させるなら true */
@@ -160,7 +176,7 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
     {
         if (HalfWrite)
         {
-            (void)__real_write(file, data, length / 2U);
+            (void)__real_write(file, data, length / 2U); /* 書けた長さは、読む側で確かめる */
             _exit(0);
         }
         Record("write", Target(file));
@@ -185,7 +201,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
         (void)memcpy(&value, data, (length < sizeof(value)) ? length : sizeof(value));
         while (atomic_load(&Holding) && (value == atomic_load(&HeldSaves)))
         {
-            (void)usleep(1000U);
+            (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
         }
         result = __real_pwrite(file, data, length, offset);
     }
@@ -193,7 +209,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     {
         if (HalfWrite)
         {
-            (void)__real_pwrite(file, data, length / 2U, offset);
+            (void)__real_pwrite(file, data, length / 2U, offset); /* 書けた長さは、読む側で確かめる */
             _exit(0);
         }
         Record("pwrite", (offset == 0) ? "0" : "1");
@@ -285,8 +301,8 @@ void setUp(void)
     HalfWrite = false;
     FolderSyncs = 0U;
     FolderSyncFails = false;
-    (void)setenv("VECU_NVM_DIR", Folder, 1);
-    (void)setenv("VECU_KEY_DIR", KeyFolder, 1);
+    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", Folder, 1));
+    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_KEY_DIR", KeyFolder, 1));
 }
 
 void tearDown(void)
@@ -304,7 +320,7 @@ static void SWR013_missing_folder_is_an_error(void)
 {
     uint64_t value = 0U;
 
-    (void)setenv("VECU_NVM_DIR", "/tmp/nvm_no_such_folder", 1);
+    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", "/tmp/nvm_no_such_folder", 1));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
 }
 
@@ -323,8 +339,8 @@ static void SWR013_no_folder_setting_is_an_error(void)
     uint8_t key[CSM_KEY_LENGTH];
     uint64_t value = 0U;
 
-    (void)unsetenv("VECU_NVM_DIR");
-    (void)unsetenv("VECU_KEY_DIR");
+    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_NVM_DIR"));
+    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_KEY_DIR"));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteCounter(BLOCK, 1U));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
@@ -358,7 +374,7 @@ static void WriteKeyFile(const uint8_t *key, size_t length)
         record[i] = key[i];
         record[CSM_KEY_LENGTH + i] = (uint8_t)~key[i];
     }
-    file = open(KeyPath, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    file = open(KeyPath, O_WRONLY | O_CREAT | O_TRUNC, OWNER_ONLY);
     TEST_ASSERT_TRUE(file >= 0);
     TEST_ASSERT_TRUE(write(file, record, length) == (ssize_t)length);
     TEST_ASSERT_EQUAL_INT(0, close(file));
@@ -385,7 +401,7 @@ static void SWR031_store_calls_in_order(void)
     WriteKeyFile(NewKey, KEY_FILE_LENGTH);
     file = open(KeyPath, O_RDONLY);
     TEST_ASSERT_TRUE(read(file, expected, sizeof(expected)) == (ssize_t)sizeof(expected));
-    (void)close(file);
+    (void)close(file); /* 読むだけなので、失う内容はない */
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     Arm();
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
@@ -395,7 +411,7 @@ static void SWR031_store_calls_in_order(void)
                              Calls);
     file = open(KeyPath, O_RDONLY);
     TEST_ASSERT_TRUE(read(file, actual, sizeof(actual)) == (ssize_t)sizeof(actual));
-    (void)close(file);
+    (void)close(file); /* 読むだけなので、失う内容はない */
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, actual, sizeof(expected));
 }
 
@@ -409,8 +425,8 @@ static int KeyAfterStop(void)
     if (child == 0)
     {
         Arm();
-        (void)NvM_WriteKey(KEY, NewKey);
-        _exit(1); /* 止まらずに終わった */
+        (void)NvM_WriteKey(KEY, NewKey); /* 途中で止まるので、戻らない */
+        _exit(1);                        /* 止まらずに終わった */
     }
     TEST_ASSERT_TRUE(waitpid(child, &status, 0) == child);
     TEST_ASSERT_EQUAL_INT(0, status);
@@ -419,17 +435,16 @@ static int KeyAfterStop(void)
 
 static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 {
-    /* 8つの呼び出しのうち、5番目が名前の置き換え */
-    for (uint32_t step = 1U; step <= 8U; step++)
+    for (uint32_t step = 1U; step <= KEY_STEPS; step++)
     {
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         StopBefore = step;
         StopAfter = NO_STEP;
-        TEST_ASSERT_EQUAL_INT((step <= 5U) ? 0 : 1, KeyAfterStop());
+        TEST_ASSERT_EQUAL_INT((step <= RENAME_STEP) ? 0 : 1, KeyAfterStop());
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         StopBefore = NO_STEP;
         StopAfter = step;
-        TEST_ASSERT_EQUAL_INT((step < 5U) ? 0 : 1, KeyAfterStop());
+        TEST_ASSERT_EQUAL_INT((step < RENAME_STEP) ? 0 : 1, KeyAfterStop());
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     StopAfter = NO_STEP;
@@ -443,14 +458,14 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 static void SWR031_failure_at_every_step_is_reported(void)
 {
     /* 最後（フォルダを閉じる）の失敗だけは、書き込みに関係しない */
-    for (uint32_t step = 1U; step <= 7U; step++)
+    for (uint32_t step = 1U; step < KEY_STEPS; step++)
     {
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         FailAt = step;
         Arm();
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
         Armed = false;
-        TEST_ASSERT_EQUAL_INT((step <= 5U) ? 0 : 1, StoredKey());
+        TEST_ASSERT_EQUAL_INT((step <= RENAME_STEP) ? 0 : 1, StoredKey());
         TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
         TEST_ASSERT_EQUAL_INT(1, StoredKey());
     }
@@ -460,17 +475,17 @@ static void SWR032_any_flipped_bit_is_detected(void)
 {
     uint8_t key[CSM_KEY_LENGTH];
 
-    for (uint32_t bit = 0U; bit < (KEY_FILE_LENGTH * 8U); bit++)
+    for (uint32_t bit = 0U; bit < (KEY_FILE_LENGTH * BITS_PER_BYTE); bit++)
     {
         uint8_t value;
         int file;
 
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         file = open(KeyPath, O_RDWR);
-        TEST_ASSERT_TRUE(pread(file, &value, 1U, (off_t)(bit / 8U)) == 1);
-        value ^= (uint8_t)(1U << (bit % 8U));
-        TEST_ASSERT_TRUE(pwrite(file, &value, 1U, (off_t)(bit / 8U)) == 1);
-        (void)close(file);
+        TEST_ASSERT_TRUE(pread(file, &value, 1U, (off_t)(bit / BITS_PER_BYTE)) == 1);
+        value ^= (uint8_t)(1U << (bit % BITS_PER_BYTE));
+        TEST_ASSERT_TRUE(pwrite(file, &value, 1U, (off_t)(bit / BITS_PER_BYTE)) == 1);
+        (void)close(file); /* 書けたかは、次に読む側で確かめる */
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
@@ -495,7 +510,7 @@ static void SWR032_missing_or_wrong_length_is_detected(void)
 
 static const char *CounterPath(void)
 {
-    static char path[64];
+    static char path[PATH_LENGTH];
 
     TEST_ASSERT_TRUE(snprintf(path, sizeof(path), "%s/counter_ecu_x_%u.bin", Folder, BLOCK) > 0);
     return path;
@@ -504,21 +519,21 @@ static const char *CounterPath(void)
 /* 仕様の形：0 と 4096 バイト目に、値とその反転。NvM.c を使わずに書く */
 static void WriteSlots(uint64_t first, uint64_t second)
 {
-    const uint64_t records[2][2] = {{first, ~first}, {second, ~second}};
-    const int file = open(CounterPath(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    const uint64_t records[2][RECORD_WORDS] = {{first, ~first}, {second, ~second}};
+    const int file = open(CounterPath(), O_WRONLY | O_CREAT | O_TRUNC, OWNER_ONLY);
 
-    TEST_ASSERT_TRUE(pwrite(file, records[0], 16U, 0) == 16);
-    TEST_ASSERT_TRUE(pwrite(file, records[1], 16U, SLOT) == 16);
-    (void)close(file);
+    TEST_ASSERT_TRUE(pwrite(file, records[0], RECORD_LENGTH, 0) == (ssize_t)RECORD_LENGTH);
+    TEST_ASSERT_TRUE(pwrite(file, records[1], RECORD_LENGTH, SLOT) == (ssize_t)RECORD_LENGTH);
+    (void)close(file); /* 書けたかは、次に読む側で確かめる */
 }
 
 static uint64_t SlotValue(off_t offset)
 {
-    uint64_t record[2];
+    uint64_t record[RECORD_WORDS];
     const int file = open(CounterPath(), O_RDONLY);
 
-    TEST_ASSERT_TRUE(pread(file, record, 16U, offset) == 16);
-    (void)close(file);
+    TEST_ASSERT_TRUE(pread(file, record, RECORD_LENGTH, offset) == (ssize_t)RECORD_LENGTH);
+    (void)close(file); /* 読むだけなので、失う内容はない */
     TEST_ASSERT_TRUE(record[0] == ~record[1]);
     return record[0];
 }
@@ -528,10 +543,10 @@ static void FlipBit(off_t offset, uint32_t bit)
     uint8_t value;
     const int file = open(CounterPath(), O_RDWR);
 
-    TEST_ASSERT_TRUE(pread(file, &value, 1U, offset + (off_t)(bit / 8U)) == 1);
-    value ^= (uint8_t)(1U << (bit % 8U));
-    TEST_ASSERT_TRUE(pwrite(file, &value, 1U, offset + (off_t)(bit / 8U)) == 1);
-    (void)close(file);
+    TEST_ASSERT_TRUE(pread(file, &value, 1U, offset + (off_t)(bit / BITS_PER_BYTE)) == 1);
+    value ^= (uint8_t)(1U << (bit % BITS_PER_BYTE));
+    TEST_ASSERT_TRUE(pwrite(file, &value, 1U, offset + (off_t)(bit / BITS_PER_BYTE)) == 1);
+    (void)close(file); /* 書けたかは、次に読む側で確かめる */
 }
 
 static uint64_t Stored(void)
@@ -546,15 +561,15 @@ static void SWR013_reads_larger_valid_slot(void)
 {
     uint64_t value = 0U;
 
-    WriteSlots(5U, 9U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
-    WriteSlots(9U, 5U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
-    for (uint32_t bit = 0U; bit < 128U; bit++)
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    WriteSlots(NEWER, OLDER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    for (uint32_t bit = 0U; bit < (RECORD_LENGTH * BITS_PER_BYTE); bit++)
     {
-        WriteSlots(9U, 5U);
+        WriteSlots(NEWER, OLDER);
         FlipBit(0, bit);
-        TEST_ASSERT_EQUAL_UINT64(5U, Stored()); /* 壊れた欄は使わない */
+        TEST_ASSERT_EQUAL_UINT64(OLDER, Stored()); /* 壊れた欄は使わない */
         FlipBit(SLOT, bit);
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     }
@@ -568,7 +583,7 @@ static void SWR013_wrong_file_length_is_an_error(void)
     for (uint32_t i = 0U; i < (sizeof(lengths) / sizeof(lengths[0])); i++)
     {
         WriteSlots(3U, 4U);
-        TEST_ASSERT_EQUAL_INT(0, truncate(CounterPath(), lengths[i])); /* 16：前の版の形 */
+        TEST_ASSERT_EQUAL_INT(0, truncate(CounterPath(), lengths[i])); /* 16：欄が1つだけの長さ */
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     }
 }
@@ -583,22 +598,22 @@ static void SWR013_start_value_is_in_both_slots(void)
 /* 新しいほうの欄は残し、古いほうに上書きする */
 static void SWR013_overwrites_older_slot_in_order(void)
 {
-    WriteSlots(5U, 9U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     Arm();
-    NvM_RequestCounter(BLOCK, 10U, false);
+    NvM_RequestCounter(BLOCK, NEXT, false);
     Armed = false;
     TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
     TEST_ASSERT_EQUAL_STRING("open:ファイル pwrite:0 fsync:ファイル close:ファイル ", Calls);
-    NvM_RequestCounter(BLOCK, 11U, false);
-    TEST_ASSERT_EQUAL_UINT64(10U, SlotValue(0));
-    TEST_ASSERT_EQUAL_UINT64(11U, SlotValue(SLOT));
+    NvM_RequestCounter(BLOCK, AFTER_NEXT, false);
+    TEST_ASSERT_EQUAL_UINT64(NEXT, SlotValue(0));
+    TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, SlotValue(SLOT));
 }
 
 static void SWR014_both_slots_survive_one_broken_slot(void)
 {
-    WriteSlots(5U, 9U);
-    TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     Arm();
     NvM_RequestCounter(BLOCK, 20U, true);
     Armed = false;
@@ -615,53 +630,53 @@ static void SWR013_failure_at_every_step_keeps_a_valid_slot(void)
 {
     for (uint32_t both = 0U; both < 2U; both++)
     {
-        for (uint32_t step = 1U; step <= ((both == 0U) ? 4U : 8U); step++)
+        for (uint32_t step = 1U; step <= ((both == 0U) ? SLOT_STEPS : (2U * SLOT_STEPS)); step++)
         {
-            WriteSlots(9U, 5U);
-            TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+            WriteSlots(NEWER, OLDER);
+            TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
             FailAt = step;
             Arm();
-            NvM_RequestCounter(BLOCK, 10U, both == 1U);
+            NvM_RequestCounter(BLOCK, NEXT, both == 1U);
             Armed = false;
             TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
-            if (step <= 4U)
+            if (step <= SLOT_STEPS)
             {
-                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+                TEST_ASSERT_EQUAL_UINT64(NEWER, SlotValue(0));
                 Arm(); /* 続けて失敗しても、確かな欄には書かない */
-                NvM_RequestCounter(BLOCK, 10U, both == 1U);
+                NvM_RequestCounter(BLOCK, NEXT, both == 1U);
                 Armed = false;
                 TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
-                TEST_ASSERT_EQUAL_UINT64(9U, SlotValue(0));
+                TEST_ASSERT_EQUAL_UINT64(NEWER, SlotValue(0));
             }
-            NvM_RequestCounter(BLOCK, 11U, both == 1U);
+            NvM_RequestCounter(BLOCK, AFTER_NEXT, both == 1U);
             TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
-            TEST_ASSERT_EQUAL_UINT64(11U, Stored());
+            TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, Stored());
         }
     }
 }
 
 static void SWR013_stop_at_every_step_leaves_old_or_new(void)
 {
-    for (uint32_t step = 1U; step <= 5U; step++) /* 5：書き込みの途中 */
+    for (uint32_t step = 1U; step <= HALF_WRITE; step++)
     {
         int status = -1;
         pid_t child;
 
-        WriteSlots(9U, 5U);
-        TEST_ASSERT_EQUAL_UINT64(9U, Stored());
+        WriteSlots(NEWER, OLDER);
+        TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
         child = fork();
         TEST_ASSERT_TRUE(child >= 0);
         if (child == 0)
         {
-            StopAfter = (step <= 4U) ? step : NO_STEP;
-            HalfWrite = step == 5U;
+            StopAfter = (step <= SLOT_STEPS) ? step : NO_STEP;
+            HalfWrite = step == HALF_WRITE;
             Arm();
-            NvM_RequestCounter(BLOCK, 10U, false);
+            NvM_RequestCounter(BLOCK, NEXT, false);
             _exit(1);
         }
         TEST_ASSERT_TRUE(waitpid(child, &status, 0) == child);
         TEST_ASSERT_EQUAL_INT(0, status);
-        TEST_ASSERT_EQUAL_UINT64(((step == 1U) || (step == 5U)) ? 9U : 10U, Stored());
+        TEST_ASSERT_EQUAL_UINT64(((step == 1U) || (step == HALF_WRITE)) ? NEWER : NEXT, Stored());
     }
 }
 
@@ -673,7 +688,7 @@ int __wrap_sem_wait(sem_t *semaphore)
 
     while (atomic_load(&LateWake))
     {
-        (void)usleep(100U);
+        (void)usleep(100U); /* 早く起きても、待つ条件を見直す */
     }
     return result;
 }
@@ -689,7 +704,7 @@ static NvM_Status WaitFor(uint16_t blockId)
 {
     for (uint32_t i = 0U; (i < 5000U) && (NvM_GetStatus(blockId) == NVM_BUSY); i++)
     {
-        (void)usleep(1000U);
+        (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
     }
     return NvM_GetStatus(blockId);
 }

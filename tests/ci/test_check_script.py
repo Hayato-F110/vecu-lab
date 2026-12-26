@@ -1,4 +1,4 @@
-"""tools/check.sh：本当の時計を使うテストが、ほかの検査と同時に流れないこと。"""
+"""tools/check.sh：本当の時計のテストが単独で流れることと、C の決まり・整形の検査の対象に抜けがないこと。"""
 
 import re
 from pathlib import Path
@@ -42,7 +42,7 @@ def test_c_rules_are_checked_for_written_and_generated_code() -> None:
     assert """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name '*.c' | sort)""" in run
 
 
-def test_format_is_checked_for_written_and_generated_code() -> None:
+def test_format_is_checked_for_written_code() -> None:
     run = command("clang-format")
     assert "find bsw ecu_a ecu_b tests -name" in run
     assert "--style=file:.clang-format" in run

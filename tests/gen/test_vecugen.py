@@ -118,6 +118,9 @@ def test_longest_tick_matches_c_code() -> None:
     limit = re.search(r"#define HOLD_LIMIT_MS \((\d+)U\)", code)
     assert limit
     assert int(limit[1]) // 3 == MAX_TICK_MS
+    # 同じ単体テストを、いちばん長い周期でも作る（test_held_66ms）
+    build = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert f"target_compile_definitions(test_held_66ms PRIVATE TICK_MS={MAX_TICK_MS}U)" in build
 
 
 def test_io_name_limit_matches_c_code() -> None:

@@ -1,6 +1,6 @@
 """模擬の入力（標準入力）と、起動の設定の誤り。どれも記録し、動きを変えないか、起動しない。
 
-DTE-36 で、どのテストも通っていなかった場面に足した（docs/test-plans/DTE-36.md）。
+ほかのテストが通らない場面を見る（docs/test-plans/DTE-36.md）。
 """
 
 import signal
@@ -8,9 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import SPEED_PERIOD_TICKS, Bench, Ecu, press_and_unlock
-
-LOCKED, UNLOCKED = 0, 1
+from conftest import LOCKED, SPEED_PERIOD_TICKS, UNLOCKED, Bench, Ecu, press_and_unlock
 
 
 @pytest.mark.parametrize(

@@ -5,12 +5,22 @@
 #include <string.h>
 
 #include "Bsw.h"
+#include "exchange.h"
+#include "frame.h"
 #include "unity.h"
 
-#define UNLOCK_KEY (1U)
+#define COUNTER_LOW_AT (7U) /* フレームの中の、カウンターのいちばん下のバイト */
+#define IN_TAG_AT (20U)     /* フレームの中の、認証タグのバイト（タグは、カウンター 8 と暗号文 8 のあと） */
+#define OLD_FILL (0x11)     /* 始めの解錠用の鍵の、どのバイトも同じ値（0x10 + 鍵の番号） */
+#define NEW_FILL (0x77)     /* 更新で届く鍵の、どのバイトも同じ値 */
+#define UNLOCK_KEY (EXCHANGE_KEY)
 #define UPDATE_KEY (2U)
 #define SPEED_KEY (3U)
-#define LENGTH (8U)
+#define CMD_ID (0x120U)
+#define START_ID (0x121U)
+#define CHALLENGE_ID (0x122U)
+#define UPDATE_ID (0x130U)
+#define LENGTH (EXCHANGE_LENGTH)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
 #define LIMIT (20U) /* 200 ms */
@@ -32,28 +42,17 @@ enum
     MESSAGES
 };
 
-#define MESSAGE(text, id, tx, part, first)                                                                   \
-    {.name = (text),                                                                                         \
-     .canId = (id),                                                                                          \
-     .dataId = (id),                                                                                         \
-     .keyId = UNLOCK_KEY,                                                                                    \
-     .payloadLength = LENGTH,                                                                                \
-     .isTx = (tx),                                                                                           \
-     .role = (part),                                                                                         \
-     .commandIndex = (first),                                                                                \
-     .startIndex = (first) + 1U,                                                                             \
-     .challengeIndex = (first) + 2U,                                                                         \
-     .timeoutTicks = LIMIT}
+#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, LIMIT)
 
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = TICK_MS;
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    MESSAGE("CMD", 0x120U, false, BSW_ROLE_COMMAND, B_CMD),
-    MESSAGE("START", 0x121U, false, BSW_ROLE_START, B_CMD),
-    MESSAGE("CHALLENGE", 0x122U, true, BSW_ROLE_CHALLENGE, B_CMD),
+    MESSAGE("CMD", CMD_ID, false, BSW_ROLE_COMMAND, B_CMD),
+    MESSAGE("START", START_ID, false, BSW_ROLE_START, B_CMD),
+    MESSAGE("CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, B_CMD),
     {.name = "UPDATE",
-     .canId = 0x130U,
-     .dataId = 0x130U,
+     .canId = UPDATE_ID,
+     .dataId = UPDATE_ID,
      .keyId = UPDATE_KEY,
      .payloadLength = KEYM_UPDATE_LENGTH,
      .role = BSW_ROLE_KEY_UPDATE,
@@ -247,33 +246,14 @@ typedef struct
     uint8_t length;
 } Frame;
 
-/* 仕様の「形」の表から作る */
 static Frame Craft(uint8_t index, const uint8_t *payload, const uint8_t *challenge)
 {
     const Bsw_MessageConfig *const message = &Bsw_Messages[index];
-    const uint8_t high = (uint8_t)(message->canId >> 8U);
-    const uint8_t low = (uint8_t)message->canId;
-    uint8_t nonce[CSM_NONCE_LENGTH] = {high, low};
-    uint8_t aad[14] = {0U, 0U, high, low, high, low};
-    Frame frame = {.index = index, .length = (uint8_t)(24U + message->payloadLength)};
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = (challenge != NULL) ? 14U : 6U,
-                              .input = payload,
-                              .inputLength = message->payloadLength};
-    const Csm_AeadOutput out = {.data = &frame.data[8], .tag = &frame.data[8U + message->payloadLength]};
+    Frame frame = {.index = index, .length = (uint8_t)(SECPDU_OVERHEAD + message->payloadLength)};
 
-    for (uint32_t i = 0U; i < 8U; i++)
-    {
-        frame.data[7U - i] = (uint8_t)(NextCounter >> (8U * i));
-    }
+    Frame_Make(frame.data, message->canId, NextCounter, Keys[message->keyId], payload, message->payloadLength,
+               challenge);
     NextCounter++;
-    (void)memcpy(&nonce[4], frame.data, 8U);
-    if (challenge != NULL)
-    {
-        (void)memcpy(&aad[6], challenge, LENGTH);
-    }
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(Keys[message->keyId], &in, &out));
     return frame;
 }
 
@@ -292,22 +272,14 @@ static void ReceiveNew(uint8_t index, const uint8_t *payload, const uint8_t *cha
 /* 開始の合図を受けさせ、出てきた問いを読む */
 static void IssueChallenge(uint8_t *challenge)
 {
-    uint8_t nonce[CSM_NONCE_LENGTH] = {0x01U, 0x22U};
-    const uint8_t aad[6] = {0U, 0U, 0x01U, 0x22U, 0x01U, 0x22U};
-    const Csm_AeadInput in = {.nonce = nonce,
-                              .aad = aad,
-                              .aadLength = 6U,
-                              .input = &Sent[B_CHALLENGE][8],
-                              .inputLength = LENGTH,
-                              .tag = &Sent[B_CHALLENGE][16]};
     const uint32_t before = SentCount[B_CHALLENGE];
 
     ReceiveNew(B_START, Zero, NULL);
     Complete(B_START, true);
     NextTick();
     TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[B_CHALLENGE]);
-    (void)memcpy(&nonce[4], Sent[B_CHALLENGE], 8U);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Decrypt(Keys[UNLOCK_KEY], &in, challenge));
+    TEST_ASSERT_EQUAL_UINT8(E_OK,
+                            Frame_Read(Sent[B_CHALLENGE], CHALLENGE_ID, Keys[UNLOCK_KEY], challenge, LENGTH));
 }
 
 static void ReceiveCommand(void)
@@ -322,7 +294,7 @@ static Frame CraftUpdate(void)
 {
     uint8_t payload[KEYM_UPDATE_LENGTH] = {UNLOCK_KEY};
 
-    (void)memset(&payload[8], 0x77, CSM_KEY_LENGTH);
+    (void)memset(&payload[KEYM_KEY_AT], NEW_FILL, CSM_KEY_LENGTH);
     return Craft(UPDATE, payload, NULL);
 }
 
@@ -331,6 +303,15 @@ static void ReceiveUpdate(void)
     const Frame update = CraftUpdate();
 
     Receive(&update);
+}
+
+/* 断ったあとでも、新しい正規の更新は通る */
+static void ExpectNewUpdatePasses(void)
+{
+    ReceiveUpdate();
+    Complete(UPDATE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
 }
 
 /* 断ったあとに、正規の要求が通る */
@@ -404,7 +385,7 @@ static void SWR024_frames_while_saving(void)
     const Frame held = Craft(SPEED, One, NULL);
     Frame broken = Craft(SPEED, One, NULL);
 
-    broken.data[20] ^= 1U;
+    broken.data[IN_TAG_AT] ^= 1U;
     Receive(&held);
     Receive(&held);
     Receive(&older);
@@ -437,7 +418,7 @@ static void SWR024_frames_while_saving(void)
     AssertStillUnlocks();
 }
 
-/* 設定で許すいちばん長い周期（100 ms）でも、次の周期で保存できたフレームは渡す */
+/* 設定で許すいちばん長い周期でも、次の周期で保存できたフレームは渡す */
 static void SWR024_saved_by_next_tick_is_delivered(void)
 {
     ReceiveNew(SPEED, One, NULL);
@@ -660,7 +641,7 @@ static void SWR033_replaced_key_drops_held_frames(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("S", Delivered);
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD ", Events);
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
     AssertStillUnlocks();
 }
 
@@ -684,13 +665,10 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
         Complete(UPDATE, true);
         NextTick();
         TEST_ASSERT_EQUAL_STRING(reasons[i], Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
-    ReceiveUpdate();
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
@@ -726,13 +704,10 @@ static void SWR036_update_waits_for_speed_delivered_before_it(void)
         BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
         NextTick();
         TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
-    ReceiveUpdate();
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* 周期の初めに車速を渡したあと、同じ周期に届いた鍵の更新が、すぐ保存できても、次の周期まで渡さない */
@@ -748,11 +723,11 @@ static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void)
         Complete(UPDATE, true);
         SecPdu_MainFunction(); /* 同じ周期に次のフレームが届いたときも、保存できた分を見る */
         TEST_ASSERT_EQUAL_STRING("", Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
         BswM_SetVehicleMotion(BSWM_MOTION_MOVING); /* その周期の SWC */
         NextTick();
         TEST_ASSERT_EQUAL_STRING("KEY_UPDATE_DENIED_MOVING:UPDATE ", Events);
-        TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
+        TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
 }
 
@@ -783,11 +758,8 @@ static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE FRESHNESS_FAILED:UPDATE KEY_UPDATE_DENIED_MOVING:UPDATE "
                              "FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE ",
                              Events);
-    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
-    ReceiveUpdate(); /* 新しい正規の更新は通る */
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* 捨てた番号の保存に失敗しても、動いている間は、流されたら断る */
@@ -808,11 +780,8 @@ static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE KEY_UPDATE_DENIED_MOVING:UPDATE NVM_WRITE_FAILED:UPDATE "
                              "FRESHNESS_FAILED:UPDATE ",
                              Events);
-    TEST_ASSERT_EQUAL_HEX8(0x11U, Keys[UNLOCK_KEY][0]);
-    ReceiveUpdate();
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(0x77U, Keys[UNLOCK_KEY][0]);
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* ---- 送り手の予約 ---- */
@@ -873,12 +842,12 @@ static void SWR014_stops_at_end_of_reservation(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(A_CMD, One)); /* もう一度頼む */
     Complete(A_START, true);
     Press();
-    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[A_START][6]); /* 1025 = 0x0401 */
-    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][7]);
+    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[A_START][COUNTER_LOW_AT - 1U]); /* 1025 = 0x0401 */
+    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][COUNTER_LOW_AT]);
     Start();
     Press();
-    TEST_ASSERT_EQUAL_HEX8(0x08U, Sent[A_START][6]); /* 2049 = 0x0801 */
-    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][7]);
+    TEST_ASSERT_EQUAL_HEX8(0x08U, Sent[A_START][COUNTER_LOW_AT - 1U]); /* 2049 = 0x0801 */
+    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[A_START][COUNTER_LOW_AT]);
 }
 
 int main(void)

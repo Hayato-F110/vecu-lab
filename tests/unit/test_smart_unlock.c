@@ -13,6 +13,11 @@
 /* 中の状態をテストごとに戻すため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
 
+#define LONG_WHILE (5000U)     /* 50 秒。再施錠の10秒を、大きく超える */
+#define JUST_BEFORE_10S (999U) /* 9.99 秒 */
+#define MOVING_SPEED_KMH (5U)  /* 走行中とみなす、いちばん遅い車速 */
+#define NOT_WRITTEN (0xFFU)    /* どの名前の値とも違う値 */
+
 static bool RequestPending;
 static KeyRequest_t RequestValue;
 static DoorState_t Door;
@@ -106,7 +111,7 @@ void setUp(void)
     RequestPending = false;
     Door = DOORSTATE_CLOSED;
     DoorResult = E_OK;
-    Lock = 0xFFU;
+    Lock = NOT_WRITTEN;
     LockWrites = 0U;
     FaultOut = FAULTSTATE_NONE;
     FaultWrites = 0U;
@@ -115,7 +120,7 @@ void setUp(void)
     SpeedReads = 0U;
     Denied = 0U;
     DeniedCount = 0U;
-    Motion = 0xFFU;
+    Motion = NOT_WRITTEN;
     MotionWrites = 0U;
 }
 
@@ -127,16 +132,16 @@ static void SWR002_starts_locked(void)
 {
     Steps(1U);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT32(1U, LockWrites);
 }
 
 static void SWR002_does_not_lock_open_or_unknown_door_at_start(void)
 {
     Door = DOORSTATE_UNKNOWN;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     Door = DOORSTATE_OPEN;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT32(0U, LockWrites);
     Door = DOORSTATE_CLOSED;
     Steps(1U);
@@ -150,7 +155,7 @@ static void SWR002_accepts_request_before_first_lock(void)
     Steps(1U);
     RequestUnlock();
     Door = DOORSTATE_CLOSED;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
 }
 
@@ -174,7 +179,7 @@ static void SWR003_relocks_exactly_at_10s(void)
 {
     Steps(1U);
     RequestUnlock();
-    Steps(999U); /* 9.99 秒 */
+    Steps(JUST_BEFORE_10S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     Steps(1U); /* 10.00 秒 */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
@@ -198,7 +203,7 @@ static void SWR004_door_open_stops_timer_and_close_does_not_relock(void)
     Door = DOORSTATE_OPEN;
     Steps(1U);
     Door = DOORSTATE_CLOSED;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
 }
 
@@ -206,9 +211,9 @@ static void SWR004_door_open_wins_at_exactly_10s(void)
 {
     Steps(1U);
     RequestUnlock();
-    Steps(999U);
+    Steps(JUST_BEFORE_10S);
     Door = DOORSTATE_OPEN;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
 }
 
@@ -218,7 +223,7 @@ static void SWR004_unlock_with_door_already_open_never_relocks(void)
     Door = DOORSTATE_OPEN;
     RequestUnlock();
     Door = DOORSTATE_CLOSED;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
 }
 
@@ -228,7 +233,7 @@ static void SWR005_second_request_restarts_10s(void)
     RequestUnlock();
     Steps(900U);
     RequestUnlock();
-    Steps(999U);
+    Steps(JUST_BEFORE_10S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     Steps(1U);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
@@ -250,7 +255,7 @@ static void SWR006_unknown_door_is_not_relocked_and_is_reported(void)
     Steps(1U);
     RequestUnlock();
     Door = DOORSTATE_UNKNOWN;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, FaultOut);
     TEST_ASSERT_EQUAL_UINT32(1U, FaultWrites);
@@ -261,7 +266,7 @@ static void SWR006_read_failure_is_treated_as_unknown(void)
     Steps(1U);
     RequestUnlock();
     DoorResult = E_NOT_OK;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, FaultOut);
 }
@@ -345,7 +350,7 @@ static void SWR043_unknown_speed_is_denied(void)
 static void SWR043_each_denial_is_reported(void)
 {
     Steps(1U);
-    Speed = 5U;
+    Speed = MOVING_SPEED_KMH;
     RequestUnlock();
     Steps(100U); /* 要求がない間は出さない */
     TEST_ASSERT_EQUAL_UINT32(1U, DeniedCount);
@@ -366,7 +371,7 @@ static void SWR043_denied_request_changes_nothing(void)
             Door = DOORSTATE_CLOSED;
         }
         Current = states[i];
-        Speed = 5U;
+        Speed = MOVING_SPEED_KMH;
         RequestUnlock();
         TEST_ASSERT_EQUAL_UINT32(states[i], Current);
         TEST_ASSERT_EQUAL_UINT32(0U, LockWrites);
@@ -379,7 +384,7 @@ static void SWR043_denied_request_keeps_timer(void)
     Steps(1U);
     RequestUnlock();
     Steps(900U);
-    Speed = 5U;
+    Speed = MOVING_SPEED_KMH;
     RequestUnlock();
     Steps(98U); /* 9.99 秒 */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
@@ -390,10 +395,10 @@ static void SWR043_denied_request_keeps_timer(void)
 static void SWR043_denied_request_is_dropped(void)
 {
     Steps(1U);
-    Speed = 5U;
+    Speed = MOVING_SPEED_KMH;
     RequestUnlock();
     Speed = 0U;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
@@ -404,8 +409,8 @@ static void SWR043_denied_request_does_not_skip_relock(void)
 {
     Steps(1U);
     RequestUnlock();
-    Steps(999U);
-    Speed = 5U;
+    Steps(JUST_BEFORE_10S);
+    Speed = MOVING_SPEED_KMH;
     RequestUnlock(); /* 10.00 秒 */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
 }
@@ -415,17 +420,17 @@ static void SWR043_denied_request_does_not_skip_door_open(void)
     Steps(1U);
     RequestUnlock();
     Steps(500U);
-    Speed = 5U;
+    Speed = MOVING_SPEED_KMH;
     Door = DOORSTATE_OPEN;
     RequestUnlock();
     Door = DOORSTATE_CLOSED;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
 }
 
 static void SWR043_denied_request_does_not_skip_first_lock(void)
 {
-    Speed = 5U;
+    Speed = MOVING_SPEED_KMH;
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
 }
@@ -435,7 +440,7 @@ static void SWR043_moving_does_not_affect_relock(void)
     Steps(1U);
     RequestUnlock();
     Speed = 100U;
-    Steps(999U);
+    Steps(JUST_BEFORE_10S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     Steps(1U);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Lock);
@@ -443,7 +448,7 @@ static void SWR043_moving_does_not_affect_relock(void)
     RequestUnlock();
     Speed = 100U;
     Door = DOORSTATE_OPEN;
-    Steps(5000U);
+    Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Lock);
     TEST_ASSERT_EQUAL_UINT32(0U, DeniedCount);
 }

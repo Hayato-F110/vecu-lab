@@ -1,6 +1,6 @@
 # リファクタリングのチェックリストと記録（DTE-31）
 
-最終更新：2026-12-24
+最終更新：2026-12-26
 
 ## 1. この文書は何か
 
@@ -39,7 +39,7 @@
 
 ## 2. チェックリスト（58個）
 
-**済 30／58**
+**済 43／58**
 
 - **☑ を付ける条件**：[3. 観点と達成の線](#3-観点と達成の線) の線を満たしたとき。理由があって残すものは、その行の「結果」に、残すものと理由を書く。残りが 0 でも、その PR の直しが終わるまでは ☐ のまま
 - **数える**：`uv run python tools/judge.py` で、58個の残りの数が出る。`uv run python tools/judge.py ② 4` のように PR と観点を渡すと、残っている所がファイルと行で出る（7 と 14 は、ファイルまで）
@@ -94,28 +94,28 @@
 
 | 済 | 観点 | 直したもの | 結果 |
 | --- | --- | --- | --- |
-| ☐ | 1 先頭の説明 | まだ | 残り 8 |
-| ☐ | 2 流用の妨げ | まだ | 残り 279 |
-| ☐ | 3 理解を助けるコメント | まだ | 残り 0。この PR で直したあとに、もう一度数える |
-| ☐ | 4 長さ | まだ | 残り 15 |
-| ☐ | 5 重なり | まだ | 残り 26 |
-| ☐ | 6 古い記述 | まだ | まだ読んでいない |
-| ☐ | 7 複雑さ | まだ | まだ読んでいない |
-| ☐ | 8 名前 | まだ | まだ読んでいない |
-| ☐ | 9 使っていないもの | まだ | まだ読んでいない |
-| ☐ | 10 環境や流用で変わる値 | まだ | まだ読んでいない |
-| ☐ | 11 エラーの扱い | まだ | 残り 162 |
-| ☐ | 13 流用の条件 | まだ | まだ読んでいない |
-| ☐ | 16 数字に名前がある | まだ | 残り 626 |
+| ☑ | 1 先頭の説明 | 説明のないファイル8個に、役割を書いた。中身と合わなくなった説明（`hooks.test.mjs`・`test_check_script.py` など）と、確かめている要求の番号の抜けを直した | 残り 0。別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定） |
+| ☑ | 2 流用の妨げ | テスト・道具の説明と、Hook のテストの名前から、番号と経緯を消した。「月/日」の形の日付も数えるようにした | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定）。残すもの：22（`dependabot.yml` の課題キーは、PR の題名に付ける決まり。`audit_ignore.toml` とそのテストの日付は、期限そのもの。検査のテストの文は、見つけるべき番号の見本） |
+| ☑ | 3 理解を助けるコメント | 分けたファイルに、役割と、分け方の理由を書いた。モデルのテストに、先に流すものと、落ちない壊し方の理由を書いた | 残り 0。別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定） |
+| ☑ | 4 長さ | `fuzz_rx.c`（2298行）を役割ごとに6つと `fuzz.h` に、`mutate.py` を仕組みと一覧に、`hooks.test.mjs` を Hook ごとに分けた。135行・90行の関数を、役割ごとに分けた | 数で決まる観点。残すもの：12。ファイルは、壊し方の一覧（`mutants.py`）、模型（`fuzz_model.c`）、1つの対象の試験（`review-before-pr.test.mjs`・`test_held.c`・`test_nvm.c`）で、役割が1つ。関数は、判定の種類や起動の順番を上から並べた一続きの処理で、分けると順番を追いにくい（いちばん長いもので50行） |
+| ☑ | 5 重なり | 単体テストのフレームを作る・読む部品を `frame.c`・`frame.h` に、やりとりの設定を `exchange.h` に、C と Rust の比べ方を `rust_parse.c` に、結合テストの準備を `conftest.py` に寄せた | 別の Claude が、直した所を読んで「達成」と判定（2026-12-26、3回目の判定）。残すもの：22（①単体テストの代役の関数と、設定の表。名前は同じでも、記録する中身と失敗の起こし方がテストごとに違う。中身まで同じ数行の代役も、テストを1つのファイルだけで読めるように残す ②`ci.yml` の2つは、別々の機械で動く仕事の準備 ③`review-before-pr.test.mjs` の2つは、どの場所で呼んだレビューかの条件。テストごとに全部の値を並べると、違いが分かる）。数えていないが残すもの：イメージの中の置き場所 `/opt/freertos`（`CMakeLists.txt`・`tools/check.sh`・`tools/os_compare.sh`）と `/opt/venv`（ビルドを始める道具ごと）。CMake・sh・Python で言葉が違い、どの道具も単独で流せるようにするため。場所を決めているのは `docker/Dockerfile` だけで、変えて直し忘れれば、ファイルが見つからずに落ちる |
+| ☑ | 6 古い記述 | 使い方のコマンド、文書の場所、番号の範囲（F-1〜F-8 など）、調べる部品の名前（FreeRTOS・uv）を、今の動きに合わせた | 残り 0。3回目の判定（2026-12-26）で見つかった軽い指摘を直し、オーナーが指摘・直し方・確かめ方の表を見て「済」と決めた（2026-12-26） |
+| ☑ | 7 複雑さ | `fuzz_check.c`・`fuzz_model.c` の、いくつも役割がある関数を分けた。Python は `uv run ruff check`（C901）で 0 | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定）。道具（`tools/judge.py`）の残りは 0。C で10を超えたまま残す関数は8個で、ファジングだけ（`tools/c_rules.py` と同じ数え方。11〜12が7個、16が1個）：`fuzz_check.c` の `CheckSentCounters`・`Fuzz_WasStoppedBefore`・`Fuzz_CheckBefore`・`Fuzz_CheckAfter`（決まりを1つずつ順に見る）、`fuzz_fakes.c` の `Fuzz_Read` と `fuzz_frame.c` の `Fuzz_MakeFrame`（代役が起こす失敗と、フレームの種類の選び分け）、`fuzz_rx.c` の `Start`（起動の順番）と `RunOperation`（16。操作の種類ごとの1段の選び分け）。どれも深い入れ子ではなく、分けると、どの決まり・操作を見たかを1か所で追えなくなる |
+| ☑ | 8 名前 | モデルの DRIVING を、C と同じ MOVING にそろえた。中身と違うテストの名前を直した | 別の Claude が、直した所を読んで「達成」と判定（2026-12-26、3回目の判定）。残すものの理由：`build_smart_unlock_model.m` の `st`（状態を描く）・`tr`（矢印を描く）は、そのファイルの中だけで使う。状態と矢印の表のように並ぶ16行を、1行ずつで読めるようにする。`tr` の引数の意味は、並びのすぐ上に書いてある。`st` は、位置のほかは状態の名前と番号なので、値で分かる |
+| ☑ | 9 使っていないもの | 使っていない道具（イメージの `can-utils`）、取り込み、いつも同じ値の引数を消した | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定） |
+| ☑ | 10 環境や流用で変わる値 | Hook のテストの課題キーと、完了の遷移の番号・欄の ID を、`.claude/hooks/project.json` から読むようにした | 3回目の判定（2026-12-26）で見つかった軽い指摘を直し、オーナーが指摘・直し方・確かめ方の表を見て「済」と決めた（2026-12-26） |
+| ☑ | 11 エラーの扱い | 戻り値を捨てる所に、捨ててよい理由を書いた。準備の失敗（`setenv` など）は、テストを落とす。`slow_fsync.c` は、設定がない・開けない・読めないときに止まる（遅くならないまま合格になるのを防ぐ）。`memmove`・`strncat` は、失敗を返さない関数として数えない | 残り 0。別の Claude が、直した所を読んで「達成」と判定（2026-12-26、3回目の判定） |
+| ☑ | 13 流用の条件 | 外の部品の一覧に、ライセンスのなかった5行の条件と、配るときの確かめ方を書いた（`docs/standard/07-code-origin.md`） | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定） |
+| ☑ | 16 数字に名前がある | 鍵の中身の印・欄の値・保存の段・CAN ID・フレームの中の位置・優先度・車の状態などに、名前を付けた | 別の Claude が、直した所を読んで「達成」と判定（2026-12-26、3回目の判定）。残すもの：317（①時刻・車速・期限などの期待の値は、設定や C から読むと同じ誤りを両方に持つので、仕様から直に書く ②境目の値の並びは、テストの名前が意味を示す ③設定の表は、欄の名前が意味を示す ④ファジングの、入力の1バイトを割り振る境目は、起こす割合だけを決める値 ⑤バイトの大きさ・百分率など、見て分かる数） |
 
 ### PR ④：文書・図・Claude Code の設定
 
 | 済 | 観点 | 直したもの | 結果 |
 | --- | --- | --- | --- |
 | ☐ | 1 先頭の説明 | まだ | 残り 0。この PR で直したあとに、もう一度数える |
-| ☐ | 2 流用の妨げ | まだ | 残り 96 |
+| ☐ | 2 流用の妨げ | まだ | 残り 127 |
 | ☐ | 3 理解を助けるコメント | まだ | 残り 1 |
-| ☐ | 4 長さ | まだ | 残り 1 |
+| ☐ | 4 長さ | まだ | 残り 2 |
 | ☐ | 5 重なり | まだ | 残り 22 |
 | ☐ | 6 古い記述 | まだ | 数えられる分の残り 1。ほかは、まだ読んでいない |
 | ☐ | 7 複雑さ | まだ | まだ読んでいない |
@@ -361,6 +361,154 @@ PR が終わるたびに、見たファイルを全部書く。
 | `ecu_b/main.c` | なし | 入口を呼ぶだけ |
 | `ecu_b/swc/SmartUnlock.c` | 4・5・11・14 | — |
 
+### PR ③ のファイル
+
+列の意味は、① の表と同じ。数は、`tools/judge.py` が残りと数えたもの。残す理由は、2章の観点ごとの行にある。
+
+| ファイル | 直した観点 | 直さなかった理由など |
+| --- | --- | --- |
+| `.clang-format` | なし | 線を超えた所がない |
+| `.dockerignore` | なし | 線を超えた所がない |
+| `.gitattributes` | なし | 線を超えた所がない |
+| `.github/dependabot.yml` | なし | 残すもの：番号・日付（試すもの・決まり） 3 |
+| `.github/workflows/audit.yml` | 6 | — |
+| `.github/workflows/ci.yml` | なし | 残すもの：似た並び（代役・準備） 2 |
+| `.github/workflows/versions.yml` | なし | 線を超えた所がない |
+| `.gitignore` | なし | 線を超えた所がない |
+| `CMakeLists.txt` | 1・5・6 | — |
+| `config/misra-suppressions.txt` | なし | 線を超えた所がない |
+| `config/schema/system.schema.json` | なし | 線を超えた所がない |
+| `config/system.yaml` | なし | 線を超えた所がない |
+| `docker-compose.yml` | 6 | — |
+| `docker/Dockerfile` | 9 | — |
+| `pyproject.toml` | 1 | — |
+| `tests/ci/test_audit_native.py` | 5 | 残すもの：番号・日付（試すもの・決まり） 5 |
+| `tests/ci/test_audit_workflow.py` | なし | 残すもの：期待の値・入力の列 1 |
+| `tests/ci/test_check_script.py` | 1・8 | 残すもの：期待の値・入力の列 1 |
+| `tests/ci/test_coverage_gaps.py` | なし | 線を超えた所がない |
+| `tests/ci/test_dockerfile.py` | なし | 線を超えた所がない |
+| `tests/ci/test_mutation_parts.py` | 4 | `mutate.py` を分けたので、読む先を合わせた |
+| `tests/ci/test_mutation_texts.py` | 4・9 | `mutate.py` を分けたので、読む先を合わせた |
+| `tests/ci/test_new_versions.py` | 2・16 | — |
+| `tests/conftest.py` | なし | 線を超えた所がない |
+| `tests/docs/test_diagrams.py` | 2 | — |
+| `tests/docs/test_no_keys.py` | なし | 線を超えた所がない |
+| `tests/docs/test_readable_source.py` | なし | 残すもの：番号・日付（試すもの・決まり） 8 |
+| `tests/docs/test_refactoring_results.py` | なし | 残すもの：期待の値・入力の列 1 |
+| `tests/fuzz/fuzz.h` | 4・16 | `fuzz_rx.c` から分けた。共有する宣言・型・定数だけを置く。残すもの：期待の値・入力の列 1 |
+| `tests/fuzz/fuzz_check.c` | 4・7 | `fuzz_rx.c` から分けた。残すもの：長さ（一続きの処理・1つの対象） 1 |
+| `tests/fuzz/fuzz_common.c` | 4・5・16 | `fuzz_rx.c` から分けた。残すもの：期待の値・入力の列 9 |
+| `tests/fuzz/fuzz_fakes.c` | 4・5 | `fuzz_rx.c` から分けた。残すもの：長さ（一続きの処理・1つの対象） 1 |
+| `tests/fuzz/fuzz_frame.c` | 4・16 | `fuzz_rx.c` から分けた。残すもの：長さ（一続きの処理・1つの対象） 1・期待の値・入力の列 44 |
+| `tests/fuzz/fuzz_model.c` | 4・7 | `fuzz_rx.c` から分けた。1つの役割（模型）なので、500行を超えても分けない。残すもの：長さ（一続きの処理・1つの対象） 2・期待の値・入力の列 1 |
+| `tests/fuzz/fuzz_parse.c` | 2・5・11 | 残すもの：期待の値・入力の列 11 |
+| `tests/fuzz/fuzz_rx.c` | 2・4・11・16 | 残すもの：長さ（一続きの処理・1つの対象） 3・期待の値・入力の列 15 |
+| `tests/fuzz/fuzz_swc.h` | 2・5 | — |
+| `tests/fuzz/regressions/README.md` | 6 | 足した入力の説明 |
+| `tests/fuzz/regressions/ecu_b-dropped-counter-save-failed` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/regressions/ecu_b-key-update-after-speed-forgotten` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/regressions/ecu_b-key-update-in-the-cycle-of-speed` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/regressions/ecu_b-speed-dropped-while-saving` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/regressions/ecu_b-speed-uses-unlock-challenge` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/rust_parse.c` | 5 | `fuzz_fakes.c`・`fuzz_parse.c` に重なっていた、C と Rust の結果の比べ方 |
+| `tests/fuzz/rust_parse.h` | 5 | 同上の宣言 |
+| `tests/fuzz/swc_ecu_a.c` | なし | 線を超えた所がない |
+| `tests/fuzz/swc_ecu_b.c` | 5・11 | — |
+| `tests/hooks/answer-first.test.mjs` | 2 | — |
+| `tests/hooks/answer-in-final.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/endless-wait.test.mjs` | 2 | — |
+| `tests/hooks/fix-only-and-sleep-loop.test.mjs` | 2 | — |
+| `tests/hooks/guard-commit.test.mjs` | 2 | — |
+| `tests/hooks/guard-delete.test.mjs` | 4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-done-evidence.test.mjs` | 4・10 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 2 |
+| `tests/hooks/guard-drive-path.test.mjs` | 2 | — |
+| `tests/hooks/guard-inline-backslash.test.mjs` | 4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-jira-execute.test.mjs` | 2・4 | — |
+| `tests/hooks/guard-jira-fields.test.mjs` | 4・10 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-jira-new-shapes.test.mjs` | 10 | — |
+| `tests/hooks/guard-long-foreground.test.mjs` | 4・8 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-merge-head.test.mjs` | 2 | — |
+| `tests/hooks/guard-no-verify.test.mjs` | 4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-project-checks.test.mjs` | 2 | — |
+| `tests/hooks/guard-settings-stash.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/hooks.test.mjs` | 1・2・4・9 | — |
+| `tests/hooks/ide-context.test.mjs` | 2 | — |
+| `tests/hooks/leftover-changes.test.mjs` | 2 | — |
+| `tests/hooks/link-paths.test.mjs` | 2 | — |
+| `tests/hooks/long-to-background.test.mjs` | 2 | — |
+| `tests/hooks/main-checkout-stale.test.mjs` | 4 | `guard-jira-execute.test.mjs` から分けた（別の Hook のテストのため） |
+| `tests/hooks/no-idle-stop.test.mjs` | 4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/project-settings.mjs` | 10 | Hook のテストが使う Jira の番号を、1か所で読む |
+| `tests/hooks/protect-secrets-words.test.mjs` | なし | 線を超えた所がない |
+| `tests/hooks/protect-secrets.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/review-before-pr-jira-key.test.mjs` | 4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1 |
+| `tests/hooks/review-before-pr.test.mjs` | 2・4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1・長さ（一続きの処理・1つの対象） 1・似た並び（代役・準備） 2 |
+| `tests/integration/conftest.py` | 2・5 | — |
+| `tests/integration/key_tool.py` | なし | 線を超えた所がない |
+| `tests/integration/maintenance.py` | なし | 線を超えた所がない |
+| `tests/integration/slow_fsync.c` | 11・16 | — |
+| `tests/integration/test_attacks.py` | 5・9・16 | — |
+| `tests/integration/test_bad_input.py` | 2・5 | — |
+| `tests/integration/test_bench.py` | 2 | — |
+| `tests/integration/test_challenge.py` | 5・16 | — |
+| `tests/integration/test_key_update.py` | 5・16 | 残すもの：期待の値・入力の列 3 |
+| `tests/integration/test_os_version.py` | なし | 線を超えた所がない |
+| `tests/integration/test_same_key.py` | 5 | — |
+| `tests/integration/test_slow_save.py` | なし | 線を超えた所がない |
+| `tests/integration/test_smart_unlock_e2e.py` | 2・5・16 | — |
+| `tests/integration/test_update_motion.py` | 5 | 残すもの：期待の値・入力の列 2 |
+| `tests/integration/test_vehicle_speed.py` | 5・16 | 残すもの：期待の値・入力の列 1 |
+| `tests/model/build_smart_unlock_model.m` | 8 | — |
+| `tests/model/cases.py` | 2・16 | 残すもの：期待の値・入力の列 1 |
+| `tests/model/export_smart_unlock_image.m` | なし | 線を超えた所がない |
+| `tests/model/mutate_smart_unlock_model.m` | 3 | — |
+| `tests/model/records.py` | 2・11 | — |
+| `tests/model/run_all_records.m` | なし | 線を超えた所がない |
+| `tests/model/run_smart_unlock_model.m` | なし | 線を超えた所がない |
+| `tests/model/smart_unlock_csv.c` | 2・11・16 | 残すもの：似た並び（代役・準備） 1 |
+| `tests/model/test_model.py` | 2 | — |
+| `tests/model/test_smart_unlock_model.m` | 3 | — |
+| `tests/mutation/mutants.py` | 4・5・6 | `mutate.py` から分けた。壊し方の一覧だけなので、500行を超えても分けない。残すもの：長さ（一続きの処理・1つの対象） 1 |
+| `tests/mutation/mutate.py` | 2・4・6 | — |
+| `tests/os_compare/compare.c` | 11・16 | 残すもの：期待の値・入力の列 9 |
+| `tests/rust/parse.rs` | なし | 線を超えた所がない |
+| `tests/unit/exchange.h` | 5 | `test_challenge.c`・`test_held.c`・`test_keym.c` で重なっていた、やりとりの設定の1行。残すもの：期待の値・入力の列 1 |
+| `tests/unit/frame.c` | 5 | `test_challenge.c`・`test_held.c`・`test_keym.c` に重なっていた、フレームを作る・読む部品 |
+| `tests/unit/frame.h` | 5・16 | 同上の宣言 |
+| `tests/unit/nvm_inline.c` | 8 | `nvm_inline.h` の名前を変えた。中身は関数の実体なので、`.c` にした |
+| `tests/unit/test_bswm.c` | なし | 残すもの：期待の値・入力の列 2 |
+| `tests/unit/test_challenge.c` | 4・5・16 | 残すもの：似た並び（代役・準備） 4・期待の値・入力の列 19 |
+| `tests/unit/test_held.c` | 5・16 | 残すもの：長さ（一続きの処理・1つの対象） 1・期待の値・入力の列 28 |
+| `tests/unit/test_key_receiver.c` | なし | 線を超えた所がない |
+| `tests/unit/test_keym.c` | 5・16 | 残すもの：似た並び（代役・準備） 5・期待の値・入力の列 14 |
+| `tests/unit/test_keym_init.c` | 16 | 残すもの：似た並び（代役・準備） 2・期待の値・入力の列 10 |
+| `tests/unit/test_message_limit.c` | 11 | 残すもの：似た並び（代役・準備） 2・期待の値・入力の列 3 |
+| `tests/unit/test_nvm.c` | 1・11・16 | 残すもの：長さ（一続きの処理・1つの対象） 1・期待の値・入力の列 31 |
+| `tests/unit/test_os.c` | なし | 残すもの：期待の値・入力の列 8 |
+| `tests/unit/test_os_limit.c` | なし | 線を超えた所がない |
+| `tests/unit/test_parse.c` | 6・16 | 残すもの：期待の値・入力の列 7 |
+| `tests/unit/test_rte.c` | 6・16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 39 |
+| `tests/unit/test_rte_a.c` | 1・6 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 9 |
+| `tests/unit/test_secpdu.c` | 6・16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 17 |
+| `tests/unit/test_smart_unlock.c` | 16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 22 |
+| `tests/unit/test_speed_sender.c` | 1 | 残すもの：期待の値・入力の列 7 |
+| `tools/audit_ignore.toml` | なし | 残すもの：番号・日付（試すもの・決まり） 2 |
+| `tools/audit_image.sh` | なし | 線を超えた所がない |
+| `tools/audit_native.py` | 2 | — |
+| `tools/check.sh` | 6 | — |
+| `tools/coverage.sh` | なし | 線を超えた所がない |
+| `tools/coverage_gaps.py` | 2 | — |
+| `tools/fuzz.sh` | 2・6 | — |
+| `tools/ide_setup.py` | 6 | — |
+| `tools/new_versions.py` | なし | 線を超えた所がない |
+| `tools/os_compare.sh` | なし | 線を超えた所がない |
+
+③ で直した、ほかの PR のファイル：
+
+- `tools/judge.py`・`tests/ci/test_judge.py`（①）：「11月13日」を「月/日」で書いた日付も、番号と経緯（観点2）に数える。④ の残りが7増えた
+- `tests/gen/test_vecugen.py`（①）：いちばん長い周期が、`CMakeLists.txt` の単体テストの周期と同じことを確かめる
+- `README.md`・`docs/standard/07-code-origin.md`（④）：外の部品のライセンスの条件を足した（観点13）
+
 ### PR ① の CERT C の16個（生成した C）
 
 生成した C とテンプレートを読んで確かめた。INT30-C の例外の条件は、公式のページで確かめた（2026-12-24）。16個を確かめただけで、CERT C に準拠したという意味ではない。
@@ -401,6 +549,9 @@ PR が終わるたびに、見たファイルを全部書く。
 | D3 | 引数が多い関数の直し方 | 入力と出力を、それぞれ構造体1つにまとめる | 4つの暗号の関数は、同じ形にそろう | 例外にする：決まりが守られない所が残る |
 | D4 | 例外の書き方 | 例外は作らない。どうしても要るときは、理由を付けて `03-coding.md` の表に足し、検査はその表と突き合わせる | 理由のない例外が増えない | コードの中に印を書く |
 | D5 | PR の分け方 | ① 検査と生成器 → ② 手書きの C → ③ テスト・道具 → ④ 文書・Hook・スキル。①で、手書きの C の今の違反は数で止める（増えたら落ちる）。②で 0 にする | 生成器を先に直すので、あとから足す信号がはじめからきれいになる | 1つの PR：差分が大きく、動きが変わったことに気づきにくい |
+| D6 | ファジングのコードの分け方 | 入口・フレームを作る・共通・代役・模型・照らし合わせの6つに分け、共有する宣言は `fuzz.h` に置く。前後の版に同じ入力を流し、出来事の回数と要約が同じことを確かめた | 代役・模型・照らし合わせを、別々に読める | 1つのまま残す（前の課題の判断）。引き換えに、ほかのファイルから見える変数が増えた |
+| D7 | ファジングで、スタックの深さを記録しない | `CMakeLists.txt` の `FUZZ_COVERAGE` で外す | 深さはアドレスから数えるので、起動のたびに変わることがあり、同じ種でも選ぶ入力が変わる。分けたあとの `ecu_b` を同じ種で30回流すと、結果が2種類に分かれ、外すと1種類になった | 入れたままにする：CI の NG を、手元で再現できないことがある。引き換えに、深い再帰を見つける手がかりが減る（ECU のコードは再帰を使わない） |
+| D8 | 見つかるまでの件数に余裕がない壊し方 | 4つの種で、5万件を超えることがあった壊し方は、見つける入力を短くして `tests/fuzz/regressions/` に残す | コードの形が変わると選ばれる入力の順番も変わり、10万件で届かないことがある | 件数を増やす：CI が長くなり、それでも見つかる保証はない |
 
 ### 生成した C で直すところ
 

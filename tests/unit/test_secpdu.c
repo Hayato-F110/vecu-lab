@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "Bsw.h"
-#include "nvm_inline.h"
 #include "unity.h"
 
 #define TX (0U)
@@ -11,19 +10,26 @@
 #define PAYLOAD_LENGTH (8U)
 #define FRAME_LENGTH (32U)
 #define CAN_ID (0x120U)
+#define DATA_ID (0x0120U)
+/* フレームの中の位置。前の8バイトはカウンター（docs/standard/02-requirements.md） */
+#define PAYLOAD_AT (8U)
+#define COUNTER_LOW_AT (7U) /* カウンターのいちばん下のバイト */
+#define RESERVE (1024U)     /* 送り手がまとめて予約する数（SWR-014）。設定から読まずに書く */
+#define NO_KEY (9U)         /* 設定にない鍵の番号 */
+#define FILL (0xA5)         /* 書き換わっていないことを見る印 */
 
 const char *const Bsw_EcuName = "test";
 const uint32_t Bsw_TickMs = 10U;
 const Bsw_MessageConfig Bsw_Messages[2] = {
     {.name = "Tx",
      .canId = CAN_ID,
-     .dataId = 0x0120U,
+     .dataId = DATA_ID,
      .keyId = 1U,
      .payloadLength = PAYLOAD_LENGTH,
      .isTx = true},
     {.name = "Rx",
      .canId = CAN_ID,
-     .dataId = 0x0120U,
+     .dataId = DATA_ID,
      .keyId = 1U,
      .payloadLength = PAYLOAD_LENGTH,
      .isTx = false},
@@ -172,9 +178,9 @@ static void SWR010_payload_is_encrypted_and_differs_each_time(void)
 
     Send();
     (void)memcpy(first, Sent, sizeof(first));
-    TEST_ASSERT_FALSE(memcmp(&first[8], UnlockPayload, PAYLOAD_LENGTH) == 0);
+    TEST_ASSERT_FALSE(memcmp(&first[PAYLOAD_AT], UnlockPayload, PAYLOAD_LENGTH) == 0);
     Send();
-    TEST_ASSERT_FALSE(memcmp(&first[8], &Sent[8], PAYLOAD_LENGTH) == 0);
+    TEST_ASSERT_FALSE(memcmp(&first[PAYLOAD_AT], &Sent[PAYLOAD_AT], PAYLOAD_LENGTH) == 0);
 }
 
 static void SWR011_every_flipped_bit_is_rejected(void)
@@ -295,15 +301,15 @@ static void SWR010_unknown_key_is_never_used(void)
                               .tag = zero};
     const Csm_AeadOutput out = {.data = output, .tag = tag};
 
-    (void)memset(untouched, 0xA5, sizeof(untouched));
-    (void)memset(output, 0xA5, sizeof(output));
-    (void)memset(tag, 0xA5, sizeof(tag));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(9U, &in, &out));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(9U, &in, output));
+    (void)memset(untouched, FILL, sizeof(untouched));
+    (void)memset(output, FILL, sizeof(output));
+    (void)memset(tag, FILL, sizeof(tag));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(NO_KEY, &in, &out));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(NO_KEY, &in, output));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, output, sizeof(output));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
-    TEST_ASSERT_FALSE(Csm_IsKeyEqual(9U, zero));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_KeyUpdate(9U, zero));
+    TEST_ASSERT_FALSE(Csm_IsKeyEqual(NO_KEY, zero));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_KeyUpdate(NO_KEY, zero));
 }
 
 /* 暗号化できなかったものを、そのまま CAN に流さない。同じカウンターも、もう使わない */
@@ -318,19 +324,19 @@ static void SWR010_does_not_send_when_encryption_fails(void)
     TEST_ASSERT_EQUAL_STRING("TX_FAILED", LastEvent);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
     Send();
-    TEST_ASSERT_EQUAL_HEX8(0x02U, Sent[7]);
+    TEST_ASSERT_EQUAL_HEX8(0x02U, Sent[COUNTER_LOW_AT]);
 }
 
 static void SWR014_sender_never_reuses_counter_after_restart(void)
 {
     Send();
-    TEST_ASSERT_EQUAL_UINT64(1024U, Reserved); /* 送る前に、先の分まで保存している */
+    TEST_ASSERT_EQUAL_UINT64(RESERVE, Reserved); /* 送る前に、先の分まで保存している */
     ReadResult[0] = E_OK;
     ReadValue[0] = Reserved;
     Restart();
     Send();
-    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[6]); /* 1025 = 0x0401 */
-    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[7]);
+    TEST_ASSERT_EQUAL_HEX8(0x04U, Sent[COUNTER_LOW_AT - 1U]); /* 1025 = 0x0401 */
+    TEST_ASSERT_EQUAL_HEX8(0x01U, Sent[COUNTER_LOW_AT]);
 }
 
 /* 残りが半分になったら、使い切る前に次を予約する */
@@ -338,32 +344,32 @@ static void SWR014_reserves_again_when_half_is_used(void)
 {
     const uint32_t before = Writes;
 
-    for (uint32_t i = 0U; i < 512U; i++)
+    for (uint32_t i = 0U; i < (RESERVE / 2U); i++)
     {
         Send();
     }
     TEST_ASSERT_EQUAL_UINT32(before, Writes);
     Send();
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Writes);
-    TEST_ASSERT_EQUAL_UINT64(1536U, Reserved);
+    TEST_ASSERT_EQUAL_UINT64(RESERVE + (RESERVE / 2U), Reserved);
 }
 
 static void SWR014_does_not_send_beyond_failed_reservation(void)
 {
     WriteResult = E_NOT_OK;
-    for (uint32_t i = 0U; i < 1024U; i++)
+    for (uint32_t i = 0U; i < RESERVE; i++)
     {
         Send();
     }
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(TX, UnlockPayload));
-    TEST_ASSERT_EQUAL_UINT32(1024U, Transmits);
+    TEST_ASSERT_EQUAL_UINT32(RESERVE, Transmits);
     TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED", LastEvent);
 }
 
 /* 予約の計算が一周すると、小さな値を保存し、再起動のあとに同じ値を使う。保存も書き換えない */
 static void SWR014_does_not_send_when_counter_is_exhausted(void)
 {
-    static const uint64_t values[] = {UINT64_MAX - 1023U, UINT64_MAX - 10U, UINT64_MAX};
+    static const uint64_t values[] = {UINT64_MAX - (RESERVE - 1U), UINT64_MAX - 10U, UINT64_MAX};
 
     for (uint32_t i = 0U; i < (sizeof(values) / sizeof(values[0])); i++)
     {

@@ -81,7 +81,7 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 ### 部品の脆弱性を調べる
 
-使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・uv だけを調べるときは、次を流します。
+使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・FreeRTOS・uv だけを調べるときは、次を流します。
 
 ```sh
 uv run python tools/audit_native.py
@@ -206,7 +206,7 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 
 ## ライセンス
 
-このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）と [FreeRTOS](https://www.freertos.org/)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）、CERT C の写しは本文が CC BY 4.0・コードの例が MIT（[docs/reference/cert-c/](docs/reference/cert-c/README.md)）。
+このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）・[FreeRTOS](https://www.freertos.org/)（MIT）・[Unity](https://github.com/ThrowTheSwitch/Unity)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）、CERT C の写しは本文が CC BY 4.0・コードの例が MIT（[docs/reference/cert-c/](docs/reference/cert-c/README.md)）。
 
 ## 素材の出典
 

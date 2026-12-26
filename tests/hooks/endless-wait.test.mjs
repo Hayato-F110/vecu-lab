@@ -1,4 +1,4 @@
-// Hook guard-long-foreground のテスト：上限のない待ちは、裏で流すときも止める（DTE-44）
+// Hook guard-long-foreground のテスト：上限のない待ちは、裏で流すときも止める
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -15,7 +15,7 @@ const passes = (tool, command) =>
   assert.deepEqual(run(tool, command), { status: 0, stdout: "", stderr: "" }, `${tool}：${command}`);
 
 describe("guard-long-foreground：裏で流す、上限のない待ちを止める", () => {
-  test("2026-12-24 に約17分止まった、実際の形", () => {
+  test("約17分止まった、実際の形", () => {
     stops(
       "Bash",
       "D='C:/work/model'\ncd \"$D\"; until grep -qE '^壊し方|ERROR' log_run4.txt; do sleep 5; done; grep -vE '^OK' log_run4.txt\n" +

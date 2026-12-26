@@ -55,8 +55,8 @@ Simulink.SubSystem.deleteContents(s);
 add_block('simulink/Sources/In1', [s '/request']);
 add_block('simulink/Sources/In1', [s '/speed']);
 k = @(n,v) add_block('simulink/Sources/Constant', [s '/' n], 'Value', ['uint8(' v ')'], 'SampleTime','Ts');
-k('MOTION_UNKNOWN','0'); k('MOTION_STOPPED','1'); k('MOTION_DRIVING','2');
-k('REASON_NONE','0');    k('REASON_DRIVING','1'); k('REASON_UNKNOWN','2'); k('NO_DENY','0');
+k('MOTION_UNKNOWN','0'); k('MOTION_STOPPED','1'); k('MOTION_MOVING','2');
+k('REASON_NONE','0');    k('REASON_MOVING','1'); k('REASON_UNKNOWN','2'); k('NO_DENY','0');
 w = @(n,th) add_block('simulink/Signal Routing/Switch', [s '/' n], ...
     'Criteria','u2 >= Threshold', 'Threshold',th);
 % 5 km/h 以上は走行中。251 以上は「分からない」（決まりの値は 254 だけ。ほかの値も安全な側に倒す）
@@ -72,9 +72,9 @@ for n = {'unlock','deny','motion'}
     add_block('simulink/Sinks/Out1', [s '/' n{1}]);
 end
 c = @(a,b) add_line(s, a, b, 'autorouting','smart');
-c('MOTION_DRIVING/1','MotionByLimit/1'); c('speed/1','MotionByLimit/2'); c('MOTION_STOPPED/1','MotionByLimit/3');
+c('MOTION_MOVING/1','MotionByLimit/1'); c('speed/1','MotionByLimit/2'); c('MOTION_STOPPED/1','MotionByLimit/3');
 c('MOTION_UNKNOWN/1','MotionByValid/1'); c('speed/1','MotionByValid/2'); c('MotionByLimit/1','MotionByValid/3');
-c('REASON_DRIVING/1','ReasonByLimit/1'); c('speed/1','ReasonByLimit/2'); c('REASON_NONE/1','ReasonByLimit/3');
+c('REASON_MOVING/1','ReasonByLimit/1'); c('speed/1','ReasonByLimit/2'); c('REASON_NONE/1','ReasonByLimit/3');
 c('REASON_UNKNOWN/1','ReasonByValid/1'); c('speed/1','ReasonByValid/2'); c('ReasonByLimit/1','ReasonByValid/3');
 c('ReasonByValid/1','DenyIfRequested/1'); c('request/1','DenyIfRequested/2'); c('NO_DENY/1','DenyIfRequested/3');
 c('ReasonByValid/1','NoReason/1');       c('request/1','Requested/1');

@@ -12,6 +12,7 @@ HEAD = "/* 説明 */\n"
 COMBINATIONS = 58
 # 見本の番号。このファイル自身が「番号が残っている」と数えられないよう、分けて書く
 TRACE = "ABC" + "-12"
+DAY = "11" + "/13"
 LINES = "".join(f"a{i} = b{i} + c{i};\n" for i in range(60))
 
 
@@ -27,6 +28,7 @@ def found(name: str, text: str) -> list[int]:
         ("a.py", "import os\n", 1),
         ("a.m", "x = 1;\n", 1),
         ("a.c", HEAD + f"/* {TRACE}で直した */\n", 2),
+        ("a.c", HEAD + f"/* {DAY}に直した */\n", 2),
         ("a.c", HEAD + LINES, 3),
         ("Rte.c.j2", "{# 何を作るひな形か #}\n" + "{% if a %}\n" * 41, 3),
         ("a.c", HEAD + "/* 1 */ a = b;\n" * 500, 4),
@@ -36,6 +38,7 @@ def found(name: str, text: str) -> list[int]:
         ("a.md", "# 題\n`tools/ない.py`\n", 6),
         ("a.c", HEAD + "int a;\n(void)Send(a);\n", 11),
         ("a.c", HEAD + "int a;\n(void)memcpy_s(a, b);\n", 11),
+        ("a.c", HEAD + "int a;\n(void)strncat_s(a, b);\n", 11),
         ("a.py", '"""説明"""\ntry:\n    f()\nexcept OSError:\n    pass\n', 11),
         ("a.py", '"""説明"""\ndef f():  # ' + "noqa: C901\n    g()\n", 7),
         ("a.c", HEAD + "if (a > 12U)\n", 16),
@@ -51,12 +54,15 @@ def test_over_the_line_is_found(name: str, text: str, point: int) -> None:
     ("name", "text"),
     [
         ("a.c", HEAD + "/* SWR-012 再送を断る */\n"),
+        # 分数と割合は、日付とみなさない
+        ("a.c", HEAD + "/* 1/2 と 2/2 に分ける。分岐 38/38、条件 0/12 */\n"),
         ("a.c", HEAD + "\n".join([*LINES.splitlines()[:39], "/* 次 */", *LINES.splitlines()[:39]])),
         ("a.c", HEAD + "void f(void)\n{\n" + "    a = b; /* 1 */\n" * 38 + "}\n"),
         ("a.c", HEAD + "(void)Send(a); /* 送れなくても、次の周期でまた送る */\n"),
         ("a.c", HEAD + "/* 送れなくても、次の周期でまた送る */\n(void)Send(a);\n"),
         # 失敗を返さない関数は、捨てる理由がなくてよい
         ("a.c", HEAD + "int a;\n(void)memcpy(a, b, c);\n(void)memset(a, 0, c);\n"),
+        ("a.c", HEAD + "int a;\n(void)memmove(a, b, c);\n(void)strncat(a, b, c);\n"),
         ("a.c", HEAD + "#define LIMIT (12U)\nif (a > 0U)\n"),
         ("a.py", '"""説明"""\ntry:\n    f()\nexcept OSError:\n    pass  # なくてもよい\n'),
         ("a.md", "# 題\n[x](https://example.com) `tools/judge.py`\n"),
@@ -162,3 +168,44 @@ def test_template_needs_its_own_introduction(text: str, expected: list[int]) -> 
 
 def test_introduction_of_generated_file_is_not_enough_for_template() -> None:
     assert found("a.c.j2", "/* 生成したファイル。手で直さない */\nint a;\n") == [1]
+
+
+def filled_in(line: str) -> str:
+    """見本の課題番号・日付・PR の番号を入れる。そのまま書くと、この見本が「残り」に数えられる。"""
+    return line.replace("@KEY", "ABC" + "-8").replace("@DAY", "2020-01" + "-31").replace("@PR", "PR" + " #7")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'test("止める（@KEY）", () => {});',
+        'describe("@DAY に見つけた形", () => {',
+        "test(`@KEY の形：${c}`, () => run(c));",
+        "// @PR で直した",
+        'run("a"); // @KEY のあと',
+    ],
+)
+def test_history_in_words_of_hook_tests_is_found(line: str) -> None:
+    assert list(judge.traces("tests/hooks/a.test.mjs", f"// 説明\n{filled_in(line)}\n"))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'test("番号のない題を止める", () => run("@KEY", "@DAY"));',
+        'assert.equal(blocks("@PR https://github.com/o/r/pull/42"), true);',
+        'const BRANCH = "feature/@KEY-x";',
+    ],
+)
+def test_values_given_to_hooks_are_not_history(line: str) -> None:
+    assert not list(judge.traces("tests/hooks/a.test.mjs", filled_in(line)))
+    # Hook の本体や、ほかの道具では、値も数える
+    assert list(judge.traces(".claude/hooks/a.mjs", filled_in(line)))
+
+
+def test_matlab_introduction_is_below_the_function_line() -> None:
+    """MATLAB の help は、function の行のすぐ下のコメントを出す。"""
+    assert judge.has_introduction("a.m", "function a(b)\n% 何をするか\nb = 1;\n")
+    assert judge.has_introduction("a.m", "% 何をするか\nb = 1;\n")
+    assert not judge.has_introduction("a.m", "function a(b)\nb = 1;\n% 何をするか\n")
+    assert not judge.has_introduction("a.c", "function a(b)\n% 何をするか\n")

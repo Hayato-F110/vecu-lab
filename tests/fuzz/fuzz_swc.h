@@ -1,8 +1,10 @@
-/* ファジングで使う、SWC の代役（DTE-48）。本物の SWC は、状態を最初に戻す口がないので使わない */
+/* ファジングで使う、SWC の代役。本物の SWC は、状態を最初に戻す口がないので使わない */
 #ifndef FUZZ_SWC_H
 #define FUZZ_SWC_H
 
 #include "Bsw.h"
+
+#define MOVING_SPEED (5U) /* km/h。これ以上は走行中（SWR-043）。代役と、照らし合わせの両方が使う */
 
 typedef struct
 {

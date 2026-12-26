@@ -1,18 +1,14 @@
 """守りを外す確かめ（tests/mutation/mutate.py）を CI で分けて流しても、1つも抜けないことを確かめる。"""
 
-import importlib.util
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import mutate
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("mutate", ROOT / "tests/mutation/mutate.py")
-assert SPEC and SPEC.loader
-mutate = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(mutate)
 
 
 def job() -> dict[str, Any]:

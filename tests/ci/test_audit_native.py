@@ -124,7 +124,7 @@ def test_n3_one_vulnerability_fails_and_is_shown(run: Run, commit: str) -> None:
     assert "CVE-2099-1" in output
 
 
-@pytest.mark.skipif(not LIBRARY.exists(), reason="開発用のイメージの中だけで見る")
+@pytest.mark.only_in_image
 def test_freertos_license_is_in_the_image() -> None:
     """MIT ライセンスは、写しに著作権の表示を残すことを求める。"""
     assert "Permission is hereby granted, free of charge" in Path("/opt/freertos/LICENSE.md").read_text(
@@ -302,7 +302,7 @@ def test_n6_real_ignore_file_is_valid() -> None:
     audit.read_ignores(ROOT / "tools/audit_ignore.toml", datetime.datetime.now(datetime.UTC).date())
 
 
-@pytest.mark.skipif(not LIBRARY.exists(), reason="開発用のイメージの中だけで見る")
+@pytest.mark.only_in_image
 def test_n6_ignored_features_are_not_in_the_library() -> None:
     """除外の理由（Ed448 と OCSP を入れていない）が、作ったライブラリで今も正しいこと。"""
     symbols = subprocess.run(["nm", LIBRARY], capture_output=True, text=True, check=True).stdout

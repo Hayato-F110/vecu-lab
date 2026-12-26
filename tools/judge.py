@@ -92,7 +92,10 @@ CODE = (*C_FILES, ".py", ".sh", ".mjs", ".j2", ".rs", ".m", ".yml", ".yaml", ".t
 SETTINGS = (".yml", ".yaml", ".toml", ".txt")
 
 # 日本語がすぐ隣にある番号も見つけるため、re.ASCII を付ける
-DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b", re.ASCII)
+# 「月/日」は、日が2けたのものだけ。1/2（前の半分）や 38/38（割合）と見分けるため
+DATE = re.compile(
+    r"\b20\d\d-[01]\d-[0-3]\d\b|(?<![\d/.])(?:0?[1-9]|1[0-2])/(?:[12]\d|3[01])(?![\d/.])", re.ASCII
+)
 # 課題のキーはプロジェクトごとに違うので、決めつけない。「英大文字-数字」は、KEPT のほかを全部見つける
 TRACE = re.compile(rf"\b[A-Z][A-Z\d]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
 # 残すもの：標準でたどれる番号（docs/standard/05-process.md）、外の規格・脆弱性の番号、記録の文書の名前
@@ -101,6 +104,9 @@ KEPT = re.compile(
     r"|docs/(?:test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md",
     re.ASCII,
 )
+# Hook のテストの中の、言葉の部分：コメントと、テストの名前。ほかは Hook に渡す値で、課題番号や日付が要る
+HOOK_TESTS = "tests/hooks/"
+HOOK_WORDS = re.compile(r"""^\s*/?\*.*|(?:^|\s)//.*|\b(?:test|describe)\((["'`]).*?\1""")
 # 期限と出典は、日付がないと意味がない
 DATED = re.compile(r"期限|出典|expires")
 OWN_PATH = re.compile(rf"`((?:{'|'.join(map(re.escape, sorted(FOLDERS)))})/[^`\s*<…]+\.\w+)`")
@@ -154,10 +160,13 @@ Found = Iterator[tuple[int, str]]
 
 
 def has_introduction(name: str, text: str) -> bool:
-    """はじめの行（#! を除く）が、説明のコメントか。JSON は title か description を見る。"""
+    """はじめの行（#! と MATLAB の function を除く）が、説明か。JSON は title か description を見る。"""
     if name.endswith(".json"):
         return bool(re.match(r'\s*\{\s*("\$\w+":\s*"[^"]*",\s*)*"(title|description)":\s*"[^"]+"', text))
     body = re.sub(r"\A#!.*\n", "", text).lstrip()
+    if name.endswith(".m"):
+        # MATLAB の help は、function の行のすぐ下のコメントを出す
+        body = re.sub(r"\Afunction\b.*\n", "", body)
     if name.endswith(".j2"):
         # ひな形の先頭の C のコメントは、生成したファイルの説明。ひな形の説明は {# #} に書く
         return bool(re.match(r"\{#\s*\S", body))
@@ -171,7 +180,10 @@ def no_introduction(name: str, text: str) -> Found:
 
 def traces(name: str, text: str) -> Found:
     for number, line in enumerate(text.splitlines(), 1):
-        rest = KEPT.sub("", line)
+        words = line
+        if name.startswith(HOOK_TESTS):
+            words = " ".join(part[0] for part in HOOK_WORDS.finditer(line))
+        rest = KEPT.sub("", words)
         if DATED.search(line):
             rest = DATE.sub("", rest)
         if TRACE.search(rest):
@@ -237,7 +249,7 @@ def lost_paths(name: str, text: str) -> Found:
 
 
 # 失敗を返さないか、返しても見なくてよい C の関数（CERT C の ERR33-C の例外 EX1）。捨てる理由は求めない
-NO_REASON = re.compile(r"\s*\(void\)(memcpy|memset|strcpy|printf)\(")
+NO_REASON = re.compile(r"\s*\(void\)(memcpy|memmove|memset|strcpy|strncat|printf)\(")
 
 
 def dropped_errors(name: str, text: str) -> Found:
