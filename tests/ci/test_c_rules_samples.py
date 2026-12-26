@@ -73,6 +73,7 @@ BROKEN = {
     "for の波括弧なし": (BRACES, body("uint8_t i;\nfor (i = 0U; i < LIMIT; i++) (void)Get();")),
     "switch の波括弧なし": (BRACES, body("switch (a) default: (void)Get();")),
     "while": (LOOP, body("while (Get() != OK)\n{\n(void)Get();\n}")),
+    "for で書いた while": (LOOP, body("for (; Get() != OK;)\n{\n(void)Get();\n}")),
     "do while": (LOOP, body("do\n{\n(void)Get();\n} while (a > b);")),
     "goto": (LOOP, body("goto end;\nend:\n(void)Get();")),
     "割り算": (DIVIDE, body("static uint8_t x;\nx = (uint8_t)(a / b);")),

@@ -67,18 +67,17 @@ fn parse(table: &[Entry], can_id: u32, data: &[u8]) -> Parsed {
 /// C から呼ぶ入口。言語の守りを外す（unsafe）のは、この関数だけ。
 ///
 /// # Safety
-/// table と frame は読め、中の entries は length 個、data は length バイト読めること。result は書けること。
+/// table の entries は length 個、frame の data は length バイト読めること。result は書けること。
 #[no_mangle]
-pub unsafe extern "C" fn Rust_Parse(table: *const Table, frame: *const Frame, result: *mut Parsed) {
+pub unsafe extern "C" fn Rust_Parse(table: Table, frame: Frame, result: *mut Parsed) {
     // SAFETY: 渡された番地と長さが正しいことは、呼ぶ側（C）が守る
-    let (entries, can_id, data) = unsafe {
+    let (entries, data) = unsafe {
         (
-            core::slice::from_raw_parts((*table).entries, usize::from((*table).length)),
-            (*frame).can_id,
-            core::slice::from_raw_parts((*frame).data, usize::from((*frame).length)),
+            core::slice::from_raw_parts(table.entries, usize::from(table.length)),
+            core::slice::from_raw_parts(frame.data, usize::from(frame.length)),
         )
     };
-    let parsed = parse(entries, can_id, data);
+    let parsed = parse(entries, frame.can_id, data);
     // SAFETY: 同上
     unsafe { result.write(parsed) };
 }

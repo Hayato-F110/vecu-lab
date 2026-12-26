@@ -15,8 +15,8 @@
 #include "NvM_Folder.h"
 
 #define LINE_LENGTH (128U)
-#define NS_PER_MS (1000000L)
-#define NS_PER_S (1000000000L)
+#define NS_PER_MS (1000000U)
+#define NS_PER_S (1000000000U)
 
 #define DECIMAL (10)
 /* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。
@@ -27,8 +27,9 @@
 #define TICK_COMMAND "tick "
 #define TICK_LENGTH (sizeof(TICK_COMMAND) - 1U)
 
-static bool Running = true;
-static bool Manual = false;
+static bool Running;
+static bool Manual;
+static uint64_t Deadline; /* 次の周期を始める時刻（ns）。CLOCK_MONOTONIC の値 */
 
 static void Flush(void);
 static void RunOneTick(void);
@@ -37,9 +38,12 @@ static uint8_t ParseIoValue(const char *text);
 static void SetIo(const char *name, uint8_t value);
 static void HandleLine(const char *line);
 static void ReadInput(void);
-static int MillisecondsUntil(const struct timespec *deadline);
+static uint64_t ReadClock(void);
+static void WaitForInput(void);
+static void AdvanceDeadline(void);
 static void RunRealTime(void);
 static void Run(void);
+static bool PrepareKeys(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
 
@@ -51,8 +55,9 @@ static void Flush(void)
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
+    result = E_NOT_OK;
     if (ioIndex < Bsw_Ecu.ioCount)
     {
         /* 書けないときの扱いは Flush と同じ */
@@ -70,9 +75,16 @@ Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 
 void Dem_Report(const char *event, const char *source)
 {
-    /* 書けないときの扱いは Flush と同じ */
-    (void)printf("event %s %s %lu\n", event, source, (unsigned long)Os_GetTick());
-    Flush();
+    if ((event != NULL) && (source != NULL))
+    {
+        /* 書けないときの扱いは Flush と同じ */
+        (void)printf("event %s %s %lu\n", event, source, (unsigned long)Os_GetTick());
+        Flush();
+    }
+    else
+    {
+        /* 書くものがない */
+    }
 }
 
 static void RunOneTick(void)
@@ -87,26 +99,39 @@ static void RunOneTick(void)
 /* 10進の数だけでできた文字を読む。符号・余分な文字・型に入らない大きさは断る */
 static bool ParseNumber(const char *text, unsigned long *value)
 {
-    char *end = NULL;
+    static char *end;
+    bool ok;
 
-    errno = 0;
-    *value = strtoul(text, &end, DECIMAL);
-    return (isdigit((unsigned char)text[0]) != 0) && (*end == '\0') && (errno == 0);
+    ok = false;
+    if ((text != NULL) && (value != NULL))
+    {
+        errno = 0;
+        *value = strtoul(text, &end, DECIMAL);
+        ok = (isdigit((unsigned char)text[0]) != 0) && (*end == '\0') && (errno == 0);
+    }
+    else
+    {
+        /* 読むものがない */
+    }
+    return ok;
 }
 
 /* 0〜254 の数だけを読む。それ以外は、どの型にもない値（255）にして、RTE に断らせる */
 static uint8_t ParseIoValue(const char *text)
 {
-    unsigned long value = 0U;
+    static unsigned long value;
 
-    return (ParseNumber(text, &value) && (value < UINT8_MAX)) ? (uint8_t)value : UINT8_MAX;
+    value = 0U;
+    return ((text != NULL) && ParseNumber(text, &value) && (value < UINT8_MAX)) ? (uint8_t)value : UINT8_MAX;
 }
 
 static void SetIo(const char *name, uint8_t value)
 {
-    bool found = false;
+    uint8_t i;
+    bool found;
 
-    for (uint8_t i = 0U; i < Bsw_Ecu.ioCount; i++)
+    found = false;
+    for (i = 0U; (i < Bsw_Ecu.ioCount) && (name != NULL); i++)
     {
         if (strcmp(Bsw_IoNames[i], name) == 0)
         {
@@ -137,13 +162,20 @@ static void SetIo(const char *name, uint8_t value)
 
 static void HandleLine(const char *line)
 {
-    char name[WORD_LENGTH + 1U];
-    char text[WORD_LENGTH + 1U];
-    char extra;
-    unsigned long value = 0U;
-    const int fields = sscanf(line, "set %32s %32s %c", name, text, &extra);
+    unsigned long i;
+    static char name[WORD_LENGTH + 1U];
+    static char text[WORD_LENGTH + 1U];
+    static char extra;
+    static unsigned long value;
+    int fields;
 
-    if (fields >= 1)
+    value = 0U;
+    fields = (line == NULL) ? 0 : sscanf(line, "set %32s %32s %c", name, text, &extra);
+    if (line == NULL)
+    {
+        /* 起きない。ReadInput は、いつも行を渡す */
+    }
+    else if (fields >= 1)
     {
         /* 値がない・後ろに余分があるときも、行ごと捨てない。捨てると、前の値を信じ続けてしまう */
         SetIo(name, (fields == SET_WITH_VALUE) ? ParseIoValue(text) : UINT8_MAX);
@@ -151,7 +183,7 @@ static void HandleLine(const char *line)
     else if (Manual && (strncmp(line, TICK_COMMAND, TICK_LENGTH) == 0) &&
              ParseNumber(&line[TICK_LENGTH], &value))
     {
-        for (unsigned long i = 0U; i < value; i++)
+        for (i = 0U; i < value; i++)
         {
             RunOneTick();
         }
@@ -172,20 +204,24 @@ static void HandleLine(const char *line)
 /* 届いている分だけを読み、行ごとに分ける。入力が閉じたら終わる */
 static void ReadInput(void)
 {
+    size_t i;
+    size_t count;
     static char line[LINE_LENGTH];
-    static size_t used = 0U;
-    char chunk[LINE_LENGTH];
-    const ssize_t size = read(STDIN_FILENO, chunk, sizeof(chunk));
+    static size_t used;
+    static char chunk[LINE_LENGTH];
+    ssize_t size;
 
+    size = read(STDIN_FILENO, chunk, sizeof(chunk));
+    count = 0U;
     if (size <= 0)
     {
         Running = (size < 0) && (errno == EINTR);
     }
     else
     {
-        /* 届いた分を、下で行に分ける */
+        count = (size_t)size; /* 届いた分を、下で行に分ける */
     }
-    for (ssize_t i = 0; (i < size) && Running; i++)
+    for (i = 0U; (i < count) && Running; i++)
     {
         if (chunk[i] == '\n')
         {
@@ -206,49 +242,65 @@ static void ReadInput(void)
     }
 }
 
-static int MillisecondsUntil(const struct timespec *deadline)
+static uint64_t ReadClock(void)
 {
-    struct timespec now;
-    long long ns;
+    static struct timespec now;
 
     (void)clock_gettime(CLOCK_MONOTONIC, &now); /* この時計は Linux に必ずある。失敗しない */
-    ns = ((long long)(deadline->tv_sec - now.tv_sec) * NS_PER_S) + (deadline->tv_nsec - now.tv_nsec);
-    return (ns <= 0) ? 0 : (int)((ns + NS_PER_MS - 1) / NS_PER_MS);
+    return ((uint64_t)now.tv_sec * NS_PER_S) + (uint64_t)now.tv_nsec;
 }
 
+/* 締め切りまで眠る。入力が届いたら、起きて読む */
+static void WaitForInput(void)
+{
+    static struct pollfd input;
+    static struct timespec left;
+    uint64_t now;
+
+    now = ReadClock();
+    input.fd = STDIN_FILENO;
+    input.events = POLLIN;
+    input.revents = 0;
+    left.tv_sec = 0; /* 待つのは1周期（66 ms まで）なので、いつも1秒より短い */
+    left.tv_nsec = (Deadline > now) ? (long)(Deadline - now) : 0;
+    if ((ppoll(&input, 1U, &left, NULL) > 0) && (input.revents != 0))
+    {
+        ReadInput();
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+}
+
+/* 次の締め切りは「前の締め切り＋周期」。処理時間の分だけ遅れがたまることを防ぐ */
+static void AdvanceDeadline(void)
+{
+    uint64_t period;
+
+    period = (uint64_t)Bsw_Ecu.tickMs * NS_PER_MS;
+    if (Deadline <= (UINT64_MAX - period))
+    {
+        Deadline += period;
+    }
+    else
+    {
+        /* 起きない。PC を起動してから約584年かかる */
+    }
+}
+
+/* 1回分：入力か締め切りを待ち、締め切りが来ていれば1周期を動かす */
 static void RunRealTime(void)
 {
-    struct timespec deadline;
-
-    (void)clock_gettime(CLOCK_MONOTONIC, &deadline); /* 同上 */
-    while (Running)
+    WaitForInput();
+    if (Running && (ReadClock() >= Deadline))
     {
-        struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
-        const int wait = MillisecondsUntil(&deadline);
-
-        if ((poll(&input, 1U, wait) > 0) && (input.revents != 0))
-        {
-            ReadInput();
-        }
-        else
-        {
-            /* 入力がない。または、時間が来た */
-        }
-        if (Running && (MillisecondsUntil(&deadline) == 0))
-        {
-            RunOneTick();
-            /* 次の締め切りは「前の締め切り＋周期」。処理時間の分だけ遅れがたまることを防ぐ */
-            deadline.tv_nsec += (long)Bsw_Ecu.tickMs * NS_PER_MS;
-            while (deadline.tv_nsec >= NS_PER_S)
-            {
-                deadline.tv_nsec -= NS_PER_S;
-                deadline.tv_sec++;
-            }
-        }
-        else
-        {
-            /* まだ周期の途中か、終わりの合図が来た */
-        }
+        RunOneTick();
+        AdvanceDeadline();
+    }
+    else
+    {
+        /* まだ周期の途中か、終わりの合図が来た */
     }
 }
 
@@ -258,31 +310,32 @@ static void Run(void)
     /* 書けないときの扱いは Flush と同じ */
     (void)printf("ready\n");
     Flush();
-    if (Manual)
+    Deadline = ReadClock();
+    for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のスレッドだけ */
     {
-        while (Running)
+        if (!Running)
+        {
+            break; /* 終わるのは PC の試験だけ。実機は、電源が切れるまで動く */
+        }
+        else if (Manual)
         {
             ReadInput();
         }
-    }
-    else
-    {
-        RunRealTime();
+        else
+        {
+            RunRealTime();
+        }
     }
 }
 
-/* 基本ソフトを、下の層が使えるようになった順に準備する。1つでも失敗したら、理由を標準エラーに出して false。
- * 標準エラーに書けなくても、終了コードで分かる */
-static bool Prepare(void)
+/* 鍵を読み、同じ値の鍵がないことを確かめる。失敗したら、理由を標準エラーに出して false */
+static bool PrepareKeys(void)
 {
-    const char *const given = getenv("VECU_CAN_IF");
-    const char *const interfaceName = (given != NULL) ? given : "vcan0";
-    bool ready = false;
-    uint8_t first = 0U;
-    uint8_t second = 0U;
+    static uint8_t first;
+    static uint8_t second;
+    bool ready;
 
-    BswM_Init();
-    Rte_Start();
+    ready = false;
     if (Csm_Init() != E_OK)
     {
         /* 直す場所は、環境変数の示すフォルダ */
@@ -294,9 +347,33 @@ static bool Prepare(void)
         (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_Ecu.name,
                       (unsigned int)first, (unsigned int)second);
     }
+    else
+    {
+        ready = true;
+    }
+    return ready;
+}
+
+/* 基本ソフトを、下の層が使えるようになった順に準備する。1つでも失敗したら、理由を標準エラーに出して false。
+ * 標準エラーに書けなくても、終了コードで分かる */
+static bool Prepare(void)
+{
+    const char *given;
+    const char *interfaceName;
+    bool ready;
+
+    given = getenv("VECU_CAN_IF");
+    interfaceName = (given != NULL) ? given : "vcan0";
+    ready = false;
+    BswM_Init();
+    Rte_Start();
+    if (!PrepareKeys())
+    {
+        /* 理由は、失敗した所で出した */
+    }
     else if (SecPdu_Init() != E_OK)
     {
-        /* 同上 */
+        /* 直す場所は、環境変数の示すフォルダ */
         (void)fprintf(stderr, "%s: カウンターを読めない（" NVM_FOLDER "）\n", Bsw_Ecu.name);
     }
     else if (CanIf_Init(interfaceName) != E_OK)
@@ -338,7 +415,8 @@ Std_ReturnType EcuM_Run(char *const argv[])
     Std_ReturnType result;
 
     result = E_NOT_OK;
-    Manual = IsManual(argv);
+    Running = true;
+    Manual = (argv != NULL) && IsManual(argv);
     if (!Prepare())
     {
         /* 理由は、失敗した所で出した。OS を始めずに終わる */

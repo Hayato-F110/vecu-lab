@@ -1,11 +1,11 @@
 /* 守られたフレームを送る側：カウンターの予約、暗号化、CAN への送信（SWR-010・SWR-014） */
 #include "SecPdu_Tx.h"
 
-#include "SecPdu_Bind.h"
+#include <string.h>
 
 /* カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
-#define COUNTER_RESERVE (1024U)
-#define RESERVE_AGAIN_AT (COUNTER_RESERVE / 2U) /* 残りがこれだけになったら、次を予約する */
+#define RESERVE_AGAIN_AT (512U) /* 残りがこれだけになったら、次を予約する */
+#define COUNTER_RESERVE (2U * RESERVE_AGAIN_AT)
 
 static uint64_t LastUsed[BSW_MAX_MESSAGES];   /* 最後に使った値 */
 static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 保存ずみの予約の上限 */
@@ -15,13 +15,13 @@ static uint64_t ReservingTo[BSW_MAX_MESSAGES];
 static void CollectReservation(uint8_t messageIndex);
 static void KeepReserved(uint8_t messageIndex);
 static bool IsCounterReady(uint8_t messageIndex);
-static Std_ReturnType SendFrame(const Bsw_MessageConfig *message, const uint8_t *payload,
-                                const SecPdu_Freshness *fresh);
+static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
 
 Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
 {
-    Std_ReturnType result = E_OK;
+    Std_ReturnType result;
 
+    result = E_OK;
     LastUsed[messageIndex] = stored;
     ReservedTo[messageIndex] = stored;
     Reserving[messageIndex] = false;
@@ -42,8 +42,9 @@ static void CollectReservation(uint8_t messageIndex)
 {
     if (Reserving[messageIndex])
     {
-        const NvM_Status status = NvM_GetStatus(Bsw_Messages[messageIndex].dataId);
+        NvM_Status status;
 
+        status = NvM_GetStatus(Bsw_Messages[messageIndex].dataId);
         Reserving[messageIndex] = (status == NVM_BUSY);
         if (status == NVM_DONE)
         {
@@ -63,8 +64,9 @@ static void CollectReservation(uint8_t messageIndex)
 /* 残りが半分になったら、次の予約を頼む。使い切る前に終わるので、送信は保存を待たない */
 static void KeepReserved(uint8_t messageIndex)
 {
-    const uint64_t current = LastUsed[messageIndex];
+    uint64_t current;
 
+    current = LastUsed[messageIndex];
     CollectReservation(messageIndex);
     if ((!Reserving[messageIndex]) && ((ReservedTo[messageIndex] - current) <= RESERVE_AGAIN_AT))
     {
@@ -83,10 +85,13 @@ static void KeepReserved(uint8_t messageIndex)
 /* 次のカウンターを使ってよいか。だめなら、理由を記録する */
 static bool IsCounterReady(uint8_t messageIndex)
 {
-    const char *const name = Bsw_Messages[messageIndex].name;
-    const uint64_t current = LastUsed[messageIndex];
-    bool ready = false;
+    const char *name;
+    uint64_t current;
+    bool ready;
 
+    name = Bsw_Messages[messageIndex].name;
+    current = LastUsed[messageIndex];
+    ready = false;
     if (current > (UINT64_MAX - COUNTER_RESERVE))
     {
         Dem_Report("COUNTER_EXHAUSTED", name);
@@ -109,22 +114,28 @@ static bool IsCounterReady(uint8_t messageIndex)
 }
 
 /* fresh の値で守ったフレームを作り、CAN に出す */
-static Std_ReturnType SendFrame(const Bsw_MessageConfig *message, const uint8_t *payload,
-                                const SecPdu_Freshness *fresh)
+static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
 {
-    uint8_t frame[SECPDU_MAX_FRAME] = {0};
-    const Csm_AeadOutput out = {.data = &frame[SECPDU_COUNTER_LENGTH],
-                                .tag = &frame[SECPDU_COUNTER_LENGTH + message->payloadLength]};
-    Csm_AeadInput in = {.input = payload, .inputLength = message->payloadLength};
-    SecPdu_Binding binding;
+    static uint8_t frame[SECPDU_MAX_FRAME];
+    static SecPdu_Binding binding;
+    const Bsw_MessageConfig *message;
+    Csm_AeadInput in;
+    Csm_AeadOutput out;
     Std_ReturnType result;
 
-    SecPdu_Bind(message, fresh, &binding);
+    message = &Bsw_Messages[messageIndex];
+    (void)memset(frame, 0, sizeof(frame));
+    SecPdu_Bind(messageIndex, fresh, &binding);
     in.nonce = binding.nonce;
     in.aad = binding.aad;
     in.aadLength = binding.aadLength;
-    SecPdu_PutBigEndian(frame, fresh->counter, SECPDU_COUNTER_LENGTH);
-    result = Csm_AeadEncrypt(message->keyId, &in, &out);
+    in.input = payload;
+    in.inputLength = message->payloadLength;
+    in.tag = NULL; /* 復号だけが使う */
+    out.data = &frame[SECPDU_COUNTER_LENGTH];
+    out.tag = &frame[SECPDU_COUNTER_LENGTH + message->payloadLength];
+    SecPdu_PutBigEndian(frame, fresh.counter, SECPDU_COUNTER_LENGTH);
+    result = (payload == NULL) ? E_NOT_OK : Csm_AeadEncrypt(message->keyId, in, out);
     if (result == E_OK)
     {
         result = CanIf_Transmit(message->canId, frame, (uint8_t)(SECPDU_OVERHEAD + message->payloadLength));
@@ -136,16 +147,19 @@ static Std_ReturnType SendFrame(const Bsw_MessageConfig *message, const uint8_t 
     return result;
 }
 
-Std_ReturnType SecPduTx_Send(uint8_t messageIndex, const uint8_t *payload, const uint8_t *challenge)
+Std_ReturnType SecPduTx_Send(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
-    if (IsCounterReady(messageIndex))
+    result = E_NOT_OK;
+    if ((payload != NULL) && IsCounterReady(messageIndex))
     {
-        const SecPdu_Freshness fresh = {.counter = LastUsed[messageIndex] + 1U, .challenge = challenge};
+        SecPdu_Freshness next;
 
-        LastUsed[messageIndex] = fresh.counter; /* 送信に失敗しても、同じ値は二度と使わない */
-        result = SendFrame(&Bsw_Messages[messageIndex], payload, &fresh);
+        next.counter = LastUsed[messageIndex] + 1U;
+        next.challenge = fresh.challenge;
+        LastUsed[messageIndex] = next.counter; /* 送信に失敗しても、同じ値は二度と使わない */
+        result = SendFrame(messageIndex, next, payload);
         if (result != E_OK)
         {
             Dem_Report("TX_FAILED", Bsw_Messages[messageIndex].name);
@@ -157,7 +171,7 @@ Std_ReturnType SecPduTx_Send(uint8_t messageIndex, const uint8_t *payload, const
     }
     else
     {
-        /* 理由は記録した。送らない */
+        /* 中身がないか、カウンターを使えない（理由は記録した）。送らない */
     }
     return result;
 }

@@ -336,8 +336,8 @@ static void CompareParsers(const struct canfd_frame *frame)
         entries[i].isTx = Bsw_Messages[i].isTx;
     }
     (void)memcpy(exact, frame->data, length);
-    SecPdu_Parse(&table, &received, &c);
-    Rust_Parse(&table, &received, &rust);
+    SecPdu_Parse(table, received, &c);
+    Rust_Parse(table, received, &rust);
     free(exact);
     if (!RustParse_IsSame(&c, &rust))
     {

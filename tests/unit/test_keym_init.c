@@ -21,7 +21,8 @@
     {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = true}
 
 static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .messageCount = MESSAGES};
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, UNLOCK_KEY),
                                                   MESSAGE(0x101U, UNLOCK_KEY),
                                                   {.name = "UPDATE",

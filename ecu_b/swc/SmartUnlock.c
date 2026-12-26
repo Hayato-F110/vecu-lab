@@ -4,17 +4,17 @@
 
 typedef enum
 {
-    STATE_INIT,    /* 起動の直後。ドアが閉まっていると分かるまで、錠を動かさない */
-    STATE_LOCKED,  /* 施錠 */
-    STATE_WAITING, /* 解錠し、ドアが開くのを待っている（10秒を数えている） */
-    STATE_HOLD     /* 解錠のまま。ドアが開いたか、開閉が分からない。自動では施錠しない */
+    STATE_INIT = 0, /* 起動の直後。ドアが閉まっていると分かるまで、錠を動かさない */
+    STATE_LOCKED,   /* 施錠 */
+    STATE_WAITING,  /* 解錠し、ドアが開くのを待っている（10秒を数えている） */
+    STATE_HOLD      /* 解錠のまま。ドアが開いたか、開閉が分からない。自動では施錠しない */
 } State;
 
-static State Current = STATE_INIT;
-static uint32_t ElapsedTicks = 0U;
+static State Current; /* 0 の STATE_INIT から始まる */
+static uint32_t ElapsedTicks;
 /* DEV-003：単体テストが戻せるように、ファイルの範囲に置く */
 /* cppcheck-suppress misra-c2012-8.9 */
-static FaultState_t Fault = FAULTSTATE_NONE;
+static FaultState_t Fault; /* 0 の FAULTSTATE_NONE から始まる */
 
 static void Unlock(DoorState_t door);
 static void ReportFault(DoorState_t door);
@@ -33,8 +33,9 @@ static void Unlock(DoorState_t door)
 
 static void ReportFault(DoorState_t door)
 {
-    const FaultState_t now = (door == DOORSTATE_UNKNOWN) ? FAULTSTATE_ACTIVE : FAULTSTATE_NONE;
+    FaultState_t now;
 
+    now = (door == DOORSTATE_UNKNOWN) ? FAULTSTATE_ACTIVE : FAULTSTATE_NONE;
     if (now != Fault)
     {
         Fault = now;
@@ -48,7 +49,14 @@ static void ReportFault(DoorState_t door)
 
 static void Wait(DoorState_t door)
 {
-    ElapsedTicks++;
+    if (ElapsedTicks < SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT)
+    {
+        ElapsedTicks++;
+    }
+    else
+    {
+        /* 起きない。10秒たった周期で、待つのをやめる */
+    }
     if (door == DOORSTATE_OPEN)
     {
         /* 10秒ちょうどに開いたときも、開いた方を先に見るので施錠しない（SWR-004） */
@@ -79,8 +87,9 @@ static void Wait(DoorState_t door)
  * 決め方を変えるときは、両方を直す */
 static VehicleMotion_t ToMotion(VehicleSpeed_t speed)
 {
-    VehicleMotion_t motion = VEHICLEMOTION_STOPPED;
+    VehicleMotion_t motion;
 
+    motion = VEHICLEMOTION_STOPPED;
     if (speed == VEHICLESPEED_UNKNOWN)
     {
         motion = VEHICLEMOTION_UNKNOWN;
@@ -99,8 +108,9 @@ static VehicleMotion_t ToMotion(VehicleSpeed_t speed)
 /* 走行中・車速が分からないときは、解錠の要求を断る（SWR-043）。断るたびに理由を出す */
 static bool IsUnlockAllowed(VehicleMotion_t motion)
 {
-    bool allowed = false;
+    bool allowed;
 
+    allowed = false;
     if (motion == VEHICLEMOTION_UNKNOWN)
     {
         /* 決まった値だけを書くので、断られない */
@@ -143,8 +153,9 @@ static void ChangeState(DoorState_t door, bool requested)
 
 static DoorState_t ReadDoor(void)
 {
-    DoorState_t door = DOORSTATE_UNKNOWN;
+    static DoorState_t door;
 
+    door = DOORSTATE_UNKNOWN;
     if (Rte_Read_SmartUnlock_DoorInput(&door) != E_OK)
     {
         door = DOORSTATE_UNKNOWN;
@@ -158,12 +169,15 @@ static DoorState_t ReadDoor(void)
 
 void SmartUnlock_Step(void)
 {
-    KeyRequest_t request = KEYREQUEST_NONE;
-    const DoorState_t door = ReadDoor();
-    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
+    static KeyRequest_t request;
+    DoorState_t door;
+    static VehicleSpeed_t speed;
     VehicleMotion_t motion;
     bool requested;
 
+    request = KEYREQUEST_NONE;
+    door = ReadDoor();
+    speed = VEHICLESPEED_UNKNOWN;
     ReportFault(door);
     /* 要求がなくても毎周期読む（SWR-042）。
      * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */

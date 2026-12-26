@@ -44,7 +44,8 @@ enum
 
 #define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, LIMIT)
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = TICK_MS, .messageCount = MESSAGES};
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = TICK_MS, .holdLimitTicks = 200U / TICK_MS, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("CMD", CMD_ID, false, BSW_ROLE_COMMAND, B_CMD),
     MESSAGE("START", START_ID, false, BSW_ROLE_START, B_CMD),

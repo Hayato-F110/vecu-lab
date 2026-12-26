@@ -33,7 +33,8 @@ enum
 
 #define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, TIMEOUT)
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .messageCount = MESSAGES};
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U),
     MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U),
@@ -484,6 +485,16 @@ static void SWR022_does_not_answer_without_press(void)
     TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
 }
 
+/* 呼ぶ側が問いを渡し忘れても、問いなしの要求は CAN に出さない。カウンターも使わない */
+static void SWR022_command_without_challenge_is_not_sent(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Send(A_CMD, Unlock, NULL));
+    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
+    Press();
+    Answer();
+    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]); /* 問いがあれば送る */
+}
+
 static void SWR023_gives_up_once_at_timeout(void)
 {
     Press();
@@ -537,6 +548,7 @@ int main(void)
     RUN_TEST(SWR022_answers_only_within_timeout);
     RUN_TEST(SWR022_answers_once);
     RUN_TEST(SWR022_does_not_answer_without_press);
+    RUN_TEST(SWR022_command_without_challenge_is_not_sent);
     RUN_TEST(SWR023_gives_up_once_at_timeout);
     RUN_TEST(SWR023_second_press_restarts);
     RUN_TEST(SWR023_failed_start_does_not_wait);

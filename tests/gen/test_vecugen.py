@@ -109,16 +109,17 @@ def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> Non
             param["value"] = 3 * MAX_TICK_MS
         for entry in (p for p in swc["ports"] if "max_age_ms" in p):
             entry["max_age_ms"] = 3 * MAX_TICK_MS
-    assert reload(config, tmp_path)["tick_ms"] == MAX_TICK_MS
+    # 鍵の更新は、2周期待つことがある。待つ上限の中に、周期が3つ入らないと、正しい更新を捨てる
+    assert ".holdLimitTicks = 3U," in render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
 
 
-def test_longest_tick_matches_c_code() -> None:
-    """鍵の更新は、2周期待つことがある。待つ上限の中に、周期が3つ入らないと、正しい更新を捨てる。"""
-    code = (ROOT / "bsw/secpdu/SecPdu.c").read_text(encoding="utf-8")
-    limit = re.search(r"#define HOLD_LIMIT_MS \((\d+)U\)", code)
-    assert limit
-    assert int(limit[1]) // 3 == MAX_TICK_MS
-    # 同じ単体テストを、いちばん長い周期でも作る（test_held_66ms）
+def test_hold_limit_is_200_ms(config: dict[str, Any]) -> None:
+    """SWR-024：200 ms は、10 ms の周期で 20 回。"""
+    assert ".holdLimitTicks = 20U," in render(config, "ecu_b")["Bsw_Cfg.c"]
+
+
+def test_longest_tick_is_tested_in_c() -> None:
+    """同じ単体テストを、いちばん長い周期でも作る（test_held_66ms）。"""
     build = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
     assert f"target_compile_definitions(test_held_66ms PRIVATE TICK_MS={MAX_TICK_MS}U)" in build
 

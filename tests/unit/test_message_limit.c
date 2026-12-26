@@ -7,7 +7,8 @@
 
 #define TOO_MANY (BSW_MAX_MESSAGES + 1U)
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .messageCount = TOO_MANY};
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = TOO_MANY};
 /* 動き出さないので、2つ目からは読まれない（全部 0 のまま） */
 const Bsw_MessageConfig Bsw_Messages[TOO_MANY] = {
     {.name = "Tx", .canId = 0x120U, .dataId = 0x0120U, .keyId = 1U, .payloadLength = 8U, .isTx = true}};

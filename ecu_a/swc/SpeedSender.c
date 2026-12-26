@@ -4,8 +4,9 @@
 
 void SpeedSender_Step(void)
 {
-    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
+    static VehicleSpeed_t speed;
 
+    speed = VEHICLESPEED_UNKNOWN;
     if (Rte_Read_SpeedSender_SpeedInput(&speed) != E_OK)
     {
         speed = VEHICLESPEED_UNKNOWN;
@@ -22,9 +23,11 @@ void SpeedSender_Step(void)
  * 決め方は、ecu_b の SmartUnlock.c の ToMotion と同じにする。変えるときは、両方を直す */
 void SpeedSender_ReportMotion(void)
 {
-    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
-    VehicleMotion_t motion = VEHICLEMOTION_STOPPED;
+    static VehicleSpeed_t speed;
+    VehicleMotion_t motion;
 
+    speed = VEHICLESPEED_UNKNOWN;
+    motion = VEHICLEMOTION_STOPPED;
     if ((Rte_Read_SpeedSender_SpeedInput(&speed) != E_OK) || (speed == VEHICLESPEED_UNKNOWN))
     {
         motion = VEHICLEMOTION_UNKNOWN;

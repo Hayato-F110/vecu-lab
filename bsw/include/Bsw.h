@@ -54,6 +54,8 @@ typedef struct
 {
     const char *name;
     uint32_t tickMs;
+    /* 保存がこれより長くかかったフレームは渡さない。古い車速を、新しい値と信じないため（SWR-024） */
+    uint32_t holdLimitTicks;
     uint8_t messageCount; /* Bsw_Messages の数 */
     uint8_t ioCount;      /* Bsw_IoNames の数 */
     uint8_t taskCount;    /* Os_Tasks の数 */
@@ -152,8 +154,8 @@ typedef struct
 } Csm_AeadOutput;
 
 Std_ReturnType Csm_Init(void);
-Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, const Csm_AeadInput *in, const Csm_AeadOutput *out);
-Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, const Csm_AeadInput *in, uint8_t *output);
+Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, Csm_AeadInput in, Csm_AeadOutput out);
+Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, Csm_AeadInput in, uint8_t *output);
 /* 新しい鍵を保存し、保存できてから使い始める。失敗したら、前の鍵のまま */
 Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value);
 bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value);            /* かかる時間から、値を推測させない */
@@ -161,8 +163,8 @@ bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId);      /* 値を�
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length); /* 予測できない値 */
 
 /* ---- Crypto：暗号ドライバー ---- */
-Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out);
-Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output);
+Std_ReturnType Crypto_Encrypt(const uint8_t *key, Csm_AeadInput in, Csm_AeadOutput out);
+Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *output);
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */

@@ -55,7 +55,7 @@ def test_generated_code_follows_c_rules(
     c_rules.main([f"--config={rules}", f"--generated={out}", f"-I{ROOT / 'bsw/include'}", *sources])
     lines = capsys.readouterr().out.splitlines()
     # 生成した C だけを渡すので、ほかのファイルで使うかは分からない。全部を渡す tools/check.sh で見る。
-    # 行数は、口の数で決まる。今の設定の行数は、tools/check.sh で見る
+    # 行数は、口の数で決まる。今の設定だけを、tools/check.sh で見る（docs/standard/03-coding.md）
     unseen = (c_rules_files.STATIC_FUNCTION, c_rules_files.STATIC_VARIABLE, c_rules_files.LONG_FILE)
     count = sum(line.endswith(unseen) for line in lines)
     assert lines[-1].endswith(f"問題 {count}件"), "\n".join(lines)

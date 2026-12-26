@@ -46,7 +46,9 @@ void Challenge_Init(void)
 
 void Challenge_MainFunction(void)
 {
-    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
+    uint8_t i;
+
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (!IsWithinTime(i, Issued[i].startTick))
         {
@@ -78,23 +80,35 @@ void Challenge_MainFunction(void)
 
 Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload)
 {
-    const Bsw_MessageConfig *const command = &Bsw_Messages[commandIndex];
-    WaitingRequest *const request = &Waiting[commandIndex];
-    const uint8_t start[CHALLENGE_LENGTH] = {0};
-    const Std_ReturnType result = SecPdu_Send(command->startIndex, start, NULL);
+    const Bsw_MessageConfig *command;
+    WaitingRequest *request;
+    static const uint8_t start[CHALLENGE_LENGTH] = {0};
+    Std_ReturnType result;
 
-    /* 送れなかったときは待たない。前の操作の待ちも、この操作で置き換える */
-    request->pending = (result == E_OK);
-    request->arrived = false; /* 前の操作への問いには答えない */
-    request->startTick = Os_GetTick();
-    (void)memcpy(request->payload, payload, command->payloadLength);
+    command = &Bsw_Messages[commandIndex];
+    request = &Waiting[commandIndex];
+    result = E_NOT_OK;
+    if (payload != NULL)
+    {
+        result = SecPdu_Send(command->startIndex, start, NULL);
+        /* 送れなかったときは待たない。前の操作の待ちも、この操作で置き換える */
+        request->pending = (result == E_OK);
+        request->arrived = false; /* 前の操作への問いには答えない */
+        request->startTick = Os_GetTick();
+        (void)memcpy(request->payload, payload, command->payloadLength);
+    }
+    else
+    {
+        /* 送る中身がない。前の操作の待ちも変えない */
+    }
     return result;
 }
 
 void Challenge_OnArrival(uint8_t commandIndex)
 {
-    WaitingRequest *const request = &Waiting[commandIndex];
+    WaitingRequest *request;
 
+    request = &Waiting[commandIndex];
     /* 時間切れは MainFunction でも見るが、同じ周期ではフレームの処理が先なので、ここでも見る */
     request->arrived = request->pending && IsWithinTime(commandIndex, request->startTick);
 }
@@ -106,9 +120,10 @@ void Challenge_OnLost(uint8_t commandIndex)
 
 void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
 {
-    WaitingRequest *const request = &Waiting[commandIndex];
+    WaitingRequest *request;
 
-    if (request->pending && request->arrived)
+    request = &Waiting[commandIndex];
+    if ((challenge != NULL) && request->pending && request->arrived)
     {
         /* 1回の操作に、答えは1回だけ */
         request->pending = false;
@@ -124,16 +139,21 @@ void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
 
 Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
 {
-    const Bsw_MessageConfig *const command = &Bsw_Messages[commandIndex];
-    IssuedChallenge *const issued = &Issued[commandIndex];
-    uint8_t bits = 0U;
-    Std_ReturnType result = E_OK;
+    uint32_t i;
+    const Bsw_MessageConfig *command;
+    IssuedChallenge *issued;
+    uint8_t bits;
+    Std_ReturnType result;
 
-    for (uint32_t i = 0U; i < CHALLENGE_LENGTH; i++)
+    command = &Bsw_Messages[commandIndex];
+    issued = &Issued[commandIndex];
+    bits = 0U;
+    result = E_OK;
+    for (i = 0U; (i < CHALLENGE_LENGTH) && (payload != NULL); i++)
     {
         bits |= payload[i];
     }
-    if (bits != 0U)
+    if ((payload == NULL) || (bits != 0U))
     {
         result = E_NOT_OK; /* 中身は全部 0 と決めてある（SWR-015） */
     }
@@ -160,9 +180,11 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
 
 bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
 {
-    const IssuedChallenge *const issued = &Issued[commandIndex];
-    const bool valid = issued->valid && IsWithinTime(commandIndex, issued->startTick);
+    const IssuedChallenge *issued;
+    bool valid;
 
+    issued = &Issued[commandIndex];
+    valid = (challenge != NULL) && issued->valid && IsWithinTime(commandIndex, issued->startTick);
     if (valid)
     {
         (void)memcpy(challenge, issued->value, CHALLENGE_LENGTH);

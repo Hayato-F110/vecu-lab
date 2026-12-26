@@ -20,7 +20,7 @@ if(NOT VECU_OS MATCHES "^(own|freertos)$")
 endif()
 
 # 守られたフレームの部品。受ける側と窓口、送る側、認証へ渡す値、外側の解析
-set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
+set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Held.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -145,7 +145,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
@@ -177,7 +177,7 @@ add_dependencies(test_speed_sender generate)
 target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)
 
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
-add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
+add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c bsw/platform/NvM_File.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
 target_link_libraries(test_nvm PRIVATE pthread)
 target_link_options(test_nvm PRIVATE

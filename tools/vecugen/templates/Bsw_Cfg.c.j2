@@ -7,6 +7,7 @@
 const Bsw_EcuConfig Bsw_Ecu = {
     .name = "{{ ecu_name }}",
     .tickMs = RTE_TICK_MS,
+    .holdLimitTicks = {{ hold_limit_ticks }}U,
     .messageCount = {{ messages | length }}U,
     .ioCount = {{ io_names | length }}U,
     .taskCount = {{ tasks | length }}U,

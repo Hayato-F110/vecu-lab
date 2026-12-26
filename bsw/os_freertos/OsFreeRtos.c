@@ -11,10 +11,10 @@
 #define BODY_PRIORITY (1U)
 #define RUNNABLE_PRIORITY (2U)
 
-static TaskHandle_t BodyTask = NULL;
+static TaskHandle_t BodyTask;
 static TaskHandle_t Tasks[OS_MAX_TASKS];
-static void (*Body)(void) = NULL;
-static bool BodyDone = false;
+static void (*Body)(void);
+static bool BodyDone;
 
 static void RunnableLoop(void *parameter);
 static bool ContinueInterruptedCalls(void);
@@ -23,13 +23,18 @@ static void RunBody(void *parameter);
 /* cppcheck-suppress constParameterCallback ; 引数の型は FreeRTOS が決めている */
 static void RunnableLoop(void *parameter)
 {
-    /* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */
-    const uint8_t index = *(const uint8_t *)parameter;
-
     for (;;)
     {
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY); /* 期限なしで待つ。戻るのは、合図が来たときだけ */
-        Os_Tasks[index].entry();
+        if (parameter != NULL)
+        {
+            /* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */
+            Os_Tasks[*(const uint8_t *)parameter].entry();
+        }
+        else
+        {
+            /* 起きない。Os_Start が、いつも番号を渡す */
+        }
         (void)xTaskNotifyGive(BodyTask); /* いつも成功する（FreeRTOS の仕様） */
     }
 }
@@ -44,9 +49,10 @@ void Os_RunTask(uint8_t index)
  * 出来事の書き出しやカウンターの保存が、途中で失敗しうる。中断した読み書きを続ける設定を足す */
 static bool ContinueInterruptedCalls(void)
 {
-    struct sigaction action;
-    bool done = sigaction(SIGALRM, NULL, &action) == 0;
+    static struct sigaction action;
+    bool done;
 
+    done = sigaction(SIGALRM, NULL, &action) == 0;
     if (done)
     {
         action.sa_flags |= SA_RESTART;
@@ -76,15 +82,17 @@ static void RunBody(void *parameter)
 
 Std_ReturnType Os_Start(void (*body)(void))
 {
+    uint8_t i;
     static StaticTask_t bodyMemory;
     static StackType_t bodyStack[STACK_WORDS];
     static StaticTask_t taskMemory[OS_MAX_TASKS];
     static StackType_t taskStack[OS_MAX_TASKS][STACK_WORDS];
     static uint8_t taskNumbers[OS_MAX_TASKS];
-    bool ready = Bsw_Ecu.taskCount <= OS_MAX_TASKS;
+    bool ready;
 
+    ready = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);
     Body = body;
-    for (uint8_t i = 0U; (i < Bsw_Ecu.taskCount) && ready; i++)
+    for (i = 0U; (i < Bsw_Ecu.taskCount) && ready; i++)
     {
         taskNumbers[i] = i;
         Tasks[i] = xTaskCreateStatic(RunnableLoop, "runnable", STACK_WORDS, &taskNumbers[i],

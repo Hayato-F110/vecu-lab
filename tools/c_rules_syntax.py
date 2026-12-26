@@ -100,6 +100,14 @@ def bodies(node: Node) -> list[Node]:
     return parts[:1] if node["kind"] == "DoStmt" else []
 
 
+def is_hidden_while(node: Node) -> bool:
+    """for (; 条件;) は、while の書きかえ。止まらない for (;;) は、条件がないので当たらない。"""
+    if node["kind"] != "ForStmt":
+        return False
+    _, _, condition, step, _ = node["inner"]  # 書いていない所は、空の辞書
+    return bool(condition) and not step
+
+
 def is_local(node: Node, local: set[str]) -> bool:
     """関数を抜けると消える変数か、その一部か。"""
     kind, parts = node["kind"], children(node)
@@ -139,7 +147,9 @@ def broken_rules(node: Node, local: set[str], in_function: bool) -> Iterator[str
             and is_pointer(node)
         ),
         BRACES: lambda: any(part["kind"] != "CompoundStmt" for part in bodies(node)),
-        LOOP: lambda: kind in ("WhileStmt", "DoStmt", "GotoStmt", "IndirectGotoStmt"),
+        LOOP: lambda: (
+            kind in ("WhileStmt", "DoStmt", "GotoStmt", "IndirectGotoStmt") or is_hidden_while(node)
+        ),
         DIVIDE: lambda: opcode in ("/", "%", "/=", "%="),
         DECREMENT: lambda: kind == "UnaryOperator" and opcode == "--",
         TABLE: lambda: kind == "VarDecl" and "init" in node and is_writable_table(node, in_function),
