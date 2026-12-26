@@ -10,6 +10,7 @@ import {
   findSprintMove,
   JIRA_KEY,
 } from "../../.claude/hooks/guard-jira-fields.mjs";
+import { DONE, FIELDS } from "./project-settings.mjs";
 
 const KEY = `${JIRA_KEY}-1`;
 const FULL = {
@@ -19,9 +20,9 @@ const FULL = {
   parent: `${JIRA_KEY}-9`,
   priority: "High",
   fields: [
-    { id: "customfield_10016", value: 2 },
+    { id: FIELDS.storyPoints, value: 2 },
     { key: "duedate", value: "2026-12-24" },
-    { id: "customfield_10015", value: "2026-12-22" },
+    { id: FIELDS.startDate, value: "2026-12-22" },
   ],
 };
 
@@ -44,9 +45,9 @@ describe("guard-jira-fields：今の書き方でスプリントに入れる操�
   });
   test("編集の fields の一覧。空にするのとほかの欄は通す", () => {
     const edit = (fields) => findSprintMove("mcp__x__editJiraIssue", { issueIdOrKey: KEY, fields }).length;
-    assert.equal(edit([{ id: "customfield_10020", value: 52 }]), 1);
+    assert.equal(edit([{ id: FIELDS.sprint, value: 52 }]), 1);
     assert.equal(edit([{ name: "スプリント", value: 52 }]), 1);
-    assert.equal(edit([{ id: "customfield_10020", value: null }]), 0);
+    assert.equal(edit([{ id: FIELDS.sprint, value: null }]), 0);
     assert.equal(edit([{ id: "priority", value: { name: "High" } }]), 0);
   });
 });
@@ -86,8 +87,8 @@ describe("guard-done-evidence：今の書き方で完了に移す操作も見る
   test("transitionJiraIssue の targetStatus と transition", () => {
     for (const rest of [
       { targetStatus: { name: "完了" } },
-      { targetStatus: { id: "31" } },
-      { transition: { id: "31" } },
+      { targetStatus: { id: DONE } },
+      { transition: { id: DONE } },
       { transition: { id: "21" }, targetStatus: { name: "Done" } },
     ])
       assert.notEqual(decide("mcp__x__transitionJiraIssue", { issueIdOrKey: KEY, ...rest }), null, JSON.stringify(rest));
@@ -100,7 +101,7 @@ describe("guard-done-evidence：今の書き方で完了に移す操作も見る
   test("editJiraIssue の fields の一覧の状態・解決", () => {
     const edit = (fields) => decide("mcp__x__editJiraIssue", { issueIdOrKey: KEY, fields });
     assert.notEqual(edit([{ name: "解決状況", value: "完了" }]), null);
-    assert.notEqual(edit([{ id: "status", value: "31" }]), null);
+    assert.notEqual(edit([{ id: "status", value: DONE }]), null);
     assert.equal(edit([{ id: "priority", value: { name: "High" } }]), null);
   });
 });

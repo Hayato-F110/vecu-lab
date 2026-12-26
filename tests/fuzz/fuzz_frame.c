@@ -251,7 +251,7 @@ static void BuildFrame(Incoming *incoming)
         challenge = ChooseChallenge(index, space);
     }
     incoming->frame.can_id = Bsw_Messages[index].canId;
-    incoming->frame.len = (uint8_t)(SECPDU_OVERHEAD + Bsw_Messages[index].payloadLength);
+    incoming->frame.len = (uint8_t)(COUNTER_BYTES + Bsw_Messages[index].payloadLength + TAG_BYTES);
     Fuzz_Seal(index, key, counter, challenge, payload, incoming->frame.data);
 }
 

@@ -129,7 +129,7 @@ bool Fuzz_ExpectSend(uint8_t index, const uint8_t *payload, const uint8_t *chall
 
         Fuzz_Model.counter[index]++;
         item->id = message->canId;
-        item->length = (uint8_t)(SECPDU_OVERHEAD + message->payloadLength);
+        item->length = (uint8_t)(COUNTER_BYTES + message->payloadLength + TAG_BYTES);
         Fuzz_Seal(index, Fuzz_ModelKey(message->keyId), Fuzz_Model.counter[index], challenge, payload,
                   item->data);
         item->ok = Fuzz_Model.open && (!Fuzz_FailTx);

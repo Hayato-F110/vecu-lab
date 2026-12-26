@@ -10,6 +10,7 @@ import {
   findSprintMove,
   JIRA_KEY,
 } from "../../.claude/hooks/guard-jira-fields.mjs";
+import { FIELDS } from "./project-settings.mjs";
 
 describe("guard-jira-fields", () => {
   const base = { projectKey: JIRA_KEY, issueType: "ストーリー", assignee: { id: "a" }, parent: `${JIRA_KEY}-1`, priority: "High" };
@@ -17,18 +18,18 @@ describe("guard-jira-fields", () => {
     assert.equal(findMissingJiraFields({ ...base, additional_fields: {} }).length, 3);
   });
   test("そろっていれば通す。よそのプロジェクトとエピックは見ない", () => {
-    const ok = { customfield_10016: 3, duedate: "2026-12-01", customfield_10015: "2026-11-30" };
+    const ok = { [FIELDS.storyPoints]: 3, duedate: "2026-12-01", [FIELDS.startDate]: "2026-11-30" };
     assert.equal(findMissingJiraFields({ ...base, additional_fields: ok }).length, 0);
     // 別のプロジェクトのポイントの欄（このプロジェクトにはない）を使ったら止める
-    assert.equal(findMissingJiraFields({ ...base, additional_fields: { ...ok, customfield_10034: 3 } }).length, 1);
+    assert.equal(findMissingJiraFields({ ...base, additional_fields: { ...ok, [FIELDS.wrongStoryPoints]: 3 } }).length, 1);
     assert.equal(findMissingJiraFields({ projectKey: "OTHER", additional_fields: {} }).length, 0);
     assert.equal(findMissingJiraFields({ ...base, issueType: "エピック", additional_fields: {} }).length, 0);
   });
   // createJiraIssue の今の書き方（fields の一覧。{id|key|name, value}）
   const list = [
-    { id: "customfield_10016", value: 2 },
+    { id: FIELDS.storyPoints, value: 2 },
     { key: "duedate", value: "2026-12-09" },
-    { id: "customfield_10015", value: "2026-12-09" },
+    { id: FIELDS.startDate, value: "2026-12-09" },
   ];
   test("fields の一覧で3つの欄がそろっていれば通す（完了条件）", () => {
     assert.deepEqual(findMissingJiraFields({ ...base, fields: list }), []);
@@ -59,17 +60,17 @@ describe("guard-jira-fields", () => {
       assert.equal(findMissingJiraFields({ ...base, fields: blank }).length, 1);
     });
   test("fields の一覧に使わないポイントの欄があれば止める", () => {
-    assert.equal(findMissingJiraFields({ ...base, fields: [...list, { id: "customfield_10034", value: 3 }] }).length, 1);
+    assert.equal(findMissingJiraFields({ ...base, fields: [...list, { id: FIELDS.wrongStoryPoints, value: 3 }] }).length, 1);
   });
   test("fields の一覧にスプリントの欄があれば止める（完了条件）", () => {
     for (const entry of [
-      { id: "customfield_10020", value: 15 },
+      { id: FIELDS.sprint, value: 15 },
       { name: "Sprint", value: 15 },
       { name: "スプリント", value: `${JIRA_KEY} Sprint 6` },
     ])
       assert.equal(findSprintAssignment({ ...base, fields: [...list, entry] }).length, 1, JSON.stringify(entry));
     // 空のスプリントの欄は「指定しない」
-    assert.equal(findSprintAssignment({ ...base, fields: [...list, { id: "customfield_10020", value: null }] }).length, 0);
+    assert.equal(findSprintAssignment({ ...base, fields: [...list, { id: FIELDS.sprint, value: null }] }).length, 0);
     assert.equal(findSprintAssignment({ ...base, fields: list }).length, 0);
   });
   // 名前「Story Points」は、このプロジェクトのポイントの欄（Story point estimate）と別の欄の名前。
@@ -80,12 +81,12 @@ describe("guard-jira-fields", () => {
   });
   // 同じ欄を2回書くと、後の値だけで判断していた（スプリントの値を空の値で隠せた）
   test("同じ欄が2回あれば止める", () => {
-    const hidden = [...list, { id: "customfield_10020", value: 15 }, { id: "customfield_10020", value: null }];
+    const hidden = [...list, { id: FIELDS.sprint, value: 15 }, { id: FIELDS.sprint, value: null }];
     assert.equal(findSprintAssignment({ ...base, fields: hidden }).length, 1);
     // 名前と ID で同じ欄を2回書いても止める（エピックでも）
     const twice = [...list, { name: "期限", value: "2026-12-10" }];
     assert.ok(findMissingJiraFields({ ...base, fields: twice }).some((r) => /2回/.test(r)));
-    const epicHidden = [{ name: "Sprint", value: 15 }, { id: "customfield_10020", value: "" }];
+    const epicHidden = [{ name: "Sprint", value: 15 }, { id: FIELDS.sprint, value: "" }];
     assert.equal(findSprintAssignment({ ...base, issueType: "エピック", fields: epicHidden }).length, 1);
   });
   // 空白だけの文字列・空の配列・空のオブジェクトも、抜けと同じ
@@ -99,7 +100,7 @@ describe("guard-jira-fields", () => {
   test("汎用の書き込みの fields の一覧のスプリントも止める", () => {
     for (const entry of [
       { name: "Sprint", value: 15 },
-      { id: "customfield_10020", value: 15 },
+      { id: FIELDS.sprint, value: 15 },
     ])
       assert.equal(
         findSprintMove("mcp__x__executeWrite", {
@@ -123,13 +124,13 @@ describe("guard-jira-fields", () => {
     for (const entry of [
       { id: "", name: "Sprint", value: 15 },
       { name: " Sprint ", value: 15 },
-      { id: "customfield_10016", name: "Sprint", value: 15 },
+      { id: FIELDS.storyPoints, name: "Sprint", value: 15 },
     ])
       assert.equal(findSprintAssignment({ ...base, fields: [...list, entry] }).length, 1, JSON.stringify(entry));
     const twice = [...list, { id: "CUSTOMFIELD_10015", value: "" }];
     assert.ok(findMissingJiraFields({ ...base, fields: twice }).some((r) => /2回/.test(r)));
     // 同じ欄を id と name の両方で指定した1件は、2回とみなさない
-    const both = [{ id: "customfield_10016", name: "Story point estimate", value: 2 }, list[1], list[2]];
+    const both = [{ id: FIELDS.storyPoints, name: "Story point estimate", value: 2 }, list[1], list[2]];
     assert.deepEqual(findMissingJiraFields({ ...base, fields: both }), []);
   });
   test("止める文は、今の書き方（fields）を案内する", () => {

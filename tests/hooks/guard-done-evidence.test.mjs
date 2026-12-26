@@ -1,7 +1,6 @@
 // 証拠の表がない完了を止める Hook（.claude/hooks/guard-done-evidence.mjs）のテスト
 // 実行：node --test tests/hooks/
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import {
@@ -11,9 +10,8 @@ import {
   keyOf,
 } from "../../.claude/hooks/guard-done-evidence.mjs";
 import { JIRA_KEY } from "../../.claude/hooks/guard-jira-fields.mjs";
+import { DONE } from "./project-settings.mjs";
 
-const PROJECT = JSON.parse(readFileSync(new URL("../../.claude/hooks/project.json", import.meta.url), "utf8"));
-const DONE = PROJECT.doneTransitionIds[0];
 const KEY = `${JIRA_KEY}-8`;
 
 describe("guard-done-evidence", () => {

@@ -15,8 +15,6 @@ int Fuzz_Close(int fd);
 ssize_t Fuzz_Read(int fd, void *buffer, size_t size);
 ssize_t Fuzz_Write(int fd, const void *buffer, size_t size);
 
-/* 同じ解析を Rust で書いたもの（tests/rust/parse.rs）。ECU には入れず、結果だけを比べる */
-
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
 void SpeedSender_Step(void);

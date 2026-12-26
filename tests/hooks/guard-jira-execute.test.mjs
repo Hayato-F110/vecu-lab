@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createInputOf, JIRA_KEY } from "../../.claude/hooks/guard-jira-fields.mjs";
+import { FIELDS } from "./project-settings.mjs";
 
 const hook = (name) => fileURLToPath(new URL(`../../.claude/hooks/${name}`, import.meta.url));
 const runHook = (name, input, env = {}) =>
@@ -16,9 +17,9 @@ const runHook = (name, input, env = {}) =>
   });
 
 const FULL = [
-  { id: "customfield_10016", value: 2 },
+  { id: FIELDS.storyPoints, value: 2 },
   { key: "duedate", value: "2026-12-12" },
-  { id: "customfield_10015", value: "2026-12-12" },
+  { id: FIELDS.startDate, value: "2026-12-12" },
   { name: "担当者", value: { id: "a" } },
   { name: "親", value: `${JIRA_KEY}-1` },
   { name: "優先度", value: "High" },

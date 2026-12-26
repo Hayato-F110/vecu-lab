@@ -10,6 +10,7 @@
 #include "unity.h"
 
 #define COUNTER_LOW_AT (7U) /* フレームの中の、カウンターのいちばん下のバイト */
+#define IN_TAG_AT (20U)     /* フレームの中の、認証タグのバイト（タグは、カウンター 8 と暗号文 8 のあと） */
 #define OLD_FILL (0x11)     /* 始めの解錠用の鍵の、どのバイトも同じ値（0x10 + 鍵の番号） */
 #define NEW_FILL (0x77)     /* 更新で届く鍵の、どのバイトも同じ値 */
 #define UNLOCK_KEY (EXCHANGE_KEY)
@@ -304,6 +305,15 @@ static void ReceiveUpdate(void)
     Receive(&update);
 }
 
+/* 断ったあとでも、新しい正規の更新は通る */
+static void ExpectNewUpdatePasses(void)
+{
+    ReceiveUpdate();
+    Complete(UPDATE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
+}
+
 /* 断ったあとに、正規の要求が通る */
 static void AssertStillUnlocks(void)
 {
@@ -375,7 +385,7 @@ static void SWR024_frames_while_saving(void)
     const Frame held = Craft(SPEED, One, NULL);
     Frame broken = Craft(SPEED, One, NULL);
 
-    broken.data[20] ^= 1U;
+    broken.data[IN_TAG_AT] ^= 1U;
     Receive(&held);
     Receive(&held);
     Receive(&older);
@@ -658,10 +668,7 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
         TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
-    ReceiveUpdate();
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
@@ -700,10 +707,7 @@ static void SWR036_update_waits_for_speed_delivered_before_it(void)
         TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
     }
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
-    ReceiveUpdate();
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* 周期の初めに車速を渡したあと、同じ周期に届いた鍵の更新が、すぐ保存できても、次の周期まで渡さない */
@@ -755,10 +759,7 @@ static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
                              "FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE FRESHNESS_FAILED:UPDATE ",
                              Events);
     TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
-    ReceiveUpdate(); /* 新しい正規の更新は通る */
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* 捨てた番号の保存に失敗しても、動いている間は、流されたら断る */
@@ -780,10 +781,7 @@ static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
                              "FRESHNESS_FAILED:UPDATE ",
                              Events);
     TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Keys[UNLOCK_KEY][0]);
-    ReceiveUpdate();
-    Complete(UPDATE, true);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
+    ExpectNewUpdatePasses();
 }
 
 /* ---- 送り手の予約 ---- */

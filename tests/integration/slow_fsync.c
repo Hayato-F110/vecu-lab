@@ -18,20 +18,17 @@ static long Milliseconds(void)
     const char *const path = getenv("SLOW_FSYNC_FILE");
     const int file = (path != NULL) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
 
-    if (file >= 0)
+    if ((file < 0) || (read(file, text, sizeof(text) - 1U) <= 0))
     {
-        if (read(file, text, sizeof(text) - 1U) <= 0)
-        {
-            /* 遅くならないまま、試験が合格になることを防ぐ */
-            perror(path);
-            abort();
-        }
-        else
-        {
-            /* 読めた */
-        }
-        (void)close(file); /* 読むだけなので、失う内容はない */
+        /* 遅くならないまま、試験が合格になることを防ぐ */
+        perror("SLOW_FSYNC_FILE");
+        abort();
     }
+    else
+    {
+        /* 読めた */
+    }
+    (void)close(file); /* 読むだけなので、失う内容はない */
     return strtol(text, NULL, DECIMAL);
 }
 
