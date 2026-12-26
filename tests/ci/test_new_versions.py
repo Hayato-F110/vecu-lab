@@ -23,7 +23,8 @@ DOCKERFILE = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8")
 WOLFSSL = "https://github.com/wolfSSL/wolfssl.git"
 UNITY = "https://github.com/ThrowTheSwitch/Unity.git"
 FREERTOS = "https://github.com/FreeRTOS/FreeRTOS-Kernel.git"
-# 安定版のほかに、試作の版や、別の系統の版も混ざっている。どれも実物にある形（2026-12-24 に確かめた）
+NOT_CHECKED = 2  # 終わりの番号：調べられなかった
+# 安定版のほかに、試作の版や、別の系統の版も混ざっている。どれも実物にある形
 TAGS = {
     WOLFSSL: ["v5.9.4-stable", "v5.9.6-stable", "wolfEntropyv7.0.0-CHKIN", "WCv6.0.0-RC1"],
     UNITY: ["v2.6.1", "v2.7.0", "v2.8.0_RC1"],
@@ -113,7 +114,7 @@ def test_v4_all_parts_are_shown_at_once(run: Run) -> None:
 )
 def test_v5_not_examined_is_not_green(run: Run, changes: dict[str, Any]) -> None:
     code, output = run(changes)
-    assert code == 2
+    assert code == NOT_CHECKED
     assert "調べられない" in output
 
 
@@ -121,14 +122,14 @@ def test_v5_reason_from_git_is_shown(run: Run) -> None:
     """通信の失敗か、場所が変わったのかを、記録だけで見分けられるように。"""
     reason = "fatal: Could not resolve host: github.com"
     code, output = run({UNITY: subprocess.CalledProcessError(128, "git", stderr=f"{reason}\n")})
-    assert code == 2
+    assert code == NOT_CHECKED
     assert reason in output
 
 
 def test_v5_other_parts_are_still_shown(run: Run) -> None:
     """1つが調べられなくても、ほかの部品の新しい版は知らせる。"""
     code, output = run({WOLFSSL: subprocess.TimeoutExpired("git", 60), FREERTOS: ["V11.3.3", "V11.4.0"]})
-    assert code == 2
+    assert code == NOT_CHECKED
     assert "V11.4.0" in output
 
 
@@ -150,7 +151,7 @@ def test_v5_other_parts_are_still_shown(run: Run) -> None:
 )
 def test_v6_unreadable_dockerfile_is_not_green(run: Run, dockerfile: str) -> None:
     code, output = run(dockerfile=dockerfile)
-    assert code == 2
+    assert code == NOT_CHECKED
     assert "調べられない" in output
 
 

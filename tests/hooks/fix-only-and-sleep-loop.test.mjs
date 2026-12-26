@@ -89,7 +89,7 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
       assert.equal(second.status, 0, second.stderr);
     });
   }
-  describe("ほかの Hook に止められて直す行だけを書いた回の no-idle-stop（レビュー1回目の1）", () => {
+  describe("ほかの Hook に止められて直す行だけを書いた回の no-idle-stop", () => {
     const call = (entries, last) =>
       run("no-idle-stop.mjs", {
         hook_event_name: "Stop",
@@ -154,7 +154,7 @@ describe("guard-long-foreground：sleep をくり返す待ち", () => {
     ["PowerShell", "$t = @'\ndon't\n'@\nwhile ($true) { Start-Sleep 5 }\n'ok'"],
   ];
   for (const [tool, command] of LOOPS) {
-    // 裏では、終わりが決まっているもの（for・foreach）だけを通す（DTE-44）
+    // 裏では、終わりが決まっているもの（for・foreach）だけを通す
     const endless = ["while", "until"].some((w) => command.includes(w));
     test(`${tool}：前では止め、裏では${endless ? "も止める" : "通す"}：${command.split("\n")[0].slice(0, 50)}`, () => {
       const call = (background) =>

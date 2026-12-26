@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+WITH_FOLDER = 2  # 引数（プログラムの名前と、フォルダ）の数
 GENERATED = HERE / "generated"
 # 生成した C の中身を決めるスクリプト。generate_smart_unlock_c.m が、流したときのものを <フォルダ> に写す
 SCRIPTS = ["build_smart_unlock_model.m", "generate_smart_unlock_c.m"]
@@ -43,6 +44,6 @@ def collect(folder: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != WITH_FOLDER:
         raise SystemExit(__doc__)
     collect(Path(sys.argv[1]))

@@ -8,7 +8,7 @@
  *
  * Model version              : 1.1
  * Simulink Coder version : 26.2 (R2026b) 22-May-2026
- * C source code generated on : Sat Dec 26 15:04:49 2026
+ * C source code generated on : Sat Dec 26 15:35:19 2026
  *
  * Target selection: grt.tlc
  * Note: GRT includes extra infrastructure and instrumentation for prototyping
@@ -57,7 +57,7 @@ P_smart_unlock_model_T smart_unlock_model_P = {
   2U,
 
   /* Expression: uint8(1)
-   * Referenced by: '<S2>/REASON_DRIVING'
+   * Referenced by: '<S2>/REASON_MOVING'
    */
   1U,
 
@@ -87,7 +87,7 @@ P_smart_unlock_model_T smart_unlock_model_P = {
   0U,
 
   /* Expression: uint8(2)
-   * Referenced by: '<S2>/MOTION_DRIVING'
+   * Referenced by: '<S2>/MOTION_MOVING'
    */
   2U,
 

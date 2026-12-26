@@ -5,15 +5,17 @@
 """
 
 import secrets
-from pathlib import Path
 
 import pytest
 from conftest import (
+    LOCKED,
     MESSAGES,
     START_PAYLOAD,
+    UNLOCKED,
     UPDATE_KEY_NAMES,
     Bench,
     Ecu,
+    door_closed,
     key_record,
     press_and_unlock,
     protect,
@@ -23,21 +25,7 @@ from conftest import (
 from cryptography.exceptions import InvalidTag
 from key_tool import STATUS, UPDATE, KeyTool, exchange, update, update_payload
 
-LOCKED, UNLOCKED = 0, 1
 ECUS = ["ecu_a", "ecu_b"]
-
-
-@pytest.fixture
-def tool(bench: Bench, tmp_path: Path) -> KeyTool:
-    folder = tmp_path / "tool"
-    folder.mkdir()
-    KeyTool.initialize(folder)
-    return KeyTool(folder, bench.update_keys, bench.speed_key)
-
-
-@pytest.fixture
-def key(bench: Bench) -> Ecu:
-    return bench.start("ecu_a")
 
 
 def assert_update_and_unlock(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu) -> None:
@@ -55,14 +43,6 @@ def assert_unlocks_and_relocks(key: Ecu, door: Ecu) -> None:
     assert door.io["lock_command"] == UNLOCKED
     door.tick(1000)
     assert door.io["lock_command"] == LOCKED
-
-
-def door_closed(bench: Bench) -> Ecu:
-    door = bench.start("ecu_b")
-    door.send("set door_state 0")
-    door.tick()
-    assert door.io["lock_command"] == LOCKED
-    return door
 
 
 # ---- 正規の更新 ----
@@ -205,7 +185,7 @@ def test_status_proves_new_key(bench: Bench, tool: KeyTool, key: Ecu, door: Ecu)
         for counter in (1, 2):  # 2回目は、同じ鍵での送り直し
             reply = exchange(bench, ecu, tool.frame(ecu.name, update_payload(new_key)))
             assert reply is not None
-            assert len(reply) == 32
+            assert len(reply) == 32  # カウンター 8、中身 8、認証タグ 16
             assert unprotect(new_key, reply, STATUS[ecu.name])[1] == counter.to_bytes(8, "big")
             with pytest.raises(InvalidTag):
                 unprotect(bench.key, reply, STATUS[ecu.name])
@@ -471,28 +451,29 @@ def test_tool_never_reuses_counter(bench: Bench, tool: KeyTool, key: Ecu, door: 
         return None
 
     assert not restarted.update("ecu_b", secrets.token_bytes(16), lost)
-    assert len(sent) == 3
+    tries = len(sent)
+    assert tries == 3  # 返事がないので、送り直して、あきらめる
     counters += [frame[:8] for frame in sent]
     assert counters == [n.to_bytes(8, "big") for n in range(1, 7)]
     block = tool.folder / "counter_ecu_b.new"
     block.mkdir()
     with pytest.raises(OSError):
         restarted.update("ecu_b", secrets.token_bytes(16), lost)
-    assert len(sent) == 3
+    assert len(sent) == tries
     block.rmdir()
     counter = tool.folder / "counter_ecu_b.txt"
     saved = counter.read_text(encoding="ascii")
     counter.unlink()  # 別の PC に移した・消した。1 から数え直さずに止まる
     with pytest.raises(FileNotFoundError):
         restarted.update("ecu_b", secrets.token_bytes(16), lost)
-    assert len(sent) == 3
+    assert len(sent) == tries
     with pytest.raises(FileExistsError):
         KeyTool.initialize(tool.folder)  # 片方だけなくなったときも、初期化できない
     assert not counter.exists()
     counter.write_text(saved.replace("6", "2", 1), encoding="ascii")  # 数字のまま壊れた
     with pytest.raises(ValueError, match="壊れている"):
         restarted.update("ecu_b", secrets.token_bytes(16), lost)
-    assert len(sent) == 3
+    assert len(sent) == tries
     counter.write_text(saved, encoding="ascii")
     with pytest.raises(FileExistsError):
         KeyTool.initialize(tool.folder)  # 使い始めたあとは、初期化できない

@@ -3,12 +3,14 @@
 #include "Rte.h"
 #include "unity.h"
 
-#define UNLOCK_CMD (0U) /* config/system.yaml の messages の順 */
+#define UNLOCK_CMD (0U) /* この ECU が送受信するものだけの、config/system.yaml の messages の順 */
 #define VEHICLE_SPEED (5U)
-#define UNLOCK_DENIED (0U) /* 同じく、io につなぐ口の順 */
+#define UNLOCK_DENIED (0U) /* 同じ設定の、io につなぐ口の順 */
 #define DOOR_STATE (1U)
 #define LOCK_COMMAND (2U)
 #define DOOR_FAULT (3U)
+#define PAYLOAD_LENGTH (8)
+#define NO_SUCH_INDEX (200U) /* 設定にない番号 */
 
 static uint32_t Tick;
 static uint32_t IoWrites;
@@ -48,8 +50,8 @@ void tearDown(void)
 /* 問いは1回きりなので、2つの要求を CAN から続けて届けることはできない。RTE に直に入れて確かめる */
 static void SWR002_request_is_not_erased_by_following_none(void)
 {
-    const uint8_t unlock[8] = {KEYREQUEST_UNLOCK};
-    const uint8_t none[8] = {KEYREQUEST_NONE};
+    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    const uint8_t none[PAYLOAD_LENGTH] = {KEYREQUEST_NONE};
     KeyRequest_t value = KEYREQUEST_NONE;
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
@@ -61,7 +63,7 @@ static void SWR002_request_is_not_erased_by_following_none(void)
 
 static Std_ReturnType Receive(uint8_t speed)
 {
-    const uint8_t payload[8] = {speed};
+    const uint8_t payload[PAYLOAD_LENGTH] = {speed};
 
     return Rte_OnMessage(VEHICLE_SPEED, payload);
 }
@@ -194,8 +196,8 @@ static void SWR015_output_failure_is_returned(void)
 /* 信号は、中身の決まった位置（0 バイト目）だけから読む */
 static void SWR015_signal_is_read_from_its_byte(void)
 {
-    const uint8_t speed[8] = {7U, 9U, 9U, 9U, 9U, 9U, 9U, 9U};
-    const uint8_t request[8] = {KEYREQUEST_NONE, KEYREQUEST_UNLOCK, KEYREQUEST_UNLOCK};
+    const uint8_t speed[PAYLOAD_LENGTH] = {7U, 9U, 9U, 9U, 9U, 9U, 9U, 9U};
+    const uint8_t request[PAYLOAD_LENGTH] = {KEYREQUEST_NONE, KEYREQUEST_UNLOCK, KEYREQUEST_UNLOCK};
     KeyRequest_t value = KEYREQUEST_NONE;
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(VEHICLE_SPEED, speed));
@@ -217,7 +219,7 @@ static void SWR015_undefined_door_becomes_unknown(void)
 
 static void SWR015_undefined_request_is_not_delivered(void)
 {
-    const uint8_t undefined[8] = {2U};
+    const uint8_t undefined[PAYLOAD_LENGTH] = {2U};
     KeyRequest_t value = KEYREQUEST_NONE;
 
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(UNLOCK_CMD, undefined));
@@ -227,13 +229,13 @@ static void SWR015_undefined_request_is_not_delivered(void)
 /* 知らない番号の値を、別の入力の値として扱わない */
 static void SWR015_unknown_index_is_rejected(void)
 {
-    const uint8_t unlock[8] = {KEYREQUEST_UNLOCK};
+    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
     KeyRequest_t value = KEYREQUEST_NONE;
     DoorState_t door = DOORSTATE_UNKNOWN;
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_OPEN));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(200U, unlock));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(200U, DOORSTATE_CLOSED));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(NO_SUCH_INDEX, unlock));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(NO_SUCH_INDEX, DOORSTATE_CLOSED));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_OPEN, door);
@@ -242,13 +244,13 @@ static void SWR015_unknown_index_is_rejected(void)
 /* 新しい車速が届いたのに渡せないときは、前の「停車中」を使い続けない。要求は、消さない */
 static void SWR042_lost_message_becomes_unknown(void)
 {
-    const uint8_t unlock[8] = {KEYREQUEST_UNLOCK};
+    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
     KeyRequest_t value = KEYREQUEST_NONE;
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
     Rte_OnMessageLost(UNLOCK_CMD);
-    Rte_OnMessageLost(200U);
+    Rte_OnMessageLost(NO_SUCH_INDEX);
     TEST_ASSERT_EQUAL_UINT8(0U, ReadSpeed());
     Rte_OnMessageLost(VEHICLE_SPEED);
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());

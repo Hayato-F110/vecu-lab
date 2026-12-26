@@ -1,4 +1,4 @@
-"""SmartUnlock のモデルと C に入れる入力の列（DTE-21）。
+"""SmartUnlock のモデルと C に入れる入力の列。
 
 期待する出力は、要求の表（docs/standard/02-requirements.md）から手で書いた。モデルの
 出力にも C の出力にも合わせて直さない。食い違ったら、要求に戻ってどれが誤りかを決める。
@@ -13,6 +13,10 @@ NO_SPEED = 254
 # 出力。状態：0 = 起動、1 = 施錠、2 = 待ち、3 = 解錠のまま
 INIT, LOCKED, WAIT, HOLD = 0, 1, 2, 3
 NONE, LOCK, UNLOCK = 0, 1, 2
+# 車の状態。C の番号（Bsw.h の BSWM_MOTION_*：1 = 走行中、2 = 停車中）とは違う。smart_unlock_csv.c が直す
+MOTION_UNKNOWN, MOTION_STOPPED, MOTION_MOVING = 0, 1, 2
+# 解錠を断った理由
+NO_DENY, DENY_MOVING, DENY_SPEED_UNKNOWN = 0, 1, 2
 # 10 ms の周期で 10.00 秒
 TEN_SECONDS = 1000
 
@@ -42,8 +46,9 @@ class Step(NamedTuple):
 def step(count: int, door: int, lock: int, state: int, *, request: int = 0, speed: int = 0) -> Step:
     """故障・断った理由・車の状態は、入力だけで決まる（SWR-006・043・036）。"""
     fault = 1 if door == UNKNOWN else 0
-    motion = 0 if speed == NO_SPEED else (2 if speed >= 5 else 1)
-    deny = {1: 0, 2: 1, 0: 2}[motion] if request else 0
+    motion = MOTION_UNKNOWN if speed == NO_SPEED else (MOTION_MOVING if speed >= 5 else MOTION_STOPPED)
+    reason = {MOTION_STOPPED: NO_DENY, MOTION_MOVING: DENY_MOVING, MOTION_UNKNOWN: DENY_SPEED_UNKNOWN}[motion]
+    deny = reason if request else NO_DENY
     return Step(count, In(request, door, speed), Out(lock, fault, deny, motion, state))
 
 

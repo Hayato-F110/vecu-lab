@@ -32,7 +32,7 @@ const runHook = (lines, toolName = "Bash") => {
 };
 
 describe("answer-first：答えを求めるメッセージか", () => {
-  // 12/9・12/10 に、作業を続けてオーナーを待たせた実際のメッセージ
+  // 作業を続けてオーナーを待たせた実際のメッセージ
   for (const text of [
     "DTE-22 の残りを一覧化して",
     "一覧表で示して",
@@ -120,7 +120,7 @@ describe("answer-first：Hook として動かす", () => {
   test("作業の依頼のあとは止めない", () => {
     assert.equal(runHook([stopSummary, queued("開始日と期限を更新して。")]).status, 0);
   });
-  test("サブエージェントの道具（agent_id がある）は止めない（指摘3。2回目の指摘3で、止める道具 Bash で確かめる）", () => {
+  test("サブエージェントの道具（agent_id がある）は止めない（止める道具 Bash で確かめる）", () => {
     const file = path.join(dir, "sub.jsonl");
     writeFileSync(file, [stopSummary, queued("終了日を教えて。")].join("\n"));
     const run = (extra) =>
@@ -133,11 +133,11 @@ describe("answer-first：Hook として動かす", () => {
   });
   // 裏の処理の進み具合を読む道具・MCP の読むだけの道具（小文字と _ の名前）も通す
   for (const tool of ["TaskOutput", "TaskList", "TaskGet", "BashOutput", "mcp__claude-artifacts__read_artifact", "mcp__claude-artifacts__list_files", "mcp__claude-artifacts__get_artifact"])
-    test(`読むだけの道具は通す（2回目の指摘4）：${tool}`, () => {
+    test(`読むだけの道具は通す：${tool}`, () => {
       assert.equal(runHook([stopSummary, queued("一覧で見せて")], tool).status, 0);
     });
   // answer-first が止めた回は、no-idle-stop が返答を終えるのを止めない（2つの Hook が逆を言わない）
-  test("no-idle-stop：答えを求めるメッセージが届いた回は、裏の処理がなくても返答を終えてよい（2回目の指摘1）", () => {
+  test("no-idle-stop：答えを求めるメッセージが届いた回は、裏の処理がなくても返答を終えてよい", () => {
     const noIdle = fileURLToPath(new URL("../../.claude/hooks/no-idle-stop.mjs", import.meta.url));
     const run = (lines) => {
       const file = path.join(dir, `idle-${Math.random().toString(36).slice(2)}.jsonl`);
@@ -155,7 +155,7 @@ describe("answer-first：Hook として動かす", () => {
     assert.equal(run([stopSummary, assistant, queued("一覧で見せて")]).status, 0);
     assert.equal(run([stopSummary, assistant, queued("開始日と期限を更新して。")]).status, 2);
   });
-  test("止める文に「直す行だけ」を書く（設計案の 3）", () => {
+  test("止める文に「直す行だけ」を書く", () => {
     assert.match(runHook([stopSummary, queued("一覧で見せて")]).stderr, /直す行だけ/);
   });
   test("記録が読めないときは止めない（応答を止め続けないため）", () => {

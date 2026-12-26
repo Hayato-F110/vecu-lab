@@ -31,7 +31,7 @@ wolfSSL・Unity・FreeRTOS は、Dockerfile の中で git から取るので、D
 | V-7 | `versions.yml` | 週1回と手での起動だけ（PR では動かない）。権限は読むだけ。失敗を隠さない | 3 |
 | N-1・N-8 | 脆弱性の検査（`test_audit_native.py`）で、FreeRTOS の古い版の答えに、あるはずの番号がない | 「調べられない」で赤 | 1 |
 
-守りを1つずつ外す確かめは、`tests/mutation/mutate.py` の A-10・A-11。
+守りを1つずつ外す確かめは、`tests/mutation/mutants.py` の A-10（FreeRTOS の脆弱性も調べる）・A-11（新しい版の知らせが、失敗を隠さない）。
 
 ## 残るリスク
 

@@ -1,4 +1,4 @@
-// Hook guard-long-foreground のテスト：長い命令は、止めずに裏へ回す（DTE-30 の H1）
+// Hook guard-long-foreground のテスト：長い命令は、止めずに裏へ回す
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { describe, test } from "node:test";
@@ -44,7 +44,7 @@ describe("guard-long-foreground：長い命令を裏へ回す", () => {
       "uv run pytest\ngit commit -F tmp/m.txt",
       "gh pr checks 3 --watch && gh pr merge 3 --merge",
       "docker compose run --rm dev sh tools/check.sh && gh pr create --body-file tmp/b.md",
-      // 前に別の語が付く形・ほかの命令に渡す形（レビュー2回目）
+      // 前に別の語が付く形・ほかの命令に渡す形
       "uv run pytest && timeout 60 git commit -m x",
       "uv run pytest && ! git push",
       "uv run pytest && git.exe commit -m x",

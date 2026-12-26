@@ -8,7 +8,7 @@
  *
  * Model version              : 1.1
  * Simulink Coder version : 26.2 (R2026b) 22-May-2026
- * C source code generated on : Sat Dec 26 15:04:49 2026
+ * C source code generated on : Sat Dec 26 15:35:19 2026
  *
  * Target selection: grt.tlc
  * Note: GRT includes extra infrastructure and instrumentation for prototyping
@@ -64,9 +64,9 @@ void smart_unlock_model_step(void)
   } else if (smart_unlock_model_U.speed >=
              smart_unlock_model_P.ReasonByLimit_Threshold) {
     /* Switch: '<S2>/ReasonByLimit' incorporates:
-     *  Constant: '<S2>/REASON_DRIVING'
+     *  Constant: '<S2>/REASON_MOVING'
      */
-    rtb_MotionByValid = smart_unlock_model_P.REASON_DRIVING_Value;
+    rtb_MotionByValid = smart_unlock_model_P.REASON_MOVING_Value;
   } else {
     rtb_MotionByValid = smart_unlock_model_P.REASON_NONE_Value;
   }
@@ -283,10 +283,10 @@ void smart_unlock_model_step(void)
   } else if (smart_unlock_model_U.speed >=
              smart_unlock_model_P.MotionByLimit_Threshold) {
     /* Switch: '<S2>/MotionByLimit' incorporates:
-     *  Constant: '<S2>/MOTION_DRIVING'
+     *  Constant: '<S2>/MOTION_MOVING'
      *  Outport: '<Root>/motion'
      */
-    smart_unlock_model_Y.motion = smart_unlock_model_P.MOTION_DRIVING_Value;
+    smart_unlock_model_Y.motion = smart_unlock_model_P.MOTION_MOVING_Value;
   } else {
     /* Outport: '<Root>/motion' incorporates:
      *  Constant: '<S2>/MOTION_STOPPED'

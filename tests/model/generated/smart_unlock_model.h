@@ -8,7 +8,7 @@
  *
  * Model version              : 1.1
  * Simulink Coder version : 26.2 (R2026b) 22-May-2026
- * C source code generated on : Sat Dec 26 15:04:49 2026
+ * C source code generated on : Sat Dec 26 15:35:19 2026
  *
  * Target selection: grt.tlc
  * Note: GRT includes extra infrastructure and instrumentation for prototyping
@@ -85,8 +85,8 @@ struct P_smart_unlock_model_T_ {
   uint8_T REASON_UNKNOWN_Value;        /* Expression: uint8(2)
                                         * Referenced by: '<S2>/REASON_UNKNOWN'
                                         */
-  uint8_T REASON_DRIVING_Value;        /* Expression: uint8(1)
-                                        * Referenced by: '<S2>/REASON_DRIVING'
+  uint8_T REASON_MOVING_Value;         /* Expression: uint8(1)
+                                        * Referenced by: '<S2>/REASON_MOVING'
                                         */
   uint8_T REASON_NONE_Value;           /* Expression: uint8(0)
                                         * Referenced by: '<S2>/REASON_NONE'
@@ -104,8 +104,8 @@ struct P_smart_unlock_model_T_ {
   uint8_T MOTION_UNKNOWN_Value;        /* Expression: uint8(0)
                                         * Referenced by: '<S2>/MOTION_UNKNOWN'
                                         */
-  uint8_T MOTION_DRIVING_Value;        /* Expression: uint8(2)
-                                        * Referenced by: '<S2>/MOTION_DRIVING'
+  uint8_T MOTION_MOVING_Value;         /* Expression: uint8(2)
+                                        * Referenced by: '<S2>/MOTION_MOVING'
                                         */
   uint8_T MOTION_STOPPED_Value;        /* Expression: uint8(1)
                                         * Referenced by: '<S2>/MOTION_STOPPED'

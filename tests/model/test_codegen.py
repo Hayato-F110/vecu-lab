@@ -12,6 +12,8 @@ from test_model import PROGRAM, first_difference, run_program
 
 TYPES = HERE / "matlab_types"
 CODEGEN = PROGRAM.with_name("codegen_csv")  # CMake が、手書きの C と同じ警告と検査を付けて作る
+COMMENT_GAP = 40  # コメントのない行が続いてよい数
+NAME_LENGTH = 31  # C11 が、外から見える名前の区別を保証する長さ
 
 
 def build(source: Path, output: Path) -> Path:
@@ -76,10 +78,10 @@ def test_comments_and_names_follow_c_rules() -> None:
         code = re.sub(r"/\*.*?\*/", lambda m: "@" + "\n" * m[0].count("\n"), text, flags=re.DOTALL)
         assert "//" not in code, f"{name}：/* */ でないコメント"
         without_comment = max(part.count("\n") for part in code.split("@"))
-        assert without_comment < 40, f"{name}：コメントなしで {without_comment} 行続く"
+        assert without_comment < COMMENT_GAP, f"{name}：コメントなしで {without_comment} 行続く"
         # 2重の取り込みを防ぐ名前だけは、道具が決めた形で、上限が効かない
         names = {n for n in re.findall(r"\b[A-Za-z_]\w*", code) if not n.endswith("_COMMON_INCLUDES_")}
-        assert max(map(len, names)) <= 31, f"{name}：31文字を超える名前"
+        assert max(map(len, names)) <= NAME_LENGTH, f"{name}：31文字を超える名前"
     chart = (GENERATED / "smart_unlock_model.c").read_text(encoding="utf-8")
     assert "/* Transition: " in chart, "状態遷移の、どの矢印から作られたかのコメントがない"
 
