@@ -19,7 +19,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_RELOCK_TIMEOUT_MS"]:::ok -->|使う| c["SmartUnlock.c<br/>周期の数に<br/>直して数える"]:::main
+    y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT<br/>1000（10 ms ごとに呼ぶ回数）"]:::ok -->|使う| c["SmartUnlock.c<br/>呼ばれた回数を<br/>数える"]:::main
     c -->|動きを見る| t["テスト<br/>要求の10秒を別に書き、<br/>設定の写し間違いも見つける"]:::warn
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -46,7 +46,7 @@ flowchart LR
 | `messages.*.key_update` | そのメッセージで鍵を替えられるようにする（SWR-030〜035）。`target`（替える鍵の名前）と `status`（返事のメッセージの名前）。中身は 24 バイト、返事は 8 バイトで、どちらも `signals: []`。送り手は `externals` の道具、受け手は1つの ECU。`target` を使う ECU の全部に、1つずつ要る。使う鍵は、このメッセージだけのものにする（ほかで使うと断る） | `Bsw_Messages` の役割・替える鍵の番号・返事の番号 |
 | `externals` | ECU ではない送り手・受け手の名前（鍵を更新する道具など）。コードは作らない | なし |
 | `ecus.*.swcs.runnables` | 関数の名前と周期（60000 ミリ秒まで）。Runnable は1つの ECU に合わせて 8 個まで（超えると、生成の前に断る） | `Os_Tasks` |
-| `ecus.*.swcs.params` | 調整する値（10秒など）。名前が `_MS` で終わる時間は、Runnable の周期の倍数にする | `SMARTUNLOCK_RELOCK_TIMEOUT_MS`・`SMARTUNLOCK_STEP_PERIOD_MS` のような定数 |
+| `ecus.*.swcs.params` | 調整する値（10秒など）。名前が `_MS` で終わる時間は、Runnable の周期の倍数にする | 時間は、その長さに Runnable を呼ぶ回数（`SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT` など）。ほかの値は、そのままの定数 |
 | `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）・`signal`（CAN）・`mode`（BSW への知らせ）のどれか1つにつなぐ。`io` の口は、1つの ECU に1つ以上、受ける口は9つまで。受ける・送るを合わせて255まで。大文字にすると定数の名前が重なる io・信号・型の値・期限のある口は断る | `Rte_Receive_*` などの関数 |
 | `ecus.*.swcs.ports.initial` | `state` を受ける口の、はじめの値。まだ何も届いていないときに読むと、これが返る。必ず書く | RTE の変数のはじめの値 |
 | `ecus.*.swcs.ports.max_age_ms` | CAN で受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。Runnable の周期の倍数にする。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |

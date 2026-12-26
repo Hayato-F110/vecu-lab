@@ -6,6 +6,8 @@
 
 #include "Bsw.h"
 
+static bool Begin(Aes *aes, const uint8_t *key);
+
 /* 鍵を入れて、使える状態にする。true のときだけ、使い終わったら wc_AesFree を呼ぶ */
 static bool Begin(Aes *aes, const uint8_t *key)
 {

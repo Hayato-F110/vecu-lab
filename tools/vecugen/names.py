@@ -40,9 +40,18 @@ def is_time(param: Config) -> bool:
     return bool(param["name"].endswith("_MS"))
 
 
-def has_time(swc: Config) -> bool:
-    """周期の定数は、時間の値を持つ SWC にだけ作る（使わない定数を作らない。MISRA C 2.5）。"""
-    return any(is_time(p) for p in swc.get("params", []))
+def param_macros(swc: Config) -> list[tuple[str, int]]:
+    """SWC の値の定数。時間は、その長さに Runnable を呼ぶ回数にする（C の側で割り算をしない）。"""
+    found = []
+    for p in swc.get("params", []):
+        if is_time(p):
+            name = p["name"].removesuffix("_MS")
+            found += [
+                (f"{r['name'].upper()}_{name}_COUNT", p["value"] // r["period_ms"]) for r in swc["runnables"]
+            ]
+        else:
+            found.append((f"{swc['name'].upper()}_{p['name']}", p["value"]))
+    return found
 
 
 def macros(config: Config, ecu_name: str) -> list[str]:
@@ -52,9 +61,7 @@ def macros(config: Config, ecu_name: str) -> list[str]:
     found = ["RTE_H", "RTE_TICK_MS"]
     found += [f"{t['name'].upper()}_{v}" for t in config["types"] if t["name"] in used for v in t["values"]]
     for swc in swcs:
-        found += [f"{swc['name'].upper()}_{p['name']}" for p in swc.get("params", [])]
-        if has_time(swc):
-            found += [f"{r['name'].upper()}_PERIOD_MS" for r in swc["runnables"]]
+        found += [name for name, _ in param_macros(swc)]
         for port in swc["ports"]:
             if "io" in port:
                 found.append(io_macro(port["io"]))

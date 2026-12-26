@@ -32,6 +32,20 @@ static bool DataDelivered = false; /* 起動してから、届いた周期より
 static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、外側の解析に要る欄だけを写す */
 static bool Initialized = false;
 
+static void Wipe(uint8_t *data, uint32_t length);
+static Std_ReturnType LoadCounter(uint8_t messageIndex);
+static bool ReadChallenge(uint8_t messageIndex, uint8_t *challenge);
+static Std_ReturnType Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
+static bool IsForSwc(uint8_t messageIndex);
+static void Discard(uint8_t messageIndex, const char *reason);
+static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped);
+static bool Release(uint8_t messageIndex);
+static void Reject(uint8_t messageIndex);
+static void Finish(uint8_t messageIndex, bool stored);
+static void NotifyArrival(uint8_t messageIndex);
+static void Hold(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
+static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_t *data);
+
 /* 使い終わった中身を消す（新しい鍵が入ることがある）。
  * volatile がないと、この処理ごと最適化で消されうる（CERT C MSC06-C） */
 static void Wipe(uint8_t *data, uint32_t length)
@@ -92,7 +106,7 @@ Std_ReturnType SecPdu_Init(void)
     DataDelivered = false;
     Wipe((uint8_t *)Held, sizeof(Held));
     Challenge_Init();
-    if (Bsw_MessageCount > BSW_MAX_MESSAGES)
+    if (Bsw_Ecu.messageCount > BSW_MAX_MESSAGES)
     {
         result = E_NOT_OK;
     }
@@ -100,7 +114,7 @@ Std_ReturnType SecPdu_Init(void)
     {
         /* 表に入る */
     }
-    for (uint8_t i = 0U; (i < Bsw_MessageCount) && (result == E_OK); i++)
+    for (uint8_t i = 0U; (i < Bsw_Ecu.messageCount) && (result == E_OK); i++)
     {
         result = LoadCounter(i);
         ParseTable[i].canId = Bsw_Messages[i].canId;
@@ -115,7 +129,7 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result = E_NOT_OK;
 
-    if (messageIndex < Bsw_MessageCount)
+    if (messageIndex < Bsw_Ecu.messageCount)
     {
         if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
         {
@@ -137,7 +151,7 @@ Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const u
 {
     Std_ReturnType result = E_NOT_OK;
 
-    if (Initialized && (messageIndex < Bsw_MessageCount) && Bsw_Messages[messageIndex].isTx)
+    if (Initialized && (messageIndex < Bsw_Ecu.messageCount) && Bsw_Messages[messageIndex].isTx)
     {
         result = SecPduTx_Send(messageIndex, payload, challenge);
     }
@@ -248,7 +262,7 @@ static bool Release(uint8_t messageIndex)
     {
         Discard(messageIndex, "KEY_REPLACED");
     }
-    else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_TickMs))
+    else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_Ecu.tickMs))
     {
         Discard(messageIndex, "NVM_LATE");
         inTime = false;
@@ -367,7 +381,7 @@ void SecPdu_MainFunction(void)
 
 void SecPdu_DropHeld(uint8_t keyId)
 {
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (Held[i].active && (Bsw_Messages[i].keyId == keyId))
         {
@@ -484,7 +498,7 @@ void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
 {
     if (Initialized)
     {
-        const SecPdu_ParseTable table = {.entries = ParseTable, .length = Bsw_MessageCount};
+        const SecPdu_ParseTable table = {.entries = ParseTable, .length = Bsw_Ecu.messageCount};
         const SecPdu_Frame frame = {.data = data, .canId = canId, .length = length};
         SecPdu_ParseResult parsed;
 

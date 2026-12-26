@@ -26,6 +26,7 @@ MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 GENERATE = "tools/vecugen/generate.py"
 MODEL = "tools/vecugen/model.py"
+NAMES = "tools/vecugen/names.py"
 RESERVED = "tools/vecugen/reserved.py"
 SCHEMA = "config/schema/system.schema.json"
 NAME_PATTERNS = 5  # スキーマの中の、名前の形の決まりの数
@@ -83,13 +84,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-003 1周期早く施錠する": (
         SWC,
-        "ElapsedTicks >= RELOCK_TIMEOUT_TICKS",
-        "(ElapsedTicks + 1U) >= RELOCK_TIMEOUT_TICKS",
+        "ElapsedTicks >= SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT",
+        "(ElapsedTicks + 1U) >= SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT",
     ),
     "SWR-003 1周期遅く施錠する": (
         SWC,
-        "ElapsedTicks >= RELOCK_TIMEOUT_TICKS",
-        "ElapsedTicks > RELOCK_TIMEOUT_TICKS",
+        "ElapsedTicks >= SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT",
+        "ElapsedTicks > SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT",
     ),
     "SWR-005 数え直さない": (SWC, "    ElapsedTicks = 0U;\n    Current = (door", "    Current = (door"),
     "SWR-006 不明でも施錠する": (SWC, "if (door == DOORSTATE_CLOSED)", "if (door != DOORSTATE_OPEN)"),
@@ -104,7 +105,6 @@ MUTANTS: dict[str, Change] = {
         "(Current == STATE_INIT) && (door != DOORSTATE_UNKNOWN)",
     ),
     "SWR-002 要求なしで、待っている要求を消す": (RTE, "{% if p.has_none %}", "{% if false %}"),
-    "SWR-003 周期でなく tick で割る": (SWC, "/ SMARTUNLOCK_STEP_PERIOD_MS)", "/ RTE_TICK_MS)"),
     "SWR-006 値の後ろの余分を見ない": (
         ECUM,
         "(fields == SET_WITH_VALUE) ? ParseIoValue(text)",
@@ -121,8 +121,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-013 フォルダを書き込まない": (NVM, "CheckFolder(name->variable, true)", "true"),
     "SWR-014 保存先の名前に ECU を入れない": (
         NVM,
-        "name->kind, Bsw_EcuName, name->id",
-        "name->kind, (name->kind[0] == 'c') ? \"ecu_b\" : Bsw_EcuName, name->id",
+        "name->kind, Bsw_Ecu.name, name->id",
+        "name->kind, (name->kind[0] == 'c') ? \"ecu_b\" : Bsw_Ecu.name, name->id",
     ),
     "SWR-019 CAN の口の停止を記録しない": (CANIF, "if (!Failed)", "if (false)"),
     "SWR-019 CAN の口を開き直さない": (CANIF, "|| (Open() == E_OK)", ""),
@@ -405,13 +405,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-037 隣どうしのメッセージの鍵だけを比べる": (
         KEYM,
-        "(j < Bsw_MessageCount) && (check == E_OK)",
-        "(j < Bsw_MessageCount) && (j == (i + 1U)) && (check == E_OK)",
+        "(j < Bsw_Ecu.messageCount) && (check == E_OK)",
+        "(j < Bsw_Ecu.messageCount) && (j == (i + 1U)) && (check == E_OK)",
     ),
     "SWR-037 最後の鍵とだけ比べる": (
         KEYM,
         "(a != b) && Csm_AreKeysEqual(a, b)",
-        "(a != b) && (j == (Bsw_MessageCount - 1U)) && Csm_AreKeysEqual(a, b)",
+        "(a != b) && (j == (Bsw_Ecu.messageCount - 1U)) && Csm_AreKeysEqual(a, b)",
     ),
     "SWR-037 最初の1バイトだけを比べる": (
         CSM,
@@ -461,8 +461,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-031 鍵のファイルの名前を、2つの ECU で同じにする": (
         NVM,
-        "name->kind, Bsw_EcuName, name->id",
-        "name->kind, (name->kind[0] == 'k') ? \"ecu_b\" : Bsw_EcuName, name->id",
+        "name->kind, Bsw_Ecu.name, name->id",
+        "name->kind, (name->kind[0] == 'k') ? \"ecu_b\" : Bsw_Ecu.name, name->id",
     ),
     "SWR-032 反転した値と比べない": (NVM, "if (wrong == 0U)", "if ((wrong == 0U) || (result == E_NOT_OK))"),
     "SWR-033 保存だけして、使う鍵を替えない": (
@@ -573,14 +573,27 @@ MUTANTS: dict[str, Change] = {
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        *value = {{ p.type | upper }}_{{ p.initial }};\n        return E_OK;\n    }\n",
+        "        if (value != NULL)\n        {\n            *value = {{ p.type | upper }}_{{ p.initial }};\n"
+        "            return E_OK;\n        }\n    }\n",
     ),
     "SWR-042 最初の車速を 0 km/h にする": (
         RTE,
-        "static {{ p.type }}_t Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};",
-        "static {{ p.type }}_t Buffer_{{ p.id }} = "
-        '{{ "0U" if p.type == "VehicleSpeed" else p.type | upper ~ "_" ~ p.initial }};',
+        "{% else %}\n    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n",
+        "{% else %}\n    Buffer_{{ p.id }} = "
+        '{{ "0U" if p.type == "VehicleSpeed" else p.type | upper ~ "_" ~ p.initial }};\n',
     ),
+    "SWR-042 起動で、受け渡す値を初めの値にしない": (ECUM, "    Rte_Start();\n", ""),
+    "SWR-006 起動で、ドアを「分からない」にしない": (
+        RTE,
+        "{% else %}\n    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n",
+        "{% elif p.type != 'DoorState' %}\n    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n",
+    ),
+    "SWR-002 起動で、前の要求を消さない": (
+        RTE,
+        "    Buffer_{{ p.id }} = 0U;\n    Fresh_{{ p.id }} = false;\n",
+        "",
+    ),
+    "SWR-015 中身のないメッセージを見ない": (RTE, "    if (payload != NULL)\n", "    if (true)\n"),
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
         "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
@@ -622,13 +635,13 @@ MUTANTS: dict[str, Change] = {
     # カバレッジで見つけた、テストが通りにくい守り
     "SWR-013 メッセージの上限を見ない（SecPdu）": (
         SEC,
-        "Bsw_MessageCount > BSW_MAX_MESSAGES",
-        "Bsw_MessageCount > 200U",
+        "Bsw_Ecu.messageCount > BSW_MAX_MESSAGES",
+        "Bsw_Ecu.messageCount > 200U",
     ),
     "SWR-013 メッセージの上限を見ない（Csm）": (
         CSM,
-        "Bsw_MessageCount > BSW_MAX_MESSAGES",
-        "Bsw_MessageCount > 200U",
+        "Bsw_Ecu.messageCount > BSW_MAX_MESSAGES",
+        "Bsw_Ecu.messageCount > 200U",
     ),
     "SWR-013 起動の前の受信を通す": (
         SEC,
@@ -643,12 +656,12 @@ MUTANTS: dict[str, Change] = {
     "SWR-014 受信だけのメッセージを送る": (SEC, " && Bsw_Messages[messageIndex].isTx)", ")"),
     "SWR-014 範囲外の番号を見ない（口）": (
         SEC,
-        "    if (messageIndex < Bsw_MessageCount)\n",
+        "    if (messageIndex < Bsw_Ecu.messageCount)\n",
         "    if (messageIndex < 255U)\n",
     ),
     "SWR-014 範囲外の番号を見ない（送信）": (
         SEC,
-        "(Initialized && (messageIndex < Bsw_MessageCount) && ",
+        "(Initialized && (messageIndex < Bsw_Ecu.messageCount) && ",
         "(Initialized && ",
     ),
     "SWR-010 暗号化に失敗しても送る": (
@@ -715,13 +728,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 遅れたフレームも渡す": (
         SEC,
-        "else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_TickMs))",
+        "else if ((Os_GetTick() - held->tick) >= (HOLD_LIMIT_MS / Bsw_Ecu.tickMs))",
         "else if (false)",
     ),
     "SWR-024 遅れの境目を1周期ずらす": (
         SEC,
-        ">= (HOLD_LIMIT_MS / Bsw_TickMs)",
-        "> (HOLD_LIMIT_MS / Bsw_TickMs)",
+        ">= (HOLD_LIMIT_MS / Bsw_Ecu.tickMs)",
+        "> (HOLD_LIMIT_MS / Bsw_Ecu.tickMs)",
     ),
     "SWR-024 保存中に届いた分を毎回記録する": (SEC, "        held->busyReported = true;\n", ""),
     "SWR-033 替えた鍵で守った、保存中のフレームを渡す": (
@@ -1036,6 +1049,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
 
 # 生成器が悪い C を出す・生成した C の検査を外す。GEN_TESTS が落ちれば OK
 GEN_MUTANTS: dict[str, Change] = {
+    "SWR-003 呼ぶ回数を、周期でなく tick で割って作る": (NAMES, '// r["period_ms"])', "// 10)"),
     "else を出さない": (
         RTE,
         "    else\n    {\n        /* 新しいものはない。*value は変えない */\n    }\n",
@@ -1217,7 +1231,7 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
     "FreeRTOS 処理の数の上限を見ない": (
         "freertos",
         "落ちた",
-        ((OS_FREERTOS, "bool ready = Os_TaskCount <= OS_MAX_TASKS;", "bool ready = true;"),),
+        ((OS_FREERTOS, "bool ready = Bsw_Ecu.taskCount <= OS_MAX_TASKS;", "bool ready = true;"),),
     ),
     "FreeRTOS 時計の合図で中断された書き出しを続けない": (
         "freertos",
@@ -1228,7 +1242,7 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
     "自作 処理の数の上限を見ない": (
         "own",
         "落ちた",
-        ((OS_OWN, "if (Os_TaskCount <= OS_MAX_TASKS)", "if (true)"),),
+        ((OS_OWN, "if (Bsw_Ecu.taskCount <= OS_MAX_TASKS)", "if (true)"),),
     ),
     "自作 周期を1つずらす": ("own", "落ちた", (SHIFTED_PERIOD,)),
 }

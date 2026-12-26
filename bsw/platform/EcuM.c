@@ -23,12 +23,25 @@
  * sscanf の %32s と同じ数。31文字は設定のスキーマの上限で、tests/gen/test_vecugen.py が突き合わせる */
 #define WORD_LENGTH (32U)
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
-#define ARGC_WITH_OPTION (2)
+#define OPTION_AT (1U)     /* argv の中の、引数の位置。0 はプログラムの名前 */
 #define TICK_COMMAND "tick "
 #define TICK_LENGTH (sizeof(TICK_COMMAND) - 1U)
 
 static bool Running = true;
 static bool Manual = false;
+
+static void Flush(void);
+static void RunOneTick(void);
+static bool ParseNumber(const char *text, unsigned long *value);
+static uint8_t ParseIoValue(const char *text);
+static void SetIo(const char *name, uint8_t value);
+static void HandleLine(const char *line);
+static void ReadInput(void);
+static int MillisecondsUntil(const struct timespec *deadline);
+static void RunRealTime(void);
+static void Run(void);
+static bool Prepare(void);
+static bool IsManual(char *const argv[]);
 
 /* 標準出力は試験が読むもの。書けなくても、錠の動きは変えない */
 static void Flush(void)
@@ -40,7 +53,7 @@ Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
     Std_ReturnType result = E_NOT_OK;
 
-    if (ioIndex < Bsw_IoCount)
+    if (ioIndex < Bsw_Ecu.ioCount)
     {
         /* 書けないときの扱いは Flush と同じ */
         (void)printf("io %s %u %lu\n", Bsw_IoNames[ioIndex], (unsigned int)value,
@@ -93,7 +106,7 @@ static void SetIo(const char *name, uint8_t value)
 {
     bool found = false;
 
-    for (uint8_t i = 0U; i < Bsw_IoCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.ioCount; i++)
     {
         if (strcmp(Bsw_IoNames[i], name) == 0)
         {
@@ -225,7 +238,7 @@ static void RunRealTime(void)
         {
             RunOneTick();
             /* 次の締め切りは「前の締め切り＋周期」。処理時間の分だけ遅れがたまることを防ぐ */
-            deadline.tv_nsec += (long)Bsw_TickMs * NS_PER_MS;
+            deadline.tv_nsec += (long)Bsw_Ecu.tickMs * NS_PER_MS;
             while (deadline.tv_nsec >= NS_PER_S)
             {
                 deadline.tv_nsec -= NS_PER_S;
@@ -269,31 +282,32 @@ static bool Prepare(void)
     uint8_t second = 0U;
 
     BswM_Init();
+    Rte_Start();
     if (Csm_Init() != E_OK)
     {
         /* 直す場所は、環境変数の示すフォルダ */
-        (void)fprintf(stderr, "%s: 鍵を読めない（" NVM_KEY_FOLDER "）\n", Bsw_EcuName);
+        (void)fprintf(stderr, "%s: 鍵を読めない（" NVM_KEY_FOLDER "）\n", Bsw_Ecu.name);
     }
     else if (KeyM_Init(&first, &second) != E_OK)
     {
         /* どのファイルを書き直すかが分かるように、番号を出す。値は出さない */
-        (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_EcuName, (unsigned int)first,
-                      (unsigned int)second);
+        (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_Ecu.name,
+                      (unsigned int)first, (unsigned int)second);
     }
     else if (SecPdu_Init() != E_OK)
     {
         /* 同上 */
-        (void)fprintf(stderr, "%s: カウンターを読めない（" NVM_FOLDER "）\n", Bsw_EcuName);
+        (void)fprintf(stderr, "%s: カウンターを読めない（" NVM_FOLDER "）\n", Bsw_Ecu.name);
     }
     else if (CanIf_Init(interfaceName) != E_OK)
     {
         /* 口がないか、CAN FD を使えない */
-        (void)fprintf(stderr, "%s: CAN の口 %s を開けない\n", Bsw_EcuName, interfaceName);
+        (void)fprintf(stderr, "%s: CAN の口 %s を開けない\n", Bsw_Ecu.name, interfaceName);
     }
     else if ((!Manual) && (NvM_Start() != E_OK))
     {
         /* 手で時計を進めるときは、その場で保存を終える。試験の結果が、保存の速さで変わらないため */
-        (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);
+        (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_Ecu.name);
     }
     else
     {
@@ -302,11 +316,29 @@ static bool Prepare(void)
     return ready;
 }
 
-int EcuM_Run(int argc, char *const argv[])
+/* 引数が --manual の1つだけか */
+static bool IsManual(char *const argv[])
 {
-    int status = EXIT_FAILURE;
+    bool manual;
 
-    Manual = (argc == ARGC_WITH_OPTION) && (strcmp(argv[1], "--manual") == 0);
+    manual = false;
+    if ((argv != NULL) && (argv[0] != NULL) && (argv[OPTION_AT] != NULL))
+    {
+        manual = (strcmp(argv[OPTION_AT], "--manual") == 0) && (argv[OPTION_AT + 1U] == NULL);
+    }
+    else
+    {
+        /* 引数がない。本当の時計で動く */
+    }
+    return manual;
+}
+
+Std_ReturnType EcuM_Run(char *const argv[])
+{
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    Manual = IsManual(argv);
     if (!Prepare())
     {
         /* 理由は、失敗した所で出した。OS を始めずに終わる */
@@ -314,12 +346,12 @@ int EcuM_Run(int argc, char *const argv[])
     else if (Os_Start(Run) != E_OK)
     {
         /* 書けなくても、終了コードで分かる */
-        (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);
+        (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);
     }
     else
     {
-        status = EXIT_SUCCESS;
+        result = E_OK;
     }
     NvM_Stop();
-    return status;
+    return result;
 }

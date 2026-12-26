@@ -4,8 +4,13 @@
 #include "Bsw.h"
 #include "Rte.h"
 
-const char *const Bsw_EcuName = "{{ ecu_name }}";
-const uint32_t Bsw_TickMs = RTE_TICK_MS;
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "{{ ecu_name }}",
+    .tickMs = RTE_TICK_MS,
+    .messageCount = {{ messages | length }}U,
+    .ioCount = {{ io_names | length }}U,
+    .taskCount = {{ tasks | length }}U,
+};
 
 /* この ECU が送る・受け取るメッセージ。並びの番号で呼ぶ */
 const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
@@ -31,7 +36,6 @@ const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
 {% endif %}
 {% endfor %}
 };
-const uint8_t Bsw_MessageCount = {{ messages | length }}U;
 
 /* io の名前。並びの番号で呼ぶ */
 const char *const Bsw_IoNames[{{ io_names | length }}] = {
@@ -39,7 +43,6 @@ const char *const Bsw_IoNames[{{ io_names | length }}] = {
     "{{ name }}",
 {% endfor %}
 };
-const uint8_t Bsw_IoCount = {{ io_names | length }}U;
 
 /* 周期ごとに呼ぶ関数。上から順に呼ぶ */
 const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
@@ -47,4 +50,3 @@ const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
     {.entry = {{ t.name }}, .periodTicks = {{ t.period_ticks }}U},
 {% endfor %}
 };
-const uint8_t Os_TaskCount = {{ tasks | length }}U;

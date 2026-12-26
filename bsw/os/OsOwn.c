@@ -10,7 +10,7 @@ Std_ReturnType Os_Start(void (*body)(void))
 {
     Std_ReturnType result = E_NOT_OK;
 
-    if (Os_TaskCount <= OS_MAX_TASKS)
+    if (Bsw_Ecu.taskCount <= OS_MAX_TASKS)
     {
         body();
         result = E_OK;

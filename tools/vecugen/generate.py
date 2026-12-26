@@ -125,8 +125,8 @@ def _types(config: Config, ports: Items) -> Items:
 
 
 def _swcs(config: Config, ecu_name: str) -> Items:
-    """SWC の値と Runnable。周期の定数がいるかを足す。"""
-    return [{**s, "has_time": names.has_time(s)} for s in config["ecus"][ecu_name]["swcs"]]
+    """SWC の値の定数と Runnable。"""
+    return [{**s, "macros": names.param_macros(s)} for s in config["ecus"][ecu_name]["swcs"]]
 
 
 def build_context(config: Config, ecu_name: str) -> dict[str, Any]:

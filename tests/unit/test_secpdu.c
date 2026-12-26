@@ -18,8 +18,7 @@
 #define NO_KEY (9U)         /* 設定にない鍵の番号 */
 #define FILL (0xA5)         /* 書き換わっていないことを見る印 */
 
-const char *const Bsw_EcuName = "test";
-const uint32_t Bsw_TickMs = 10U;
+const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .messageCount = 2U};
 const Bsw_MessageConfig Bsw_Messages[2] = {
     {.name = "Tx",
      .canId = CAN_ID,
@@ -34,7 +33,6 @@ const Bsw_MessageConfig Bsw_Messages[2] = {
      .payloadLength = PAYLOAD_LENGTH,
      .isTx = false},
 };
-const uint8_t Bsw_MessageCount = 2U;
 
 static uint8_t Sent[SECPDU_MAX_FRAME];
 static uint8_t SentLength;

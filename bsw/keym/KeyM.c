@@ -9,6 +9,11 @@
 
 static uint8_t MotionAtArrival[BSW_MAX_MESSAGES]; /* 更新が届いた時点の、車の状態 */
 
+static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey);
+static bool IsPayloadValid(const Bsw_MessageConfig *message, const uint8_t *payload);
+static bool IsVehicleStopped(uint8_t messageIndex);
+static void SendStatus(uint8_t statusIndex, uint64_t counter);
+
 /* 新しい鍵が、替える鍵のほかに、この ECU が持つどれかの鍵と同じ値か。
  * 更新専用の鍵と同じ値にすると、解錠用の鍵の漏れで、鍵を替えられてしまう。
  * 車速の鍵と同じ値にすると、用途を分けた意味がなくなる */
@@ -16,7 +21,7 @@ static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey)
 {
     bool inUse = false;
 
-    for (uint8_t i = 0U; (i < Bsw_MessageCount) && (!inUse); i++)
+    for (uint8_t i = 0U; (i < Bsw_Ecu.messageCount) && (!inUse); i++)
     {
         const uint8_t keyId = Bsw_Messages[i].keyId;
 
@@ -92,9 +97,9 @@ Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second)
 {
     Std_ReturnType check = E_OK;
 
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        for (uint8_t j = i + 1U; (j < Bsw_MessageCount) && (check == E_OK); j++)
+        for (uint8_t j = i + 1U; (j < Bsw_Ecu.messageCount) && (check == E_OK); j++)
         {
             const uint8_t a = Bsw_Messages[i].keyId;
             const uint8_t b = Bsw_Messages[j].keyId;

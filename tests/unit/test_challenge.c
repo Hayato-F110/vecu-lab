@@ -33,8 +33,7 @@ enum
 
 #define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, TIMEOUT)
 
-const char *const Bsw_EcuName = "test";
-const uint32_t Bsw_TickMs = 10U;
+const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U),
     MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U),
@@ -43,7 +42,6 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U),
     MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U),
 };
-const uint8_t Bsw_MessageCount = MESSAGES;
 
 static const uint8_t Unlock[LENGTH] = {1U};
 static const uint8_t Key[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッセージも、同じ鍵を使う */

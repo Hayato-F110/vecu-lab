@@ -49,20 +49,28 @@ typedef struct
     uint32_t periodTicks;
 } Os_TaskConfig;
 
+/* この ECU に1つだけの値 */
+typedef struct
+{
+    const char *name;
+    uint32_t tickMs;
+    uint8_t messageCount; /* Bsw_Messages の数 */
+    uint8_t ioCount;      /* Bsw_IoNames の数 */
+    uint8_t taskCount;    /* Os_Tasks の数 */
+} Bsw_EcuConfig;
+
 #define BSW_MAX_MESSAGES (8U)
 #define BSW_MAX_PAYLOAD (40U)
 #define OS_MAX_TASKS (8U)
 
-extern const char *const Bsw_EcuName;
-extern const uint32_t Bsw_TickMs;
+extern const Bsw_EcuConfig Bsw_Ecu;
 extern const Bsw_MessageConfig Bsw_Messages[];
-extern const uint8_t Bsw_MessageCount;
 extern const char *const Bsw_IoNames[];
-extern const uint8_t Bsw_IoCount;
 extern const Os_TaskConfig Os_Tasks[];
-extern const uint8_t Os_TaskCount;
 
 /* ---- 生成した RTE が持つ入口 ---- */
+/* 受け渡す値を、設定の初めの値にする。ほかの Rte_ の関数より先に、1回呼ぶ */
+void Rte_Start(void);
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
 /* 認証に通った新しい値が届いたのに、渡せない。前の値を信じ続けないよう「分からない」にさせる */
 void Rte_OnMessageLost(uint8_t messageIndex);
@@ -193,6 +201,6 @@ void Os_AdvanceTick(void); /* 周期の最初に1回。受信もタイマーも 
 void Os_RunTick(void);
 /* body を、OS を始めた状態で1回動かし、終わったら E_OK で戻る。始められなければ、動かさずに E_NOT_OK */
 Std_ReturnType Os_Start(void (*body)(void));
-int EcuM_Run(int argc, char *const argv[]);
+Std_ReturnType EcuM_Run(char *const argv[]); /* main の引数。NULL で終わる */
 
 #endif

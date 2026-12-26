@@ -54,6 +54,20 @@ static uint32_t WorkerCount = 0U;
 static bool Background = false;
 static atomic_bool Stopping = false;
 
+static FileName CounterFile(uint16_t blockId);
+static FileName KeyFile(uint8_t keyId);
+static bool MakePath(char *path, const FileName *name, const char *suffix);
+static bool CheckFolder(const char *variable, bool sync);
+static Std_ReturnType ReadExact(const char *path, uint8_t *data, size_t length);
+static Std_ReturnType Replace(const FileName *name, const uint8_t *record, size_t length);
+static Job *FindJob(uint16_t blockId);
+static void MakeRecord(uint8_t *record, uint64_t value);
+static bool ReadRecord(const uint8_t *record, uint64_t *value);
+static Std_ReturnType PickNewest(const uint8_t *content, Job *job, uint64_t *value);
+static bool WriteSlot(uint16_t blockId, uint32_t slot, uint64_t value);
+static void Save(Job *job);
+static void *Work(void *parameter);
+
 /* 読む側と書く側で、名前の部品を1か所にそろえる。違うと「ファイルなし＝工場出荷」と読み違え、再送を断れない
  */
 static FileName CounterFile(uint16_t blockId)
@@ -78,7 +92,7 @@ static bool MakePath(char *path, const FileName *name, const char *suffix)
 
     if (directory != NULL)
     {
-        written = snprintf(path, PATH_LENGTH, "%s/%s_%s_%u%s", directory, name->kind, Bsw_EcuName, name->id,
+        written = snprintf(path, PATH_LENGTH, "%s/%s_%s_%u%s", directory, name->kind, Bsw_Ecu.name, name->id,
                            suffix);
     }
     else

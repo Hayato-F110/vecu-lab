@@ -15,7 +15,12 @@
 
 static int Socket = -1;
 static char Interface[IFNAMSIZ];
-static bool Failed = false; /* 読めないことを記録ずみ。続く間は、くり返し記録しない */
+static bool Failed = false;
+static void Close(void);
+static Std_ReturnType Open(void);
+static void HandleReadError(int error);
+
+/* 読めないことを記録ずみ。続く間は、くり返し記録しない */
 
 static void Close(void)
 {

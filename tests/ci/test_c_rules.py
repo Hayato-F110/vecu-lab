@@ -16,7 +16,10 @@ Run = Callable[..., tuple[int, str]]
 
 
 @pytest.fixture
-def run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Run:
+def run(tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Run:
+    # ここの見本は、関数の形の決まり5つを見る。ほかの決まりは test_c_rules_samples*.py で見る
+    monkeypatch.setattr(c_rules.Checker, "check_values", lambda *_: None)
+
     def call(source: str, *, header: str = "", system: str = "", config: str = "{}") -> tuple[int, str]:
         (tmp_path / "src").mkdir()
         (tmp_path / "sys").mkdir()

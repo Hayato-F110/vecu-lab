@@ -12,6 +12,8 @@ typedef struct
 static KeySlot Slots[BSW_MAX_MESSAGES];
 static uint8_t SlotCount = 0U;
 
+static const uint8_t *FindKey(uint8_t keyId);
+
 static const uint8_t *FindKey(uint8_t keyId)
 {
     const uint8_t *found = NULL;
@@ -35,7 +37,7 @@ Std_ReturnType Csm_Init(void)
     Std_ReturnType result = E_OK;
 
     SlotCount = 0U;
-    if (Bsw_MessageCount > BSW_MAX_MESSAGES)
+    if (Bsw_Ecu.messageCount > BSW_MAX_MESSAGES)
     {
         result = E_NOT_OK;
     }
@@ -43,7 +45,7 @@ Std_ReturnType Csm_Init(void)
     {
         /* 置き場に入る */
     }
-    for (uint8_t i = 0U; (i < Bsw_MessageCount) && (result == E_OK); i++)
+    for (uint8_t i = 0U; (i < Bsw_Ecu.messageCount) && (result == E_OK); i++)
     {
         const uint8_t keyId = Bsw_Messages[i].keyId;
 

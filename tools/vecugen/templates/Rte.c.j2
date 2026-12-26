@@ -5,6 +5,9 @@
 
 #include "Bsw.h"
 
+#include <stddef.h>
+#include <string.h>
+
 /* つなぎ先の番号と、信号の位置。CAN や io のことを SWC に見せないため、Rte.h ではなく、ここに置く */
 {% for p in ports if p.io_macro is defined %}
 #define {{ p.io_macro }} ({{ p.io_index }}U)
@@ -15,6 +18,13 @@
 {% endfor %}
 {% for p in ports if p.max_age_macro is defined %}
 #define {{ p.max_age_macro }} ({{ p.max_age_ticks }}U)
+{% endfor %}
+
+{% for t in types if t.checked %}
+static bool IsValid_{{ t.name }}(uint8_t value);
+{% endfor %}
+{% for p in received + inputs %}
+static Std_ReturnType Store_{{ p.id }}(uint8_t value);
 {% endfor %}
 
 {% for t in types if t.checked %}
@@ -46,23 +56,45 @@ static bool IsValid_{{ t.name }}(uint8_t value)
 {% endif %}
 {% if p.kind == "event" %}
 static {{ p.type }}_t Buffer_{{ p.id }};
-static bool Fresh_{{ p.id }} = false;
+static bool Fresh_{{ p.id }};
 {% else %}
-static {{ p.type }}_t Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+static {{ p.type }}_t Buffer_{{ p.id }};
 {% if p.max_age_ticks is defined %}
 /* 受け取った時刻。時計は一周するので、差だけを使う */
-static uint32_t ReceivedTick_{{ p.id }} = 0U;
+static uint32_t ReceivedTick_{{ p.id }};
 {% endif %}
 {% endif %}
 {% endfor %}
+
+/* 初めの値を、ここで入れる。まだ届いていない値を、届いた値と取り違えない */
+void Rte_Start(void)
+{
+{% for p in ports if p.direction == "in" %}
+{% if p.kind == "event" %}
+    Buffer_{{ p.id }} = 0U;
+    Fresh_{{ p.id }} = false;
+{% else %}
+    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+{% if p.max_age_ticks is defined %}
+    ReceivedTick_{{ p.id }} = 0U;
+{% endif %}
+{% endif %}
+{% endfor %}
+}
 
 {% for p in ports %}
 {% if p.form == "receive" %}
 Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 {
-    Std_ReturnType result = E_NO_DATA;
+    Std_ReturnType result;
 
-    if (Fresh_{{ p.id }})
+    result = E_NO_DATA;
+    if (value == NULL)
+    {
+        /* 渡す先がない。出来事は、次に読まれるまで残す */
+        result = E_NOT_OK;
+    }
+    else if (Fresh_{{ p.id }})
     {
         *value = Buffer_{{ p.id }};
         Fresh_{{ p.id }} = false;
@@ -78,6 +110,9 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 {% elif p.form == "read" %}
 Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 {
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
 {% if p.max_age_ticks is defined %}
     /* 時計が一周しても差は正しい。符号なしの引き算の折り返しを、わざと使う */
     if ((Os_GetTick() - ReceivedTick_{{ p.id }}) >= {{ p.max_age_macro }})
@@ -90,8 +125,16 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
         /* まだ新しい。受け取った値を使う */
     }
 {% endif %}
-    *value = Buffer_{{ p.id }};
-    return E_OK;
+    if (value != NULL)
+    {
+        *value = Buffer_{{ p.id }};
+        result = E_OK;
+    }
+    else
+    {
+        /* 渡す先がない */
+    }
+    return result;
 }
 
 {% elif p.form == "tell_mode" %}
@@ -105,15 +148,17 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 {% else %}
 Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
+    result = E_NOT_OK;
     if (IsValid_{{ p.type }}(value))
     {
 {% if p.form == "write_io" %}
         result = IoHwAb_Write({{ p.io_macro }}, value);
 {% else %}
-        uint8_t payload[BSW_MAX_PAYLOAD] = {0};
+        static uint8_t payload[BSW_MAX_PAYLOAD];
 
+        (void)memset(payload, 0, sizeof(payload)); /* 前に送った値を残さない */
         payload[{{ p.byte_macro }}] = value;
         result = SecPdu_Transmit({{ p.message_macro }}, payload);
 {% endif %}
@@ -131,8 +176,9 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 /* 届いた値を {{ p.id }} にしまう。型の決まりにない値は、SWC へ渡さない */
 static Std_ReturnType Store_{{ p.id }}(uint8_t value)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
+    result = E_NOT_OK;
     if (IsValid_{{ p.type }}(value))
     {
 {% if p.has_none %}
@@ -172,19 +218,27 @@ static Std_ReturnType Store_{{ p.id }}(uint8_t value)
 /* BSW から呼ばれる入口。確かめに通ったメッセージの値を、受け取る口へ振り分ける */
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
+    result = E_NOT_OK;
 {% if received %}
-    switch (messageIndex)
+    if (payload != NULL)
     {
+        switch (messageIndex)
+        {
 {% for p in received %}
-        case {{ p.message_macro }}:
-            result = Store_{{ p.id }}(payload[{{ p.byte_macro }}]);
-            break;
+            case {{ p.message_macro }}:
+                result = Store_{{ p.id }}(payload[{{ p.byte_macro }}]);
+                break;
 {% endfor %}
-        default:
-            /* この ECU の SWC が受け取らないメッセージ */
-            break;
+            default:
+                /* この ECU の SWC が受け取らないメッセージ */
+                break;
+        }
+    }
+    else
+    {
+        /* 中身がない */
     }
 {% else %}
     /* この ECU は、CAN から何も受け取らない */
@@ -218,8 +272,9 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 /* 入力（io）の値を、受け取る口へ振り分ける */
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value)
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
+    result = E_NOT_OK;
 {% if inputs %}
     switch (ioIndex)
     {

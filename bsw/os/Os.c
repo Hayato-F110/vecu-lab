@@ -22,7 +22,7 @@ void Os_AdvanceTick(void)
 
 void Os_RunTick(void)
 {
-    for (uint8_t i = 0U; i < Os_TaskCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.taskCount; i++)
     {
         if ((Tick % Os_Tasks[i].periodTicks) == 0U)
         {

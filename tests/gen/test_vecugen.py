@@ -89,7 +89,7 @@ def test_unreadable_yaml_is_rejected_with_reason(
 def test_io_up_to_the_limit_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
     """番号と数が uint8_t に収まる、ちょうど上限の数は通る。"""
     add_outputs(config, MAX_IO)
-    assert f"Bsw_IoCount = {MAX_IO}U;" in render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
+    assert f".ioCount = {MAX_IO}U," in render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
 
 
 def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path: Path) -> None:
@@ -182,11 +182,6 @@ def test_payload_limit_matches_c_code() -> None:
     assert message["signals"]["items"]["properties"]["byte"]["maximum"] == limit - 1
 
 
-def test_runnable_period_reaches_c_code(config: dict[str, Any]) -> None:
-    config["ecus"]["ecu_b"]["swcs"][0]["runnables"][0]["period_ms"] = 20
-    assert "#define SMARTUNLOCK_STEP_PERIOD_MS ((uint32_t)20U)" in render(config, "ecu_b")["Rte.h"]
-
-
 def test_invalid_state_from_can_becomes_unknown(config: dict[str, Any], tmp_path: Path) -> None:
     """CAN で受ける状態も、読めない値なら前の値を残さず「分からない」にする。"""
     without_speed(config)
@@ -242,9 +237,13 @@ def test_message_without_challenge_stays_plain(config: dict[str, Any], tmp_path:
 
 
 def test_yaml_value_reaches_c_code(config: dict[str, Any]) -> None:
-    assert "#define SMARTUNLOCK_RELOCK_TIMEOUT_MS ((uint32_t)10000U)" in render(config, "ecu_b")["Rte.h"]
+    assert (
+        "#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT ((uint32_t)1000U)" in render(config, "ecu_b")["Rte.h"]
+    )
     config["ecus"]["ecu_b"]["swcs"][0]["params"][0]["value"] = 5000
-    assert "#define SMARTUNLOCK_RELOCK_TIMEOUT_MS ((uint32_t)5000U)" in render(config, "ecu_b")["Rte.h"]
+    assert (
+        "#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT ((uint32_t)500U)" in render(config, "ecu_b")["Rte.h"]
+    )
 
 
 def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:

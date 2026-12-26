@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import c_rules
+import c_rules_files
 import jinja2
 import pytest
 import yaml
@@ -51,8 +52,13 @@ def test_generated_code_follows_c_rules(
     rules.write_text("{}", encoding="utf-8")
     sources = sorted(str(path) for path in out.glob("*/*.c"))
     assert len(sources) == C_SOURCES
-    code = c_rules.main([f"--config={rules}", f"--generated={out}", f"-I{ROOT / 'bsw/include'}", *sources])
-    assert code == 0, capsys.readouterr().out
+    c_rules.main([f"--config={rules}", f"--generated={out}", f"-I{ROOT / 'bsw/include'}", *sources])
+    lines = capsys.readouterr().out.splitlines()
+    # 生成した C だけを渡すので、ほかのファイルで使うかは分からない。全部を渡す tools/check.sh で見る。
+    # 行数は、口の数で決まる。今の設定の行数は、tools/check.sh で見る
+    unseen = (c_rules_files.STATIC_FUNCTION, c_rules_files.STATIC_VARIABLE, c_rules_files.LONG_FILE)
+    count = sum(line.endswith(unseen) for line in lines)
+    assert lines[-1].endswith(f"問題 {count}件"), "\n".join(lines)
 
 
 @pytest.mark.only_in_image
@@ -198,9 +204,9 @@ REJECTED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         ),
         "ecu_a の C の定数 IO_NONE が重なっている",
     ),
-    "決まった名前（RTE_TICK_MS）": (
-        lambda c: first_swc(c, "ecu_a").update(name="Rte", params=[{"name": "TICK_MS", "value": 10}]),
-        "ecu_a の C の定数 RTE_TICK_MS が重なっている",
+    "決まった名前（RTE_H）": (
+        lambda c: first_swc(c, "ecu_a").update(name="Rte", params=[{"name": "H", "value": 10}]),
+        "ecu_a の C の定数 RTE_H が重なっている",
     ),
     "SWC と口の名前のつなぎ目": (split_name, "ecu_a の口の C の名前 A_B_C が重なっている"),
 }
@@ -229,3 +235,13 @@ def test_template_uses_only_prepared_values() -> None:
         text = template.read_text(encoding="utf-8")
         env.parse(text)
         assert not re.search(r"selectattr|{% set|==\s*\d", text), template.name
+
+
+def test_time_is_counted_by_the_period(tmp_path: Path) -> None:
+    """SWR-003：周期を変えても10秒。20 ms ごとなら、500 回呼ぶと10秒。"""
+
+    def slow(c: dict[str, Any]) -> None:
+        c["ecus"]["ecu_b"]["swcs"][0]["runnables"][0]["period_ms"] = 20
+
+    header = render(load_changed(slow, tmp_path), "ecu_b")["Rte.h"]
+    assert "#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT ((uint32_t)500U)" in header

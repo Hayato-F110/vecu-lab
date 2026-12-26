@@ -16,6 +16,10 @@ static TaskHandle_t Tasks[OS_MAX_TASKS];
 static void (*Body)(void) = NULL;
 static bool BodyDone = false;
 
+static void RunnableLoop(void *parameter);
+static bool ContinueInterruptedCalls(void);
+static void RunBody(void *parameter);
+
 /* cppcheck-suppress constParameterCallback ; 引数の型は FreeRTOS が決めている */
 static void RunnableLoop(void *parameter)
 {
@@ -77,10 +81,10 @@ Std_ReturnType Os_Start(void (*body)(void))
     static StaticTask_t taskMemory[OS_MAX_TASKS];
     static StackType_t taskStack[OS_MAX_TASKS][STACK_WORDS];
     static uint8_t taskNumbers[OS_MAX_TASKS];
-    bool ready = Os_TaskCount <= OS_MAX_TASKS;
+    bool ready = Bsw_Ecu.taskCount <= OS_MAX_TASKS;
 
     Body = body;
-    for (uint8_t i = 0U; (i < Os_TaskCount) && ready; i++)
+    for (uint8_t i = 0U; (i < Bsw_Ecu.taskCount) && ready; i++)
     {
         taskNumbers[i] = i;
         Tasks[i] = xTaskCreateStatic(RunnableLoop, "runnable", STACK_WORDS, &taskNumbers[i],

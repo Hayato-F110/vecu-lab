@@ -28,6 +28,8 @@ typedef struct
 static IssuedChallenge Issued[BSW_MAX_MESSAGES];
 static WaitingRequest Waiting[BSW_MAX_MESSAGES];
 
+static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick);
+
 /* 時計の値が 0 に戻っても、符号なしの引き算なので正しい経過になる。ただし、経過が時計の一周より
  * 短い間だけ。それより長く残る値は、Challenge_MainFunction が片付ける。
  * 例外は、問いが届いて保存を待つ間（docs/standard/06-safety-and-security.md の「残るリスク」） */
@@ -44,7 +46,7 @@ void Challenge_Init(void)
 
 void Challenge_MainFunction(void)
 {
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (!IsWithinTime(i, Issued[i].startTick))
         {

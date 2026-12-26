@@ -26,17 +26,18 @@
 | bsw/platform/CanIf.c | CanIf_Transmit | `if (length <= sizeof(frame.data))` | 分岐 1/2 | 通らなくてよい | 長さは SecPdu が決め、上限は 64 バイト。生成器の上限と二重の守り |
 | bsw/platform/CanIf.c | CanIf_MainFunction | `HandleReadError((size < 0) ? errno : EAGAIN);` | 分岐 1/2 | 通らなくてよい | CAN のソケットは、長さ 0 の読み取りを返さない。返したときに無限に読まないための守り |
 | bsw/platform/CanIf.c | CanIf_MainFunction | `else if ((size == (ssize_t)CANFD_MTU) && (frame.len <= sizeof(frame.data)))` | 分岐 1/4 | 通らなくてよい | カーネルが 64 バイトを超える長さを断るので、届かない。配列の外を読まないための二重の守り |
-| bsw/platform/EcuM.c | IoHwAb_Write | `if (ioIndex < Bsw_IoCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
+| bsw/platform/EcuM.c | IoHwAb_Write | `if (ioIndex < Bsw_Ecu.ioCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
 | bsw/platform/EcuM.c | ReadInput | `Running = (size < 0) && (errno == EINTR);` | 分岐 3/4 | 通らなくてよい | 標準入力の読み取りの失敗と、割り込み。入力が閉じたとき（通っている）と同じく終わるか、読み直すだけ |
 | bsw/platform/EcuM.c | RunRealTime | `if ((poll(&input, 1U, wait) > 0) && (input.revents != 0))` | 分岐 1/4 | 通らなくてよい | `poll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
 | bsw/platform/EcuM.c | Prepare | `const char *const interfaceName = (given != NULL) ? given : "vcan0";` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
-| bsw/platform/EcuM.c | EcuM_Run | `Manual = (argc == ARGC_WITH_OPTION) && (strcmp(argv[1], "--manual") == 0);` | 分岐 1/4 | 通らなくてよい | 知らない引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
+| bsw/platform/EcuM.c | IsManual | `if ((argv != NULL) && (argv[0] != NULL) && (argv[OPTION_AT] != NULL))` | 分岐 2/6 | 通らなくてよい | `argv` や、プログラムの名前がないとき。Linux では、どちらも必ずある。二重の守り |
+| bsw/platform/EcuM.c | IsManual | `manual = (strcmp(argv[OPTION_AT], "--manual") == 0) && (argv[OPTION_AT + 1U] == NULL);` | 分岐 2/4 | 通らなくてよい | 知らない引数・余分な引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | EcuM_Run | `else if (Os_Start(Run) != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜2個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
 | bsw/platform/NvM.c | CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
 | bsw/platform/NvM.c | Replace | `if (MakePath(path, name, STORED) && MakePath(temporary, name, ".new"))` | 分岐 1/4 | 通らなくてよい | 2つの名前（`.bin` と `.new`）は同じ長さなので、2つ目だけが長すぎることはない |
 | bsw/platform/EcuM.c | Prepare | `else if ((!Manual) && (NvM_Start() != E_OK))` | 分岐 1/4 | 通らなくてよい | 裏の保存を始められないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/EcuM.c | Prepare | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 同上 |
-| bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_EcuName);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
+| bsw/platform/EcuM.c | Prepare | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
 | bsw/platform/NvM.c | FindJob | `if ((found == NULL) && (!Background) && (JobCount < BSW_MAX_MESSAGES))` | 分岐 2/6 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
 | bsw/platform/NvM.c | NvM_ReadCounter | `if ((job != NULL) && MakePath(path, &name, STORED))` | 分岐 1/4 | 通らなくてよい | 通っていないのは、頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
 | bsw/platform/NvM.c | WriteSlot | `if (MakePath(path, &name, STORED))` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |

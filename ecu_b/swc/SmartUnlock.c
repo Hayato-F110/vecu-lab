@@ -2,8 +2,6 @@
  * 届く要求は、BSW が復号・認証・再送の検知を済ませたものだけ。この SWC は暗号も鍵も知らない。 */
 #include "Rte.h"
 
-#define RELOCK_TIMEOUT_TICKS (SMARTUNLOCK_RELOCK_TIMEOUT_MS / SMARTUNLOCK_STEP_PERIOD_MS)
-
 typedef enum
 {
     STATE_INIT,    /* 起動の直後。ドアが閉まっていると分かるまで、錠を動かさない */
@@ -17,6 +15,14 @@ static uint32_t ElapsedTicks = 0U;
 /* DEV-003：単体テストが戻せるように、ファイルの範囲に置く */
 /* cppcheck-suppress misra-c2012-8.9 */
 static FaultState_t Fault = FAULTSTATE_NONE;
+
+static void Unlock(DoorState_t door);
+static void ReportFault(DoorState_t door);
+static void Wait(DoorState_t door);
+static VehicleMotion_t ToMotion(VehicleSpeed_t speed);
+static bool IsUnlockAllowed(VehicleMotion_t motion);
+static void ChangeState(DoorState_t door, bool requested);
+static DoorState_t ReadDoor(void);
 
 static void Unlock(DoorState_t door)
 {
@@ -48,7 +54,7 @@ static void Wait(DoorState_t door)
         /* 10秒ちょうどに開いたときも、開いた方を先に見るので施錠しない（SWR-004） */
         Current = STATE_HOLD;
     }
-    else if (ElapsedTicks >= RELOCK_TIMEOUT_TICKS)
+    else if (ElapsedTicks >= SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT)
     {
         if (door == DOORSTATE_CLOSED)
         {

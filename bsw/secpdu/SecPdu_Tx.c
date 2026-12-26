@@ -12,6 +12,12 @@ static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 保存ずみの予約の上限 
 static bool Reserving[BSW_MAX_MESSAGES];      /* 次の予約を保存している */
 static uint64_t ReservingTo[BSW_MAX_MESSAGES];
 
+static void CollectReservation(uint8_t messageIndex);
+static void KeepReserved(uint8_t messageIndex);
+static bool IsCounterReady(uint8_t messageIndex);
+static Std_ReturnType SendFrame(const Bsw_MessageConfig *message, const uint8_t *payload,
+                                const SecPdu_Freshness *fresh);
+
 Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
 {
     Std_ReturnType result = E_OK;
