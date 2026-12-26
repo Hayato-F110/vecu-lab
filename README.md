@@ -206,7 +206,7 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 
 ## ライセンス
 
-このリポジトリのコードは [MIT](LICENSE)。[wolfSSL](https://www.wolfssl.com/)（GPLv3）と [FreeRTOS](https://www.freertos.org/)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）、CERT C の写しは本文が CC BY 4.0・コードの例が MIT（[docs/reference/cert-c/](docs/reference/cert-c/README.md)）。
+このリポジトリのコードは [MIT](LICENSE)。ただし、**Simulink の体験版で生成した C（[tests/model/generated/](tests/model/generated/)）は MIT の対象外**で、使えるのは評価だけです。製品や業務に流用しないでください。[wolfSSL](https://www.wolfssl.com/)（GPLv3）と [FreeRTOS](https://www.freertos.org/)（MIT）は含まず、ビルドのときに取得します。**ビルドしたイメージやバイナリには GPLv3 の条件がかかる**ので、配らないでください。スクラムガイドの写しは CC BY-SA 4.0（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)）、CERT C の写しは本文が CC BY 4.0・コードの例が MIT（[docs/reference/cert-c/](docs/reference/cert-c/README.md)）。
 
 ## 素材の出典
 

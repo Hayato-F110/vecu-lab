@@ -25,7 +25,14 @@ closer = onCleanup(@() close_system(model, 0));
 set_param(model, 'SystemTargetFile','grt.tlc', 'TargetLang','C', 'GenCodeOnly','on', ...
     'MatFileLogging','off', ...            % ファイルへの記録は、比べるのに要らない
     'ProdHWDeviceType','Intel->x86-64 (Linux 64)', ...   % 動かすのは開発用のイメージ（Linux）
-    'GenerateReport','off', 'GenerateComments','on');
+    'GenerateReport','off');
+% C の決まりのうち、Simulink Coder の設定で合わせられるもの。かっこ・字下げ・名前の形の設定は、Embedded Coder が要る
+set_param(model, 'GenerateComments','on', ...
+    'CommentStyle','Multi-line', ...       % コメントは /* */ だけにする
+    'SimulinkBlockComments','on', ...      % どのブロックから作られたか
+    'StateflowObjectComments','on', ...    % どの状態・矢印から作られたか
+    'ForceParamTrailComments','on', ...    % 設定値の表に、使うブロックを書く
+    'MaxIdLength',31);                     % C11 が、外から見える名前の区別を保証する長さ
 slbuild(model);
 
 % 生成した .c・.h だけを取り出す
