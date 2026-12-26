@@ -11,7 +11,7 @@ from typing import Any
 import jinja2
 
 from vecugen import names
-from vecugen.model import nodes
+from vecugen.model import HOLD_LIMIT_MS, nodes
 from vecugen.names import Config
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -125,8 +125,8 @@ def _types(config: Config, ports: Items) -> Items:
 
 
 def _swcs(config: Config, ecu_name: str) -> Items:
-    """SWC の値と Runnable。周期の定数がいるかを足す。"""
-    return [{**s, "has_time": names.has_time(s)} for s in config["ecus"][ecu_name]["swcs"]]
+    """SWC の値の定数と Runnable。"""
+    return [{**s, "macros": names.param_macros(s)} for s in config["ecus"][ecu_name]["swcs"]]
 
 
 def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
@@ -140,6 +140,7 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         "ecu_name": ecu_name,
         "config_hash": hashlib.sha256(canonical).hexdigest()[:HASH_LENGTH],
         "tick_ms": config["tick_ms"],
+        "hold_limit_ticks": HOLD_LIMIT_MS // config["tick_ms"],
         "types": _types(config, ports),
         "messages": messages,
         "ports": ports,

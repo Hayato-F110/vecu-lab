@@ -10,7 +10,7 @@
 #ifndef PARSE
 #define PARSE SecPdu_Parse
 #endif
-void PARSE(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
+void PARSE(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 
 /* CAN ID の印（Linux の SocketCAN。ID と同じ 32 ビットの上の3ビット） */
 #define EXTENDED (0x80000000U)
@@ -50,7 +50,7 @@ static SecPdu_ParseResult Parse(uint32_t canId, uint8_t length, uint64_t counter
     }
     (void)memcpy(exact, frame, length);
     (void)memset(&result, 0xAA, sizeof(result)); /* 書き忘れた欄が、0 に見えないように */
-    PARSE(&table, &given, &result);
+    PARSE(table, given, &result);
     free(exact);
     return result;
 }

@@ -1,0 +1,119 @@
+"""C の書き方の決まりのうち、ファイルの全体や、ファイルどうしの関係を見るものの見本。"""
+
+from pathlib import Path
+
+import pytest
+from c_rules_files import (
+    COMMENT,
+    GUARD,
+    IN_HEADER,
+    LONG_FILE,
+    LONG_FUNCTION,
+    RECURSION,
+    STATIC_FUNCTION,
+    STATIC_VARIABLE,
+)
+from test_c_rules_samples import HEADER, assert_found, assert_quiet, body
+
+EMPTY = body("(void)Get();")
+END = "#endif\n"
+
+
+def function(name: str, call: str) -> str:
+    return f"void {name}(void);\nvoid {name}(void)\n{{\n{call}\n}}\n"
+
+
+def header(line: str) -> str:
+    """見本のヘッダーの最後に、1つ足す。"""
+    return HEADER.replace(END, line + END)
+
+
+NO_GUARD = HEADER.replace("#ifndef PART_H\n#define PART_H\n", "").replace(END, "")
+WRONG_GUARD = HEADER.replace("#define PART_H", "#define PART")
+STATIC = "static void P(void);\nstatic void P(void)\n{\n(void)0;\n}\n"
+
+MAIN = "int main(void)\n{\nF(1U, 2U);\nreturn 0;\n}\n"
+
+# 名前 → （決まり、part.c、part.h、other.c）
+BROKEN = {
+    "外から呼ばれない関数": (STATIC_FUNCTION, EMPTY, HEADER, ""),
+    "同じファイルだけで呼ぶ関数": (STATIC_FUNCTION, function("P", "(void)0;") + body("P();"), HEADER, ""),
+    "外から使われない変数": (STATIC_VARIABLE, "uint8_t Count;\n" + body("Count = a;"), HEADER, ""),
+    "独自の型の変数": (STATIC_VARIABLE, "Item Current;\n" + body("Current.x = a;"), HEADER, ""),
+    "ヘッダーに関数の実体": (IN_HEADER, EMPTY, header("static inline void H(void)\n{\n(void)0;\n}\n"), ""),
+    "ヘッダーに変数の実体": (IN_HEADER, EMPTY, header("uint8_t X;\n"), ""),
+    "守りがない": (GUARD, EMPTY, NO_GUARD, ""),
+    "守りの名前が食い違う": (GUARD, EMPTY, WRONG_GUARD, ""),
+    "// のコメント": (COMMENT, "// x\n" + EMPTY, HEADER, ""),
+    "行の途中の //": (COMMENT, body("(void)Get(); // x"), HEADER, ""),
+    "ヘッダーの //": (COMMENT, EMPTY, header("// x\n"), ""),
+    "自分を呼ぶ": (RECURSION, function("P", "P();"), HEADER, ""),
+    "2つで呼び合う": (
+        RECURSION,
+        "void Q(void);\n" + function("P", "Q();") + function("Q", "P();"),
+        HEADER,
+        "",
+    ),
+    "ファイルをまたいで呼び合う": (
+        RECURSION,
+        "void Q(void);\n" + function("P", "Q();"),
+        HEADER,
+        "void P(void);\n" + function("Q", "P();"),
+    ),
+    # body は、中身のほかに3行ある
+    "41行の関数": (LONG_FUNCTION, body("\n".join(["(void)Get();"] * 38)), HEADER, ""),
+    "bool を返す41行の関数": (
+        LONG_FUNCTION,
+        "#include <stdbool.h>\nbool P(void);\nbool P(void)\n{\n"
+        + "(void)Get();\n" * 37
+        + "return true;\n}\n",
+        HEADER,
+        "",
+    ),
+    # check が #include を1行足し、EMPTY は4行
+    "501行のファイル": (LONG_FILE, EMPTY + "/* x */\n" * 496, HEADER, ""),
+}
+GOOD = {
+    "ほかのファイルから呼ばれる関数": (
+        " P：" + STATIC_FUNCTION,
+        function("P", "(void)0;"),
+        HEADER,
+        "void P(void);\n" + body("P();"),
+    ),
+    "static の関数": (STATIC_FUNCTION, STATIC + body("P();"), HEADER, MAIN),
+    "main": (STATIC_FUNCTION, "int main(void)\n{\nreturn 0;\n}\n", HEADER, ""),
+    "ほかのファイルが使う変数": (
+        STATIC_VARIABLE,
+        "uint8_t Count;\n" + EMPTY,
+        header("extern uint8_t Count;\n"),
+        function("Q", "Count = 1U;"),
+    ),
+    "static の変数": (STATIC_VARIABLE, "static uint8_t Count;\n" + body("Count = a;"), HEADER, ""),
+    "関数の中の変数": (STATIC_VARIABLE, body("uint8_t x;\nx = a;\n(void)x;"), HEADER, ""),
+    "ヘッダーに宣言だけ": (IN_HEADER, EMPTY, header("extern uint8_t X;\n"), ""),
+    "守りがある": (GUARD, EMPTY, HEADER, ""),
+    "文字列の中の //": (COMMENT, body('static const char *p;\np = "http://x";\n(void)p;'), HEADER, ""),
+    "コメントの中の //": (COMMENT, "/* http://x */\n" + EMPTY, HEADER, ""),
+    "順に呼ぶだけ": (RECURSION, function("Q", "(void)0;") + function("P", "Q();"), HEADER, ""),
+    "40行の関数": (LONG_FUNCTION, body("\n".join(["(void)Get();"] * 37)), HEADER, ""),
+    # bool はシステムのマクロなので、関数の始まりの場所が、システムのヘッダーになる
+    "bool を返す短い関数": (
+        LONG_FUNCTION,
+        "#include <stdbool.h>\n" + "/* x */\n" * 60 + "bool P(void);\nbool P(void)\n{\nreturn true;\n}\n",
+        HEADER,
+        "",
+    ),
+    "500行のファイル": (LONG_FILE, EMPTY + "/* x */\n" * 495, HEADER, ""),
+}
+
+
+@pytest.mark.only_in_image
+@pytest.mark.parametrize("sample", BROKEN.values(), ids=BROKEN.keys())
+def test_broken_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample: tuple[str, ...]) -> None:
+    assert_found(tmp_path, capsys, *sample)
+
+
+@pytest.mark.only_in_image
+@pytest.mark.parametrize("sample", GOOD.values(), ids=GOOD.keys())
+def test_good_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample: tuple[str, ...]) -> None:
+    assert_quiet(tmp_path, capsys, *sample)

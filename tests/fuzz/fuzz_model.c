@@ -55,7 +55,7 @@ void Fuzz_Seal(uint8_t index, const uint8_t *key, uint64_t counter, const uint8_
     PrepareAead(&aead, index, counter, challenge);
     aead.in.input = payload;
     Fuzz_PutNumber(frame, counter, COUNTER_BYTES);
-    if (Crypto_Encrypt(key, &aead.in, &out) != E_OK)
+    if (Crypto_Encrypt(key, aead.in, out) != E_OK)
     {
         abort(); /* 試験の側の誤り */
     }
@@ -70,7 +70,7 @@ bool Fuzz_Unseal(uint8_t index, const uint8_t *key, const uint8_t *challenge, co
     PrepareAead(&aead, index, Fuzz_GetNumber(frame, COUNTER_BYTES), challenge);
     aead.in.input = &frame[COUNTER_BYTES];
     aead.in.tag = &frame[COUNTER_BYTES + length];
-    return Crypto_Decrypt(key, &aead.in, payload) == E_OK;
+    return Crypto_Decrypt(key, aead.in, payload) == E_OK;
 }
 
 void Fuzz_ExpectEvent(const char *event, const char *source)

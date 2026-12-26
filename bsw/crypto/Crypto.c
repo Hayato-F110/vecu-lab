@@ -1,4 +1,6 @@
 /* 暗号ドライバー：AES-128-GCM と乱数。wolfSSL を呼ぶのはこのファイルだけ（替えるときは、ここだけを直す） */
+#include <string.h>
+
 #include <wolfssl/options.h>
 
 #include <wolfssl/wolfcrypt/aes.h>
@@ -6,17 +8,21 @@
 
 #include "Bsw.h"
 
-/* 鍵を入れて、使える状態にする。true のときだけ、使い終わったら wc_AesFree を呼ぶ */
+static bool Begin(Aes *aes, const uint8_t *key);
+
+/* 鍵を入れて、使える状態にする。true のときだけ、使い終わったら wc_AesFree を呼び、中身を消す */
 static bool Begin(Aes *aes, const uint8_t *key)
 {
-    bool ready = false;
+    bool ready;
 
-    if (wc_AesInit(aes, NULL, INVALID_DEVID) == 0)
+    ready = false;
+    if ((aes != NULL) && (key != NULL) && (wc_AesInit(aes, NULL, INVALID_DEVID) == 0))
     {
         ready = (wc_AesGcmSetKey(aes, key, CSM_KEY_LENGTH) == 0);
         if (!ready)
         {
             wc_AesFree(aes);
+            explicit_bzero(aes, sizeof(*aes)); /* 鍵の一部が入っていることがある */
         }
         else
         {
@@ -30,19 +36,21 @@ static bool Begin(Aes *aes, const uint8_t *key)
     return ready;
 }
 
-Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out)
+Std_ReturnType Crypto_Encrypt(const uint8_t *key, Csm_AeadInput in, Csm_AeadOutput out)
 {
-    Aes aes;
-    Std_ReturnType result = E_NOT_OK;
+    static Aes aes; /* 鍵から作った値が入る。使い終わったら、すぐ消す */
+    Std_ReturnType result;
 
-    if (Begin(&aes, key))
+    result = E_NOT_OK;
+    if ((key != NULL) && Begin(&aes, key))
     {
-        const int error =
-            wc_AesGcmEncrypt(&aes, out->data, in->input, in->inputLength, in->nonce, CSM_NONCE_LENGTH,
-                             out->tag, SECPDU_TAG_LENGTH, in->aad, in->aadLength);
+        int error;
 
+        error = wc_AesGcmEncrypt(&aes, out.data, in.input, in.inputLength, in.nonce, CSM_NONCE_LENGTH,
+                                 out.tag, SECPDU_TAG_LENGTH, in.aad, in.aadLength);
         result = (error == 0) ? E_OK : E_NOT_OK;
         wc_AesFree(&aes);
+        explicit_bzero(&aes, sizeof(aes));
     }
     else
     {
@@ -51,20 +59,22 @@ Std_ReturnType Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const
     return result;
 }
 
-Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output)
+Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *output)
 {
-    Aes aes;
-    Std_ReturnType result = E_NOT_OK;
+    static Aes aes; /* 鍵から作った値が入る。使い終わったら、すぐ消す */
+    Std_ReturnType result;
 
-    if (Begin(&aes, key))
+    result = E_NOT_OK;
+    if ((key != NULL) && (output != NULL) && Begin(&aes, key))
     {
         /* 認証タグが合わなければ、wolfSSL が 0 以外を返す */
-        const int error =
-            wc_AesGcmDecrypt(&aes, output, in->input, in->inputLength, in->nonce, CSM_NONCE_LENGTH, in->tag,
-                             SECPDU_TAG_LENGTH, in->aad, in->aadLength);
+        int error;
 
+        error = wc_AesGcmDecrypt(&aes, output, in.input, in.inputLength, in.nonce, CSM_NONCE_LENGTH, in.tag,
+                                 SECPDU_TAG_LENGTH, in.aad, in.aadLength);
         result = (error == 0) ? E_OK : E_NOT_OK;
         wc_AesFree(&aes);
+        explicit_bzero(&aes, sizeof(aes));
     }
     else
     {
@@ -79,10 +89,11 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8
  * 遅い乱数に替えるときは、この回数に間に合うかを確かめる */
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
 {
-    WC_RNG rng;
-    Std_ReturnType result = E_NOT_OK;
+    static WC_RNG rng;
+    Std_ReturnType result;
 
-    if (wc_InitRng(&rng) == 0)
+    result = E_NOT_OK;
+    if ((output != NULL) && (wc_InitRng(&rng) == 0))
     {
         if (wc_RNG_GenerateBlock(&rng, output, length) == 0)
         {

@@ -7,7 +7,7 @@ void Swc_Reset(void)
 {
     KeyRequest_t request = KEYREQUEST_NONE;
 
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         Real_Rte_OnMessageLost(i);
     }

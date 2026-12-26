@@ -9,17 +9,25 @@
 
 static uint8_t MotionAtArrival[BSW_MAX_MESSAGES]; /* 更新が届いた時点の、車の状態 */
 
+static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey);
+static bool IsPayloadValid(uint8_t targetKeyId, const uint8_t *payload);
+static bool IsVehicleStopped(uint8_t messageIndex);
+static void SendStatus(uint8_t statusIndex, uint64_t counter);
+
 /* 新しい鍵が、替える鍵のほかに、この ECU が持つどれかの鍵と同じ値か。
  * 更新専用の鍵と同じ値にすると、解錠用の鍵の漏れで、鍵を替えられてしまう。
  * 車速の鍵と同じ値にすると、用途を分けた意味がなくなる */
 static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey)
 {
-    bool inUse = false;
+    uint8_t i;
+    bool inUse;
 
-    for (uint8_t i = 0U; (i < Bsw_MessageCount) && (!inUse); i++)
+    inUse = (newKey == NULL); /* 値がなければ、使ってよいと言えない */
+    for (i = 0U; (i < Bsw_Ecu.messageCount) && (!inUse); i++)
     {
-        const uint8_t keyId = Bsw_Messages[i].keyId;
+        uint8_t keyId;
 
+        keyId = Bsw_Messages[i].keyId;
         /* 替える鍵と同じ値は、道具の送り直しなので受け入れる */
         inUse = (keyId != targetKeyId) && Csm_IsKeyEqual(keyId, newKey);
     }
@@ -27,24 +35,28 @@ static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey)
 }
 
 /* 断るときは、何も変えない（SWR-030） */
-static bool IsPayloadValid(const Bsw_MessageConfig *message, const uint8_t *payload)
+static bool IsPayloadValid(uint8_t targetKeyId, const uint8_t *payload)
 {
-    uint8_t rest = 0U;
+    uint32_t i;
+    uint8_t rest;
 
-    for (uint32_t i = 1U; i < KEY_OFFSET; i++)
+    rest = 0U;
+    for (i = 1U; (i < KEY_OFFSET) && (payload != NULL); i++)
     {
         rest |= payload[i];
     }
-    return (payload[0] == message->targetKeyId) && (rest == 0U) &&
-           (!IsKeyInUse(message->targetKeyId, &payload[KEY_OFFSET]));
+    return (payload != NULL) && (payload[0] == targetKeyId) && (rest == 0U) &&
+           (!IsKeyInUse(targetKeyId, &payload[KEY_OFFSET]));
 }
 
 /* 走行中と、車の状態が分からないときは、正しい更新でも鍵を替えない（SWR-036） */
 static bool IsVehicleStopped(uint8_t messageIndex)
 {
-    const char *const name = Bsw_Messages[messageIndex].name;
-    uint8_t motion = MotionAtArrival[messageIndex];
+    const char *name;
+    uint8_t motion;
 
+    name = Bsw_Messages[messageIndex].name;
+    motion = MotionAtArrival[messageIndex];
     /* 保存を待つ間に、停車した・走り出したことがある。届いた時点と今の、両方とも停車中でなければ断る */
     if (motion == BSWM_MOTION_STOPPED)
     {
@@ -72,14 +84,16 @@ static bool IsVehicleStopped(uint8_t messageIndex)
 
 static void SendStatus(uint8_t statusIndex, uint64_t counter)
 {
-    uint8_t status[KEYM_STATUS_LENGTH];
-    uint64_t rest = counter;
+    uint32_t i;
+    static uint8_t status[KEYM_STATUS_LENGTH];
+    uint64_t rest;
 
+    rest = counter;
     /* 大きい桁から並べる。SecPdu_PutBigEndian と同じ書き方だが、寄せない。
      * あちらはフレームの並び、こちらは更新の道具と決めた中身の並びで、片方だけ変えることがある */
-    for (uint32_t i = KEYM_STATUS_LENGTH; i > 0U; i--)
+    for (i = 0U; i < KEYM_STATUS_LENGTH; i++)
     {
-        status[i - 1U] = (uint8_t)(rest & BYTE_MASK);
+        status[KEYM_STATUS_LENGTH - 1U - i] = (uint8_t)(rest & BYTE_MASK);
         rest >>= BITS_PER_BYTE;
     }
     /* 送れなくても、鍵は戻さない。道具が送り直す。失敗は SecPdu が記録する */
@@ -90,15 +104,20 @@ static void SendStatus(uint8_t statusIndex, uint64_t counter)
  * 同じ値だと、用途を分けた意味がなくなり、片方の鍵の漏れで、もう片方の守りも破られる */
 Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second)
 {
-    Std_ReturnType check = E_OK;
+    uint8_t i;
+    uint8_t j;
+    Std_ReturnType check;
 
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    check = ((first == NULL) || (second == NULL)) ? E_NOT_OK : E_OK;
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        for (uint8_t j = i + 1U; (j < Bsw_MessageCount) && (check == E_OK); j++)
+        for (j = i + 1U; (j < Bsw_Ecu.messageCount) && (check == E_OK); j++)
         {
-            const uint8_t a = Bsw_Messages[i].keyId;
-            const uint8_t b = Bsw_Messages[j].keyId;
+            uint8_t a;
+            uint8_t b;
 
+            a = Bsw_Messages[i].keyId;
+            b = Bsw_Messages[j].keyId;
             /* 1つの鍵を、いくつかのメッセージで使うのは、誤りではない */
             if ((a != b) && Csm_AreKeysEqual(a, b))
             {
@@ -122,10 +141,12 @@ void KeyM_OnArrival(uint8_t messageIndex)
 
 Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
 {
-    const Bsw_MessageConfig *const message = &Bsw_Messages[messageIndex];
-    Std_ReturnType result = E_OK;
+    const Bsw_MessageConfig *message;
+    Std_ReturnType result;
 
-    if (!IsPayloadValid(message, payload))
+    message = &Bsw_Messages[messageIndex];
+    result = E_OK;
+    if ((payload == NULL) || (!IsPayloadValid(message->targetKeyId, payload)))
     {
         result = E_NOT_OK;
     }
