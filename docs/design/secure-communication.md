@@ -1,6 +1,6 @@
 # 通信の守りの設計判断
 
-コードは、断りがなければ [SecPdu.c](../../bsw/secpdu/SecPdu.c)（窓口と受ける側）。送る側は [SecPdu_Tx.c](../../bsw/secpdu/SecPdu_Tx.c)、フレームの並びは [SecPdu_Bind.h](../../bsw/secpdu/SecPdu_Bind.h)。目次は [design-decisions.md](../design-decisions.md)。
+コードは、断りがなければ [SecPdu.c](../../bsw/secpdu/SecPdu.c)（窓口と受ける側）。送る側は [SecPdu_Tx.c](../../bsw/secpdu/SecPdu_Tx.c)、保存を待つ分は [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c)、フレームの並びは [SecPdu_Bind.h](../../bsw/secpdu/SecPdu_Bind.h)。目次は [design-decisions.md](../design-decisions.md)。
 
 ## DD-001 認証の値を削らず、1フレームに全部入れる
 
@@ -24,8 +24,8 @@ if (length != (SECPDU_OVERHEAD + Bsw_Messages[i].payloadLength))
 **判断**：CAN ID と data_id（メッセージの番号）を、AAD（暗号にはしないが、変えられたら分かる値）に入れる。
 
 ```c
-PutBigEndian(&aad[0], message->canId, 4U);
-PutBigEndian(&aad[4], message->dataId, 2U);
+SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);
+SecPdu_PutBigEndian(&out->aad[SECPDU_CAN_ID_LENGTH], message->dataId, SECPDU_DATA_ID_LENGTH);
 ```
 
 **採らなかったら**：同じ鍵を使う「窓を開ける」メッセージができたとする。攻撃者がそのフレームを録り、CAN ID だけを解錠のものに書き換えて流しても、中身とタグは正しいので、認証だけでは付け替えに気づけない。
@@ -81,12 +81,14 @@ if (!ready)
 ```c
 if (!stored)
 {
-    /* 覚えられないまま受け入れると、再起動のあとに同じフレームを受け入れてしまう */
-    Discard(messageIndex, "NVM_WRITE_FAILED");
+    Reject(messageIndex);
 }
 else
 {
+    /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
     Counter[messageIndex] = held->counter;
+    inTime = Release(messageIndex);
+}
 ```
 
 **採らなかったら**：
@@ -104,13 +106,13 @@ else
 
 **判断**：キーを操作すると、`ecu_a` はまず開始の合図だけを送る。`ecu_b` は乱数の問い（毎回ちがう 8 バイトの値）を返し、その問いを含めて認証した解錠の要求だけを、200 ms 未満に1回だけ通す。流れの図は [01-architecture.md](../standard/01-architecture.md)。
 
-コードは [Challenge.c](../../bsw/challenge/Challenge.c) と [SecPdu.c](../../bsw/secpdu/SecPdu.c)。問いは解錠のフレームに入れず、認証の計算（AAD）にだけ含めるので、フレームは 32 バイトのまま。
+コードは [Challenge.c](../../bsw/challenge/Challenge.c) と [SecPdu_Bind.c](../../bsw/secpdu/SecPdu_Bind.c)。問いは解錠のフレームに入れず、認証の計算（AAD）にだけ含めるので、フレームは 32 バイトのまま。
 
 ```c
-if (challenge != NULL)
+if (fresh.challenge != NULL)
 {
-    (void)memcpy(&aad[AAD_BASE_LENGTH], challenge, CHALLENGE_LENGTH);
-    aadLength = AAD_MAX_LENGTH;
+    (void)memcpy(&out->aad[SECPDU_AAD_BASE_LENGTH], fresh.challenge, CHALLENGE_LENGTH);
+    out->aadLength = SECPDU_AAD_MAX_LENGTH;
 }
 ```
 
@@ -180,14 +182,11 @@ flowchart LR
 
 **判断**：「保存できてから渡す」（DD-004）は変えずに、待つ場所だけを周期の外に出す。
 
-コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c) と [NvM.c](../../bsw/platform/NvM.c)。
+コードは [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c) と [NvM.c](../../bsw/platform/NvM.c)。
 
 ```c
-const uint8_t first = Order[0];
-const NvM_Status status = NvM_GetStatus(Bsw_Messages[first].dataId);
-const bool sameTick = DataDelivered && (deliveredTick == Os_GetTick());
-
-ready = (status != NVM_BUSY) && ((!sameTick) || (role != BSW_ROLE_KEY_UPDATE));
+sameTick = DataDelivered && (DeliveredTick == Os_GetTick());
+return (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[messageIndex].role != BSW_ROLE_KEY_UPDATE));
 ```
 
 **採らなかったら**：

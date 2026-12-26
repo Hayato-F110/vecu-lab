@@ -28,8 +28,8 @@ typedef struct
     uint32_t aadLength;
 } SecPdu_Binding;
 
-/* out には値の写しだけを入れる（ポインターを持たない）。呼んだあと、message と fresh はなくなってもよい */
-void SecPdu_Bind(const Bsw_MessageConfig *message, const SecPdu_Freshness *fresh, SecPdu_Binding *out);
+/* out には値の写しだけを入れる（ポインターを持たない）。呼んだあと、fresh.challenge の先はなくなってもよい */
+void SecPdu_Bind(uint8_t messageIndex, SecPdu_Freshness fresh, SecPdu_Binding *out);
 /* 値の下の length バイトを、大きい桁から順に書く */
 void SecPdu_PutBigEndian(uint8_t *out, uint64_t value, uint8_t length);
 

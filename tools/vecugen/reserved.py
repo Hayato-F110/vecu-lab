@@ -25,8 +25,8 @@ C_WORDS = frozenset(
 BSW_NAMES = frozenset(
     """
     BSW_H BSW_MAX_MESSAGES BSW_MAX_PAYLOAD BSW_ROLE_CHALLENGE BSW_ROLE_COMMAND BSW_ROLE_KEY_UPDATE
-    BSW_ROLE_PLAIN BSW_ROLE_START Bsw_EcuName Bsw_IoCount Bsw_IoNames Bsw_MessageConfig Bsw_MessageCount
-    Bsw_MessageRole Bsw_Messages Bsw_TickMs
+    BSW_ROLE_PLAIN BSW_ROLE_START Bsw_Ecu Bsw_EcuConfig Bsw_IoNames Bsw_MessageConfig
+    Bsw_MessageRole Bsw_Messages
     BSWM_MOTION_MOVING BSWM_MOTION_STOPPED BSWM_MOTION_UNKNOWN BswM_GetVehicleMotion BswM_Init
     BswM_SetVehicleMotion
     CanIf_Init CanIf_MainFunction CanIf_Transmit
@@ -43,8 +43,8 @@ BSW_NAMES = frozenset(
     KEYM_STATUS_LENGTH KEYM_UPDATE_LENGTH KeyM_Init KeyM_OnArrival KeyM_OnUpdate
     NVM_BUSY NVM_DONE NVM_FAILED NvM_GetStatus NvM_ReadCounter NvM_ReadKey
     NvM_RequestCounter NvM_Start NvM_Status NvM_Stop NvM_WriteCounter NvM_WriteKey
-    OS_MAX_TASKS Os_AdvanceTick Os_GetTick Os_RunTick Os_Start Os_TaskConfig Os_TaskCount Os_Tasks
-    Rte_OnIo Rte_OnMessage Rte_OnMessageLost
+    OS_MAX_TASKS Os_AdvanceTick Os_GetTick Os_RunTick Os_Start Os_TaskConfig Os_Tasks
+    Rte_OnIo Rte_OnMessage Rte_OnMessageLost Rte_Start
     SECPDU_COUNTER_LENGTH SECPDU_MAX_FRAME SECPDU_OVERHEAD SECPDU_TAG_LENGTH SecPdu_DropHeld SecPdu_Init
     SecPdu_MainFunction SecPdu_RxIndication SecPdu_Send SecPdu_Transmit
     BITS_PER_BYTE BYTE_MASK STD_TYPES_H Std_ReturnType

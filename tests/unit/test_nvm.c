@@ -28,7 +28,7 @@
 #define PATH_LENGTH (64)
 #define CALLS_LENGTH (256)
 
-const char *const Bsw_EcuName = "ecu_x";
+const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x"};
 
 #define KEY (1U)
 #define KEY_FILE_LENGTH (32U)

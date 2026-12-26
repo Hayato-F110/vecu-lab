@@ -62,7 +62,7 @@ void Frame_Make(uint8_t *frame, uint32_t id, uint64_t counter, const uint8_t *ke
                               .input = payload,
                               .inputLength = length};
 
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(key, &in, &out));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(key, in, out));
 }
 
 /* ECU が送った、問いを使わないフレームを読む。認証に通らなければ E_NOT_OK */
@@ -77,5 +77,5 @@ Std_ReturnType Frame_Read(const uint8_t *frame, uint32_t id, const uint8_t *key,
                               .inputLength = length,
                               .tag = &frame[FRAME_COUNTER_LENGTH + length]};
 
-    return Crypto_Decrypt(key, &in, payload);
+    return Crypto_Decrypt(key, in, payload);
 }

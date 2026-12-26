@@ -41,7 +41,7 @@ static void EveryTwentieth(void)
 const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
                                   {.entry = EverySecond, .periodTicks = 2U},
                                   {.entry = EveryTwentieth, .periodTicks = 20U}};
-const uint8_t Os_TaskCount = 3U;
+const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Body(void)
 {

@@ -43,7 +43,7 @@ else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
 
 **判断**：保存したカウンターが壊れている（2つの欄の両方）、または置き場所のフォルダがなければ、起動しない。カウンターのファイルだけがないときは、工場出荷の状態とみなして 0 から始める。
 
-コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c) と [NvM.c](../../bsw/platform/NvM.c)。
+コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c)・[NvM.c](../../bsw/platform/NvM.c)・[NvM_File.c](../../bsw/platform/NvM_File.c)。
 
 ```c
 if (read == E_NOT_OK)

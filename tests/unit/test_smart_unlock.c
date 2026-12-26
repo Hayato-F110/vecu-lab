@@ -7,8 +7,11 @@
 #ifndef TEST_STEP_PERIOD_MS
 #define TEST_STEP_PERIOD_MS (10U)
 #endif
-#undef SMARTUNLOCK_STEP_PERIOD_MS
-#define SMARTUNLOCK_STEP_PERIOD_MS TEST_STEP_PERIOD_MS
+/* 10 ms の版は、生成器が計算した回数のまま確かめる */
+#if TEST_STEP_PERIOD_MS != 10U
+#undef SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT
+#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT (10000U / TEST_STEP_PERIOD_MS)
+#endif
 
 /* 中の状態をテストごとに戻すため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */

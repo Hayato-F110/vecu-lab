@@ -147,7 +147,7 @@ static void ReportMotion(uint8_t motion)
 /* 保存の途中で電源が切れた。keep のビットが立っていれば、値は書けていた */
 static void StopWhileSaving(uint8_t keep)
 {
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         const Pending *const pending = Fuzz_FindPending(i);
         const bool written = ((keep >> i) & 1U) != 0U;
@@ -176,6 +176,7 @@ static void Start(void)
 
     /* EcuM_Run と同じ順番 */
     BswM_Init();
+    Rte_Start();
     Swc_Reset();
     Fuzz_Model.motion = BSWM_MOTION_UNKNOWN;
     Fuzz_Model.hasWaited = false;
@@ -199,7 +200,7 @@ static void Start(void)
         Fuzz_Model.exchange[Fuzz_Commands[i]].arrived = false;
     }
     Fuzz_Model.open = true;
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         Fuzz_Model.counter[i] = Fuzz_Model.stored[i];
         Fuzz_Model.reserved[i] = Fuzz_Model.stored[i];
@@ -274,7 +275,7 @@ static void Reset(void)
     const uint8_t slow = Fuzz_TakeByte();
 
     ClearState();
-    for (uint8_t i = 0U; (slow >= 128U) && (i < Bsw_MessageCount); i++)
+    for (uint8_t i = 0U; (slow >= 128U) && (i < Bsw_Ecu.messageCount); i++)
     {
         /* 半分の入力は、始めから保存が遅い。メッセージごとに散らす */
         ChooseSave(i, (uint8_t)(((slow % 128U) * 29U) + (i * 83U)));
@@ -289,7 +290,7 @@ static void Reset(void)
     Fuzz_StartTick = (clock >= 192U) ? (UINT32_MAX - (clock % 32U)) : 0U; /* 時計の値が一周する境目も試す */
     if (edge >= 200U)
     {
-        const uint8_t index = edge % Bsw_MessageCount;
+        const uint8_t index = edge % Bsw_Ecu.messageCount;
 
         Fuzz_Stored[index] = Edges[Fuzz_TakeByte() % (sizeof(Edges) / sizeof(Edges[0]))];
         Fuzz_HasStored[index] = true;
@@ -330,7 +331,7 @@ static void RunOperation(uint8_t op)
     }
     else if (op == OP_SAVE)
     {
-        const uint8_t index = Fuzz_TakeByte() % Bsw_MessageCount;
+        const uint8_t index = Fuzz_TakeByte() % Bsw_Ecu.messageCount;
 
         ChooseSave(index, Fuzz_TakeByte());
         Fuzz_LateFailure = Fuzz_TakeByte();
@@ -385,7 +386,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
     (void)argc;
     (void)argv;
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (Bsw_Messages[i].role == BSW_ROLE_COMMAND)
         {

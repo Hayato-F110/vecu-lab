@@ -85,7 +85,7 @@
 | ☑ | 9 使っていないもの | 直す所はなかった | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☑ | 10 環境や流用で変わる値 | 環境変数の名前2つを、`bsw/platform/NvM_Folder.h` の `NVM_FOLDER`・`NVM_KEY_FOLDER` にまとめた（前は、読む所とエラーの文に別々に書いてあった）。2回目：保存するファイルの名前の部品を、`NvM.c` の `CounterFile`・`KeyFile`・`STORED` にまとめた。io の名前の長さの上限は、スキーマと `EcuM.c` の両方に要るので残し、`tests/gen` の `test_io_name_limit_matches_c_code` で突き合わせた | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、3回目の判定）。残り 0 |
 | ☑ | 11 エラーの扱い | 戻り値を捨てる所に、捨ててよい理由を書いた。失敗を返さない関数（`memcpy` など。CERT C の ERR33-C の例外 EX1）は、数えないことにした | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
-| ☑ | 14 C の決まり4つ | すべての `if` に `else` を付け、何もしない理由を書いた。引数を3つまでにした | 残り 0。`tools/c_rules.py` が確かめる |
+| ☑ | 14 C の決まり4つ | すべての `if` に `else` を付け、何もしない理由を書いた。引数を3つまでにした。C の決まりを33個に増やし（[03-coding.md](standard/03-coding.md)）、違反を全部直した | 残り 0。33個のうち27個は `tools/c_rules.py` が確かめ、`config/c_rules.yaml` の「まだ直していない数」は空。残りの6個は、`tools/judge.py`・ビルド・ASan・cppcheck が見る |
 | ☑ | 15 MISRA C・CERT C | 試験用の命令 `tick` の数の読み取りで、変換の失敗を見つけるようにした（ERR34-C）。時計の一周の扱いを、表に書いた（INT30-C）。2回目：INT30-C の SWC の根拠を、許される設定の全部で成り立つ文に直した | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、3回目の判定）。残り 0。CERT C の結果は、5章の表 |
 | ☑ | 16 数字に名前がある | 1バイトのビット数・CAN ID の長さなどに、名前を付けた | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☑ | 17 層の境界 | 直す所はなかった | 残り 0。SWC の3ファイルが読むのは `Rte.h` だけ |
@@ -268,7 +268,7 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
 - ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
-- ② の 23 も、直す前の数。`SecPdu.c` から4つのファイルを分け、`NvM_Folder.h` を足したので、記録には28ファイルある
+- ② の 23 も、直す前の数。`SecPdu.c` から6つ、`NvM.c` から2つのファイルを分け、`NvM_Folder.h` を足したので、記録には32ファイルある
 - 標準の文書は ④ に数えるが、[03-coding.md](standard/03-coding.md) と [04-config-and-generator.md](standard/04-config-and-generator.md) は、① の説明が今の動きと合うかを ① の観点6でも見る
 - 生成した C（`build/`）は、検査するが、手では直さない。ビルドのたびに作り直されるため。悪い所があれば、生成器を直す
 - 自分で書いたコードと、外の部品の見分け方は、[07 コードの出どころ](standard/07-code-origin.md) に従う
@@ -348,10 +348,14 @@ PR が終わるたびに、見たファイルを全部書く。
 | `bsw/platform/CanIf.c` | 11・14 | — |
 | `bsw/platform/EcuM.c` | 4・10・11・14・15・16 | — |
 | `bsw/platform/NvM.c` | 4・6・7・10・11・14・16 | — |
+| `bsw/platform/NvM_File.c` | — | この PR で、`NvM.c` から分けた。ファイルの読み書きだけ |
+| `bsw/platform/NvM_File.h` | — | この PR で、`NvM.c` から分けた |
 | `bsw/platform/NvM_Folder.h` | — | この PR で作った。環境変数の名前を、`NvM.c` と `EcuM.c` で共用する |
-| `bsw/secpdu/SecPdu.c` | 4・6・11・14・16 | 送る側と、認証の計算へ渡す値を、別のファイルに分けた |
+| `bsw/secpdu/SecPdu.c` | 4・6・11・14・16 | 送る側と、認証の計算へ渡す値と、保存を待つフレームの列を、別のファイルに分けた |
 | `bsw/secpdu/SecPdu_Bind.c` | — | この PR で、`SecPdu.c` から分けた |
 | `bsw/secpdu/SecPdu_Bind.h` | — | この PR で、`SecPdu.c` から分けた |
+| `bsw/secpdu/SecPdu_Held.c` | — | この PR で、`SecPdu.c` から分けた。保存を待つフレームの列 |
+| `bsw/secpdu/SecPdu_Held.h` | — | この PR で、`SecPdu.c` から分けた |
 | `bsw/secpdu/SecPdu_Parse.c` | 14・16 | — |
 | `bsw/secpdu/SecPdu_Parse.h` | 14 | — |
 | `bsw/secpdu/SecPdu_Tx.c` | — | この PR で、`SecPdu.c` から分けた |
@@ -385,6 +389,9 @@ PR が終わるたびに、見たファイルを全部書く。
 | `pyproject.toml` | 1 | — |
 | `tests/ci/test_audit_native.py` | 5 | 残すもの：番号・日付（試すもの・決まり） 5 |
 | `tests/ci/test_audit_workflow.py` | なし | 残すもの：期待の値・入力の列 1 |
+| `tests/ci/test_c_rules_samples.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/ci/test_c_rules_samples_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/ci/test_c_rules_samples_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_check_script.py` | 1・8 | 残すもの：期待の値・入力の列 1 |
 | `tests/ci/test_coverage_gaps.py` | なし | 線を超えた所がない |
 | `tests/ci/test_dockerfile.py` | なし | 線を超えた所がない |
@@ -486,7 +493,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/unit/nvm_inline.c` | 8 | `nvm_inline.h` の名前を変えた。中身は関数の実体なので、`.c` にした |
 | `tests/unit/test_bswm.c` | なし | 残すもの：期待の値・入力の列 2 |
 | `tests/unit/test_challenge.c` | 4・5・16 | 残すもの：似た並び（代役・準備） 4・期待の値・入力の列 19 |
-| `tests/unit/test_held.c` | 5・16 | 残すもの：長さ（一続きの処理・1つの対象） 1・期待の値・入力の列 28 |
+| `tests/unit/test_held.c` | 5・16 | 残すもの：長さ（一続きの処理・1つの対象） 1・期待の値・入力の列 29 |
 | `tests/unit/test_key_receiver.c` | なし | 線を超えた所がない |
 | `tests/unit/test_keym.c` | 5・16 | 残すもの：似た並び（代役・準備） 5・期待の値・入力の列 14 |
 | `tests/unit/test_keym_init.c` | 16 | 残すもの：似た並び（代役・準備） 2・期待の値・入力の列 10 |
@@ -497,12 +504,16 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/unit/test_parse.c` | 6・16 | 残すもの：期待の値・入力の列 7 |
 | `tests/unit/test_rte.c` | 6・16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 39 |
 | `tests/unit/test_rte_a.c` | 1・6 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 9 |
-| `tests/unit/test_secpdu.c` | 6・16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 17 |
+| `tests/unit/test_secpdu.c` | 6・16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 16 |
 | `tests/unit/test_smart_unlock.c` | 16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 22 |
 | `tests/unit/test_speed_sender.c` | 1 | 残すもの：期待の値・入力の列 7 |
 | `tools/audit_ignore.toml` | なし | 残すもの：番号・日付（試すもの・決まり） 2 |
 | `tools/audit_image.sh` | なし | 線を超えた所がない |
 | `tools/audit_native.py` | 2 | — |
+| `tools/c_rules_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tools/c_rules_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tools/c_rules_syntax.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tools/c_tree.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/check.sh` | 6 | — |
 | `tools/coverage.sh` | なし | 線を超えた所がない |
 | `tools/coverage_gaps.py` | 2 | — |

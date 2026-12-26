@@ -44,8 +44,8 @@ enum
 
 #define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, LIMIT)
 
-const char *const Bsw_EcuName = "test";
-const uint32_t Bsw_TickMs = TICK_MS;
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = TICK_MS, .holdLimitTicks = 200U / TICK_MS, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("CMD", CMD_ID, false, BSW_ROLE_COMMAND, B_CMD),
     MESSAGE("START", START_ID, false, BSW_ROLE_START, B_CMD),
@@ -63,7 +63,6 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     MESSAGE("A_START", 0x151U, true, BSW_ROLE_START, A_CMD),
     MESSAGE("A_CHALLENGE", 0x152U, false, BSW_ROLE_CHALLENGE, A_CMD),
 };
-const uint8_t Bsw_MessageCount = MESSAGES;
 
 static const uint8_t One[LENGTH] = {1U};
 static const uint8_t Zero[LENGTH] = {0U};

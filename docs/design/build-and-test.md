@@ -17,9 +17,10 @@ flowchart LR
 **判断**：周期の処理（`Os_RunTick`）は、本当の時刻を知らない。いつ1周期進めるかは、起動の部品 [EcuM.c](../../bsw/platform/EcuM.c) が決める。`--manual` を付けると、試験の側が `tick 1000` のように進める。
 
 ```c
-else if (Manual && (sscanf(line, "tick %lu", &value) == 1))
+else if (Manual && (strncmp(line, TICK_COMMAND, TICK_LENGTH) == 0) &&
+         ParseNumber(&line[TICK_LENGTH], &value))
 {
-    for (unsigned long i = 0U; i < value; i++)
+    for (i = 0U; i < value; i++)
     {
         RunOneTick();
     }
