@@ -44,7 +44,9 @@ def test_c_rules_are_checked_for_written_and_generated_code() -> None:
 
 def test_format_is_checked_for_written_and_generated_code() -> None:
     run = command("clang-format")
-    assert "find bsw ecu_a ecu_b tests -name" in run
+    # 見ないのは、Simulink が生成した C だけ（手で直さないため）
+    assert "find bsw ecu_a ecu_b tests -path tests/model/generated -prune -o -name" in run
+    assert run.count("-prune") == 1
     assert "--style=file:.clang-format" in run
 
 

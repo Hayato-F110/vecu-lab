@@ -29,8 +29,12 @@ def first_difference(given: list[In], want: list[Out], got: list[Out]) -> str | 
 
 
 def run_c(rows: list[In]) -> list[Out]:
+    return run_program(PROGRAM, rows)
+
+
+def run_program(program: Path, rows: list[In]) -> list[Out]:
     text = "\n".join([",".join(In._fields), *(",".join(map(str, r)) for r in rows)]) + "\n"
-    done = subprocess.run([PROGRAM], input=text, capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run([program], input=text, capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0, done.stderr
     return read_outputs(done.stdout)
 
