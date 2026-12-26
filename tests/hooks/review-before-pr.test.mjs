@@ -6,6 +6,7 @@ import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { JIRA_KEY } from "../../.claude/hooks/guard-jira-fields.mjs";
 import {
   hasFixEvidenceTable,
   pastTranscripts,
@@ -591,7 +592,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
     test("記録のファイル2つ：前の会話でレビュー済みなら通り、なければ止まる", () => {
       mkdirSync(`${work}repo/ecu_b`, { recursive: true });
       mkdirSync(`${work}log`, { recursive: true });
-      writeFileSync(`${work}body.md`, "Jira の課題：[DTE-1]\n\n## 何を変えたか\n");
+      writeFileSync(`${work}body.md`, `Jira の課題：[${JIRA_KEY}-1]\n\n## 何を変えたか\n`);
       git("init", "-q", "-b", "main");
       git("commit", "-q", "--allow-empty", "-m", "0");
       git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -670,7 +671,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
     test("B1：レビュー済みでも、説明の1行目に Jira の課題がなければ止まる（終了コード 2）", () => {
       writeFileSync(`${work}log/before.jsonl`, records("2026-11-22T23:00:00Z"));
       assert.equal(run(), 0);
-      writeFileSync(`${work}body-nokey.md`, "## 何を変えたか\n\nJira の課題：[DTE-1]\n");
+      writeFileSync(`${work}body-nokey.md`, `## 何を変えたか\n\nJira の課題：[${JIRA_KEY}-1]\n`);
       const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../.claude/hooks/review-before-pr.mjs", import.meta.url))], {
         input: JSON.stringify({
           tool_name: "Bash",
@@ -681,7 +682,7 @@ describe("review-before-pr：最後のレビューのあとの直しと、直し
         encoding: "utf8",
       });
       assert.equal(r.status, 2);
-      assert.match(r.stderr, /Jira の課題：\[DTE-/);
+      assert.ok(r.stderr.includes(`Jira の課題：[${JIRA_KEY}-`));
     });
     test("読む記録は、ブランチの始まりより後に変わった、今の会話でない jsonl だけ", () => {
       const dir = `${work}pick`;

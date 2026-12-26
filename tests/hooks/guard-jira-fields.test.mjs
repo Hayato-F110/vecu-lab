@@ -127,7 +127,7 @@ describe("guard-jira-fields", () => {
       { id: FIELDS.storyPoints, name: "Sprint", value: 15 },
     ])
       assert.equal(findSprintAssignment({ ...base, fields: [...list, entry] }).length, 1, JSON.stringify(entry));
-    const twice = [...list, { id: "CUSTOMFIELD_10015", value: "" }];
+    const twice = [...list, { id: FIELDS.startDate.toUpperCase(), value: "" }];
     assert.ok(findMissingJiraFields({ ...base, fields: twice }).some((r) => /2回/.test(r)));
     // 同じ欄を id と name の両方で指定した1件は、2回とみなさない
     const both = [{ id: FIELDS.storyPoints, name: "Story point estimate", value: 2 }, list[1], list[2]];
