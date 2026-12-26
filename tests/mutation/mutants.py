@@ -414,7 +414,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-037 CAN の口を開いたあとで比べる": (
         ECUM,
         "    else if (KeyM_Init(&first, &second) != E_OK)\n",
-        "    else if ((CanIf_Init(interfaceName) == E_OK) && (KeyM_Init(&first, &second) != E_OK))\n",
+        '    else if ((CanIf_Init(getenv("VECU_CAN_IF")) == E_OK) && (KeyM_Init(&first, &second) != E_OK))\n',
     ),
     "SWR-037 隣どうしのメッセージの鍵だけを比べる": (
         KEYM,
@@ -511,8 +511,10 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-034 鍵を 16 進で標準出力に出す": (
         NVM,
-        "        record[i] = key[i];\n",
-        '        record[i] = key[i];\n        (void)printf("%02x%s", key[i], (i == 15U) ? "\\n" : "");\n',
+        "Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)\n{\n",
+        "#include <stdio.h>\nStd_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)\n{\n"
+        "    for (uint32_t j = 0U; j < 16U; j++)\n    {\n"
+        '        (void)printf("%02x%s", key[j], (j == 15U) ? "\\n" : "");\n    }\n',
     ),
     # 走行中の解錠を断る
     "SWR-043 車速を見ずに解錠する": (
