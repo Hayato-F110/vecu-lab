@@ -6,6 +6,8 @@
 
 import { readFileSync } from "node:fs";
 
+import { newestFirst, readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 const JAPANESE = /[぀-ヿ㐀-鿿！-｠]/;
 
@@ -31,14 +33,7 @@ export const findEnglishLines = (text) => {
  */
 export const textsOfThisTurn = (jsonl) => {
   const texts = [];
-  for (const line of jsonl.split("\n").reverse()) {
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      // 壊れた行（書きかけの記録など）は飛ばす
-      continue;
-    }
+  for (const entry of newestFirst(jsonl)) {
     if (entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
     // 同じ文章が、記録用の写し（api-request-blob）にも入るので、assistant の本体だけを見る
     if (entry?.type !== "assistant") continue;
@@ -55,14 +50,7 @@ export const textsOfThisTurn = (jsonl) => {
  */
 export const textsBeforeThisTool = (jsonl) => {
   const texts = [];
-  for (const line of jsonl.split("\n").reverse()) {
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      // 壊れた行（書きかけの記録など）は飛ばす
-      continue;
-    }
+  for (const entry of newestFirst(jsonl)) {
     if (entry?.type === "user") break;
     if (entry?.type !== "assistant") continue;
     const content = entry?.message?.content;
@@ -83,14 +71,7 @@ export const STOP_MARK = "止めました：この回の文章に";
  */
 export const linesAlreadyFlagged = (jsonl) => {
   const lines = [];
-  for (const line of jsonl.split("\n").reverse()) {
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      // 壊れた行（書きかけの記録など）は飛ばす
-      continue;
-    }
+  for (const entry of newestFirst(jsonl)) {
     if (entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
     if (entry?.type !== "user") continue;
     const content = entry?.message?.content;
@@ -102,12 +83,6 @@ export const linesAlreadyFlagged = (jsonl) => {
     }
   }
   return lines;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

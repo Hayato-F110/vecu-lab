@@ -3,6 +3,7 @@
 // 理由：シェルとインタプリタの2段で解釈され、バックスラッシュが消えたり、
 //       Python の文字列で "\N" がエラーになったりする。こうした書き換えは Edit の道具で行う。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -185,12 +186,6 @@ export const findDrivePathRisk = (command) => {
     if (arg !== undefined) return arg;
   }
   return null;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

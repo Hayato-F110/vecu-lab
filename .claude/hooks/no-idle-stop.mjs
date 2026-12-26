@@ -14,6 +14,8 @@
 
 import { readFileSync } from "node:fs";
 
+import { readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 
 const ENDED = new Set(["completed", "failed", "killed", "stopped", "cancelled"]);
@@ -35,7 +37,8 @@ const insideParens = (text) => {
 
 // 課題のキーのまとまりと、項目の始まり。「DTE-15：答え待ち、DTE-16 のあと」の DTE-16 のように、
 // 文が続くキーは項目の始まりと数えない
-const KEYS = String.raw`DTE-\d+(?:\s*[・と/]\s*DTE-\d+)*`;
+const { jiraKey } = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8"));
+const KEYS = String.raw`${jiraKey}-\d+(?:\s*[・と/]\s*${jiraKey}-\d+)*`;
 const ITEM_START = new RegExp(String.raw`(?:^|[、,\n])\s*(?:[-*]\s*|\d+[.)]\s*)?(?=${KEYS}\s*(?:[：:、,\n]|$))`);
 const ITEM = new RegExp(String.raw`^${KEYS}\s*[：:]([\s\S]*)$`);
 
@@ -68,12 +71,6 @@ export const idleStopReason = (input) => {
     if (CLOSED.has(reason) || everyIssueHasReason(reason)) return null;
   }
   return "裏で動いている処理がないのに返答を終えようとしている（オーナーが応答するまで作業が止まる）";
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 /**
@@ -117,7 +114,7 @@ const main = async () => {
     `止めました：${reason}（CLAUDE.md「承認を待たずに進める」「応答を遅くしない」）。` +
       "返答を終えずに、次の課題を今すぐ進めてください（オーナーの承認が要る作業は始めない）。" +
       "スプリントの残りの課題を確かめても本当に進められないときだけ、課題ごとの理由を付けて、行の頭に" +
-      "「進められる作業：なし（DTE-xx：理由、DTE-yy：理由）」と書いてください" +
+      `「進められる作業：なし（${jiraKey}-xx：理由、${jiraKey}-yy：理由）」と書いてください` +
       "（作業を終えてよい場面は、かっこの中を「オーナーが止めた」「使用量の上限」「1日の終わり」「確認だけの依頼」「残りの課題なし」「承認が要る問題で止めた」のどれかだけにする）。書くときは、直す行だけを書いてください（返答の全文を出し直さない）。\n",
   );
   process.exit(BLOCK);

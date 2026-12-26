@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 
 import { queuedMessagesOfThisTurn } from "./answer-in-final.mjs";
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -54,12 +55,6 @@ export const isReadOnlyTool = (name) => READ_ONLY.has(String(name ?? "")) || REA
 
 /** この回に届いた、答えを求めるメッセージの一覧 */
 export const findAnswerRequests = (jsonl) => queuedMessagesOfThisTurn(jsonl).filter(asksForAnswer);
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");

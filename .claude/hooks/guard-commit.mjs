@@ -14,6 +14,7 @@
 // 変数・関数・別名・xargs・docker compose exec を通した呼び出し。(( )) や let の中の << のあと。git commit -a・git add -u（追っているファイルだけを足す）。check; [ $? -eq 0 ] && git commit や { 検査; } && git commit のような、
 // 「&&」だけでない形は、正しくても止める（「&&」に書き直せる）。git add $(pwd) など、実行しないと分からない指定は止められない。
 // 初めから全部を防ぐ仕組みではなく、これまでの失敗の形をうっかり繰り返さないためのもの。
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -310,12 +311,6 @@ export const findCommitRisk = (command, tool, { subagent = false } = {}) => {
     reasons.push("cd と git を1つのコマンドに書いている（許可の確認が出る）。先に cd だけを呼び、次の呼び出しで git を流す（git -C は使わない）");
   }
   return reasons.length === 0 ? null : reasons.join("\n- ");
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

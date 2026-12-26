@@ -3,13 +3,14 @@
 // 書き直しが要るものは止める：検査をパイプにつなぐ、sleep をくり返す待ち、終わらない docker compose up、
 // 状態を変える git・gh（コミットなど）と同じコマンドにあるもの。
 // 裏で動かす指定を初めから付けたものは、わざと選んだとみなして見ない。例外は、パイプの確かめと、上限のない待ち
-// （終わらないと、終わりの通知も来ず、止まったことに気づけない。2026-12-24 に約17分止まった）。
+// （終わらないと、終わりの通知も来ず、止まったことに気づけない）。
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
 import { GIT_VALUES, nameOf, skipOptions, splitCommands } from "./guard-commit.mjs";
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -298,12 +299,6 @@ export const findLongForeground = (command, background, tool = "Bash") => {
     if (pattern.test(code)) return label;
   }
   return null;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

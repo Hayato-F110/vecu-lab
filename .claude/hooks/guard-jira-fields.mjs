@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +24,7 @@ const REQUIRED = [
   [F.startDate, `開始日（${F.startDate}。予定の日）`],
 ];
 // 道具の専用の引数（assignee・parent・priority）でも、fields の一覧でも書ける欄。
-// 優先度は DTE の画面に欄がないが、道具からは設定できる（2026-12-22 に実物で確かめた）
+// 優先度は、画面に欄がなくても、道具からは設定できる
 const COMMON = [
   ["assignee", "担当者（assignee）"],
   ["priority", "優先度（priority）"],
@@ -219,12 +221,6 @@ const readable = (input) =>
 /** プロジェクトのキーの前後の空白を外す（空白でこのプロジェクトの確かめをすり抜けないように） */
 const trimmedKey = (input) =>
   input && typeof input === "object" && typeof input.projectKey === "string" ? { ...input, projectKey: input.projectKey.trim() } : input;
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");

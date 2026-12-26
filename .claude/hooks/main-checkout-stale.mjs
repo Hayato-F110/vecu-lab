@@ -13,6 +13,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 const git = (cwd, ...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 5000 });
 
 /** 今の状態：古い版なら { key, warning }、そうでなければ null */
@@ -54,12 +56,6 @@ const lastKey = (file) => {
     // 前に知らせた記録がなければ、初めてとして扱う（知らせる側）
     return "";
   }
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

@@ -15,6 +15,8 @@
 
 import { readFileSync } from "node:fs";
 
+import { newestFirst, readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 export const HEADING = "## 途中のメッセージへの答え";
 const NO_TEXT = "（文字なし。画像など）";
@@ -44,14 +46,7 @@ const withoutIdeContext = (text) => text.replace(IDE_HEAD.test(text) ? IDE_HEAD 
  *  オーナーが新しく送ったメッセージ（Esc で止めた回は stop_hook_summary が残らないため）のどちらか近いほう */
 export const queuedMessagesOfThisTurn = (jsonl, { acrossStops = false } = {}) => {
   const messages = [];
-  for (const line of jsonl.split("\n").reverse()) {
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      // 壊れた行（書きかけの記録など）は飛ばす
-      continue;
-    }
+  for (const entry of newestFirst(jsonl)) {
     if (!acrossStops && entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
     if (isOwnerPrompt(entry)) break;
     if (entry?.attachment?.type !== "queued_command") continue;
@@ -153,14 +148,7 @@ export const findUnansweredMessages = (queued, lastMessage) => {
 /** この回の記録の行（前から順）。区切りは queuedMessagesOfThisTurn と同じ */
 const entriesOfThisTurn = (jsonl, { acrossStops = false } = {}) => {
   const entries = [];
-  for (const line of jsonl.split("\n").reverse()) {
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      // 壊れた行（書きかけの記録など）は飛ばす
-      continue;
-    }
+  for (const entry of newestFirst(jsonl)) {
     if (!acrossStops && entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
     if (isOwnerPrompt(entry)) break;
     entries.unshift(entry);
@@ -237,12 +225,6 @@ export const findMissingAnswerSection = (queued, lastMessage) => {
   if (queued.length === 0) return null;
   if (hasAnswerSection(lastMessage)) return null;
   return `作業の途中にオーナーのメッセージが ${queued.length} 件届いたのに、最後の返答に「${HEADING}」の見出しと答えがない`;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

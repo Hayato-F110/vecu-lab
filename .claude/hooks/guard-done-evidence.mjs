@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { entriesOf, readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = JSON.parse(readFileSync(path.join(here, "project.json"), "utf8"));
@@ -211,12 +213,6 @@ export const doneDecision = (toolInput, entries) => {
   return null;
 };
 
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
-
 // Hook の入口：「完了」への遷移のときだけ、この会話の記録（transcript）から証拠の表のコメントを探す
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
@@ -225,16 +221,7 @@ const main = async () => {
   let entries = [];
   if (typeof input.transcript_path === "string") {
     try {
-      entries = readFileSync(input.transcript_path, "utf8")
-        .split("\n")
-        .flatMap((l) => {
-          try {
-            return [JSON.parse(l)];
-          } catch {
-            // 壊れた行（書きかけの記録など）は飛ばす
-            return [];
-          }
-        });
+      entries = entriesOf(readFileSync(input.transcript_path, "utf8"));
     } catch {
       // 記録が読めなければ、表のコメントがないのと同じに扱う（止める側）
       entries = [];

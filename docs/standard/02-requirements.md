@@ -113,7 +113,7 @@ flowchart TB
 | SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う・保存した欄の片方が壊れる場合を含む）。使う範囲は、起動のときと、残りが半分になったときに、先に両方の欄へ保存しておく。保存した範囲を使い切ったら送らない | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` |
 | SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart・SpeedStart）は、中身が全部 0 でなければ断り、問いを出さない。鍵の更新の中身は SWR-030 | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value`、`test_unknown_line_is_reported_and_ignored`（模擬の入力） |
 | SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` |
-| SWR-017 | 廃止（DTE-14）。SWR-032 に替えた | — | — |
+| SWR-017 | 廃止。SWR-032 に替えた | — | — |
 | SWR-018 | 断った理由を、出来事として記録する | SYS-005 | `test_attacks.py`・`test_challenge.py`（各テストの `events`） |
 | SWR-019 | CAN の口が止まった・消えたら、続く間に1回だけ記録し、戻ったら受信を再開する。起動のときに口を開けなければ、起動しない。止まっている間に送れなかった要求は、記録して捨てる | SYS-001 | `test_reports_and_recovers_when_can_goes_down`、`test_reopens_when_can_interface_is_recreated`、`test_missing_can_interface_stops_start`、`test_request_is_not_sent_later_when_can_is_down` |
 | SWR-020 | `ecu_b` は、認証に通った開始の合図（UnlockStart・SpeedStart）を受けるたびに、予測できない 8 バイトの値（問い）を新しく作って送る。前の問いは無効にする。乱数を作れない・問いを送れないときは記録し、有効な問いがない状態にする。断った開始の合図では、前の問いを変えない。解錠の問いと車速の問いは別で、互いに影響しない | SYS-005 | `SWR020_*`、`test_challenges_differ`、`test_rejected_start_keeps_challenge`、`test_start_*` |

@@ -109,7 +109,7 @@ flowchart LR
 
 ## 信号を1つ足す手順
 
-ECU の間で値を1つ送るときの手順。例は車速（DTE-18）。**BSW は直さない**。直したくなったら、設計を見直す合図。
+ECU の間で値を1つ送るときの手順。例は車速。**BSW は直さない**。直したくなったら、設計を見直す合図。
 
 1. [02-requirements.md](02-requirements.md) に、値の範囲・送る周期・**届かない・古い・範囲外のときの動き**を書く。[06-safety-and-security.md](06-safety-and-security.md) に、偽る・止める・遅らせる脅威を書く
 2. `types` に型を足す。届かないことがある値には、必ず `UNKNOWN` を入れ、最初の値（`initial`）も `UNKNOWN` にする

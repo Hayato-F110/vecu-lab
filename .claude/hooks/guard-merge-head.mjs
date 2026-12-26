@@ -16,6 +16,8 @@ import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 // gh pr merge の指定のうち、値を1つ取るもの（値を PR の指定と取り違えないため）。
 // gh 2.106.1 の `gh pr merge --help` で確かめた（-R・--repo は gh の共通の指定）
@@ -380,12 +382,6 @@ const ghView =
         },
       ),
     );
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   const raw = await readStdin();

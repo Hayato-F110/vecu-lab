@@ -6,6 +6,7 @@
 // 進める課題が本当にないときは「待つ間に進める課題：なし（理由）」と書けば通す。理由のない「なし」は止める。
 // 同じ止め方を続けないよう、止めたあとの再実行（stop_hook_active）では止めない。
 
+import { readStdin } from "./hook-io.mjs";
 import { hasRunningTask } from "./no-idle-stop.mjs";
 
 const BLOCK = 2;
@@ -37,12 +38,6 @@ export const waitStopReason = (input) => {
   const crons = input?.session_crons;
   if (Array.isArray(tasks) && Array.isArray(crons) && crons.length === 0 && !hasRunningTask(tasks)) return null;
   return findWaitWithoutNext(input?.last_assistant_message);
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

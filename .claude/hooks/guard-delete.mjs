@@ -5,6 +5,7 @@
 // 通すもの（CLAUDE.md の例外）：git branch -d、git push origin --delete、cmd /c rmdir（/s なし。ジャンクションを外す）、
 //       git worktree remove（--force なし）。
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
+import { readStdin } from "./hook-io.mjs";
 
 // コマンドの先頭：行頭・; & | ( { ` のあと・シェルに渡す文字列（-c '…'、-Command "…"）の始め・find -exec・xargs のあと
 const AT_COMMAND = String.raw`(?:^|[;&|({\x60\n]\s*|\s(?:-c|-Command)\s+["']\s*|\s-exec\s+|\bxargs(?:\s+-\S+)*\s+)`;
@@ -94,12 +95,6 @@ const ask = (reason) => {
       },
     }),
   );
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

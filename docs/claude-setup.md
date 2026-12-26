@@ -33,7 +33,7 @@ flowchart LR
 
 `guard-long-foreground` が見つけられない、終わらない待ち：スクリプトのファイルの中のくり返し、`sleep` を使わない待ち、終わらないコマンドそのもの、二重引用の中の `$(…)` に書いたくり返し、`echo '…' | bash` やヒアストリング（`<<<`）でシェルに渡す文、`1`・`true` 以外のいつも真の条件の `for`。`while`・`until` は、中で回数を数えていても、`while read` でファイルを最後まで読むだけでも止める（`timeout` で包むか、`for` に書き直す）。表で流す `sh -c '…'` の中の待ちは、長い命令として裏へ回すときだけ見る。
 
-課題キー・Jira の欄の ID は `.claude/hooks/project.json`。`no-idle-stop.mjs` だけは、課題キー（`DTE`）を直に書いている。
+課題キー・Jira の欄の ID は `.claude/hooks/project.json`。Hook が共通で使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）・`pr-command.mjs`・`inert-text.mjs`。
 
 ## 前のプロジェクトから変えたこと
 

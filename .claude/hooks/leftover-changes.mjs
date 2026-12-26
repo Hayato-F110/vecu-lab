@@ -1,6 +1,6 @@
 // SessionStart・PostToolUse（Bash）の Hook：どの作業場所でも、未コミットのファイルの中身が origin/main と同じなら、
 // マージ済みの変更の残りとして、追加の文脈（additionalContext）で Claude に知らせる。止めない・消さない。
-// 理由：元の場所で直した文書を、別の作業場所からコミットしてマージすると、元の場所に同じ変更が残る（2026-12-24 に起きた）。
+// 理由：元の場所で直した文書を、別の作業場所からコミットしてマージすると、元の場所に同じ変更が残る。
 // 中身が違うファイルは、まだ main にない変更なので、分けて出す（消してよいと誤解させないため）。
 // 見ないもの：gh pr merge だけでは手元の origin/main が変わらないので、次に fetch・pull をしたときに知らせる。
 
@@ -9,6 +9,8 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+import { readStdin } from "./hook-io.mjs";
 
 const MAIN = "refs/remotes/origin/main";
 const SHOWN = 10;
@@ -168,12 +170,6 @@ const remember = (file, commit) => {
   } catch {
     // 覚えられなくても、知らせは出す
   }
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

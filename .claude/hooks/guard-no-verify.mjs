@@ -3,6 +3,7 @@
 // 理由：確認の仕組みを飛ばすと、ほかの守りが全部効かなくなる。飛ばすのはオーナーが頼んだときだけで、
 //       そのときはオーナーが自分で実行する。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -52,12 +53,6 @@ export const findSkippedCheck = (command) => {
     }
   }
   return null;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

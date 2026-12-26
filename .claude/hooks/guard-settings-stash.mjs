@@ -7,6 +7,8 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 const NOT_STASH_AWAY = new Set(["list", "show", "apply", "pop", "drop", "clear", "branch", "create", "store"]);
 // git の前に置く指定のうち、次の語を値にとるもの
@@ -89,12 +91,6 @@ export const stashDecision = (command, changes) => {
   }
   if (changes.length === 0) return null;
   return `${head}${why}変更：${changes.slice(0, 5).join(" / ")}。先にコミットするか、作業場所を分けてください。\n`;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

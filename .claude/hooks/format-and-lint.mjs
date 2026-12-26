@@ -8,16 +8,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 // 終了コード2で終わると、標準エラーの文が Claude に渡る（編集はもう済んでいるので、取り消しはできない）
 const FEEDBACK = 2;
 
 const toSlash = (text) => text.replace(/\\/g, "/");
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 /** 指摘がなければ null、あれば出力の文を返す。道具そのものがなければ undefined */
 const run = (cmd, args, cwd) => {

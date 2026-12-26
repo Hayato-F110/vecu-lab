@@ -9,6 +9,8 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 /** 入力から報告の本文を取り出す。保存しないときは null */
 export const reportOf = (input) => {
   // 種類が空のものは、Claude Code が内部で使うエージェント（公式の文書）。保存しない（「OK」だけの報告が残った）
@@ -37,12 +39,6 @@ export const fileNameOf = (input, now) => {
 const reportsDir = () =>
   process.env.AGENT_REPORTS_DIR ??
   path.join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ".claude", "agent-reports");
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   let input;

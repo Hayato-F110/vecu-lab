@@ -15,18 +15,13 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
 import { withoutInertText } from "./inert-text.mjs";
 
 // 終了コード2で終わると、Claude Code はツールの実行を止め、標準エラーの文を Claude に渡す
 const BLOCK = 2;
 
 const toSlash = (text) => text.replace(/\\/g, "/");
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 // 守る対象のパスなら理由を返し、そうでなければ null を返す
 export const findPathReason = (pathLike, cwd, root) => {
@@ -101,7 +96,7 @@ const containsInfra = (absolute, root) => {
   if (rel === "" || rel === ".claude" || /^\.claude\/worktrees(\/[^/]+)?$/.test(rel)) return true;
   // 根より上（作業場所から見た元のリポジトリ、..）
   if (rel.split("/").every((s) => s === "..")) return true;
-  // 隣の作業場所（../DTE-19）など、すぐ下に infra があるフォルダ
+  // 隣の作業場所など、すぐ下に infra があるフォルダ
   return existsSync(path.join(absolute, "infra"));
 };
 

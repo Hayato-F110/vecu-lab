@@ -97,9 +97,9 @@ describe("settings.json のつなぎ方", () => {
   const wired = new Set(
     entries.flatMap((e) => e.hooks).map((h) => h.args?.[0]?.split("/").pop() ?? `args なし：${h.command}`),
   );
-  // Hook として動かすファイルだけ（先頭の判定の行がある。補助の部品は数えない）
+  // Hook として動かすファイルだけ（入力を読む。ほかの .mjs は、Hook が使う部品）
   const files = readdirSync(hooksDir).filter(
-    (name) => name.endsWith(".mjs") && /process\.(argv\[1\]|stdin)/.test(readFileSync(new URL(name, hooksDir), "utf8")),
+    (name) => name.endsWith(".mjs") && readFileSync(new URL(name, hooksDir), "utf8").includes("await readStdin()"),
   );
   test("つないだ Hook と、Hook のファイルが1対1で合う", () => {
     assert.deepEqual([...wired].sort(), files.sort());

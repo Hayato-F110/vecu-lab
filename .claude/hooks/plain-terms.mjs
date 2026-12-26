@@ -1,12 +1,13 @@
 // Stop の Hook：応答を終える前に、この回に書いた文章を調べ、一般的でない用語（plain-terms.json の一覧）を
 // 意味の説明なしで使っていたら止めて、言いかえるか、かっこで意味を添えるよう Claude に伝える（終了コード 2）。
-// 理由：CLAUDE.md「一般的でない用語を使わない」を、止める仕組みがないまま破った（11/13「HUD」、11/14「掃引」）。
+// 理由：CLAUDE.md「一般的でない用語を使わない」は、書いただけでは守れない。初めて読む人に通じない用語が、説明なしで残る。
 // 説明とみなすもの：用語のすぐあとの「（」「(」「とは」。この回の文章のどこか1か所にあればよい（初めて出す所に書く決まり）。
 // 調べないもの：コードブロック・インラインのコード。止めたあとの再実行（stop_hook_active）では止めない。
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readStdin } from "./hook-io.mjs";
 import { textsOfThisTurn } from "./japanese-reply.mjs";
 
 const BLOCK = 2;
@@ -26,12 +27,6 @@ export const findUndefinedTerms = (text, terms) => {
     const defined = ["（", "(", "とは"].some((mark) => t.includes(`${term}${mark}`));
     return !defined;
   });
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {
