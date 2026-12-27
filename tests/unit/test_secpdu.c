@@ -18,8 +18,8 @@
 #define NO_KEY (9U)         /* 設定にない鍵の番号 */
 #define FILL (0xA5)         /* 書き換わっていないことを見る印 */
 
-const char *const Bsw_EcuName = "test";
-const uint32_t Bsw_TickMs = 10U;
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = 2U};
 const Bsw_MessageConfig Bsw_Messages[2] = {
     {.name = "Tx",
      .canId = CAN_ID,
@@ -34,7 +34,6 @@ const Bsw_MessageConfig Bsw_Messages[2] = {
      .payloadLength = PAYLOAD_LENGTH,
      .isTx = false},
 };
-const uint8_t Bsw_MessageCount = 2U;
 
 static uint8_t Sent[SECPDU_MAX_FRAME];
 static uint8_t SentLength;
@@ -304,8 +303,8 @@ static void SWR010_unknown_key_is_never_used(void)
     (void)memset(untouched, FILL, sizeof(untouched));
     (void)memset(output, FILL, sizeof(output));
     (void)memset(tag, FILL, sizeof(tag));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(NO_KEY, &in, &out));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(NO_KEY, &in, output));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(NO_KEY, in, out));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(NO_KEY, in, output));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, output, sizeof(output));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
     TEST_ASSERT_FALSE(Csm_IsKeyEqual(NO_KEY, zero));

@@ -146,7 +146,7 @@ NvM_Status NvM_GetStatus(uint16_t blockId)
 /* 周期の始め：時間がたった保存を終わらせる */
 void Fuzz_AdvanceSaves(void)
 {
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (Fuzz_Saves[i].status == NVM_BUSY)
         {
@@ -320,7 +320,7 @@ static void CompareParsers(const struct canfd_frame *frame)
     uint8_t *const exact =
         malloc((length > 0U) ? length : 1U); /* 長さちょうど。範囲外を読めば ASan が止める */
     SecPdu_ParseEntry entries[BSW_MAX_MESSAGES] = {0};
-    const SecPdu_ParseTable table = {.entries = entries, .length = Bsw_MessageCount};
+    const SecPdu_ParseTable table = {.entries = entries, .length = Bsw_Ecu.messageCount};
     const SecPdu_Frame received = {.data = exact, .canId = frame->can_id, .length = length};
     SecPdu_ParseResult c = {0};
     SecPdu_ParseResult rust = {0};
@@ -329,15 +329,15 @@ static void CompareParsers(const struct canfd_frame *frame)
     {
         abort();
     }
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         entries[i].canId = Bsw_Messages[i].canId;
         entries[i].payloadLength = Bsw_Messages[i].payloadLength;
         entries[i].isTx = Bsw_Messages[i].isTx;
     }
     (void)memcpy(exact, frame->data, length);
-    SecPdu_Parse(&table, &received, &c);
-    Rust_Parse(&table, &received, &rust);
+    SecPdu_Parse(table, received, &c);
+    Rust_Parse(table, received, &rust);
     free(exact);
     if (!RustParse_IsSame(&c, &rust))
     {

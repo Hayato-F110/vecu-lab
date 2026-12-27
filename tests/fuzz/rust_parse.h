@@ -4,7 +4,7 @@
 
 #include "SecPdu_Parse.h"
 
-void Rust_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
+void Rust_Parse(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 /* 結果の欄が全部同じか。SecPdu_ParseResult に欄を足したら、ここにも足す */
 bool RustParse_IsSame(const SecPdu_ParseResult *c, const SecPdu_ParseResult *rust);
 

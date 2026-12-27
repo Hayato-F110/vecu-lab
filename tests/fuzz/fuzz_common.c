@@ -133,7 +133,7 @@ void Fuzz_PrintSummary(void)
                          (unsigned long long)Sights[i].count);
         }
     }
-    (void)printf("SUMMARY %s inputs=%llu frames=%llu digest=%016llx\n", Bsw_EcuName,
+    (void)printf("SUMMARY %s inputs=%llu frames=%llu digest=%016llx\n", Bsw_Ecu.name,
                  (unsigned long long)Fuzz_InputCount, (unsigned long long)Fuzz_FrameCount,
                  (unsigned long long)Fuzz_Digest);
     (void)fflush(stdout); /* 出なければ、fuzz.sh が SUMMARY の行がないことで気づく */
@@ -165,7 +165,7 @@ void Fuzz_Violation(const char *rule, const char *text)
         if ((Fuzz_OnlyRule == NULL) || (strcmp(Fuzz_OnlyRule, rule) == 0))
         {
             /* 書けなくても、下の abort で止まる */
-            (void)fprintf(stderr, "VIOLATION %s %s tick=%u：%s\n", rule, Bsw_EcuName,
+            (void)fprintf(stderr, "VIOLATION %s %s tick=%u：%s\n", rule, Bsw_Ecu.name,
                           Fuzz_Tick - Fuzz_StartTick, text);
             Fuzz_PrintList("expected", &Fuzz_Expected);
             Fuzz_PrintList("actual", &Fuzz_Actual);
@@ -179,7 +179,7 @@ uint8_t Fuzz_IndexOfDataId(uint32_t dataId)
 {
     uint8_t found = BSW_MAX_MESSAGES;
 
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (Bsw_Messages[i].dataId == dataId)
         {
@@ -193,7 +193,7 @@ uint8_t Fuzz_IndexOfCanId(uint32_t canId, bool isTx)
 {
     uint8_t found = BSW_MAX_MESSAGES;
 
-    for (uint8_t i = 0U; i < Bsw_MessageCount; i++)
+    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if ((Bsw_Messages[i].canId == canId) && (Bsw_Messages[i].isTx == isTx))
         {

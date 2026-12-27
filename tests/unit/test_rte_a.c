@@ -40,6 +40,7 @@ void setUp(void)
 {
     Transmits = 0U;
     TransmitResult = E_OK;
+    Rte_Start();
 }
 
 void tearDown(void)

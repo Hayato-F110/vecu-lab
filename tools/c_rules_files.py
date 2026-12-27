@@ -1,0 +1,112 @@
+"""C の書き方の決まりのうち、ファイルの全体や、ファイルどうしの関係を見るもの。tools/c_rules.py が呼ぶ。"""
+
+import re
+from collections import defaultdict
+from collections.abc import Iterator
+from pathlib import Path
+
+from c_tree import Node, Place, children, descendants, place
+
+MAX_FUNCTION_LINES = 40
+MAX_FILE_LINES = 500
+
+STATIC_FUNCTION = "ほかで使わない関数に static がない"
+STATIC_VARIABLE = "ほかで使わない変数に static がない"
+IN_HEADER = "ヘッダーに実体がある"
+GUARD = "ヘッダーに2重の取り込みの守りがない"
+COMMENT = "/* */ でないコメント"
+RECURSION = "自分を呼んでいる"
+LONG_FUNCTION = "関数が長い"
+LONG_FILE = "ファイルが長い"
+
+# コメントと文字列を、先に始まったほうから順に読む。文字列の中の // は、コメントではない
+TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
+HEADER_GUARD = re.compile(r"\s*#ifndef (\w+)\s*\n#define \1\s*\n.*#endif\s*", re.DOTALL)
+
+Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
+
+
+def check_text(file: str) -> Iterator[Found]:
+    """1つのファイルの文字だけで決まるもの。"""
+    text = Path(file).read_text(encoding="utf-8")
+    for token in TOKEN.finditer(text):
+        if token[0].startswith("//"):
+            yield file, text.count("\n", 0, token.start()) + 1, "", COMMENT
+    if len(text.splitlines()) > MAX_FILE_LINES:
+        yield file, 1, "", LONG_FILE
+    code = TOKEN.sub(lambda m: m[0] if m[0].startswith('"') else "", text)
+    if file.endswith(".h") and not HEADER_GUARD.fullmatch(code):
+        yield file, 1, "", GUARD
+
+
+def has_body(node: Node) -> bool:
+    return node["kind"] == "FunctionDecl" and any(x["kind"] == "CompoundStmt" for x in children(node))
+
+
+def check_declaration(node: Node) -> Iterator[tuple[str, Place]]:
+    """いちばん外にある宣言1つで決まるもの。"""
+    at = place(node["loc"])
+    if has_body(node):
+        begin, end = place(node["range"]["begin"]), place(node["range"]["end"])
+        if begin.file != end.file:
+            begin = at  # bool で始まる関数。bool はシステムのマクロなので、始まりがシステムのヘッダーになる
+        lines = end.line - begin.line + 1
+        if lines > MAX_FUNCTION_LINES:
+            yield LONG_FUNCTION, at
+    # 定数は、ヘッダーに置いてよい
+    is_variable = node["kind"] == "VarDecl" and node.get("storageClass") != "extern"
+    is_constant = "const" in str(node.get("type", {}).get("qualType", ""))
+    if at.file.endswith(".h") and (has_body(node) or (is_variable and not is_constant)):
+        yield IN_HEADER, at
+
+
+class Program:
+    """全部の C ファイルの、関数と変数の、作る所と使う所。"""
+
+    def __init__(self) -> None:
+        self.made: dict[tuple[str, str], tuple[Place, str]] = {}  # （ファイル、名前）→ 場所、決まり
+        self.used: dict[str, set[str]] = defaultdict(set)  # 名前 → 使うファイル
+        self.calls: dict[str, set[str]] = defaultdict(set)  # 関数 → 呼ぶ関数
+        self.places: dict[str, Place] = {}
+
+    def add(self, source: str, node: Node) -> None:
+        """いちばん外にある宣言1つを足す。"""
+        is_static = node.get("storageClass") == "static"
+        is_variable = node["kind"] == "VarDecl" and node.get("storageClass") is None
+        if node["kind"] == "FunctionDecl" and is_static:
+            self.places.setdefault(f"{source}:{node['name']}", place(node["loc"]))
+        if is_variable or (has_body(node) and not is_static and node["name"] != "main"):
+            rule = STATIC_VARIABLE if is_variable else STATIC_FUNCTION
+            self.made[source, node["name"]] = (place(node["loc"]), rule)
+        names = [part["referencedDecl"] for part in descendants(node) if part["kind"] == "DeclRefExpr"]
+        for name in names:
+            self.used[name["name"]].add(source)
+        if has_body(node):
+            caller = self.identify(source, node["name"])
+            self.places[caller] = place(node["loc"])
+            self.calls[caller] |= {
+                self.identify(source, name["name"]) for name in names if name["kind"] == "FunctionDecl"
+            }
+
+    def identify(self, source: str, name: str) -> str:
+        """static の名前は、ファイルごとに別のものとして扱う。"""
+        static = f"{source}:{name}"
+        return static if static in self.places else name
+
+    def reaches_itself(self, start: str) -> bool:
+        seen: set[str] = set()
+        waiting = set(self.calls[start])
+        while waiting - seen:
+            name = (waiting - seen).pop()
+            seen.add(name)
+            waiting |= self.calls.get(name, set())
+        return start in seen
+
+    def check(self) -> Iterator[Found]:
+        for (source, name), (at, rule) in self.made.items():
+            if not self.used[name] - {source}:
+                yield at.file, at.line, name, rule
+        for name in list(self.calls):
+            if self.reaches_itself(name):
+                at = self.places[name]
+                yield at.file, at.line, name.rsplit(":", 1)[-1], RECURSION

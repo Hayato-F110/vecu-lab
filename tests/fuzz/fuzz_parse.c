@@ -70,8 +70,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             abort();
         }
         (void)memcpy(frame, &data[2], (given < length) ? given : length);
-        SecPdu_Parse(&table, &received, &c);
-        Rust_Parse(&table, &received, &rust);
+        SecPdu_Parse(table, received, &c);
+        Rust_Parse(table, received, &rust);
         free(frame);
         if (!RustParse_IsSame(&c, &rust))
         {

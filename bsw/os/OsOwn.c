@@ -8,16 +8,17 @@ void Os_RunTask(uint8_t index)
 
 Std_ReturnType Os_Start(void (*body)(void))
 {
-    Std_ReturnType result = E_NOT_OK;
+    Std_ReturnType result;
 
-    if (Os_TaskCount <= OS_MAX_TASKS)
+    result = E_NOT_OK;
+    if ((body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS))
     {
         body();
         result = E_OK;
     }
     else
     {
-        /* 表が大きすぎる。FreeRTOS の版と同じ上限で、始めずに断る */
+        /* 動かすものがないか、表が大きすぎる。FreeRTOS の版と同じ上限で、始めずに断る */
     }
     return result;
 }

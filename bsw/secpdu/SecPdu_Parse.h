@@ -38,6 +38,6 @@ typedef struct
 } SecPdu_ParseResult;
 
 /* 中身（カウンター）を読むのは、長さが正しいときだけ */
-void SecPdu_Parse(const SecPdu_ParseTable *table, const SecPdu_Frame *frame, SecPdu_ParseResult *result);
+void SecPdu_Parse(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 
 #endif

@@ -227,7 +227,7 @@ static void BuildFrame(Incoming *incoming)
 
     if (choice >= 210U)
     {
-        index = choice % Bsw_MessageCount;
+        index = choice % Bsw_Ecu.messageCount;
     }
     else if (choice >= 150U)
     {
@@ -273,7 +273,7 @@ static void BreakFrame(Incoming *incoming)
             frame->can_id |= ((value % 2U) == 0U) ? CAN_RTR_FLAG : CAN_ERR_FLAG;
             break;
         case 3U:
-            frame->can_id = Bsw_Messages[value % Bsw_MessageCount].canId;
+            frame->can_id = Bsw_Messages[value % Bsw_Ecu.messageCount].canId;
             break;
         case 4U:
             incoming->size = ((value % 4U) == 0U) ? (ssize_t)CAN_MTU : (ssize_t)(value % (CANFD_MTU + 1U));
@@ -290,7 +290,7 @@ static void RawFrame(Incoming *incoming)
     const uint8_t id = Fuzz_TakeByte();
 
     incoming->frame.can_id =
-        (id < 192U) ? Bsw_Messages[id % Bsw_MessageCount].canId : (uint32_t)TakeNumber(4U);
+        (id < 192U) ? Bsw_Messages[id % Bsw_Ecu.messageCount].canId : (uint32_t)TakeNumber(4U);
     incoming->frame.len = (shape < 128U) ? (uint8_t)((shape % 2U) == 0U ? 32U : 48U) : Fuzz_TakeByte();
     if (shape >= 240U)
     {

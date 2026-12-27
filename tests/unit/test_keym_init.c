@@ -21,8 +21,8 @@
     {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = true}
 
 static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
-const char *const Bsw_EcuName = "test";
-const uint32_t Bsw_TickMs = 10U;
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, UNLOCK_KEY),
                                                   MESSAGE(0x101U, UNLOCK_KEY),
                                                   {.name = "UPDATE",
@@ -32,7 +32,6 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, UNLOCK_KEY),
                                                    .role = BSW_ROLE_KEY_UPDATE,
                                                    .targetKeyId = UNLOCK_KEY},
                                                   MESSAGE(0x103U, SPEED_KEY)};
-const uint8_t Bsw_MessageCount = MESSAGES;
 
 static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
 static uint8_t First;

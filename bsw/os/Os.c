@@ -4,7 +4,7 @@
  *   自作の版 bsw/os/OsOwn.c、FreeRTOS の版 bsw/os_freertos/OsFreeRtos.c */
 #include "Os_Port.h"
 
-static uint32_t Tick = 0U;
+static uint32_t Tick;
 
 uint32_t Os_GetTick(void)
 {
@@ -15,22 +15,32 @@ void Os_AdvanceTick(void)
 {
     /* 一周して 0 に戻る（10 ms の周期で約497日）。経過を見る側は、差で見て、一周より長く残る値を片付ける
      * （例外は、保存を待つフレーム。docs/standard/06-safety-and-security.md の「残るリスク」）。
-     * Os_RunTick の周期の判定は、一周する所で1回だけ、間隔が短くなることがある（1周期より短くなるだけ）。
-     * 早く動くだけで、止まらず、続きもしないので、周期を数える変数を増やさずに受け入れる */
-    Tick++;
+     * Runnable の間隔は、別に数えるので変わらない */
+    if (Tick < UINT32_MAX)
+    {
+        Tick++;
+    }
+    else
+    {
+        Tick = 0U;
+    }
 }
 
 void Os_RunTick(void)
 {
-    for (uint8_t i = 0U; i < Os_TaskCount; i++)
+    static uint32_t elapsed[OS_MAX_TASKS]; /* 前に動かしてからの周期の数 */
+    uint8_t i;
+
+    for (i = 0U; i < Bsw_Ecu.taskCount; i++)
     {
-        if ((Tick % Os_Tasks[i].periodTicks) == 0U)
+        if ((elapsed[i] + 1U) < Os_Tasks[i].periodTicks)
         {
-            Os_RunTask(i);
+            elapsed[i] = elapsed[i] + 1U; /* この Runnable の周期ではない */
         }
         else
         {
-            /* この Runnable の周期ではない */
+            elapsed[i] = 0U;
+            Os_RunTask(i);
         }
     }
 }

@@ -41,6 +41,7 @@ void BswM_SetVehicleMotion(uint8_t motion)
 
 void setUp(void)
 {
+    Rte_Start();
 }
 
 void tearDown(void)
@@ -76,13 +77,44 @@ static uint8_t ReadSpeed(void)
     return speed;
 }
 
-/* RTE の中の値は戻せないので、いちばん先に流す */
 static void SWR042_never_received(void)
 {
     Tick = 1U; /* 起動の直後。「0 のときに受け取った」とみなさない */
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
     Tick = 1000U;
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+}
+
+/* 起動のたびに、前の値を残さない。まだ届いていない値は「分からない」 */
+static void SWR042_start_forgets_old_values(void)
+{
+    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    KeyRequest_t request = KEYREQUEST_NONE;
+    DoorState_t door = DOORSTATE_CLOSED;
+
+    Tick = 1U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(1U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
+    Rte_Start();
+    TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, door);
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&request));
+}
+
+/* 渡す先・読む先がなければ断る。届いている出来事は消さない */
+static void SWR015_null_is_refused(void)
+{
+    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    KeyRequest_t request = KEYREQUEST_NONE;
+
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(UNLOCK_CMD, NULL));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Read_SmartUnlock_VehicleSpeed(NULL));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Receive_SmartUnlock_UnlockRequest(NULL));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&request));
+    TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, request);
 }
 
 /* 500 ms は、10 ms の周期で 50 回。値を設定から読まずに書く */
@@ -276,6 +308,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(SWR042_never_received);
+    RUN_TEST(SWR042_start_forgets_old_values);
     RUN_TEST(SWR042_expires_exactly_at_max_age);
     RUN_TEST(SWR042_tick_wraparound);
     RUN_TEST(SWR042_expired_value_never_revives);
@@ -283,6 +316,7 @@ int main(void)
     RUN_TEST(SWR042_other_state_does_not_expire);
     RUN_TEST(SWR042_lost_message_becomes_unknown);
     RUN_TEST(SWR002_request_is_not_erased_by_following_none);
+    RUN_TEST(SWR015_null_is_refused);
     RUN_TEST(SWR015_undefined_output_is_not_written);
     RUN_TEST(SWR015_output_goes_to_its_own_place);
     RUN_TEST(SWR015_output_failure_is_returned);
