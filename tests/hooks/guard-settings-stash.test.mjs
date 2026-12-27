@@ -8,7 +8,9 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { findStash, isStashAway, stashDecision } from "../../.claude/hooks/guard-settings-stash.mjs";
+import { findStash, stashDecision } from "../../.claude/hooks/guard-settings-stash.mjs";
+
+const isStashAway = (command) => findStash(command) !== null;
 
 describe("guard-settings-stash", () => {
   const changed = [" M .claude/settings.json"];

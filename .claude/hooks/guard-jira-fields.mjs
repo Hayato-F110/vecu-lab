@@ -1,12 +1,14 @@
 // PreToolUse の Hook：Jira（このプロジェクトのキー。project.json）の課題を作るとき、担当者・親・優先度・ポイント・期限・開始日が入っていなければ、作る前に止める
 // 理由：文章の決まりだけでは入れ忘れるので、仕組みで止める。
-// あわせて、作るときにスプリントを指定したら止める（途中で見つけた課題はバックログへ）。
+// あわせて、スプリントに入れる操作（作るとき・編集・遷移・executeWrite）も止める（途中で見つけた課題はバックログへ）。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
-// このプロジェクトへの引き継ぎ：課題キーと欄の ID は .claude/hooks/project.json から読む（1 か所で変えられるように）。
+// 課題キーと欄の ID は .claude/hooks/project.json から読む（1 か所で変えられるように）。
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -15,14 +17,14 @@ const PROJECT = JSON.parse(readFileSync(path.join(here, "project.json"), "utf8")
 export const JIRA_KEY = String(PROJECT.jiraKey).toUpperCase();
 const F = PROJECT.jiraFields;
 
-// 欄の ID は Jira のサイトの設定（project.json とメモリー jira-new-issue-fields と同じ）
+// 欄の ID は Jira のサイトの設定（project.json から読む）
 const REQUIRED = [
   [F.storyPoints, `ポイント（${F.storyPoints}）`],
   ["duedate", "期限（duedate）"],
   [F.startDate, `開始日（${F.startDate}。予定の日）`],
 ];
 // 道具の専用の引数（assignee・parent・priority）でも、fields の一覧でも書ける欄。
-// 優先度は DTE の画面に欄がないが、道具からは設定できる（2026-12-22 に実物で確かめた）
+// 優先度は、画面に欄がなくても、道具からは設定できる
 const COMMON = [
   ["assignee", "担当者（assignee）"],
   ["priority", "優先度（priority）"],
@@ -83,7 +85,7 @@ const createEntries = (toolInput) => {
  * 作るときの欄を「欄の ID → 値」の形にする。createJiraIssue の今の書き方は fields の一覧
  * （{id か key か name, value}）、前の書き方は additional_fields（名前か ID → 値）。両方を合わせる
  */
-export const createFields = (toolInput) => Object.fromEntries(createEntries(toolInput));
+const createFields = (toolInput) => Object.fromEntries(createEntries(toolInput));
 
 /** 2回以上書いた欄の ID（後の値だけで判断すると、前の値を見落とすため） */
 const duplicateKeys = (entries) => {
@@ -148,7 +150,7 @@ const hasSprintDeep = (value) => {
       hasSprintDeep(v),
   );
 };
-// 調べないのは、よそのプロジェクトのキーとはっきり分かるものだけ（番号の ID は NORI の課題かもしれないので調べる）
+// 調べないのは、よそのプロジェクトのキーとはっきり分かるものだけ（番号の ID は このプロジェクトの課題かもしれないので調べる）
 const isOtherProjectKey = (key) => {
   const k = String(key ?? "");
   return /^[A-Z][A-Z0-9_]*-\d+$/i.test(k) && !k.toUpperCase().startsWith(`${JIRA_KEY}-`);
@@ -219,12 +221,6 @@ const readable = (input) =>
 /** プロジェクトのキーの前後の空白を外す（空白でこのプロジェクトの確かめをすり抜けないように） */
 const trimmedKey = (input) =>
   input && typeof input === "object" && typeof input.projectKey === "string" ? { ...input, projectKey: input.projectKey.trim() } : input;
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");

@@ -11,6 +11,8 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 const BLOCK = 2;
 
 /** パスの形をそろえる：\ を / に、行番号（:12・:12-20・#L3）・先頭の ./・終わりの / を除く */
@@ -79,12 +81,6 @@ export const findBrokenLinks = (text, exists) => {
     if (broken && !found.has(p)) found.set(p, url.replace(/#.*$/, ""));
   }
   return [...found.values()];
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 // Hook の入口（返答の終わり）：最後の返答の中の、リンクでないパスと、開けないリンクを探す

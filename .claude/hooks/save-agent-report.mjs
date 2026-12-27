@@ -9,9 +9,11 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { readStdin } from "./hook-io.mjs";
+
 /** 入力から報告の本文を取り出す。保存しないときは null */
-export const reportOf = (input) => {
-  // 種類が空のものは、Claude Code が内部で使うエージェント（公式の文書）。保存しない（「OK」だけの報告が残った）
+const reportOf = (input) => {
+  // 種類が空のものは、Claude Code が内部で使うエージェント（公式の文書）。中身のない報告なので、保存しない
   if (typeof input?.agent_type !== "string" || input.agent_type.trim() === "") return null;
   let text = null;
   if (input?.hook_event_name === "PostToolUse" && input?.tool_name === "SubagentHandback") {
@@ -29,7 +31,7 @@ const safe = (s, fallback) =>
 const pad = (n) => String(n).padStart(2, "0");
 
 /** ファイルの名前：日時（その端末の時刻）・種類・サブエージェントの id */
-export const fileNameOf = (input, now) => {
+const fileNameOf = (input, now) => {
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
   return `${stamp}-${safe(input?.agent_type, "agent")}-${safe(input?.agent_id, "unknown")}.md`;
 };
@@ -37,12 +39,6 @@ export const fileNameOf = (input, now) => {
 const reportsDir = () =>
   process.env.AGENT_REPORTS_DIR ??
   path.join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ".claude", "agent-reports");
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   let input;

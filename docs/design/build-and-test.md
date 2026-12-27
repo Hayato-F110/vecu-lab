@@ -32,14 +32,14 @@ else if (Manual && (strncmp(line, TICK_COMMAND, TICK_LENGTH) == 0) &&
 
 本当の時計を使うテストには `realtime` の印を付け、[check.sh](../../tools/check.sh) が、ほかの検査の終わったあとに単独で流す。印を忘れると、ECU を本当の時計で動かした所で必ず落ちる。
 
-**ディスクの遅さで落ちないようにする**：（DTE-46 のときの作り。DTE-47 で、保存を待つ間も周期が進むように直した。[DD-013](secure-communication.md#dd-013-カウンターは裏で保存し周期を止めない)）ECU はカウンターを保存し終えてから進む。保存が遅いと、問いの期限（200 ms）を過ぎ、安全側にあきらめて解錠しない。解錠しても、遅れた周期をあとから続けて動かすので、出力の時刻から測ると10秒より短く見える。そこで、次の2つを決めた（DTE-46）。
+**ディスクの遅さで落ちないようにする**：ECU は、カウンターを保存できてから、フレームを渡す。保存を待つ間も周期は進むが（[DD-013](secure-communication.md#dd-013-カウンターは裏で保存し周期を止めない)）、保存が遅いと、問いの期限（200 ms）を過ぎ、安全側にあきらめて解錠しない。コードが正しくても、PC のディスクが混んでいるだけでテストが落ちる。そこで、次の2つを決めた。
 
 - `realtime` の印のあるテストだけ、カウンターの保存先をメモリーの上（`/dev/shm`）に置く。ほかのテストは、ディスクの上で確かめる
 - 「周期の数が10秒ぶんか」と「周期が本当の時計どおりに進むか」を分けて見る。周期の数は、1周期の違いでも落ちる
 
 **代わりに見なくなったこと**：ディスクが遅いときの、本当の時計での動き。[残るリスク](../standard/06-safety-and-security.md#残るリスク)に、測った結果と一緒に書いた。
 
-直す前（保存先がディスクの上）に、どれだけ落ちたか：
+保存先をディスクの上に置き、保存を周期の中で待っていたときに、どれだけ落ちたか：
 
 | 条件（2026-12-24、手元の PC の Docker） | 保存1回の時間（200回の中央値／最大） | 単独で流して落ちた回数 |
 | --- | --- | --- |
@@ -76,8 +76,8 @@ build/
 照らし合わせのコードは [fuzz_check.c](../../tests/fuzz/fuzz_check.c)（模型は [fuzz_model.c](../../tests/fuzz/fuzz_model.c)）。
 
 ```c
-if ((Fuzz_Actual.items[i].kind == ITEM_RTE) && !Fuzz_IsIssued((uint8_t)Fuzz_Actual.items[i].id) &&
-    (Fuzz_FindPending((uint8_t)Fuzz_Actual.items[i].id) == NULL))
+if ((item->kind == ITEM_RTE) && !Fuzz_IsIssued((uint8_t)item->id) &&
+    (Fuzz_FindPending((uint8_t)item->id) == NULL))
 {
     Fuzz_Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
 }

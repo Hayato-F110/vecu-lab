@@ -1,6 +1,6 @@
 # リファクタリングのチェックリストと記録（DTE-31）
 
-最終更新：2026-12-26
+最終更新：2026-12-27
 
 ## 1. この文書は何か
 
@@ -23,7 +23,7 @@
 
 | 言葉 | 意味 |
 | --- | --- |
-| SWC | アプリの部品。解錠の判断などを書く |
+| SWC | 機能の部品。解錠の判断などを書く |
 | BSW | 通信・暗号・保存など、SWC を支える共通の部品 |
 | RTE | SWC と BSW をつなぐ層。ヘッダーは `Rte.h` |
 | 生成器 | 設定（`config/system.yaml`）を読み、RTE などの C のコードを作る道具（`tools/vecugen/`） |
@@ -39,7 +39,7 @@
 
 ## 2. チェックリスト（58個）
 
-**済 43／58**
+**済 45／58**
 
 - **☑ を付ける条件**：[3. 観点と達成の線](#3-観点と達成の線) の線を満たしたとき。理由があって残すものは、その行の「結果」に、残すものと理由を書く。残りが 0 でも、その PR の直しが終わるまでは ☐ のまま
 - **数える**：`uv run python tools/judge.py` で、58個の残りの数が出る。`uv run python tools/judge.py ② 4` のように PR と観点を渡すと、残っている所がファイルと行で出る（7 と 14 は、ファイルまで）
@@ -112,21 +112,21 @@
 
 | 済 | 観点 | 直したもの | 結果 |
 | --- | --- | --- | --- |
-| ☐ | 1 先頭の説明 | まだ | 残り 0。この PR で直したあとに、もう一度数える |
-| ☐ | 2 流用の妨げ | まだ | 残り 127 |
-| ☐ | 3 理解を助けるコメント | まだ | 残り 1 |
-| ☐ | 4 長さ | まだ | 残り 2 |
-| ☐ | 5 重なり | まだ | 残り 22 |
-| ☐ | 6 古い記述 | まだ | 数えられる分の残り 1。ほかは、まだ読んでいない |
-| ☐ | 7 複雑さ | まだ | まだ読んでいない |
-| ☐ | 8 名前 | まだ | まだ読んでいない |
-| ☐ | 9 使っていないもの | まだ | まだ読んでいない |
-| ☐ | 10 環境や流用で変わる値 | まだ | まだ読んでいない |
-| ☐ | 11 エラーの扱い | まだ | 残り 0。この PR で直したあとに、もう一度数える |
-| ☐ | 12 文書の分け方 | まだ | まだ読んでいない |
-| ☐ | 13 流用の条件 | まだ | まだ読んでいない |
-| ☐ | 16 数字に名前がある | まだ | 残り 0。この PR で直したあとに、もう一度数える |
-| ☐ | 18 リンク・図と文の食い違い | まだ | まだ読んでいない |
+| ☑ | 1 先頭の説明 | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
+| ☐ | 2 流用の妨げ | Hook・スキル・文書から、課題の番号・コミットの番号・経緯・前のプロジェクトの名前を消した。README の経緯を、進み具合の表に寄せた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。残すのは、測った日、期限の日付、書き方の見本（「DTE-12」など）、記録の文書の番号 |
+| ☑ | 3 理解を助けるコメント | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
+| ☐ | 4 長さ | まだ | 残るのは `review-before-pr.mjs`（1つの判定の処理）と、この記録 |
+| ☐ | 5 重なり | `answer-in-final.mjs` の2重の数え方と、`no-idle-stop.mjs`・`answer-first.mjs` の同じ文を、1つにした | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。コマンドの区切り方の重なりは、DTE-53 で `shell-commands.mjs` の1つにした |
+| ☐ | 6 古い記述 | Hook の先頭の説明（見る道具・止める条件）、文書の抜粋と数、要求の番号の範囲、図2枚の文、表の抜けた行を、今のコードに合わせた。測った数には、測った版を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 7 複雑さ | 追いにくい関数13個を、DTE-53 で役割ごとに分けた（下の「長い関数の分け方」） | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 8 名前 | SWC の呼び方を「機能の部品」にそろえた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。Hook の `splitCommands`・`stripQuoted` は、DTE-53 でなくなったか、する事に合う名前にした |
+| ☐ | 9 使っていないもの | Hook の、テストだけが使う関数4つと、外で使わない公開の印15個を消した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 10 環境や流用で変わる値 | 課題キー・欄の番号・見出しの文字を1か所から読むようにした。外の部品の版は、`tests/docs/test_code_origin.py` が Dockerfile と突き合わせる | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 11 エラーの扱い | 失敗を無視する所2つに、理由を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。`guard-no-verify` と時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| ☐ | 12 文書の分け方 | スキルと 05 の重なりを、CLAUDE.md を指す形にした。README と SECURITY に、正とする文書を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。CLAUDE.md の中の重なりは、オーナーの承認を待つ |
+| ☐ | 13 流用の条件 | 外の部品の一覧に、hatchling・Node.js・Simulink が生成した C を足し、Python の部品の例外を2つ足した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 16 数字に名前がある | Hook の時間の上限・欄の位置・出す行の数に、名前を付けた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 18 リンク・図と文の食い違い | 図2枚の古い文（SWC の数、鍵を持つ相手）と、日程の図を直した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 
 ### 表にない組み合わせ
 
@@ -174,6 +174,24 @@
 
 - 行数は、空の行を除く。複雑さ（McCabe）は「分かれ道の数＋1」のこと。C では、`if`・`for`・`while`・`case`・`&&`・`||`・`?` の数に1を足す。中身が同じ `case` の並びは、1つと数える
 - 数える観点でも、機械では分からないことがある。コメントが分かりやすいか、書き方だけが違う似た処理、テンプレート（`.j2`）の関数の長さと数字、JavaScript・シェルの名前のない数字、画像の中身は、数に入らない。だから「読む」を合わせる
+
+### 長い関数の分け方
+
+1回目の判定で挙がった13個。動きが変わらないことは、Hook のテストと、これまでに流したコマンドを直す前と後の Hook に渡して判断を比べることで確かめた（DTE-53）。
+
+| ファイル | 元の関数 | 分けたあと |
+| --- | --- | --- |
+| `guard-commit.mjs` | `splitCommands` | なくした。`shell-commands.mjs` の `readCommands` を使う |
+| `guard-inline-backslash.mjs` | `splitCommands` | 同上 |
+| `guard-merge-head.mjs` | `segments`・`scan`・`mergeIn` | 同上。`gh pr merge` の読み方だけを残した |
+| `guard-commit.mjs` | `isCheck` | 前に付く道具を外す `withoutRunner` と、道具ごとの表 `CHECKS` |
+| `guard-done-evidence.mjs` | `evidenceTableOf` | 表に分ける `tablesOf`、列を選ぶ `evidenceColsOf`、行を見る `isUnmet` |
+| `leftover-changes.mjs` | `sortChanges` | 中身を読む `hashesOf`、比べる `isSameAsMain`、名前を並べる `labelsOf` |
+| `review-before-pr.mjs` | `reviewDecision` | 前の会話のレビューを集める `pastReviewsAt` と、文 `blockReason` を外へ出した |
+| `review-before-pr.mjs` | `main` | 分けない。入力を読み、git に聞き、判断の関数に渡すだけで、上から順に読める。分けると、受け渡す値が増える |
+| `inert-text.mjs` | `readShell` | `ShellReader` の小さな関数（区切り・つなぎ先・1語・heredoc） |
+| `protect-secrets.mjs` | `copySources` | 引数の役割を決める `flagRole` と、写す元を集める `readCopyArgs` |
+| `protect-secrets.mjs` | `listedRiskySource` | 一覧にする場所を取り出す `listedPaths` |
 
 ### 出典
 
@@ -290,7 +308,7 @@
 | --- | --- | --- | --- | --- | --- |
 | ARR30-C | 該当なし | 守る：番号は `Bsw_Ecu.messageCount` より小さく、起動のときに表の大きさ（8）と比べる。待ちの列に、同じメッセージは1つだけ入る | 守る：同左。鍵の置き場は、メッセージの数より多く使わない | 守る：タスクの数を、始める前に上限（8）と比べる | 守る：行は、終わりの文字の分を残して止める。保存の頼みごとは8個まで、保存の欄の位置は0か1だけ |
 | ARR38-C | 該当なし | 守る：写す長さは、写す先の大きさか、設定で40バイトまでに限った長さ | 守る：同左 | 該当なし | 守る：`CanIf` は、写す前に長さを比べる。鍵は決まった長さだけを写し、ファイルの読み書きの長さは、入れ物の大きさにする |
-| INT30-C | 守る：設定した時間の分（`uint32_t` に収まる）に届いたら、数えるのをやめる | 守る：カウンターは、上限の 1024 個手前で送るのをやめる。時刻の引き算の折り返しは、わざと使う（例外 EX1。保存が一周の時間より長く止まる場合は、06 の「残るリスク」） | 守る：時刻の引き算は同左。期限の切れた問いは、時計が一周して時間内に見える前に、毎周期の処理で片付ける（DTE-51） | 守る：時計は、わざと一周させる（例外 EX1）。一周する所で1回だけ、Runnable の間隔が短くなることを受け入れる（理由は `Os_AdvanceTick` のコメント） | 守る：足す前に、上限と比べる |
+| INT30-C | 守る：設定した時間の分（`uint32_t` に収まる）に届いたら、数えるのをやめる | 守る：カウンターは、上限の 1024 個手前で送るのをやめる。時刻の引き算の折り返しは、わざと使う（例外 EX1。保存が一周の時間より長く止まる場合は、06 の「残るリスク」） | 守る：時刻の引き算は同左。期限の切れた問いは、時計が一周して時間内に見える前に、毎周期の処理で片付ける | 守る：時計は、わざと一周させる（例外 EX1）。Runnable の間隔は、時計とは別に数えるので変わらない | 守る：足す前に、上限と比べる |
 | INT31-C | 守る：1バイトの型どうし | 守る：フレームの長さは 64 まで。1バイトずつ取り出すときは、下の8ビットだけを残す | 守る：同左 | 守る：Runnable の番号は、1バイトの型のまま渡す | 守る：io の値は、255 より小さいことを確かめてから1バイトにする。待つ時間は、周期の長さまで。ファイルの位置と長さの変換は、小さい決まった値だけ |
 | INT32-C | 該当なし | 該当なし | 該当なし | 該当なし | 守る：時刻の差は 64 ビットで計算する。周期は、設定で決まる小さい値。ファイルの中の位置は、最大 4096 |
 | INT34-C | 該当なし | 守る：64 ビットの値を、いつも 8 だけずらす | 守る：同左 | 該当なし | 守る：64 ビットの値をずらす量は、8か、8×欄の中の位置（最大 56） |
@@ -299,7 +317,7 @@
 | POS54-C | 該当なし | 該当なし | 該当なし | 守る：`sigaction` の結果を見る | 守る：開く・読む・書く・`fsync`・スレッドの開始は、結果を見る。閉じるときなど見ない所は、理由をコードに書いた |
 | EXP33-C | 守る：読む前に、値を入れる | 守る：0 で埋めてから使うか、値を入れた長さまでだけを読む | 守る：問いと鍵は、値を入れられたときだけ使う | 守る：`sigaction` で読めたときだけ、その設定を使う | 守る：`sscanf` で読めた数を確かめてから、読めた分だけを使う。鍵の記録は `static` なので、読めなくても値がある |
 | EXP34-C | 守る：変数の場所だけを渡す | 守る：問いは、NULL でないときだけ写す | 守る：鍵が見つからない（NULL）ときは、使わずに失敗を返す | 守る：タスクを作れた（NULL でない）ときだけ始める | 守る：環境変数と頼みごとの NULL を確かめる |
-| MSC06-C | 該当なし | 守る：`volatile` を通して消す | 守る：wolfSSL の `wc_AesFree` のあと、`explicit_bzero` でも消す。`Csm` の鍵は、動いている間ずっと使うので消さない | 該当なし | 守る：`explicit_bzero` で消す |
+| MSC06-C | 該当なし | 守る：`volatile` を通して消す | 守る：wolfSSL の `wc_AesFree` が消し、そのあと `explicit_bzero` でも消す。`Csm` の鍵は、動いている間ずっと使うので消さない | 該当なし | 守る：`explicit_bzero` で消す |
 | STR31-C | 該当なし | 該当なし | 該当なし | 該当なし | 守る：`%32s` に 33 バイトの場所を渡す。口の名前は、写す前に長さを比べる |
 | STR32-C | 該当なし | 該当なし | 該当なし | 該当なし | 守る：行と口の名前には、いつも終わりの文字がある |
 | FIO47-C | 該当なし | 該当なし | 該当なし | 該当なし | 守る：型を書式に合わせて渡す。コンパイラーの警告（`-Wall` など）でも見ている |
@@ -322,7 +340,7 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：学習マニュアル | 2 | — | `docs/manual/`（PDF・PowerPoint） | DTE-39 で直した（完了） |
 | 対象外：その時の記録 | 20 | — | `docs/devlog/`・`docs/retro/`・`docs/test-plans/`・`docs/handoff.md`・`docs/backlog.md` | 書き直すと、当時の証拠でなくなる（SC3-47 の D1 と同じ） |
 | 対象外：モデルの実行結果 | 42 | — | `tests/model/recorded/` | Simulink が出した記録。書き直すと、C と比べる証拠でなくなる |
-| 対象外：モデルから生成した C | 7 | — | `tests/model/generated/` | Simulink Coder が作る。手で直すと、モデルと合わなくなる |
+| 対象外：モデルから生成した C | 7 | — | `tests/model/generated/` | Simulink Coder が作る。手で直すと、モデルと合わなくなる。あとで足したので、上の302ファイルに入っていない |
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
 - ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
@@ -463,6 +481,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/ci/test_mutation_texts.py` | 4・9 | `mutate.py` を分けたので、読む先を合わせた |
 | `tests/ci/test_new_versions.py` | 2・16 | — |
 | `tests/conftest.py` | なし | 線を超えた所がない |
+| `tests/docs/test_code_origin.py` | 10 | ④ で足した。外の部品の版を Dockerfile と突き合わせる |
 | `tests/docs/test_diagrams.py` | 2 | — |
 | `tests/docs/test_no_keys.py` | なし | 線を超えた所がない |
 | `tests/docs/test_readable_source.py` | なし | 残すもの：番号・日付（試すもの・決まり） 8 |
@@ -497,14 +516,17 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/guard-done-evidence.test.mjs` | 4・10 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 2 |
 | `tests/hooks/guard-drive-path.test.mjs` | 2 | — |
 | `tests/hooks/guard-inline-backslash.test.mjs` | 4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-inner-forms.test.mjs` | なし | DTE-53 で足した。ほかのシェルに渡す文・場所の移動の読み違いのテスト |
 | `tests/hooks/guard-jira-execute.test.mjs` | 2・4 | — |
 | `tests/hooks/guard-jira-fields.test.mjs` | 4・10 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-jira-new-shapes.test.mjs` | 10 | — |
 | `tests/hooks/guard-long-foreground.test.mjs` | 4・8 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-merge-head.test.mjs` | 2 | — |
+| `tests/hooks/guard-missed-forms.test.mjs` | なし | DTE-53 で足した。書き方を変えた形の見逃しのテスト |
 | `tests/hooks/guard-no-verify.test.mjs` | 4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-project-checks.test.mjs` | 2 | — |
 | `tests/hooks/guard-settings-stash.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/hook-io.test.mjs` | 5 | Hook の共通の部品（`hook-io.mjs`）のテスト |
 | `tests/hooks/hooks.test.mjs` | 1・2・4・9 | — |
 | `tests/hooks/ide-context.test.mjs` | 2 | — |
 | `tests/hooks/leftover-changes.test.mjs` | 2 | — |
@@ -517,6 +539,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/protect-secrets.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/review-before-pr-jira-key.test.mjs` | 4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1 |
 | `tests/hooks/review-before-pr.test.mjs` | 2・4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1・長さ（一続きの処理・1つの対象） 1・似た並び（代役・準備） 2 |
+| `tests/hooks/shell-commands.test.mjs` | なし | DTE-53 で足した。コマンドを読む部品のテスト |
 | `tests/integration/conftest.py` | 2・5 | — |
 | `tests/integration/key_tool.py` | なし | 線を超えた所がない |
 | `tests/integration/maintenance.py` | なし | 線を超えた所がない |
@@ -594,6 +617,120 @@ PR が終わるたびに、見たファイルを全部書く。
 - `tools/judge.py`・`tests/ci/test_judge.py`（①）：「11月13日」を「月/日」で書いた日付も、番号と経緯（観点2）に数える。④ の残りが7増えた
 - `tests/gen/test_vecugen.py`（①）：いちばん長い周期が、`CMakeLists.txt` の単体テストの周期と同じことを確かめる
 - `README.md`・`docs/standard/07-code-origin.md`（④）：外の部品のライセンスの条件を足した（観点13）
+
+### PR ④ のファイル
+
+列の意味は、① の表と同じ。
+
+| ファイル | 直した観点 | 直さなかった理由など |
+| --- | --- | --- |
+| `.claude/agents/security-reviewer.md` | なし | 線を超えた所がない |
+| `.claude/agents/test-plan-reviewer.md` | なし | 線を超えた所がない |
+| `.claude/hooks/answer-first.mjs` | 2・9・10 | — |
+| `.claude/hooks/answer-in-final.mjs` | 2・5・6・10 | — |
+| `.claude/hooks/format-and-lint.mjs` | 6 | — |
+| `.claude/hooks/git-call.mjs` | 4・5 | DTE-53 で作った。git の前の指定の読み方を、ここに寄せた |
+| `.claude/hooks/guard-commit.mjs` | 2 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
+| `.claude/hooks/guard-delete.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
+| `.claude/hooks/guard-done-evidence.mjs` | 2・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |
+| `.claude/hooks/guard-inline-backslash.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
+| `.claude/hooks/guard-jira-fields.mjs` | 2・6・9 | — |
+| `.claude/hooks/guard-long-foreground.mjs` | 6・9 | — |
+| `.claude/hooks/guard-merge-head.mjs` | 2・9・16 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
+| `.claude/hooks/guard-no-verify.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
+| `.claude/hooks/guard-settings-stash.mjs` | 2・9 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
+| `.claude/hooks/hook-io.mjs` | 5 | ④ で作った。入力と会話の記録の読み取りを、ここに寄せた |
+| `.claude/hooks/inert-text.mjs` | 9 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/japanese-reply.mjs` | 2・6・9・16 | — |
+| `.claude/hooks/leftover-changes.mjs` | 6・11・16 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/link-paths.mjs` | 5 | — |
+| `.claude/hooks/main-checkout-stale.mjs` | 2・6・9・16 | — |
+| `.claude/hooks/markdown-table.mjs` | 5 | DTE-53 で作った。表の1行の読み方を、ここに寄せた |
+| `.claude/hooks/no-idle-stop.mjs` | 5 | — |
+| `.claude/hooks/plain-terms.json` | 2 | — |
+| `.claude/hooks/plain-terms.mjs` | 9 | — |
+| `.claude/hooks/pr-command.mjs` | 4・5 | ④ で `review-before-pr.mjs` から分けた。コマンドの区切り方は DTE-53 で `shell-commands.mjs` にまとめた |
+| `.claude/hooks/project.json` | なし | 線を超えた所がない |
+| `.claude/hooks/protect-secrets.mjs` | 6 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/review-before-pr.mjs` | 2・9 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/save-agent-report.mjs` | 2・9 | — |
+| `.claude/hooks/shell-commands.mjs` | 5・7 | DTE-53 で作った。コマンドの読み方を、ここに寄せた |
+| `.claude/hooks/wait-needs-next.mjs` | 10 | — |
+| `.claude/hooks/work-place.mjs` | 4・5 | DTE-53 で作った。場所の移動と設定の追い方を、ここに寄せた |
+| `.claude/settings.json` | なし | 線を超えた所がない |
+| `.claude/skills/away/SKILL.md` | 10 | — |
+| `.claude/skills/design-decisions/SKILL.md` | なし | 線を超えた所がない |
+| `.claude/skills/end-day/SKILL.md` | なし | 線を超えた所がない |
+| `.claude/skills/retro/SKILL.md` | 6 | — |
+| `.claude/skills/sec-check/SKILL.md` | なし | 線を超えた所がない |
+| `.claude/skills/start-day/SKILL.md` | 10・12 | — |
+| `.claude/skills/story/SKILL.md` | 12 | — |
+| `.claude/skills/whats-new/SKILL.md` | なし | 線を超えた所がない |
+| `CLAUDE.md` | なし | 線を超えた所がない |
+| `LICENSE` | なし | 線を超えた所がない |
+| `README.md` | 2・6・8・12・18 | — |
+| `SECURITY.md` | 8・12 | — |
+| `docs/c-and-rust.md` | 2・6 | — |
+| `docs/c-rust-qcd.md` | 6 | — |
+| `docs/claude-setup.md` | 2・6・12 | — |
+| `docs/coverage-gaps.md` | 2 | — |
+| `docs/design-decisions.md` | なし | 線を超えた所がない |
+| `docs/design/build-and-test.md` | 6 | — |
+| `docs/design/safety-and-faults.md` | 6 | 手書きの C を直したときに、抜粋を合わせた |
+| `docs/design/secure-communication.md` | 6 | — |
+| `docs/diagrams/README.md` | なし | 線を超えた所がない |
+| `docs/diagrams/add-swc-steps.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/architecture-context.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/architecture-layers.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/background-save.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/checks.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/counter-order.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/defect-flow.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/event-and-state.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/first-hour.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/five-gates.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/generator-pipeline.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/hooks.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/issue-flow.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/key-update-motion.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/key-update.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/lock-states.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/manual-tick.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/misra-scope.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/one-value-flow.mmd` | 6 | 同上 |
+| `docs/diagrams/os-selection.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/regulation-to-evidence.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/relock-guard.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/replay-attack.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/repository-structure.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/requirement-links.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/safety-or-security.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/same-key-check.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/security-policy.mmd` | 8 | — |
+| `docs/diagrams/sprint-schedule.mmd` | 18 | — |
+| `docs/diagrams/standard-reading-order.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/system-overview.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/traceability.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/unlock-sequence.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/vehicle-speed.mmd` | なし | 線を超えた所がない |
+| `docs/images/autosar-stack.png` | 18 | — |
+| `docs/images/relock-timing.png` | なし | 線を超えた所がない |
+| `docs/images/secured-frame.png` | 18 | — |
+| `docs/images/smart-unlock-model.png` | なし | 線を超えた所がない |
+| `docs/matlab-trial.md` | 2・6 | — |
+| `docs/model-comparison.md` | 2・6 | — |
+| `docs/os-comparison.md` | 2・6 | — |
+| `docs/os-exclusion.md` | なし | 線を超えた所がない |
+| `docs/os-selection.md` | 6 | — |
+| `docs/refactoring-2026-12-23.md` | 2・6・8 | — |
+| `docs/standard/01-architecture.md` | なし | 線を超えた所がない |
+| `docs/standard/02-requirements.md` | 2 | — |
+| `docs/standard/03-coding.md` | 6 | C の決まりを増やしたときに直した |
+| `docs/standard/04-config-and-generator.md` | 2 | — |
+| `docs/standard/05-process.md` | 6・12 | — |
+| `docs/standard/06-safety-and-security.md` | なし | 線を超えた所がない |
+| `docs/standard/07-code-origin.md` | 6・13 | — |
+| `docs/standard/README.md` | なし | 線を超えた所がない |
 
 ### あとから足した7個の結果
 
