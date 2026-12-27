@@ -9,9 +9,9 @@ PORT=$RTOS/portable/ThirdParty/GCC/Posix
 RUNS=${1:-1000}
 mkdir -p "$OUT"
 # 速さを測るので、メモリーの検査（ASan）は付けない
-gcc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra tests/os_compare/compare.c -o "$OUT/own"
-gcc -std=gnu11 -O2 -DOS_FREERTOS -Ibsw/os_freertos -isystem $RTOS/include -isystem $PORT \
-  tests/os_compare/compare.c $RTOS/tasks.c $RTOS/list.c $RTOS/queue.c $PORT/port.c \
+gcc -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra tests/os_compare/compare.c tests/os_compare/compare_own.c -o "$OUT/own"
+gcc -std=gnu11 -O2 -Ibsw/os_freertos -isystem $RTOS/include -isystem $PORT \
+  tests/os_compare/compare.c tests/os_compare/compare_freertos.c $RTOS/tasks.c $RTOS/list.c $RTOS/queue.c $PORT/port.c \
   $PORT/utils/wait_for_event.c -lpthread -o "$OUT/freertos"
 
 for load in なし あり; do

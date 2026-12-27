@@ -28,7 +28,9 @@ BSWM = "bsw/bswm/BswM.c"
 MOTION = "({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); })"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
+FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
 FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
+FUZZ_START = "tests/fuzz/fuzz_start.c"
 MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 GENERATE = "tools/vecugen/generate.py"
@@ -1207,9 +1209,9 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_b",
         "OLD_KEY_REJECTED",
         (
-            FUZZ_FRAME,
-            "key = Fuzz_Model.previousKey;",
-            "key = (Bsw_Messages[index].keyId == Fuzz_UnlockKeyId) ? key : Fuzz_Model.previousKey;",
+            FUZZ_BUILD,
+            "key = model->previousKey;",
+            "key = (Bsw_Messages[index].keyId == Fuzz_GetSetup()->unlockKeyId) ? key : model->previousKey;",
         ),
     ),
     "W-2 取っておくフレームを、始めから壊しておく": (
@@ -1217,8 +1219,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "STASHED_UNLOCK_REJECTED",
         (
             FUZZ_FRAME,
-            "Stash[StashCount % SLOTS] = made.frame;",
-            "made.frame.data[8] ^= 1U; Stash[StashCount % SLOTS] = made.frame;",
+            "    judged = Fuzz_Judge(&made);\n",
+            "    made.frame.data[8] ^= 1U;\n    judged = Fuzz_Judge(&made);\n",
         ),
     ),
     "W-3 2回流して比べる所だけで止まる": (
@@ -1234,7 +1236,11 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "W-4 保存を、いつもその場で終える": (
         "ecu_b",
         "NVM_BUSY",
-        (FUZZ, "    Fuzz_SaveDelay[index] = delay;\n", "    Fuzz_SaveDelay[index] = delay * 0U;\n"),
+        (
+            FUZZ_START,
+            "    world->saveDelay[index] = delay;\n",
+            "    world->saveDelay[index] = delay * 0U;\n",
+        ),
     ),
 }
 

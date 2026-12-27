@@ -8,7 +8,11 @@ void Swc_Reset(void)
 
 SwcResult Swc_Step(void)
 {
-    const SwcResult result = {.motion = BSWM_MOTION_UNKNOWN};
+    SwcResult result;
 
+    result.motion = BSWM_MOTION_UNKNOWN;
+    result.unlocked = false;
+    result.denied = false;
+    result.spare = 0U;
     return result;
 }

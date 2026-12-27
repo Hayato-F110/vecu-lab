@@ -84,7 +84,8 @@ class Checker:
         inside = {node["name"] for node in functions if self.is_own(place(node["loc"]).file)}
         outside = {node["name"] for node in functions if not self.is_own(place(node["loc"]).file)}
         # リンカーの --wrap の関数は、差し替える外の関数と、形を合わせるしかない
-        return outside | {name for name in inside if c_rules_files.WRAP.sub("", name) in outside}
+        wrapped = {name for name in inside if c_rules_files.WRAP.sub("", name) in outside}
+        return outside | wrapped | (inside & c_rules_files.FUZZER_ENTRIES)
 
     def check(self, tree: Node) -> None:
         outside = self.outside(tree)

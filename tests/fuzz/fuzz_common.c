@@ -1,22 +1,54 @@
-/* 共通：起きたこと（Fuzz_Actual）と、起きるはずのこと（Fuzz_Expected）の記録、数える処理、番号と値の助け */
-#include <stdio.h>
+/* 共通：起きたことと、起きるはずのことの記録、数と値の助け */
 #include <stdlib.h>
 #include <string.h>
 
-#include "Bsw_Cfg.h"
 #include "fuzz.h"
 
-#define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。ここから下は、docs/standard/02-requirements.md から書く */
+#define LAST_ITEM (MAX_ITEMS - 1U)
+#define ITEM_SIZE (sizeof(Item))
+#define KIND_SHIFT (32U)
+#define PICK_BITS (8U)             /* Fuzz_Pick が扱う値の幅 */
+#define FNV_PRIME (0x100000001B3U) /* FNV-1a の決まりの素数（64 ビット） */
+/* SplitMix64（公開された、簡単な乱数の作り方）の決まりの値。散らばればよいので、最後の1段は省いた */
+#define SPLIT_STEP (0x9E3779B97F4A7C15U)
+#define SPLIT_MULTIPLIER (0xBF58476D1CE4E5B9U)
+#define SPLIT_SHIFT_1 (30U)
+#define SPLIT_SHIFT_2 (27U)
+#define SPLIT_SHIFT_3 (24U)
 
-ItemList Fuzz_Actual;
-ItemList Fuzz_Expected;
+static ItemList Actual;
+static ItemList Expected;
 
-Item *Fuzz_Add(ItemList *list, ItemKind kind)
+static Item *Add(ItemList *list, ItemKind kind);
+
+ItemList *Fuzz_Actual(void)
 {
-    Item *const item = &list->items[(list->count < MAX_ITEMS) ? list->count : (MAX_ITEMS - 1U)];
+    return &Actual;
+}
 
-    list->count++;
-    (void)memset(item, 0, sizeof(*item));
+ItemList *Fuzz_Expected(void)
+{
+    return &Expected;
+}
+
+void Fuzz_ClearItems(void)
+{
+    Actual.count = 0U;
+    Expected.count = 0U;
+}
+
+static Item *Add(ItemList *list, ItemKind kind)
+{
+    Item *item;
+    uint32_t at;
+    bool given;
+
+    given = (list != NULL);
+    Fuzz_Require(given);
+    at = Fuzz_Min(list->count, LAST_ITEM);
+    item = &list->items[at];
+    list->count = Fuzz_Next(list->count);
+    (void)memset(item, 0, ITEM_SIZE);
     item->kind = kind;
     item->ok = true;
     item->event = "";
@@ -24,254 +56,168 @@ Item *Fuzz_Add(ItemList *list, ItemKind kind)
     return item;
 }
 
+Item *Fuzz_AddActual(ItemKind kind)
+{
+    Item *item;
+
+    item = Add(&Actual, kind);
+    return item;
+}
+
+Item *Fuzz_AddExpected(ItemKind kind)
+{
+    Item *item;
+
+    item = Add(&Expected, kind);
+    return item;
+}
+
+void Fuzz_Require(bool ok)
+{
+    if (ok == false)
+    {
+        abort();
+    }
+    else
+    {
+        /* 正しく呼ばれた */
+    }
+}
+
+uint32_t Fuzz_Min(uint32_t a, uint32_t b)
+{
+    uint32_t least;
+
+    least = b;
+    if (a < b)
+    {
+        least = a;
+    }
+    else
+    {
+        /* b のほうが小さいか、同じ */
+    }
+    return least;
+}
+
+uint32_t Fuzz_Next(uint32_t value)
+{
+    uint32_t next;
+
+    next = value;
+    if (next < UINT32_MAX)
+    {
+        next++;
+    }
+    else
+    {
+        /* 一周させない */
+    }
+    return next;
+}
+
+/* 上の桁から順に、引けるだけ引く（割り算の筆算） */
+uint8_t Fuzz_Pick(uint8_t value, uint8_t count)
+{
+    uint32_t i;
+    uint32_t rest;
+    uint32_t part;
+    bool given;
+
+    given = (count > 0U);
+    Fuzz_Require(given);
+    rest = value;
+    for (i = 1U; i <= PICK_BITS; i++)
+    {
+        part = (uint32_t)count << (PICK_BITS - i);
+        if (rest >= part)
+        {
+            rest -= part;
+        }
+        else
+        {
+            /* この桁では引けない */
+        }
+    }
+    return (uint8_t)rest;
+}
+
 uint64_t Fuzz_Mix(uint64_t digest, uint64_t value)
 {
-    const uint64_t prime = 0x100000001B3U; /* FNV-1a の決まりの素数（64 ビット） */
+    uint64_t result;
 
-    return (digest ^ value) * prime;
+    result = (digest ^ value) * FNV_PRIME;
+    return result;
 }
 
-/* 試験のための鍵や中身を、番号から作る（値をファイルにも、この文にも書かない） */
-void Fuzz_Derive(uint8_t *out, uint32_t length, uint32_t kind, uint32_t number)
+uint64_t Fuzz_Seed(uint32_t kind, uint32_t number)
 {
-    /* SplitMix64（公開された、簡単な乱数の作り方）の決まりの値。散らばればよいので、最後の1段は省いた */
-    const uint64_t step = 0x9E3779B97F4A7C15U;
-    const uint64_t multiplier = 0xBF58476D1CE4E5B9U;
-    uint64_t state = ((uint64_t)kind << 32U) | number;
+    uint64_t seed;
 
-    for (uint32_t i = 0U; i < length; i++)
+    seed = ((uint64_t)kind << KIND_SHIFT) | number;
+    return seed;
+}
+
+void Fuzz_Derive(uint8_t *out, uint32_t length, uint64_t seed)
+{
+    uint32_t i;
+    uint64_t state;
+    uint64_t mixed;
+    bool given;
+
+    given = (out != NULL);
+    Fuzz_Require(given);
+    state = seed;
+    for (i = 0U; i < length; i++)
     {
-        state += step;
-        uint64_t mixed = (state ^ (state >> 30U)) * multiplier;
-        mixed ^= mixed >> 27U;
-        out[i] = (uint8_t)(mixed >> 24U);
+        state = state + SPLIT_STEP; /* 一周してよい */
+        mixed = (state ^ (state >> SPLIT_SHIFT_1)) * SPLIT_MULTIPLIER;
+        mixed ^= mixed >> SPLIT_SHIFT_2;
+        out[i] = (uint8_t)(mixed >> SPLIT_SHIFT_3);
     }
-}
-
-typedef struct
-{
-    const char *name;
-    bool sender;   /* ecu_a で必ず起きるはず */
-    bool receiver; /* ecu_b で必ず起きるはず */
-    uint64_t count;
-} Sight;
-
-static Sight Sights[] = {
-    {"LENGTH_INVALID", true, true, 0U},
-    {"FRESHNESS_FAILED", true, true, 0U},
-    {"AUTH_FAILED", true, true, 0U},
-    {"PAYLOAD_INVALID", true, true, 0U},
-    {"NVM_WRITE_FAILED", true, true, 0U},
-    {"COUNTER_EXHAUSTED", true, true, 0U},
-    {"TX_FAILED", true, true, 0U},
-    {"KEY_UPDATED", true, true, 0U},
-    {"KEY_STORE_FAILED", true, true, 0U},
-    {"KEY_UPDATE_DENIED_MOVING", true, true, 0U},
-    {"KEY_UPDATE_DENIED_SPEED_UNKNOWN", true, true, 0U},
-    {"CAN_READ_FAILED", true, true, 0U},
-    {"RESTART", true, true, 0U},
-    {"STATUS_SENT", true, true, 0U},
-    {"OLD_KEY_REJECTED", true, true, 0U},
-    {"NEW_KEY_ACCEPTED", true, true, 0U},
-    {"REPLAY_REJECTED", true, true, 0U},
-    {"CHALLENGE_MISSING", false, true, 0U},
-    {"RANDOM_FAILED", false, true, 0U},
-    {"CHALLENGE_SENT", false, true, 0U},
-    {"UNLOCK_DELIVERED", false, true, 0U},
-    {"STASHED_UNLOCK_REJECTED", false, true, 0U},
-    {"SPEED_DELIVERED", false, true, 0U},
-    {"SPEED_OUT_OF_RANGE", false, true, 0U},
-    {"STASHED_SPEED_REJECTED", false, true, 0U},
-    {"BOTH_CHALLENGES_ACTIVE", false, true, 0U},
-    {"CHALLENGE_TIMEOUT", true, false, 0U},
-    {"CHALLENGE_UNEXPECTED", true, false, 0U},
-    {"COMMAND_SENT", true, false, 0U},
-    {"SPEED_SENT", true, false, 0U},
-    {"BOTH_WAITING", true, false, 0U},
-    /* 保存を待つ道 */
-    {"NVM_BUSY", true, true, 0U},
-    {"NVM_LATE", true, true, 0U},
-    {"KEY_REPLACED", true, true, 0U},
-    {"DELIVERED_AFTER_WAIT", true, true, 0U},
-    {"DROPPED_COUNTER_SAVED", true, true, 0U},
-    {"SAVE_SURVIVED_RESTART", true, true, 0U},
-    {"SAVE_VANISHED_AT_RESTART", true, true, 0U},
-    {"SPEED_LOST", false, true, 0U},
-    {"UPDATE_WAITED_FOR_SPEED", false, true, 0U},
-    {"UNLOCKED", false, true, 0U},
-    {"UNLOCK_DENIED", false, true, 0U},
-};
-
-#define SIGHT_COUNT (sizeof(Sights) / sizeof(Sights[0]))
-uint64_t Fuzz_InputCount;
-uint64_t Fuzz_FrameCount;
-uint64_t Fuzz_Digest;
-uint64_t Fuzz_InputDigest;
-const char *Fuzz_OnlyRule;
-bool Fuzz_Trace;
-bool Fuzz_Abandoned;
-
-void Fuzz_Saw(const char *name)
-{
-    for (size_t i = 0U; i < SIGHT_COUNT; i++)
-    {
-        if (strcmp(Sights[i].name, name) == 0)
-        {
-            Sights[i].count++;
-        }
-    }
-}
-
-void Fuzz_PrintSummary(void)
-{
-    for (size_t i = 0U; i < SIGHT_COUNT; i++)
-    {
-        const bool needed = Fuzz_IsSender ? Sights[i].sender : Sights[i].receiver;
-
-        if (needed)
-        {
-            (void)printf("%s %s %llu\n", (Sights[i].count > 0U) ? "SEEN" : "MISSING", Sights[i].name,
-                         (unsigned long long)Sights[i].count);
-        }
-    }
-    (void)printf("SUMMARY %s inputs=%llu frames=%llu digest=%016llx\n", Bsw_Ecu.name,
-                 (unsigned long long)Fuzz_InputCount, (unsigned long long)Fuzz_FrameCount,
-                 (unsigned long long)Fuzz_Digest);
-    (void)fflush(stdout); /* 出なければ、fuzz.sh が SUMMARY の行がないことで気づく */
-}
-
-void Fuzz_PrintList(const char *title, const ItemList *list)
-{
-    static const char *const Names[] = {"event", "counter", "key", "rte", "lost", "tx"};
-
-    /* 表示だけ。違反は、このあとの abort で必ず伝わるので、書けたかは見ない */
-    (void)fprintf(stderr, "  %s:\n", title);
-    for (uint32_t i = 0U; (i < list->count) && (i < MAX_ITEMS); i++)
-    {
-        const Item *const item = &list->items[i];
-
-        /* 表示だけなので、書けたかは見ない */
-        (void)fprintf(stderr, "    %s %s %s id=0x%x value=%llu length=%u %s\n", Names[item->kind],
-                      item->event, item->source, item->id, (unsigned long long)item->value, item->length,
-                      item->ok ? "ok" : "failed");
-    }
-}
-
-void Fuzz_Violation(const char *rule, const char *text)
-{
-    if (!Fuzz_Abandoned)
-    {
-        /* 先に別の決まりが破れた入力は、そこで捨てる（あとの違いは、その続きかもしれない） */
-        Fuzz_Abandoned = true;
-        if ((Fuzz_OnlyRule == NULL) || (strcmp(Fuzz_OnlyRule, rule) == 0))
-        {
-            /* 書けなくても、下の abort で止まる */
-            (void)fprintf(stderr, "VIOLATION %s %s tick=%u：%s\n", rule, Bsw_Ecu.name,
-                          Fuzz_Tick - Fuzz_StartTick, text);
-            Fuzz_PrintList("expected", &Fuzz_Expected);
-            Fuzz_PrintList("actual", &Fuzz_Actual);
-            (void)fflush(stderr); /* 書けなくても、次の行で止まる */
-            abort();
-        }
-    }
-}
-
-uint8_t Fuzz_IndexOfDataId(uint32_t dataId)
-{
-    uint8_t found = BSW_MAX_MESSAGES;
-
-    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
-    {
-        if (Bsw_Messages[i].dataId == dataId)
-        {
-            found = i;
-        }
-    }
-    return found;
-}
-
-uint8_t Fuzz_IndexOfCanId(uint32_t canId, bool isTx)
-{
-    uint8_t found = BSW_MAX_MESSAGES;
-
-    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
-    {
-        if ((Bsw_Messages[i].canId == canId) && (Bsw_Messages[i].isTx == isTx))
-        {
-            found = i;
-        }
-    }
-    return found;
-}
-
-/* 要求・開始の合図・問いの番号から、その組の要求の番号。組に入らないメッセージなら BSW_MAX_MESSAGES */
-uint8_t Fuzz_CommandOf(uint8_t index)
-{
-    uint8_t found = BSW_MAX_MESSAGES;
-
-    for (uint8_t i = 0U; i < Fuzz_CommandCount; i++)
-    {
-        const Bsw_MessageConfig *const command = &Bsw_Messages[Fuzz_Commands[i]];
-
-        if ((index == Fuzz_Commands[i]) || (index == command->startIndex) ||
-            (index == command->challengeIndex))
-        {
-            found = Fuzz_Commands[i];
-        }
-    }
-    return found;
-}
-
-bool Fuzz_IsSpeed(uint8_t index)
-{
-    return Bsw_Messages[index].dataId == SPEED_DATA_ID;
 }
 
 void Fuzz_PutNumber(uint8_t *out, uint64_t value, uint32_t length)
 {
-    for (uint32_t i = 0U; i < length; i++)
+    uint32_t i;
+    bool given;
+
+    given = (out != NULL);
+    Fuzz_Require(given);
+    for (i = 0U; i < length; i++)
     {
-        out[i] = (uint8_t)(value >> (8U * (length - 1U - i)));
+        out[i] = (uint8_t)(value >> (BITS_PER_BYTE * (length - 1U - i)));
     }
 }
 
 uint64_t Fuzz_GetNumber(const uint8_t *in, uint32_t length)
 {
-    uint64_t value = 0U;
+    uint32_t i;
+    uint64_t value;
+    bool given;
 
-    for (uint32_t i = 0U; i < length; i++)
+    given = (in != NULL);
+    Fuzz_Require(given);
+    value = 0U;
+    for (i = 0U; i < length; i++)
     {
-        value = (value << 8U) | in[i];
+        value = (value << BITS_PER_BYTE) | in[i];
     }
     return value;
 }
 
 bool Fuzz_IsZero(const uint8_t *data, uint32_t length)
 {
-    bool zero = true;
+    uint32_t i;
+    bool zero;
+    bool given;
 
-    for (uint32_t i = 0U; i < length; i++)
+    given = (data != NULL);
+    Fuzz_Require(given);
+    zero = true;
+    for (i = 0U; i < length; i++)
     {
         zero = zero && (data[i] == 0U);
     }
     return zero;
-}
-
-const uint8_t *Fuzz_ModelKey(uint8_t keyId)
-{
-    const uint8_t *key = Fuzz_UpdateKey;
-
-    if (keyId == Fuzz_UnlockKeyId)
-    {
-        key = Fuzz_Model.unlockKey;
-    }
-    else if (keyId == Fuzz_SpeedKeyId)
-    {
-        key = Fuzz_SpeedKey;
-    }
-    else
-    {
-        /* 更新専用の鍵 */
-    }
-    return key;
 }

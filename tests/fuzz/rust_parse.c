@@ -1,8 +1,10 @@
 /* C と Rust の解析の結果の比較 */
 #include "rust_parse.h"
 
-bool RustParse_IsSame(const SecPdu_ParseResult *c, const SecPdu_ParseResult *rust)
+bool RustParse_IsSame(SecPdu_ParseResult c, SecPdu_ParseResult rust)
 {
-    return (c->status == rust->status) && (c->messageIndex == rust->messageIndex) &&
-           (c->counter == rust->counter);
+    bool same;
+
+    same = (c.status == rust.status) && (c.messageIndex == rust.messageIndex) && (c.counter == rust.counter);
+    return same;
 }

@@ -29,6 +29,9 @@ HEADER_GUARD = re.compile(r"\s*#ifndef (\w+)\s*\n#define \1\s*\n.*#endif\s*", re
 # __real_F と呼ぶと、元の F につながる
 WRAP = re.compile(r"^__(?:wrap|real)_")
 
+# libFuzzer が呼ぶ入口。main と同じで、C の中ではだれも呼ばず、引数と戻り値の形も決まっている
+FUZZER_ENTRIES = {"LLVMFuzzerInitialize", "LLVMFuzzerTestOneInput"}
+
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
 

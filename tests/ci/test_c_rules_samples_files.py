@@ -34,10 +34,21 @@ WRONG_GUARD = HEADER.replace("#define PART_H", "#define PART")
 STATIC = "static void P(void);\nstatic void P(void)\n{\n(void)0;\n}\n"
 
 MAIN = "int main(void)\n{\nF(1U, 2U);\nreturn 0;\n}\n"
+FUZZER_ENTRY = (
+    "#include <stddef.h>\nint LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);\n"
+    "int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)\n"
+    "{\n(void)data;\n(void)size;\nreturn 0;\n}\n"
+)
 
 # 名前 → （決まり、part.c、part.h、other.c）
 BROKEN = {
     "外から呼ばれない関数": (STATIC_FUNCTION, EMPTY, HEADER, ""),
+    "libFuzzer の入口に似た名前の関数": (
+        STATIC_FUNCTION,
+        function("LLVMFuzzerOther", "(void)0;"),
+        HEADER,
+        "",
+    ),
     "同じファイルだけで呼ぶ関数": (STATIC_FUNCTION, function("P", "(void)0;") + body("P();"), HEADER, ""),
     "元の関数をだれも呼ばない --wrap": (STATIC_FUNCTION, function("__wrap_P", "(void)0;"), HEADER, ""),
     "外から使われない変数": (STATIC_VARIABLE, "uint8_t Count;\n" + body("Count = a;"), HEADER, ""),
@@ -97,6 +108,9 @@ GOOD = {
         "void P(void);\n" + body("P();"),
     ),
     "main": (STATIC_FUNCTION, "int main(void)\n{\nreturn 0;\n}\n", HEADER, ""),
+    # 名前・引数・戻り値の形を、libFuzzer が決めている
+    "libFuzzer の入口の static": (STATIC_FUNCTION, FUZZER_ENTRY, HEADER, ""),
+    "libFuzzer の入口の int": ("符号のある整数を使っている", FUZZER_ENTRY, HEADER, ""),
     "ほかのファイルが使う変数": (
         STATIC_VARIABLE,
         "uint8_t Count;\n" + EMPTY,
