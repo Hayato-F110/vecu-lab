@@ -482,8 +482,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-030 断る前に、問い・待ちを取り消す": (
         KEYM,
-        "    result = E_OK;\n",
-        "    result = E_OK;\n    Challenge_Init();\n",
+        "        /* 決まりと違う中身。何も変えない */",
+        "        Challenge_Init();",
     ),
     "SWR-030 更新を SWC へ渡す": (
         HELD,

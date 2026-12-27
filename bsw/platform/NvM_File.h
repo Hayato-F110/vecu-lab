@@ -1,4 +1,4 @@
-/* 不揮発メモリーの真似が使う、ファイルの読み書き。NvM.c と NvM_Key.c が使う */
+/* 不揮発メモリーの真似が使う、ファイルの読み書き。NvM_Slot.c と NvM_Key.c が使う */
 #ifndef NVM_FILE_H
 #define NVM_FILE_H
 
