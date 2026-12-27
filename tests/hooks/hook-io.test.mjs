@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { entriesOf, newestFirst } from "../../.claude/hooks/hook-io.mjs";
+import { contentOf, entriesOf, failedCalls, newestFirst, textsOf, withoutCode } from "../../.claude/hooks/hook-io.mjs";
 
 const HOOKS = new URL("../../.claude/hooks/", import.meta.url);
 
@@ -40,6 +40,20 @@ describe("hook-io", () => {
     const jsonl = '{"n":1}\n{"n":2\n\n{"n":3}\n';
     assert.deepEqual([...newestFirst(jsonl)], [{ n: 3 }, { n: 1 }]);
     assert.deepEqual(entriesOf(jsonl), [{ n: 1 }, { n: 3 }]);
+  });
+  test("返答の文章だけを出す。写しの行・道具の呼び出し・文章でないものは出さない", () => {
+    const content = [{ type: "text", text: "一" }, { type: "tool_use", id: "a" }, { type: "text", text: "二" }, { type: "text" }, null];
+    assert.deepEqual(textsOf({ type: "assistant", message: { content } }), ["一", "二"]);
+    assert.deepEqual(textsOf({ type: "assistant", message: { content: "一" } }), ["一"]);
+    for (const type of ["api-request-blob", "user"]) assert.deepEqual(textsOf({ type, message: { content } }), []);
+    for (const entry of [null, {}, { type: "assistant" }]) assert.deepEqual([textsOf(entry), contentOf(entry)], [[], []]);
+  });
+  test("エラーになった呼び出しだけを集める", () => {
+    const result = (id, error) => ({ message: { content: [{ type: "tool_result", tool_use_id: id, is_error: error }] } });
+    assert.deepEqual([...failedCalls([result("a", true), result("b", false), result("c"), {}, result("d", true)])], ["a", "d"]);
+  });
+  test("コードブロックと、行の中のコードを除く", () => {
+    assert.equal(withoutCode("前`x`中\n```sh\ny\n```\n後`z"), "前中\n\n後`z");
   });
   test("ほかの Hook は、読み取りを自分で書かない", () => {
     for (const name of readdirSync(HOOKS).filter((n) => n.endsWith(".mjs") && n !== "hook-io.mjs")) {

@@ -27,7 +27,7 @@
 | 必須 | MATLAB Copilot | Simulink Copilot を使うのに要る | 確かめていない |
 | 選べない | Embedded Coder | 量産向けの C を作る | ない（個人では使えなかった） |
 | あると良い | Simulink Test | モデルと C に同じ入力を入れて比べる | ある |
-| あると良い | Simulink Coverage | 試験が、モデルのどこを通ったかを見る | 確かめていない |
+| あると良い | Simulink Coverage | 試験が、モデルのどこを通ったかを見る | ある。[モデルと C を比べたとき](model-comparison.md)に使った |
 
 AUTOSAR 向けの製品（AUTOSAR Blockset など）は選ばなくてよい。状態遷移の比較には要らない。
 

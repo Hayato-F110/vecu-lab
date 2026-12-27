@@ -78,10 +78,10 @@ sequenceDiagram
     Note over B: 確かめて、乱数で問いを作る（200 ms だけ有効）
     B->>C: 問い（UnlockChallenge）
     C->>A: 同じフレーム
-    Note over A: 200 ms 以内で、自分の操作が<br/>待っているときだけ、1回答える
+    Note over A: 200 ms 未満で、自分の操作が<br/>待っているときだけ、1回答える
     A->>C: 解錠の要求（UnlockCmd。問いを含めて認証）
     C->>B: 同じフレーム
-    Note over B: 長さ → 新しさ（番号と問い）<br/>→ 認証 → 保存（周期は止めない）<br/>→ 値の範囲
+    Note over B: 長さ → 新しさ（カウンターと問い）<br/>→ 認証 → 保存（周期は止めない）<br/>→ 値の範囲
     alt 全部通った
         B->>L: 解錠
         Note over B: 10秒を数える

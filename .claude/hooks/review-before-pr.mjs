@@ -48,7 +48,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { entriesOf, readStdin } from "./hook-io.mjs";
+import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import {
   commitPlace,
   isPrCreate,
@@ -111,45 +111,41 @@ const inRepo = (here, root) => {
 
 /**
  * 記録の中の順：何行目か × 1000 ＋ 行の中の何番目の呼び出しか。1つの行に「レビュー → コミット」が並んでも順を比べられる
- *
  */
 const pos = (i, j) => i * 1000 + j;
-const contentOf = (entry) => (Array.isArray(entry?.message?.content) ? entry.message.content : []);
 
-/** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
-const switchesAt = (entries, place, startCwd) => {
-  const found = [];
+/** 記録の中の道具の呼び出しの一覧。i は記録の中の順、here は呼んだときの場所、call は呼び出し、entry は記録の行 */
+const callsOf = (entries, startCwd) => {
+  const calls = [];
   let here = startCwd;
-  entries.forEach((entry, i) => {
+  entries.forEach((entry, line) => {
     if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (switchPlaces(c.input?.command, here, c.name).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
+    contentOf(entry).forEach((call, j) => {
+      if (call?.type === "tool_use") calls.push({ i: pos(line, j), here, call, entry });
     });
   });
-  return found;
+  return calls;
 };
+const isShellCall = ({ call }) => call.name === "Bash" || call.name === "PowerShell";
+
+/** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
+const switchesAt = (entries, place, startCwd) =>
+  callsOf(entries, startCwd)
+    .filter(isShellCall)
+    .filter(({ call, here }) => switchPlaces(call.input?.command, here, call.name).some((p) => within(p, place)))
+    .map(({ i, entry }) => ({ i, t: Date.parse(entry?.timestamp ?? "") }));
 
 /**
  * PR の場所でのコミットの呼び出しの、記録の中の順の一覧。skipFailed なら、結果がエラーの呼び出し（検査が落ちて && で
  * 止まった、Hook に止められた）は数えない。結果のない呼び出しは数える（した側に倒す）
  */
 const commitsAt = (entries, place, startCwd, skipFailed = false) => {
-  const failed = new Set();
-  for (const e of entries) {
-    for (const c of contentOf(e)) if (c?.type === "tool_result" && c.is_error === true) failed.add(c.tool_use_id);
-  }
-  const found = [];
-  let here = startCwd;
-  entries.forEach((entry, i) => {
-    if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (skipFailed && failed.has(c.id)) return;
-      if (within(commitPlace(c.input?.command, here, c.name), place)) found.push(pos(i, j));
-    });
-  });
-  return found;
+  const failed = failedCalls(entries);
+  return callsOf(entries, startCwd)
+    .filter(isShellCall)
+    .filter(({ call }) => !(skipFailed && failed.has(call.id)))
+    .filter(({ call, here }) => within(commitPlace(call.input?.command, here, call.name), place))
+    .map(({ i }) => i);
 };
 
 /**
@@ -168,27 +164,22 @@ const talkOnly = (entries) => entries.filter((e) => e?.type === undefined || e.t
 const reviewsAt = (entries, place, startCwd, branch = null, repoRoot = null) => {
   const results = new Map(); // tool_use の id → エラーだったかと、結果の時刻（記録のファイルごとに見る）
   for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
+    for (const c of contentOf(e)) {
       if (c?.type === "tool_result") results.set(c.tool_use_id, { failed: c.is_error === true, at: e?.timestamp ?? "" });
     }
   }
   const found = [];
   // PR の場所での最後のブランチの切り替え
   const lastSwitch = Math.max(-1, ...switchesAt(entries, place, startCwd).map((s) => s.i));
-  let here = startCwd;
-  entries.forEach((entry, i) => {
-    if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use") return;
-      if (c.name !== "Skill" || !isReview(c.input) || results.get(c.id)?.failed !== false) return;
-      const target = reviewTarget(c.input?.args);
-      const at = norm(here ?? ".");
-      const named = branch !== null && target === branch && (inRepo(at, repoRoot) || within(at, place));
-      if (target !== null ? named : within(at, place)) {
-        found.push({ i: pos(i, j), entry, target, doneAt: Date.parse(results.get(c.id).at) });
-      }
-    });
-  });
+  for (const { i, here, call, entry } of callsOf(entries, startCwd)) {
+    if (call.name !== "Skill" || !isReview(call.input) || results.get(call.id)?.failed !== false) continue;
+    const target = reviewTarget(call.input?.args);
+    const at = norm(here ?? ".");
+    const named = branch !== null && target === branch && (inRepo(at, repoRoot) || within(at, place));
+    if (target !== null ? named : within(at, place)) {
+      found.push({ i, entry, target, doneAt: Date.parse(results.get(call.id).at) });
+    }
+  }
   return found.filter((r) => r.target !== null || r.i > lastSwitch);
 };
 
@@ -245,12 +236,14 @@ const pastReviewsAt = ({ entries, pastEntries, cwd, place, branch, root, start }
     .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
 };
 
+// 止めた文に載せる、ファイルの数
+const SHOWN_FILES = 3;
 const blockReason = (code) =>
   "止めました：コードを変える PR です（例：" +
-  code.slice(0, 3).join("、") +
+  code.slice(0, SHOWN_FILES).join("、") +
   "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
   "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
-  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
+  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/<課題キー>-…）を付けて、このリポジトリの中で呼び" +
   "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
   "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
   "もう一度 gh pr create を流してください。\n" +

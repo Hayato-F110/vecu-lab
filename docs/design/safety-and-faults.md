@@ -20,7 +20,11 @@ flowchart LR
 コードは [SmartUnlock.c](../../ecu_b/swc/SmartUnlock.c)。
 
 ```c
-else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
+isFirstClosed = (Current == STATE_INIT) && (door == DOORSTATE_CLOSED);
+```
+
+```c
+else if (isFirstClosed == true)
 {
     /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
     (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK);
@@ -46,11 +50,17 @@ else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
 コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c)・[NvM.c](../../bsw/platform/NvM.c)・[NvM_File.c](../../bsw/platform/NvM_File.c)。
 
 ```c
+result = E_NOT_OK;
+read = NvM_ReadCounter(message->dataId, &stored);
+SecPduHeld_SetCounter(messageIndex, stored);
 if (read == E_NOT_OK)
 {
     /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
     Dem_Report("NVM_COUNTER_INVALID", message->name);
-    result = E_NOT_OK;
+}
+else
+{
+    result = SaveFirst(messageIndex, read, stored);
 }
 ```
 

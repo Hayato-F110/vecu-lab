@@ -81,7 +81,7 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 ### 部品の脆弱性を調べる
 
-使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・FreeRTOS・uv だけを調べるときは、次を流します。
+使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週1回と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・FreeRTOS・uv だけを調べるときは、次を流します。
 
 ```sh
 uv run python tools/audit_native.py
@@ -94,7 +94,7 @@ uv run python tools/audit_native.py
 3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity・FreeRTOS・uv だけ）
 4. 「調べられない」と出たら、脆弱性の有無は分かっていない。通信の失敗なら流し直す
 
-wolfSSL・Unity・FreeRTOS に**新しい版**が出ると、[versions.yml](.github/workflows/versions.yml) が毎週木曜 13:23（日本時間）に赤になって知らせます。版の上げ方は[コードの出どころ](docs/standard/07-code-origin.md#版の上げ方)にあります。
+wolfSSL・Unity・FreeRTOS に**新しい版**が出ると、[versions.yml](.github/workflows/versions.yml) が毎週1回の検査で赤になって知らせます。版の上げ方は[コードの出どころ](docs/standard/07-code-origin.md#版の上げ方)にあります。
 
 ### VS Code で C のコードを読む
 
@@ -161,7 +161,7 @@ flowchart LR
 
 ## セキュリティ
 
-要点だけを書きます（正本は [02 要求](docs/standard/02-requirements.md) と [06 安全とセキュリティ](docs/standard/06-safety-and-security.md)）。
+要点だけを書きます（正本は [02 要求](docs/standard/02-requirements.md) と [06 安全とセキュリティ](docs/standard/06-safety-and-security.md)。下の一覧の最後の2つは [CLAUDE.md](CLAUDE.md)）。
 
 この題材でいちばん大事なのは、**だれでも読み書きできる CAN の上で、正規の要求だけを錠に届けること**です。
 
@@ -178,7 +178,7 @@ flowchart LR
 
 ## 費用
 
-Claude のサブスクリプションのほかは、0円で行います。PC と、公開リポジトリで無料の GitHub の機能だけを使い、有料のサービスには切り替えません。
+Claude のサブスクリプションのほかは、0円で行います。PC と、公開リポジトリで無料の GitHub の機能だけを使い、有料のサービスには切り替えません（この決まりの正本は [CLAUDE.md](CLAUDE.md)）。
 
 ## Claude Code の使い方
 

@@ -1,6 +1,6 @@
 # Claude Code の設定（`.claude/`）
 
-Claude Code に決まりを守らせるための、Hook・スキル・サブエージェント・権限の説明。流用するときは、課題キーと欄の ID（`project.json`）、守るフォルダの名前（`protect-secrets.mjs`・`review-before-pr.mjs`）、長い処理の一覧（`guard-long-foreground.mjs`）を、自分のプロジェクトに合わせる。
+Claude Code に決まりを守らせるための、Hook・スキル・サブエージェント・権限の説明。流用するときは、課題キーと欄の ID（`project.json`）、守るフォルダの名前（`protect-secrets.mjs`・`review-before-pr.mjs`）、長い処理の一覧（`guard-long-foreground.mjs`）、検査の命令の一覧（`guard-commit.mjs`。コミットとのつなぎ方を見るので、すぐ終わる検査も入り、長い処理の一覧とは中身が違う）、ブランチの名前の形（`review-before-pr.mjs`）、`CLAUDE.md` の見本の PR の URL を、自分のプロジェクトに合わせる。
 
 ## Hook（決まりを機械で守らせる仕組み）
 
@@ -21,7 +21,7 @@ flowchart LR
 | Hook | すること |
 | --- | --- |
 | `protect-secrets` | 鍵・`.env` などに触る操作と、秘密の文字列の書き込みを止める |
-| `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す。設定の退避・検査の飛ばしを止める |
+| `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す（リモートのブランチの削除は出さない。GitHub の画面や手元から戻せるため。残るリスク：手元にも PR にもないブランチは戻しにくい。`main` は GitHub の決まりで守る）。設定の退避・検査の飛ばしを止める |
 | `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
 | `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限・開始日の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
 | `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
@@ -33,17 +33,17 @@ flowchart LR
 
 `guard-long-foreground` が見つけられない、終わらない待ち：スクリプトのファイルの中のくり返し、`sleep` を使わない待ち、終わらないコマンドそのもの、二重引用の中の `$(…)` に書いたくり返し、`echo '…' | bash` でシェルに渡す文、`1`・`true` 以外のいつも真の条件の `for`。`while`・`until` は、中で回数を数えていても、`while read` でファイルを最後まで読むだけでも止める（`timeout` で包むか、`for` に書き直す）。表で流す `sh -c '…'` の中の待ちは、長い命令として裏へ回すときだけ見る。
 
-課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）。`pr-command.mjs` は `review-before-pr`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
+課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）。`state-file.mjs`（前に見たことの記録）は `leftover-changes` と `main-checkout-stale` が使う。`pr-command.mjs` は `review-before-pr`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
 
 コマンドを読む Hook の部品：
 
 | 部品 | すること | 使う所 |
 | --- | --- | --- |
 | `shell-commands.mjs` | コマンドの文を、命令ごとの語に分ける。引用符・`$( )`・`bash -c "…"` の中も読む。Bash と PowerShell で読み方を変える | `guard-` で始まる Hook のうちコマンドを見るもの全部と、`pr-command.mjs` |
-| `git-call.mjs` | 命令の中の git を見つけ、`-C x` のような前の指定を飛ばして、サブコマンドと働く場所を返す | 同上 |
-| `work-place.mjs` | `cd`・`popd` などの移動と、`export` で決めた設定を追い、命令ごとの働く場所を決める | `shell-commands.mjs`・`git-call.mjs` |
+| `git-call.mjs` | 命令の中の git を見つけ、`-C x` のような前の指定を飛ばして、サブコマンドと働く場所を返す | 同上（`guard-inline-backslash` は使わない） |
+| `work-place.mjs` | `cd`・`popd` などの移動と、`export` で決めた設定を追い、命令ごとの働く場所を決める。命令の名前だけを取り出す関数もある | `shell-commands.mjs`・`git-call.mjs`・`pr-command.mjs` と、`guard-commit`・`guard-delete`・`guard-inline-backslash`・`guard-long-foreground` |
 | `inert-text.mjs` | 実行されないと確かに読めた文だけを外す。読めなければ、全部を調べる側に残す | `protect-secrets` だけ。読み違いが秘密情報の見逃しになるので、上の部品と混ぜない |
-| `markdown-table.mjs` | 表の1行を、セルに分ける（セルの中の `\|` も読む） | `guard-done-evidence`・`guard-merge-head` |
+| `markdown-table.mjs` | 文の中の表を見つけ、行をセルに分ける（セルの中の `\|` も読む） | `guard-done-evidence`・`guard-merge-head` |
 
 `settings.json` で `"onFailure": "block"` を付けた Hook は、時間切れや中のエラーのときにも、操作を止める（付けないと通る。[公式の文書](https://code.claude.com/docs/en/hooks)、2026-12-27 に確認）。`review-before-pr` には付けていない。`gh pr create` のほかのコマンドも全部この Hook を通り、時間切れで止めるとふだんの作業も止まるため。残るリスク：git が15秒答えないと、レビューなしの PR を通す。マージの前に、PR の説明のレビューの記録で気づける。
 
@@ -70,7 +70,7 @@ flowchart LR
 | 分け方 | 例 | 理由 |
 | --- | --- | --- |
 | `deny`（断る） | 鍵と環境変数のファイルを読む、強制 push、main へ直接 push、リポジトリの公開範囲の変更 | 取り消せないか、秘密が漏れる |
-| `ask`（確認を出す） | ファイル・ブランチの削除 | オーナーの承認が要る |
+| `ask`（確認を出す） | ファイルの削除と、手元のブランチの強制の削除（リモートの枝は、Git で元に戻せるので出さない） | オーナーの承認が要る |
 | `allow`（聞かずに行う） | テスト・ビルド・Git の状態を見る操作 | 毎回聞くと、作業が進まない |
 
 ## 分かっている誤検知

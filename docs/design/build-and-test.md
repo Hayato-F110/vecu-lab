@@ -14,16 +14,18 @@ flowchart LR
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**判断**：周期の処理（`Os_RunTick`）は、本当の時刻を知らない。いつ1周期進めるかは、起動の部品 [EcuM.c](../../bsw/platform/EcuM.c) が決める。`--manual` を付けると、試験の側が `tick 1000` のように進める。
+**判断**：周期の処理（`Os_RunTick`）は、本当の時刻を知らない。いつ1周期進めるかは、起動の部品 [EcuM.c](../../bsw/platform/EcuM.c) が決める。`--manual` を付けると、試験の側が `tick 1000` のように進める。その命令を読むのは [EcuM_Input.c](../../bsw/platform/EcuM_Input.c)。
 
 ```c
-else if (Manual && (strncmp(line, TICK_COMMAND, TICK_LENGTH) == 0) &&
-         ParseNumber(&line[TICK_LENGTH], &value))
+notTick = strncmp(line, TICK_COMMAND, TICK_LENGTH);
+isTick = Manual && (notTick == 0);
+```
+
+```c
+for (i = 0U; i < count; i++)
 {
-    for (i = 0U; i < value; i++)
-    {
-        RunOneTick();
-    }
+    EcuM_RunOneTick();
+}
 ```
 
 **採らなかったら**：再ロックを確かめるテストが、毎回本当に10秒待つ。PC が混んでいると周期がずれ、コードが正しくても時々落ちる。「9.99 秒では施錠せず、10.00 秒で施錠する」という1周期の違いも確かめられない。
