@@ -70,6 +70,10 @@ def check_declaration(node: Node) -> Iterator[tuple[str, Place]]:
         yield IN_HEADER, at
 
 
+def is_test(source: str) -> bool:
+    return Path(source).parts[0] == "tests"
+
+
 class Program:
     """全部の C ファイルの、関数と変数の、作る所と使う所。"""
 
@@ -114,7 +118,12 @@ class Program:
 
     def check(self) -> Iterator[Found]:
         for (source, name), (at, rule) in self.made.items():
-            if not self.used[WRAP.sub("", name)] - {source}:
+            users = self.used[WRAP.sub("", name)] - {source}
+            if not is_test(source):
+                # 製品の関数は、テストだけが使っても static の付け忘れとみなす。
+                # テストの中の、同じ名前の別物も数えない
+                users = {user for user in users if not is_test(user)}
+            if not users:
                 yield at.file, at.line, name, rule
         for name in list(self.calls):
             if self.reaches_itself(name):

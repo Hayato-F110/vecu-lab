@@ -1,6 +1,5 @@
 /* 止めておいたフレームをあとで流す攻撃への守り（問い）の単体テスト。受け手（ecu_b）と、正規の流れ。SWR-020・SWR-021。
  * 送り手は test_challenge_sender.c */
-#include <stddef.h>
 #include <string.h>
 
 #include "SecPdu.h"

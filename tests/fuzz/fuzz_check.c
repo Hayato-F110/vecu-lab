@@ -7,6 +7,7 @@
 #include "Csm_Types.h"
 #include "NvM.h"
 #include "fuzz.h"
+#include "fuzz_swc.h"
 
 FactList Fuzz_Speeds;
 FactList Fuzz_Unlocks;

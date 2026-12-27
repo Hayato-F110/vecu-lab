@@ -1,7 +1,6 @@
 /* スマートアンロックの SWC の単体テスト（車速と、断った要求）。RTE の代役は unlock_rte.h。1回の Step を 10 ms
  * とみなす */
 #include "Rte.h"
-#include "Std_Types.h"
 #include "unity.h"
 #include "unlock_rte.h"
 

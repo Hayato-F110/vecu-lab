@@ -5,7 +5,6 @@
 #include "Rte.h"
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
-#include "Std_Types.h"
 #include "count.h"
 #include "unity.h"
 

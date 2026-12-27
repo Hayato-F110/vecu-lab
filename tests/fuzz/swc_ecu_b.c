@@ -2,7 +2,6 @@
 #include "BswM.h"
 #include "Bsw_Cfg.h"
 #include "Rte.h"
-#include "Std_Types.h"
 #include "fuzz_swc.h"
 
 /* 起動の直後：車速は「分からない」、届いた要求はない */

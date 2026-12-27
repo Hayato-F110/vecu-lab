@@ -1,6 +1,5 @@
 /* 鍵の保存の単体テスト（SWR-013・SWR-031・SWR-032）。差し替えは nvm_bench.h */
 #include <fcntl.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

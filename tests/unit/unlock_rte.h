@@ -3,7 +3,6 @@
 #define UNLOCK_RTE_H
 
 #include "Rte.h"
-#include "Std_Types.h"
 
 #define NOT_WRITTEN (0xFFU) /* まだ書かれていない。どの名前の値とも違う値 */
 

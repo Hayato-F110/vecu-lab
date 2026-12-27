@@ -3,7 +3,6 @@
 #ifndef NVM_BENCH_H
 #define NVM_BENCH_H
 
-#include "NvM.h"
 #include "Std_Types.h"
 
 #define BLOCK (7U)

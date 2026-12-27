@@ -269,6 +269,41 @@ def test_exported_header_is_not_unused(tmp_path: Path, capsys: pytest.CaptureFix
     assert code == 0, out
 
 
+# テストの C には、要らない取り込みの検査だけを当てる：（中身、出るはずの理由。空なら何も出ない）
+BENCH = {"tests/unit/bench.h": '#include "Std_Types.h"\nvoid Bench_Reset(bool isOn);\n'}
+IN_TESTS = {
+    "使っていない標準ヘッダー": ("#include <stdio.h>\n", c_includes.UNUSED + "：stdio.h"),
+    "使っていない製品のヘッダー": ('#include "Low.h"\n', c_includes.UNUSED + "：Low.h"),
+    "使っていないテストのヘッダー": ('#include "bench.h"\n', c_includes.UNUSED + "：bench.h"),
+    "ほかの取り込みが渡すヘッダー": (
+        '#include "Std_Types.h"\n#include <stdbool.h>\nstatic Std_ReturnType Result;\nstatic bool IsOn;\n',
+        c_includes.GIVEN + "：stdbool.h（Std_Types.h）",
+    ),
+    "層の境界と並び順は見ない": (
+        '#include "Low.h"\n#include "bench.h"\n#include <stdio.h>\n'
+        "void F(void)\n{\n    Bench_Reset(true);\n    (void)Low_Do(true);\n    printf(a);\n}\n",
+        "",
+    ),
+    "表にないヘッダーと、直に取り込む C": ('#include "unity.h"\n#include "Low.c"\n', ""),
+}
+
+
+@pytest.mark.parametrize("name", IN_TESTS)
+def test_needless_include_in_a_test_is_found(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text, expected = IN_TESTS[name]
+    code, out = run(tmp_path, capsys, changed={**BENCH, "tests/unit/test_low.c": text})
+    assert code == (1 if expected else 0), out
+    assert expected in out
+
+
+def test_code_made_by_others_is_not_read(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    table = TABLE + "made_by_others: [tests/model/generated/*]\n"
+    changed = {"tests/model/generated/model.c": "#include <stdio.h>\n"}
+    assert run(tmp_path, capsys, table=table, changed=changed)[0] == 0
+
+
 def test_nothing_to_read_is_not_a_pass(tmp_path: Path) -> None:
     config = tmp_path / "table.yaml"
     config.write_text(

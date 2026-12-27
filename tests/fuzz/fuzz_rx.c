@@ -21,6 +21,7 @@
 #include "SecPdu.h"
 #include "Std_Types.h"
 #include "fuzz.h"
+#include "fuzz_swc.h"
 
 /* libFuzzer が呼ぶ入口 */
 int LLVMFuzzerInitialize(int *argc, char ***argv);

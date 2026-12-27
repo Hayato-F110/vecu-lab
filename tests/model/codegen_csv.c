@@ -2,7 +2,6 @@
  * 入出力の形は smart_unlock_csv.c と同じ。値の意味は cases.py。モデルの値が CSV の値なので、置き換えはない */
 #include "smart_unlock_model.h"
 
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 

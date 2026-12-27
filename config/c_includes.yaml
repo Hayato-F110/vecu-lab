@@ -76,6 +76,9 @@ exports:
   Std_Types.h: [stdbool.h, stdint.h]
   Rte.h: [Std_Types.h] # SWC は Rte.h だけを使うので、型も渡す
 
+# テストの下にある、道具が生成したファイル。調べない
+made_by_others: [tests/model/generated/*, tests/model/matlab_types/*]
+
 # 標準と外のヘッダー → そこから使う名前（末尾の * は、その頭で始まる名前の全部。() を付けると、
 # 関数として呼ぶときだけ。変数の名前と重なりやすいもの）。使っていないヘッダーを見つけるために要る
 standard:
@@ -87,8 +90,8 @@ standard:
   stdbool.h: [bool, "true", "false"]
   stddef.h: ["NULL", size_t]
   stdint.h: [uint8_t, uint16_t, uint32_t, uint64_t, int32_t, int64_t, UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX]
-  stdio.h: [printf, fprintf, snprintf, sscanf, fflush, stdout, stderr, rename()]
-  stdlib.h: [getenv, strtoul, EXIT_SUCCESS, EXIT_FAILURE]
+  stdio.h: [printf, fprintf, snprintf, sscanf, fflush, stdout, stderr, rename(), perror]
+  stdlib.h: [getenv, strtoul, EXIT_SUCCESS, EXIT_FAILURE, abort, atexit, atoi, qsort, setenv, mkdtemp, malloc, calloc, free()]
   string.h: [memcpy, memset, memcmp, strcmp, strlen, strnlen, explicit_bzero]
   time.h: [clock_gettime, timespec, CLOCK_MONOTONIC]
 outside:
@@ -96,7 +99,7 @@ outside:
   poll.h: [poll(), pollfd, POLLIN]
   pthread.h: [pthread_t, pthread_create, pthread_join]
   semaphore.h: [sem_*]
-  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, ssize_t, off_t]
+  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, ssize_t, off_t, usleep]
   net/if.h: [ifreq, IFNAMSIZ]
   sys/ioctl.h: [ioctl()]
   sys/socket.h: [socket(), bind(), setsockopt(), sockaddr, SOCK_*, PF_CAN, AF_CAN]

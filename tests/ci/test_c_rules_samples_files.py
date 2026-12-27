@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import c_rules
 import pytest
 from c_rules_files import (
     COMMENT,
@@ -131,3 +132,32 @@ def test_broken_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample:
 @pytest.mark.parametrize("sample", GOOD.values(), ids=GOOD.keys())
 def test_good_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample: tuple[str, ...]) -> None:
     assert_quiet(tmp_path, capsys, *sample)
+
+
+@pytest.mark.only_in_image
+@pytest.mark.parametrize(
+    ("maker", "user", "is_found"),
+    [
+        ("bsw/part.c", "tests/unit/test_part.c", True),
+        ("bsw/part.c", "bsw/other.c", False),
+        ("tests/unit/bench.c", "tests/unit/test_part.c", False),
+    ],
+    ids=["製品の関数を、テストだけが使う", "製品の関数を、製品が使う", "テストの部品を、テストが使う"],
+)
+def test_use_by_a_test_does_not_hide_a_missing_static(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    maker: str,
+    user: str,
+    is_found: bool,
+) -> None:
+    """テストからも呼ぶようになると、製品の中だけで使う関数の static の付け忘れに気づけなくなるのを防ぐ"""
+    monkeypatch.chdir(tmp_path)
+    files = {maker: function("P", "(void)0;"), user: "void P(void);\n" + function("Q", "P();")}
+    for name, text in files.items():
+        Path(name).parent.mkdir(parents=True, exist_ok=True)
+        Path(name).write_text(text, encoding="utf-8")
+    Path("rules.yaml").write_text("{}", encoding="utf-8")
+    c_rules.main(["--config=rules.yaml", *files])
+    assert (f" P：{STATIC_FUNCTION}" in capsys.readouterr().out) == is_found

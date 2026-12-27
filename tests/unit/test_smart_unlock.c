@@ -1,7 +1,6 @@
 /* スマートアンロックの SWC の単体テスト（再施錠）。RTE の代役は unlock_rte.h。1回の Step を 10 ms とみなす。
  * 名前の SWR-xxx は docs/standard/02-requirements.md の要求。車速は test_smart_unlock_speed.c */
 #include "Rte.h"
-#include "Std_Types.h"
 #include "unity.h"
 #include "unlock_rte.h"
 

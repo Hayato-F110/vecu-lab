@@ -1,7 +1,6 @@
 /* 受信フレームの外側の解析（SWR-011・SWR-012 の入口）。
  * 同じ試験を、C（SecPdu_Parse）と Rust（Rust_Parse）に流す。どちらを試すかは、ビルドのときに PARSE で決める
  */
-#include <stddef.h>
 #include <string.h>
 
 #include "SecPdu_Parse.h"

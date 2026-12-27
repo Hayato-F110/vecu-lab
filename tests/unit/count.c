@@ -1,8 +1,6 @@
 /* count.h の中身 */
 #include "count.h"
 
-#include <stddef.h>
-
 #include "unity.h"
 
 void Count_Up(uint32_t *number)

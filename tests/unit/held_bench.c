@@ -11,6 +11,8 @@
 #include "Csm.h"
 #include "Csm_Types.h"
 #include "Dem.h"
+#include "KeyM.h"
+#include "NvM.h"
 #include "Os.h"
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
