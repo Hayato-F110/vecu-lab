@@ -1,6 +1,11 @@
 /* 自作の版：Runnable を、ふつうの関数として順に呼ぶ */
 #include "Os_Port.h"
 
+#include <stddef.h>
+
+#include "Bsw_Cfg.h"
+#include "Os.h"
+
 void Os_RunTask(uint8_t index)
 {
     Os_Tasks[index].entry();

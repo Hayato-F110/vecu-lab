@@ -3,10 +3,31 @@
 /* SWC と BSW の間で、値を受け渡しする */
 #include "Rte.h"
 
-#include "Bsw.h"
-
+{% if received or inputs %}
 #include <stddef.h>
+{% endif %}
+{% if "send_can" in forms %}
 #include <string.h>
+{% endif %}
+{% if received or inputs or "send_can" in forms %}
+
+{% endif %}
+{% if "tell_mode" in forms %}
+#include "BswM.h"
+{% endif %}
+{% if "send_can" in forms %}
+#include "Bsw_Cfg.h"
+{% endif %}
+{% if "write_io" in forms %}
+#include "IoHwAb.h"
+{% endif %}
+{% if uses_clock %}
+#include "Os.h"
+{% endif %}
+#include "Rte_Cbk.h"
+{% if "send_can" in forms %}
+#include "SecPdu.h"
+{% endif %}
 
 /* つなぎ先の番号と、信号の位置。CAN や io のことを SWC に見せないため、Rte.h ではなく、ここに置く */
 {% for p in ports if p.io_macro is defined %}
@@ -64,8 +85,10 @@ static {{ p.type }}_t Buffer_{{ p.id }};
 static uint32_t ReceivedTick_{{ p.id }};
 {% endif %}
 {% endif %}
-{% endfor %}
+{% if loop.last %}
 
+{% endif %}
+{% endfor %}
 /* 初めの値を、ここで入れる。まだ届いていない値を、届いた値と取り違えない */
 void Rte_Start(void)
 {

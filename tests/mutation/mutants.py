@@ -24,6 +24,8 @@ CSM = "bsw/csm/Csm.c"
 CRYPTO = "bsw/crypto/Crypto.c"
 CANIF = "bsw/platform/CanIf.c"
 BSWM = "bsw/bswm/BswM.c"
+# 車の状態を、BswM.h を取り込んでいない部品で読む式。値は 1 が走行中、2 が停車中
+MOTION = "({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); })"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
@@ -390,11 +392,11 @@ MUTANTS: dict[str, Change] = {
         (
             "        uint8_t motion;\n"
             "\n"
-            "        motion = BswM_GetVehicleMotion();\n"
+            f"        motion = {MOTION};\n"
             "        if ((Bsw_Messages[parsed.messageIndex].role == BSW_ROLE_KEY_UPDATE) &&\n"
-            "            (motion != BSWM_MOTION_STOPPED))\n"
+            "            (motion != 2U))\n"
             "        {\n"
-            '            Dem_Report((motion == BSWM_MOTION_MOVING) ? "KEY_UPDATE_DENIED_MOVING"\n'
+            '            Dem_Report((motion == 1U) ? "KEY_UPDATE_DENIED_MOVING"\n'
             '                                                      : "KEY_UPDATE_DENIED_SPEED_UNKNOWN'
             '",\n'
             "                       Bsw_Messages[parsed.messageIndex].name);\n"
@@ -410,7 +412,7 @@ MUTANTS: dict[str, Change] = {
         "    else if (held->active == true)\n",
         (
             "    else if ((Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE) &&\n"
-            "             (BswM_GetVehicleMotion() == BSWM_MOTION_MOVING))\n"
+            f"             ({MOTION} == 1U))\n"
             "    {\n"
             '        Dem_Report("KEY_UPDATE_DENIED_MOVING", Bsw_Messages[messageIndex].name);\n'
             "    }\n"

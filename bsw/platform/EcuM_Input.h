@@ -2,7 +2,7 @@
 #ifndef ECUM_INPUT_H
 #define ECUM_INPUT_H
 
-#include "Bsw.h"
+#include "Std_Types.h"
 
 /* 届いている分だけを読む。manual なら、tick の行も受ける。入力が閉じたか quit が来たら false */
 bool EcuMInput_Read(bool manual);

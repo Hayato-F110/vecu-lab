@@ -1,6 +1,12 @@
 /* 生成した RTE（ecu_b）の単体テスト。CAN から届いた値を、SWC が読むまで */
-#include "Bsw.h"
+#include <stddef.h>
+
+#include "BswM.h"
+#include "IoHwAb.h"
+#include "Os.h"
 #include "Rte.h"
+#include "Rte_Cbk.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #define UNLOCK_CMD (0U) /* この ECU が送受信するものだけの、config/system.yaml の messages の順 */

@@ -413,7 +413,21 @@ PR が終わるたびに、見たファイルを全部書く。
 | `bsw/challenge/Challenge.c` | 6・11・14 | — |
 | `bsw/crypto/Crypto.c` | 5・6・11・14 | — |
 | `bsw/csm/Csm.c` | 14 | — |
-| `bsw/include/Bsw.h` | 6・14 | — |
+| `bsw/include/BswM.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Bsw_Cfg.h` | 6・14 | インクルードの PR で、`Bsw.h` から名前を変え、部品ごとのヘッダーを分けた。残りは、生成した設定の型と表だけ |
+| `bsw/include/CanIf.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Challenge.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Crypto.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Csm.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Csm_Types.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Dem.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/EcuM.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/IoHwAb.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/KeyM.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/NvM.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Os.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/Rte_Cbk.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
+| `bsw/include/SecPdu.h` | — | インクルードの PR で、`Bsw.h` から分けた。この部品の口だけ |
 | `bsw/include/Std_Types.h` | 1・16 | 1バイトのビット数と、下の1バイトを残す値に、名前を付けた |
 | `bsw/keym/KeyM.c` | 5・14・16 | — |
 | `bsw/os/Os.c` | 3・6・14 | — |
@@ -462,6 +476,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.github/workflows/versions.yml` | なし | 線を超えた所がない |
 | `.gitignore` | なし | 線を超えた所がない |
 | `CMakeLists.txt` | 1・5・6 | — |
+| `config/c_includes.yaml` | — | インクルードの PR で作った。インクルードの決まり A〜E の検査 |
 | `config/misra-suppressions.txt` | なし | 線を超えた所がない |
 | `config/schema/system.schema.json` | なし | 線を超えた所がない |
 | `config/system.yaml` | なし | 線を超えた所がない |
@@ -470,6 +485,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `pyproject.toml` | 1 | — |
 | `tests/ci/test_audit_native.py` | 5 | 残すもの：番号・日付（試すもの・決まり） 5 |
 | `tests/ci/test_audit_workflow.py` | なし | 残すもの：期待の値・入力の列 1 |
+| `tests/ci/test_c_includes.py` | — | インクルードの PR で作った。インクルードの決まり A〜E の検査 |
 | `tests/ci/test_c_rules_samples.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
@@ -599,6 +615,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/audit_ignore.toml` | なし | 残すもの：番号・日付（試すもの・決まり） 2 |
 | `tools/audit_image.sh` | なし | 線を超えた所がない |
 | `tools/audit_native.py` | 2 | — |
+| `tools/c_includes.py` | — | インクルードの PR で作った。インクルードの決まり A〜E の検査 |
 | `tools/c_rules_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_forms.py` | — | C の決まり41個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |

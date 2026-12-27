@@ -1,6 +1,11 @@
 /* 照らし合わせ：起きたことが、決まり F-1〜F-8（docs/test-plans/DTE-15.md）に反していないか */
 #include <string.h>
 
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "NvM.h"
 #include "fuzz.h"
 
 FactList Fuzz_Speeds;

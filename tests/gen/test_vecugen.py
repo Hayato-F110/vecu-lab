@@ -136,7 +136,7 @@ def test_io_name_limit_matches_c_code() -> None:
 
 
 def test_message_limit_matches_c_code() -> None:
-    header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
+    header = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "bsw/include").glob("*.h"))
     assert f"#define BSW_MAX_MESSAGES ({BSW_MAX_MESSAGES}U)" in header
     assert f"#define CHALLENGE_LENGTH ({CHALLENGE_LENGTH}U)" in header
     assert f"#define KEYM_UPDATE_LENGTH ({KEYM_UPDATE_LENGTH}U)" in header
@@ -176,7 +176,7 @@ def test_limits_match_the_standard() -> None:
 
 def test_payload_limit_matches_c_code() -> None:
     """設定で許す長さが C の配列より大きいと、RTE が配列の外に書く。"""
-    header = (ROOT / "bsw/include/Bsw.h").read_text(encoding="utf-8")
+    header = (ROOT / "bsw/include/Bsw_Cfg.h").read_text(encoding="utf-8")
     message = json.loads(SCHEMA.read_text(encoding="utf-8"))["properties"]["messages"]["items"]["properties"]
     limit = max(message["payload_bytes"]["enum"])
     assert f"#define BSW_MAX_PAYLOAD ({limit}U)" in header

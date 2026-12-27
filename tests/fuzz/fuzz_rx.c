@@ -9,6 +9,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Challenge.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "KeyM.h"
+#include "NvM.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
+#include "Std_Types.h"
 #include "fuzz.h"
 
 /* libFuzzer が呼ぶ入口 */

@@ -3,7 +3,7 @@
 #ifndef FRAME_H
 #define FRAME_H
 
-#include "Bsw.h"
+#include "Std_Types.h"
 
 #define KEYM_KEY_AT (8U) /* 鍵の更新の中身で、新しい鍵が始まる位置（docs/standard/02-requirements.md） */
 

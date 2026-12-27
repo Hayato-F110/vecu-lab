@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "Bsw_Cfg.h"
+#include "Challenge.h"
+#include "Csm_Types.h"
 #include "fuzz.h"
 
 /* ---- 入力。足りなければ 0 ---- */

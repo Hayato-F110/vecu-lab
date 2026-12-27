@@ -1,16 +1,31 @@
 /* 起動と、PC の上の出力（標準出力）・時計。入力の行は EcuM_Input.c。
  * 出力の行：ready / io <名前> <値> <tick> / event <出来事> <対象> <tick> / done <tick>
  */
-#include <poll.h>
+#include "EcuM.h"
+
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include <poll.h>
 #include <unistd.h>
 
-#include "Bsw.h"
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Challenge.h"
+#include "Csm.h"
+#include "Dem.h"
 #include "EcuM_Input.h"
+#include "IoHwAb.h"
+#include "KeyM.h"
+#include "NvM.h"
 #include "NvM_Folder.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
 
 #define NS_PER_MS (1000000U)
 #define NS_PER_S (1000000000U)

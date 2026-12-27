@@ -1,7 +1,11 @@
-/* 認証の計算へ渡す値（nonce と AAD）を作る。並びは SecPdu_Bind.h */
+/* 認証の計算へ渡す値（nonce と AAD）を作る。並びは SecPdu_Bind.h。使い終わった中身を消す関数も、ここに置く */
 #include "SecPdu_Bind.h"
 
+#include <stddef.h>
 #include <string.h>
+
+#include "Bsw_Cfg.h"
+#include "SecPdu.h"
 
 /* nonce の終わりの 8 バイトがカウンター */
 #define NONCE_COUNTER_AT (CSM_NONCE_LENGTH - SECPDU_COUNTER_LENGTH)
@@ -23,6 +27,27 @@ void SecPdu_PutBigEndian(uint8_t *out, uint64_t value, uint8_t length)
     else
     {
         /* 書く所がない */
+    }
+}
+
+/* 使い終わった中身を消す（新しい鍵が入ることがある）。
+ * volatile がないと、この処理ごと最適化で消されうる（CERT C MSC06-C） */
+void SecPdu_Wipe(uint8_t *data, uint32_t length)
+{
+    if (data != NULL)
+    {
+        uint32_t i;
+        volatile uint8_t *bytes;
+
+        bytes = data;
+        for (i = 0U; i < length; i++)
+        {
+            bytes[i] = 0U;
+        }
+    }
+    else
+    {
+        /* 消すものがない */
     }
 }
 

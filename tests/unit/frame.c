@@ -1,6 +1,9 @@
 /* frame.h の中身。ECU の組み立て（SecPdu_Bind.c）は使わず、仕様の表から書く。
  * 同じ部品で作ると、組み立ての誤りをテストが見つけられない */
 #include "frame.h"
+#include "Crypto.h"
+#include "Csm_Types.h"
+#include "Std_Types.h"
 
 #include <string.h>
 

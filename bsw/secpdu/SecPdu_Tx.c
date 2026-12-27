@@ -1,7 +1,16 @@
 /* 守られたフレームを送る側：カウンターの予約、暗号化、CAN への送信（SWR-010・SWR-014） */
 #include "SecPdu_Tx.h"
 
+#include <stddef.h>
 #include <string.h>
+
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "NvM.h"
+#include "SecPdu.h"
 
 /* カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
 #define RESERVE_AGAIN_AT (512U) /* 残りがこれだけになったら、次を予約する */

@@ -4,6 +4,17 @@
 #include <string.h>
 #include <sys/socket.h>
 
+#include "Bsw_Cfg.h"
+#include "Challenge.h"
+#include "Crypto.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "IoHwAb.h"
+#include "NvM.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "SecPdu_Parse.h"
+#include "Std_Types.h"
 #include "fuzz.h"
 #include "rust_parse.h"
 

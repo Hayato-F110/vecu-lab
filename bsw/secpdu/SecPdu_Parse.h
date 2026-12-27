@@ -2,7 +2,7 @@
 #ifndef SECPDU_PARSE_H
 #define SECPDU_PARSE_H
 
-#include "Bsw.h"
+#include "Std_Types.h"
 
 typedef struct
 {

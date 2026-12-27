@@ -1,12 +1,16 @@
 /* 不揮発メモリーの真似（PC の上のファイル）のうち、カウンターと、裏で進む保存。鍵は NvM_Key.c、
  * カウンターのファイルの形と読み書きは NvM_Slot.c。
  * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」）。 */
-#include <pthread.h>
-#include <semaphore.h>
+#include "NvM.h"
+
 #include <signal.h>
 #include <stdatomic.h>
+#include <stddef.h>
 
-#include "Bsw.h"
+#include <pthread.h>
+#include <semaphore.h>
+
+#include "Bsw_Cfg.h"
 #include "NvM_Slot.h"
 
 /* 保存の頼みごと1つ。メッセージごとに1つ持ち、裏の処理（スレッド）も1つずつ */

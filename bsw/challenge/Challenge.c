@@ -4,9 +4,16 @@
  *   受け手：START を受けるたびに問いを作って送る → その問いを含む COMMAND を、時間内に1回だけ通す
  * 暗号化・認証・再送の検知は SecPdu がする。ここに来る値は、どれも認証に通っている。
  */
+#include "Challenge.h"
+
+#include <stddef.h>
 #include <string.h>
 
-#include "Bsw.h"
+#include "Bsw_Cfg.h"
+#include "Csm.h"
+#include "Dem.h"
+#include "Os.h"
+#include "SecPdu.h"
 
 /* 受け手：出した問い */
 typedef struct

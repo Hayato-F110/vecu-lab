@@ -42,6 +42,11 @@ def test_c_rules_are_checked_for_written_and_generated_code() -> None:
     assert """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name '*.c' | sort)""" in run
 
 
+def test_c_includes_are_checked_for_written_and_generated_code() -> None:
+    expected = 'run c-includes python tools/c_includes.py --generated "$CMAKE_DIR/generated"'
+    assert command("c-includes") == expected
+
+
 def test_format_is_checked_for_written_code() -> None:
     run = command("clang-format")
     # 見ないのは、Simulink が生成した C だけ（手で直さないため）

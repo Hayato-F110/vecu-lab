@@ -2,6 +2,9 @@
  * 時計は、だれが進めるかを EcuM が決めるので、試験で10秒を待たずに進められる。
  * Runnable の動かし方（Os_RunTask）と始め方（Os_Start）だけが、OS の版ごとに違う：
  *   自作の版 bsw/os/OsOwn.c、FreeRTOS の版 bsw/os_freertos/OsFreeRtos.c */
+#include "Os.h"
+
+#include "Bsw_Cfg.h"
 #include "Os_Port.h"
 
 static uint32_t Tick;
