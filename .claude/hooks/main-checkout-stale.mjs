@@ -8,12 +8,9 @@
 // 見ないもの：作業のブランチ（main 以外）、origin/main がない・Git でない場所（何も出さない）。origin/main は手元の記録で比べる（fetch はしない）。
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
 import { readStdin } from "./hook-io.mjs";
+import { recall, remember, stateFile } from "./state-file.mjs";
 
 // git の1回の時間の上限。settings.json の、この Hook の時間の制限より短くする
 const GIT_LIMIT_MS = 5000;
@@ -43,45 +40,25 @@ export const staleState = (root) => {
 };
 
 // 同じ古い版について、道具の後に毎回知らせない（文脈を埋めないため）。
-// 最後に知らせた状態を、一時フォルダのファイルに置く（テストでは MAIN_CHECKOUT_STALE_STATE_DIR で場所を変える）
-const stateFile = (root) =>
-  path.join(
-    process.env.MAIN_CHECKOUT_STALE_STATE_DIR || os.tmpdir(),
-    `main-checkout-stale-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.txt`,
-  );
-const lastKey = (file) => {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    // 前に知らせた記録がなければ、初めてとして扱う（知らせる側）
-    return "";
-  }
-};
+// 最後に知らせた状態を覚えておく（テストでは MAIN_CHECKOUT_STALE_STATE_DIR で場所を変える）
+const recordOf = (root) => stateFile("main-checkout-stale", root, process.env.MAIN_CHECKOUT_STALE_STATE_DIR);
 
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
   if (typeof root !== "string" || root === "") return;
   const state = staleState(root);
-  const file = stateFile(root);
+  const file = recordOf(root);
   // 新しくなったら、覚えた状態を空にする（同じ古い版にまた戻ったときに、もう一度知らせるため）
-  const remember = (key) => {
-    try {
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, key);
-    } catch {
-      // 覚えられなくても、知らせは出す
-    }
-  };
   if (state === null) {
-    if (lastKey(file) !== "") remember("");
+    if (recall(file) !== "") remember(file, "");
     return;
   }
   const hookEventName = input.hook_event_name === "SessionStart" ? "SessionStart" : "PostToolUse";
   // 会話の始めは毎回知らせる。道具の後は、前に知らせた状態と違うときだけ
-  if (hookEventName === "PostToolUse" && lastKey(file) === state.key) return;
+  if (hookEventName === "PostToolUse" && recall(file) === state.key) return;
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: state.warning } }));
-  remember(state.key);
+  remember(file, state.key);
 };
 
 // テストから import したときは動かさない（ほかの Hook と同じ書き方）

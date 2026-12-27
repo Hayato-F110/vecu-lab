@@ -245,12 +245,14 @@ const pastReviewsAt = ({ entries, pastEntries, cwd, place, branch, root, start }
     .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
 };
 
+// 止めた文に載せる、ファイルの数
+const SHOWN_FILES = 3;
 const blockReason = (code) =>
   "止めました：コードを変える PR です（例：" +
-  code.slice(0, 3).join("、") +
+  code.slice(0, SHOWN_FILES).join("、") +
   "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
   "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
-  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
+  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/<課題キー>-…）を付けて、このリポジトリの中で呼び" +
   "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
   "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
   "もう一度 gh pr create を流してください。\n" +

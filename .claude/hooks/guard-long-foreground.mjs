@@ -28,7 +28,8 @@ const COMPOSE_UP = new RegExp(
 );
 
 // このプロジェクトの長い処理：全体の検査（tools/check.sh）、pytest、docker compose のビルド・前面での起動、
-// C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）
+// C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）。
+// npm run と playwright は、流用したときのために残す
 const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npx\s+playwright\s+test\b`), "playwright test"],

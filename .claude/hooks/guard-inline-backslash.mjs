@@ -44,9 +44,10 @@ export const findInlineBackslashRisk = (command) => {
 // とき（スクリプトの中・MSYS_NO_PATHCONV・ほかの文字とくっついた引数）に「今のドライブの直下の c フォルダ」と読まれ、
 // プロジェクトの外にフォルダを作る（C:\c など）。C:/… の書き方と相対の場所は通す。
 // Git Bash の中だけで使うコマンド（cd・ls・cat など）は見ない
+// npm・terraform・alembic・vitest などは、流用したときのために残す
 const WINDOWS_PROGRAMS = new Set([
   "uv", "uvx", "py", "node", "npm", "npx", "pnpm", "pytest", "terraform", "docker", "gh", "ruff", "pip", "pip3", "alembic", "vitest",
-]); // prettier-ignore
+]);
 // 版つきの python（python3.12 など）も。上の findInlineBackslashRisk と同じ見分け方
 const isWindowsProgram = (name) => WINDOWS_PROGRAMS.has(name) || /^python[0-9.]*$/.test(name);
 // 前に付けて別のプログラムを動かす命令・制御の語（これらを飛ばして、本当のプログラムを見る）

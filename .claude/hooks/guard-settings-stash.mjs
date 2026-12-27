@@ -26,9 +26,9 @@ const stashIn = ({ sub, args, unknown, dir }) => {
 };
 
 /**
- * 変更を退避する git stash があれば { all, unknown, dirs, dir }、なければ null。1つのコマンドの中の stash を全部見る。
+ * 変更を退避する git stash があれば { all, unknown, dirs }、なければ null。1つのコマンドの中の stash を全部見る。
  * all：-a・--all がある。unknown：--git-dir・--work-tree や、戻り先の分からない popd で、場所を決められない。
- * dirs：各 stash が働く場所（git -C の値・同じコマンドの中の直前の cd の先。なければ null）。dir は最初のもの
+ * dirs：各 stash が働く場所（git -C の値・同じコマンドの中の直前の cd の先。なければ null）
  */
 export const findStash = (command, tool = "Bash") => {
   const found = readCommands(command, tool)
@@ -40,9 +40,11 @@ export const findStash = (command, tool = "Bash") => {
     all: found.some((s) => s.all),
     unknown: found.some((s) => s.unknown),
     dirs: [...new Set(found.map((s) => s.dir))],
-    dir: found[0].dir,
   };
 };
+
+// 止めた文に載せる、変更の数
+const SHOWN_CHANGES = 5;
 
 /** 止める理由（文字列）か、止めないなら null。changes は .claude/ の git status --porcelain の行 */
 export const stashDecision = (command, changes, tool = "Bash") => {
@@ -57,7 +59,7 @@ export const stashDecision = (command, changes, tool = "Bash") => {
     return `${head}${why}--git-dir・--work-tree や popd があると、どこの .claude/ かを決められないので止めます。\n`;
   }
   if (changes.length === 0) return null;
-  return `${head}${why}変更：${changes.slice(0, 5).join(" / ")}。先にコミットするか、作業場所を分けてください。\n`;
+  return `${head}${why}変更：${changes.slice(0, SHOWN_CHANGES).join(" / ")}。先にコミットするか、作業場所を分けてください。\n`;
 };
 
 const main = async () => {

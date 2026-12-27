@@ -11,7 +11,9 @@
 //   grep の探す文字のうち、引用符がない・バックスラッシュがない・知らない引数のあと・結果をほかのコマンドに渡すもの
 // - 見逃す：コンテナの中の鍵のフォルダを、上のフォルダごと写す・* や波かっこでフォルダの名前を選ぶ・
 //   変数で組み立てる・コンテナの中で相対の場所を使う形
-// Terraform を使うプロジェクト向けに止めるもの：Terraform の状態ファイル（*.tfstate）と変数のファイル（*.tfvars）。
+// Terraform を使うプロジェクト向けに止めるもの：Terraform の状態ファイル（*.tfstate）と変数のファイル（*.tfvars）、
+// infra フォルダをまとめて写す・固める操作。このリポジトリに infra はない（流用したときのために残す）。
+// ただし、根などの親のフォルダごと写す操作は、鍵のフォルダ（keys/）も写るので、ここでも止まる。
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -32,7 +34,7 @@ export const findPathReason = (pathLike, cwd, root) => {
   const segments = absolute.split("/");
   const base = segments.at(-1) ?? "";
 
-  // env.example（先頭ドットなし）は設定の見本なので通す
+  // 先頭にドットのない env.example は、設定の見本の名前なので通す
   if (base === ".env" || base.startsWith(".env.")) return "環境変数のファイル（.env）";
   if (/\.(pem|key|p12|pfx)$/.test(base)) return "鍵のファイル";
   // Terraform の状態ファイルには、RDS のパスワードなどが平文で入る。tfvars には変数の値（秘密を含みうる）が入る
@@ -55,7 +57,7 @@ export const findPathReason = (pathLike, cwd, root) => {
   return null;
 };
 
-// --- infra をまとめて写す・固めるコマンド ---
+// --- infra と、その親のフォルダをまとめて写す・固めるコマンド ---
 // `cp -r infra tmp/…` では terraform.tfstate（RDS のパスワードが平文で入る）も写る。
 // tfstate の名前がコマンドに出ないので、上の findPathReason では止まらない。
 // 写す元が infra の下で、フォルダ・* だけのワイルドカード・.terraform の中なら止める。
@@ -110,7 +112,7 @@ const riskySource = (arg, cwd, root) => {
   const globParent = /[*?[]/.test(base0) && !/\.[a-z0-9_-]+$/i.test(base0) ? path.dirname(absolute) : null;
   if (containsInfra(absolute, root) || (globParent !== null && containsInfra(globParent, root))) return true;
   const segments = toSlash(absolute).toLowerCase().split("/");
-  // tests/infra は Hook のテストなどの置き場で、状態ファイルはない
+  // tests/infra はテストの置き場の名前なので、状態ファイルはない
   const at = segments.findIndex((s, k) => s === "infra" && segments[k - 1] !== "tests");
   if (at === -1) return false;
   const below = segments.slice(at + 1);
@@ -262,7 +264,7 @@ const copySources = (tokens) => {
 };
 
 const copyMessage = (source) =>
-  `infra の下のフォルダ・.terraform・* をまとめて写す・固める（terraform.tfstate が一緒に写る。対象：${source}）。写すなら、ファイルを名前か拡張子（*.tf）で選んでください`;
+  `秘密情報を含みうるフォルダをまとめて写す・固める（鍵のフォルダ keys/ や、infra の terraform.tfstate が一緒に写る。対象：${source}）。写すなら、ファイルを名前か拡張子で選んでください`;
 
 // 2>/dev/null・2>&1・> log.txt（行き先の指定）は引数ではない。2>&1 の & で区切らないよう、先に除く
 const REDIRECT = /(^|\s)\d*(?:>>?|<)(?:&\d+|\s*[^\s|;&]+)/g;

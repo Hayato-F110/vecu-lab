@@ -15,13 +15,13 @@ const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = JSON.parse(readFileSync(path.join(here, "project.json"), "utf8"));
 export const JIRA_KEY = String(PROJECT.jiraKey).toUpperCase();
-const F = PROJECT.jiraFields;
+const FIELDS = PROJECT.jiraFields;
 
 // 欄の ID は Jira のサイトの設定（project.json から読む）
 const REQUIRED = [
-  [F.storyPoints, `ポイント（${F.storyPoints}）`],
+  [FIELDS.storyPoints, `ポイント（${FIELDS.storyPoints}）`],
   ["duedate", "期限（duedate）"],
-  [F.startDate, `開始日（${F.startDate}。予定の日）`],
+  [FIELDS.startDate, `開始日（${FIELDS.startDate}。予定の日）`],
 ];
 // 道具の専用の引数（assignee・parent・priority）でも、fields の一覧でも書ける欄。
 // 優先度は、画面に欄がなくても、道具からは設定できる
@@ -31,7 +31,7 @@ const COMMON = [
 ];
 const PARENT = ["parent", "親（parent。エピックの課題キー）"];
 // 取り違えやすい欄（チームの管理のボードでは使われない）
-const WRONG = [[F.wrongStoryPoints, `${F.wrongStoryPoints} は使わない。ポイントは ${F.storyPoints}`]];
+const WRONG = [[FIELDS.wrongStoryPoints, `${FIELDS.wrongStoryPoints} は使わない。ポイントは ${FIELDS.storyPoints}`]];
 // ポイント・期限を付けない種類
 const EXEMPT_TYPES = new Set(["epic", "エピック"]);
 
@@ -47,12 +47,12 @@ const isEmpty = (value) =>
 // 名前は Jira の画面の表示（getJiraIssue の customFields の名前）と、英語の画面の名前。
 // 「Story Points」は、このプロジェクトのポイントの欄（Story point estimate）と別の欄の名前なので、読み替えない（止める側に倒す）
 const NAMES = new Map([
-  ["story point estimate", F.storyPoints],
+  ["story point estimate", FIELDS.storyPoints],
   ["期限", "duedate"],
   ["due date", "duedate"],
   ["duedate", "duedate"],
-  ["開始日", F.startDate],
-  ["start date", F.startDate],
+  ["開始日", FIELDS.startDate],
+  ["start date", FIELDS.startDate],
   ["担当者", "assignee"],
   ["親", "parent"],
   ["優先度", "priority"],
@@ -113,7 +113,7 @@ export const findMissingJiraFields = (toolInput) => {
 };
 
 // スプリントの欄。欄は名前でも ID でも書ける（今の createJiraIssue の fields の一覧、編集の fields・前の additional_fields）ので、両方を見る
-const SPRINT_KEYS = new Set([F.sprint, "sprint", "スプリント"]);
+const SPRINT_KEYS = new Set([FIELDS.sprint, "sprint", "スプリント"]);
 
 /** スプリントを指定していれば、止める理由を返す（途中で見つけた課題はバックログへ） */
 export const findSprintAssignment = (toolInput) => {
@@ -125,8 +125,8 @@ export const findSprintAssignment = (toolInput) => {
 
 /** 欄が足りないときの文（今の書き方 fields の一覧を案内する） */
 export const missingFieldsMessage = (reasons) =>
-  `Jira の課題に ${reasons.join("・")}。fields の一覧（例：{"id":"${F.storyPoints}","value":2}・` +
-  `{"key":"duedate","value":"YYYY-MM-DD"}・{"id":"${F.startDate}","value":"YYYY-MM-DD"}）に、担当者・親・優先度は専用の引数（assignee・parent・priority）に入れて作り直してください。` +
+  `Jira の課題に ${reasons.join("・")}。fields の一覧（例：{"id":"${FIELDS.storyPoints}","value":2}・` +
+  `{"key":"duedate","value":"YYYY-MM-DD"}・{"id":"${FIELDS.startDate}","value":"YYYY-MM-DD"}）に、担当者・親・優先度は専用の引数（assignee・parent・priority）に入れて作り直してください。` +
   "作ったあとは getJiraIssue で読み直して確かめます（スプリントはオーナーが入れる）。";
 
 // 空（isEmpty：空の配列・空白だけの文字列を含む）と false は「指定しない」として扱う（スプリントを外すときの書き方のため）

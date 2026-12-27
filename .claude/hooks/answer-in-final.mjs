@@ -6,7 +6,7 @@
 //       origin.kind が human のもの。実際の会話の記録で確かめた）。
 // 止めたあとの書き直しの回（stop_hook_active）は、Hook が止めた区切りを越えて、回の始まり（オーナーが送った
 // メッセージ）までさかのぼって数える。ほかの Hook に止められた書き直しで、答えを落とさないため。
-// 見出しがあっても、届いたメッセージ1件ごとの答え（箇条書きの行か ### の小見出しで、頭の言葉を引く）と、
+// 見出しがあっても、届いたメッセージ1件ごとの答え（箇条書きの行・### の小見出し・表の行で、頭の言葉を引く）と、
 // 合間の文に書いたリンクの書き直しがなければ止める（見出しだけを見ると、1件にしか答えなくても通るため）。
 // 抜け道（直していない）：
 // - 作業の途中に手元のコマンド（/context など）を使うと、その出力を回の始まりと見て、前のメッセージを数えない
@@ -21,6 +21,10 @@ const BLOCK = 2;
 export const HEADING = "## 途中のメッセージへの答え";
 // 見出しの行（あとに、かっこの付け足しがあってもよい）
 const HEADING_LINE = new RegExp(String.raw`^ {0,3}${HEADING}(?:[ \t]*|[（(][^\n]*)$`, "gm");
+// 止めた文に載せる、メッセージの頭の文字の数
+const SHOWN_CHARS = 80;
+/** 止めた文に載せる、届いたメッセージの1行 */
+export const short = (q) => `- ${q.replace(/\s+/g, " ").slice(0, SHOWN_CHARS)}`;
 const NO_TEXT = "（文字なし。画像など）";
 
 /** オーナーが新しく送ったメッセージ（回の始まり）。道具の結果や、Claude Code が足す文（isMeta）は除く */
@@ -139,9 +143,9 @@ const countAnswerLines = (body) => {
 
 /**
  * 答えていないメッセージの一覧（空なら全部に答えた）。見出しがない回は findMissingAnswerSection が止める。
- * Q1：見出しの下の答えの行（ANSWER_LINE）を数え、届いた数より少なければ、足りない分を、頭の言葉が見つかった
+ * 数：見出しの下の答えの行（ANSWER_LINE）を数え、届いた数より少なければ、足りない分を、頭の言葉が見つかった
  *     もののうしろから足す（文字なしのメッセージは、数だけで見る）。
- * Q2：各メッセージの頭の言葉が、見出しの下のどこかに含まれているか。
+ * 中身：各メッセージの頭の言葉が、見出しの下のどこかに含まれているか。
  * 同じ文のメッセージが重なっても、何番目かで数える。
  */
 export const findUnansweredMessages = (queued, lastMessage) => {
@@ -161,7 +165,7 @@ export const findUnansweredMessages = (queued, lastMessage) => {
 };
 
 /**
- * Q3：途中のメッセージが届いたあとに、合間の文（assistant の text）に書いたリンク（](…)）のうち、
+ * 途中のメッセージが届いたあとに、合間の文（assistant の text）に書いたリンク（](…)）のうち、
  * 最後の返答にないものの一覧。合間の文はオーナーの画面で折りたたまれて見えないことがあるため。
  */
 export const findMissingInterimLinks = (jsonl, lastMessage, options = {}) => {
@@ -235,7 +239,6 @@ const main = async () => {
   // 書き直しの回は、止められた前の返答（オーナーに見えている）と合わせて見る
   const replies = visibleReplies(jsonl, input.last_assistant_message, options);
   const reason = findMissingAnswerSection(queued, replies);
-  const short = (q) => `- ${q.replace(/\s+/g, " ").slice(0, 80)}`;
   if (reason !== null) {
     process.stderr.write(
       `止めました：${reason}（作業の合間の文は、オーナーの画面で折りたたまれて見えないことがある）。\n` +
@@ -244,7 +247,7 @@ const main = async () => {
     );
     process.exit(BLOCK);
   }
-  // 一つひとつに答えたか（Q1・Q2）と、合間に書いたリンクを書き直したか（Q3）
+  // 一つひとつに答えたかと、合間に書いたリンクを書き直したか
   const unanswered = findUnansweredMessages(queued, replies);
   const links = findMissingInterimLinks(jsonl, replies, options);
   if (unanswered.length === 0 && links.length === 0) return;
@@ -257,7 +260,7 @@ const main = async () => {
   if (links.length > 0) {
     parts.push(`作業の合間に書いたリンクが、最後の返答にない（合間の文は見えないことがある）：\n${links.map((l) => `- ${l}`).join("\n")}`);
   }
-  // Q4：直す行だけを書かせる（返答の全文を出し直させない）
+  // 直す行だけを書かせる（返答の全文を出し直させない）
   process.stderr.write(`止めました：\n${parts.join("\n")}\n直す行だけを書いてください（返答の全文を出し直さない）。\n`);
   process.exit(BLOCK);
 };

@@ -5,12 +5,11 @@
 // 見ないもの：gh pr merge だけでは手元の origin/main が変わらないので、次に fetch・pull をしたときに知らせる。
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { lstatSync } from "node:fs";
 import path from "node:path";
 
 import { readStdin } from "./hook-io.mjs";
+import { recall, remember, stateFile } from "./state-file.mjs";
 
 const MAIN = "refs/remotes/origin/main";
 const SHOWN = 10;
@@ -167,27 +166,8 @@ const leftovers = (root) => {
   return { warning, complete: results.every(({ sorted }) => sorted !== null) };
 };
 
-// 前に見た origin/main の番号と、見た回数を、一時フォルダに置く（テストでは LEFTOVER_CHANGES_STATE_DIR で場所を変える）
-const stateFile = (root) =>
-  path.join(
-    process.env.LEFTOVER_CHANGES_STATE_DIR || os.tmpdir(),
-    `leftover-changes-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.txt`,
-  );
-const seen = (file) => {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return ""; // 記録がなければ、初めてとして見る
-  }
-};
-const remember = (file, commit) => {
-  try {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, commit);
-  } catch {
-    // 覚えられなくても、知らせは出す
-  }
-};
+// 前に見た origin/main の番号と、見た回数を覚えておく（テストでは LEFTOVER_CHANGES_STATE_DIR で場所を変える）
+const recordOf = (root) => stateFile("leftover-changes", root, process.env.LEFTOVER_CHANGES_STATE_DIR);
 
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
@@ -196,10 +176,10 @@ const main = async () => {
   const commit = git(root, ["rev-parse", "--verify", "-q", MAIN])?.trim();
   if (!commit) return;
   const hookEventName = input.hook_event_name === "SessionStart" ? "SessionStart" : "PostToolUse";
-  const file = stateFile(root);
+  const file = recordOf(root);
   // コマンドのたびに全部の場所を見ると遅い。main が変わったときだけ見る。
   // 調べられない場所があれば、次のコマンドのあとにもう一度見る（同じ main について3回まで）
-  const [last, tries] = seen(file).split(" ");
+  const [last, tries] = recall(file).split(" ");
   const count = last === commit ? Number(tries) : 0;
   if (hookEventName === "PostToolUse" && count >= MAX_TRIES) return;
   remember(file, `${commit} ${count + 1}`); // 途中で止められても、回数は残る

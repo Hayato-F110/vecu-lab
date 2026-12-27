@@ -29,10 +29,10 @@ export const keyOf = (value) => {
 
 /**
  * 「完了」へ移す遷移か。ID は project.json の doneTransitionIds。名前は遷移そのものの名前で、行き先の状態の名前と
- * 違うことがある（例：「Review->Done」）ので、「完了」か done を含めば完了とみなす
+ * 違うことがある（例：「Review->Done」）ので、「完了」か done を含めば完了とみなす。
+ * 「未完了」「完了に戻す」と、undone・not done は除く
  */
 // Jira の遷移は 11 未着手・21 進行中・31 完了だけ（project.json に確かめた記録）。
-// 名前は「完了」で終わるもの（「未完了に戻す」は除く）と、単語の done（undone・not done は除く）を見る
 const DONE_NAME = /(?<!未)完了(?!に戻)|(?<!un|not\s)\bdone\b/i;
 const isDoneTransition = (input) =>
   // 今の書き方（transition・targetStatus）と前の書き方（transitionId・transitionName）を全部見る
