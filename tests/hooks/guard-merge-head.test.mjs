@@ -5,7 +5,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isPrMerge, mergeDecision, mergeTarget, run, testedCommits } from "../../.claude/hooks/guard-merge-head.mjs";
+import { findMerges, mergeDecision, run, testedCommits } from "../../.claude/hooks/guard-merge-head.mjs";
+
+const isPrMerge = (command) => findMerges(command).length > 0;
+// 最初のマージの PR の指定。なければ null（今のブランチの PR）
+const mergeTarget = (command) => findMerges(command)[0]?.target ?? null;
 
 // PR の説明の見本（この PR の決まりの形：「### 実施したテスト」の表の1列目がコミット）
 const body = (commits) => `## 何を変えるか

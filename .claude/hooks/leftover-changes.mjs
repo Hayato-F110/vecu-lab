@@ -1,4 +1,4 @@
-// SessionStart・PostToolUse（Bash）の Hook：どの作業場所でも、未コミットのファイルの中身が origin/main と同じなら、
+// SessionStart・PostToolUse（Bash・PowerShell）の Hook：どの作業場所でも、未コミットのファイルの中身が origin/main と同じなら、
 // マージ済みの変更の残りとして、追加の文脈（additionalContext）で Claude に知らせる。止めない・消さない。
 // 理由：元の場所で直した文書を、別の作業場所からコミットしてマージすると、元の場所に同じ変更が残る。
 // 中身が違うファイルは、まだ main にない変更なので、分けて出す（消してよいと誤解させないため）。
@@ -33,6 +33,7 @@ const isFile = (name) => {
   try {
     return lstatSync(name).isFile();
   } catch {
+    // 見られないものは、ファイルではないとして扱う（消えたファイルなど）
     return false;
   }
 };
@@ -41,6 +42,7 @@ const exists = (name) => {
     lstatSync(name);
     return true;
   } catch {
+    // 見られないものは、ないとして扱う
     return false;
   }
 };
@@ -74,12 +76,17 @@ const inProgress = (place) => {
   return marks.some((mark) => exists(path.join(folder, mark)));
 };
 
+// git status（--porcelain=v2）の1行の、空白で分けた欄の位置。名前の前にある欄の数は、衝突（u）だけ多い
+const MODE_FIELD = 5;
+const FIELDS_BEFORE_NAME = 8;
+const FIELDS_BEFORE_NAME_IN_CONFLICT = 10;
+
 /** git status（--porcelain=v2）の1行を、準備した側・作業中の側の印と、権限と、名前に分ける */
 const readChange = (line) => {
   if (line.startsWith("? ")) return { index: "?", work: "?", mode: null, name: line.slice(2) };
   const words = line.split(" ");
-  const skip = words[0] === "u" ? 10 : 8; // u：取り込みで衝突したもの
-  return { index: words[1][0], work: words[1][1], mode: words[5], name: words.slice(skip).join(" ") };
+  const skip = words[0] === "u" ? FIELDS_BEFORE_NAME_IN_CONFLICT : FIELDS_BEFORE_NAME;
+  return { index: words[1][0], work: words[1][1], mode: words[MODE_FIELD], name: words.slice(skip).join(" ") };
 };
 
 /** 未コミットのファイルを、main と同じ中身（same）と、違う中身（other）に分ける。調べられなければ null */

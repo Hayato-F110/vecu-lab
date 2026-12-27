@@ -1,7 +1,6 @@
 // PreToolUse の Hook：gh pr merge のとき、PR の最後のコミットが、PR の説明の「### 実施したテスト」の表の
 // コミットのどれとも違えば、マージの前に止める。
-// 起きたこと：実装のコミットを push せず、設計案の文書だけの PR（最後のコミット 59bcfd1）を
-// マージした。説明の表には 2d985d6 と書いてあったが、マージの前に比べていなかった（実装は main に入らなかった）。
+// 理由：テストした版を push し忘れたままマージすると、テストしていない版が main に入り、テストした版は入らない。
 // 決めたこと：
 // D1 gh pr merge の前に動く（番号がなければ、今のブランチの PR）
 // D2 表のコミットのどれか1つが、PR の最後のコミットと一致すれば通す（短い形は前方一致）
@@ -47,7 +46,7 @@ const shellHeredocs = (command) =>
  * コマンドを、区切り（; & | 改行。引用符の外だけ）ごとの語の並びにする。
  * 語は { text, quoted }。引用符の中の ; や ( は区切りにしない
  */
-export const segments = (command) => {
+const segments = (command) => {
   const s = stripHeredocs(command);
   const out = [];
   let words = [];
@@ -237,11 +236,6 @@ const scan = (command, state = { dir: null, pushed: false, repo: null }) => {
  */
 export const findMerges = (command) => scan(command).found;
 
-export const isPrMerge = (command) => findMerges(command).length > 0;
-
-/** 最初のマージの PR の指定（番号・URL・ブランチ）。なければ null（今のブランチの PR） */
-export const mergeTarget = (command) => findMerges(command)[0]?.target ?? null;
-
 /** 「実施したテスト」の節の行（なければ null） */
 const testedSection = (body) => {
   const lines = String(body ?? "").split(/\r?\n/);
@@ -265,6 +259,9 @@ const testedSection = (body) => {
   }
   return section;
 };
+
+// gh の1回の時間の上限。settings.json の、この Hook の時間の制限（15秒）より短くする
+const GH_LIMIT_MS = 10_000;
 
 const cellsOf = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 const hexes = (cell) => [...String(cell ?? "").matchAll(/\b[0-9a-fA-F]{7,40}\b/g)].map((m) => m[0].toLowerCase());
@@ -378,7 +375,7 @@ const ghView =
           cwd: dir ? path.resolve(cwd, dir) : cwd,
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
-          timeout: 10_000,
+          timeout: GH_LIMIT_MS,
         },
       ),
     );

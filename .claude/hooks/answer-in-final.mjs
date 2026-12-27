@@ -11,7 +11,7 @@
 // 抜け道（直していない）：
 // - 作業の途中に手元のコマンド（/context など）を使うと、その出力を回の始まりと見て、前のメッセージを数えない
 // - Esc で止めたあとに画像つきで送ったメッセージは回の始まりと見ず、前の回のメッセージも数える（止めすぎる側）
-// - この Hook が止めた書き直しの回は、ほかの Stop の Hook（日本語・用語・出典）が stop_hook_active で検査しない
+// - この Hook が止めた書き直しの回は、ほかの Stop の Hook（japanese-reply・plain-terms・wait-needs-next・link-paths）が stop_hook_active で検査しない
 
 import { readFileSync } from "node:fs";
 
@@ -19,6 +19,8 @@ import { newestFirst, readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 export const HEADING = "## 途中のメッセージへの答え";
+// 見出しの行（あとに、かっこの付け足しがあってもよい）
+const HEADING_LINE = new RegExp(String.raw`^ {0,3}${HEADING}(?:[ \t]*|[（(][^\n]*)$`, "gm");
 const NO_TEXT = "（文字なし。画像など）";
 
 /** オーナーが新しく送ったメッセージ（回の始まり）。道具の結果や、Claude Code が足す文（isMeta）は除く */
@@ -41,27 +43,40 @@ const IDE_HEAD_ANY_END = /^(?:\s*<(ide_opened_file|ide_selection)>[\s\S]*?<\/\1>
  */
 const withoutIdeContext = (text) => text.replace(IDE_HEAD.test(text) ? IDE_HEAD : IDE_HEAD_ANY_END, "");
 
+/** この回の記録の行（前から順）。区切りは、前回の返答の終わりか、オーナーが新しく送ったメッセージ */
+const entriesOfThisTurn = (jsonl, { acrossStops = false } = {}) => {
+  const entries = [];
+  for (const entry of newestFirst(jsonl)) {
+    if (!acrossStops && entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
+    if (isOwnerPrompt(entry)) break;
+    entries.unshift(entry);
+  }
+  return entries;
+};
+
+/**
+ * オーナーが途中に送ったメッセージか。裏の作業の終わりの知らせ（origin.kind = task-notification）と、
+ * 答えの要らない命令（! の bash など。commandMode が prompt でない）は数えない
+ */
+const isHumanQueued = (entry) =>
+  entry?.attachment?.type === "queued_command" &&
+  entry.attachment.origin?.kind === "human" &&
+  (entry.attachment.commandMode === undefined || entry.attachment.commandMode === "prompt");
+
 /** この回に、作業の途中で届いたオーナーのメッセージの文章（VS Code の付けた文は除く）。
  *  区切り：前回の返答の終わり（stop_hook_summary。Hook が止めたときにも残る）か、
  *  オーナーが新しく送ったメッセージ（Esc で止めた回は stop_hook_summary が残らないため）のどちらか近いほう */
 export const queuedMessagesOfThisTurn = (jsonl, { acrossStops = false } = {}) => {
   const messages = [];
-  for (const entry of newestFirst(jsonl)) {
-    if (!acrossStops && entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
-    if (isOwnerPrompt(entry)) break;
-    if (entry?.attachment?.type !== "queued_command") continue;
-    // 裏の作業の終わりの知らせ（origin.kind = task-notification）も同じ種類で残るので、人のものだけ数える
-    if (entry.attachment.origin?.kind !== "human") continue;
-    // 命令（! の bash など）は答えが要らないので、ふつうのメッセージ（commandMode = prompt）だけ数える
-    const mode = entry.attachment.commandMode;
-    if (mode !== undefined && mode !== "prompt") continue;
+  for (const entry of entriesOfThisTurn(jsonl, { acrossStops })) {
+    if (!isHumanQueued(entry)) continue;
     const prompt = entry.attachment.prompt;
     const text = Array.isArray(prompt)
       ? prompt.map((p) => (typeof p?.text === "string" ? withoutIdeContext(p.text) : "")).join("")
       : typeof prompt === "string"
         ? withoutIdeContext(prompt)
         : "";
-    messages.unshift(text.trim() === "" ? NO_TEXT : text);
+    messages.push(text.trim() === "" ? NO_TEXT : text);
   }
   return messages;
 };
@@ -75,7 +90,7 @@ const answerSectionBody = (text) => {
   // 見出しのあとの付け足し（（2件）など）も通す。Windows の改行（CRLF）は、m フラグの ^ と $ が \r の前後でも
   // 合うので、そのままでよい（テストで確かめた）
   const plain = text.replace(/```[\s\S]*?```/g, "");
-  const bodies = [...plain.matchAll(/^ {0,3}## 途中のメッセージへの答え(?:[ \t]*|[（(][^\n]*)$/gm)].map(
+  const bodies = [...plain.matchAll(HEADING_LINE)].map(
     (m) => plain.slice(m.index + m[0].length).split(/^#{1,2} /m)[0],
   );
   return bodies.length === 0 ? null : bodies.join("\n");
@@ -87,7 +102,7 @@ const hasAnswerSection = (text) => {
   return body !== null && body.trim() !== "";
 };
 
-// ---- 一つひとつに答えたか（設計案 Q1〜Q4） ----
+// ---- 一つひとつに答えたか ----
 
 const HEAD_CHARS = 8;
 // 比べる前に、文字の形をそろえ（NFKC：全角の？と半角の?、全角の英字と半角の英字を同じにする）、
@@ -144,22 +159,6 @@ export const findUnansweredMessages = (queued, lastMessage) => {
   for (let i = queued.length - 1; i >= 0 && missing.size < queued.length - answers; i -= 1) missing.add(i);
   return queued.filter((_, i) => missing.has(i));
 };
-
-/** この回の記録の行（前から順）。区切りは queuedMessagesOfThisTurn と同じ */
-const entriesOfThisTurn = (jsonl, { acrossStops = false } = {}) => {
-  const entries = [];
-  for (const entry of newestFirst(jsonl)) {
-    if (!acrossStops && entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
-    if (isOwnerPrompt(entry)) break;
-    entries.unshift(entry);
-  }
-  return entries;
-};
-
-const isHumanQueued = (entry) =>
-  entry?.attachment?.type === "queued_command" &&
-  entry.attachment.origin?.kind === "human" &&
-  (entry.attachment.commandMode === undefined || entry.attachment.commandMode === "prompt");
 
 /**
  * Q3：途中のメッセージが届いたあとに、合間の文（assistant の text）に書いたリンク（](…)）のうち、

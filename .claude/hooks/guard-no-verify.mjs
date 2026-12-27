@@ -61,7 +61,7 @@ const main = async () => {
   const reason = findSkippedCheck(input.tool_input?.command);
   if (reason === null) return;
   process.stderr.write(
-    `止めました：${reason} があります。確認の仕組みは飛ばさない決まりです（CLAUDE.md・Git の決まり）。` +
+    `止めました：${reason} があります。確認の仕組みは飛ばさない決まりです。` +
       "指定を外して実行してください。確認が落ちたら、飛ばさずに原因を直してください。\n",
   );
   process.exit(BLOCK);

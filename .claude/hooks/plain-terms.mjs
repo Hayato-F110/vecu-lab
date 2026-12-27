@@ -14,7 +14,7 @@ const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** 一覧（plain-terms.json）の用語 */
-export const loadTerms = () =>
+const loadTerms = () =>
   JSON.parse(readFileSync(path.join(here, "plain-terms.json"), "utf8")).terms.map((t) => t.term);
 
 const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");

@@ -2,7 +2,7 @@
 // 人や AI の注意に頼らず、毎回かならず実行するための仕組み。
 // このプロジェクトでの対応：
 //   - Python（.py）：ruff format → ruff check --fix（残った指摘を Claude に返す）
-//   - C（.c・.h）：clang-format（.clang-format の決まり）。MISRA C・CERT C の検査は時間がかかるので tools/check で流す
+//   - C（.c・.h）：clang-format（.clang-format の決まり）。MISRA C・CERT C の検査は時間がかかるので tools/check.sh で流す
 // 道具が入っていないとき（依存を入れる前など）は、何もせずに通す。
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";

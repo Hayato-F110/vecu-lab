@@ -2,7 +2,7 @@
 
 PC の上のデジタルツインで、2つの仮想 ECU を仮想 CAN につなぎ、車載の組み込みソフトウェア開発の流れ（設定からのコード生成、層の分離、機能安全とサイバーセキュリティ、自動テスト）を体験する個人の学習プロジェクトです。データはすべて架空で、実在の会社・製品の情報は含みません。
 
-> 状態：2026-12-22 に開始し、スプリント1と2が終わり、スプリント3を進めている（下の「進み具合」）。全体の期間と完了条件は、3スプリントの実績を見て決めます。
+> 状態は、下の「進み具合」。全体の期間と完了条件は、3スプリントの実績を見て決めます。
 
 題材は**スマートアンロック**：暗号化した CAN FD のフレームで解錠し、10秒以内にドアが開かなければ、自動で施錠します。走行中（5 km/h 以上）と、車速が分からないときは、解錠しません。
 
@@ -45,7 +45,7 @@ flowchart LR
 
 ## 進み具合
 
-2026-12-26 の時点。1スプリントは2日です。課題の一覧は [docs/backlog.md](docs/backlog.md)。
+2026-12-26 の時点。1スプリントは2日です（スプリント2は、1日早く始めたので3日）。課題の一覧は [docs/backlog.md](docs/backlog.md)。
 
 | スプリント | 期間 | ゴール | 状態 |
 | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ flowchart LR
 | --- | --- |
 | [config/](config/) | 設定の正本（YAML）と、その形の決まり |
 | [tools/vecugen/](tools/vecugen/) | YAML から RTE と BSW の設定の C のコードを作る生成器 |
-| [ecu_a/](ecu_a/)・[ecu_b/](ecu_b/) | アプリケーションの部品（SWC）と入口 |
+| [ecu_a/](ecu_a/)・[ecu_b/](ecu_b/) | 機能の部品（SWC）と入口 |
 | [bsw/](bsw/) | 共通の基本ソフト（暗号化・認証・再送の検知、CAN、OS、保存） |
 | [tests/](tests/) | 単体・生成器・結合・攻撃のテストと、ファジング（でたらめな入力を大量に入れる試験） |
 | [docs/standard/](docs/standard/README.md) | アジャイルな標準（要求・設計・進め方・安全とセキュリティ） |
@@ -160,6 +160,8 @@ flowchart LR
 比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)、[状態遷移の Simulink のモデルと C](docs/model-comparison.md)。
 
 ## セキュリティ
+
+要点だけを書きます（正本は [02 要求](docs/standard/02-requirements.md) と [06 安全とセキュリティ](docs/standard/06-safety-and-security.md)）。
 
 この題材でいちばん大事なのは、**だれでも読み書きできる CAN の上で、正規の要求だけを錠に届けること**です。
 
@@ -199,6 +201,7 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 | [04 設定と生成](docs/standard/04-config-and-generator.md) | YAML の書き方と、C のコードが生成される流れ |
 | [05 進め方と ID](docs/standard/05-process.md) | 課題の進め方、チェックリスト、不具合と変更の扱い |
 | [06 安全とセキュリティ](docs/standard/06-safety-and-security.md) | 危険と脅威の分析、ぶつかるときの決め方、残るリスク |
+| [07 コードの出どころ](docs/standard/07-code-origin.md) | 自分で書いたもの・生成したもの・外の部品と、そのライセンス |
 | [docs/backlog.md](docs/backlog.md) | スプリントのゴールと課題 |
 | [docs/devlog/](docs/devlog/) | 毎日の記録（したこと・失敗・学び） |
 | [docs/handoff.md](docs/handoff.md) | 次の作業への引き継ぎ |

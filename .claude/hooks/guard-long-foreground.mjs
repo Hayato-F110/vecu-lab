@@ -25,7 +25,7 @@ const COMPOSE_UP = new RegExp(
   AT_COMMAND + PREFIX + String.raw`docker\s+compose\b(?![^\n;&|]*\s(?:-d|--detach)\b)[^\n;&|]*\sup\b`,
 );
 
-// このプロジェクトの長い処理：全体の検査（tools/check）、pytest、画面の E2E、docker compose のビルド・前面での起動、
+// このプロジェクトの長い処理：全体の検査（tools/check.sh）、pytest、docker compose のビルド・前面での起動、
 // C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）
 const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
@@ -56,10 +56,10 @@ const normalize = (command) =>
     })
     .replace(/\\\r?\n\s*/g, " ");
 
-// npm run check の出力をパイプ（| 。|| は除く）で別の命令につなぐもの。同じ命令の中（; && || 改行の前）だけを見る。
+// 検査の出力をパイプ（| 。|| は除く）で別の命令につなぐもの。同じ命令の中（; && || 改行の前）だけを見る。
 // 2>&1・&> の & は区切りではないので、命令の続きとして読む
 const REDIRECT_OR_ARG = String.raw`(?:[^\n;&|]|[0-9]?>&[0-9]?|&>)*`;
-// 検査の命令（このプロジェクトでは tools/check・pytest・ctest・守りを外す確かめ・npm run check）。
+// 検査の命令（このプロジェクトでは tools/check.sh・pytest・ctest・守りを外す確かめ）。npm の検査は、流用したときのために残す。
 // コンテナの中で流す形（docker compose run … dev sh tools/check.sh）も見る
 const CHECK = String.raw`(?:docker\s+compose\b[^\n;&|]*\srun\b[^\n;&|]*\s["']?)?(?:npm\s+run\s+check|(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?|ctest|cmake\s+--build|(?:uv\s+run\s+)?python\s+\S*mutate\.py|(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest)\b`;
 const CHECK_PIPES = [
@@ -79,7 +79,7 @@ const CHECK_PIPES = [
 const PIPEFAIL = new RegExp(AT_COMMAND + String.raw`set\s+((?:[^\n;&|])*?)\bpipefail\b`, "g");
 // 限界：bash -c "npm run check | tail" のように引用の中で別のシェルに渡すものは見ない（引用の中は文章と区別できないため）
 
-/** npm run check をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
+/** 検査をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
 export const findCheckPipe = (command) => {
   if (typeof command !== "string") return null;
   const code = normalize(command);
@@ -93,7 +93,7 @@ export const findCheckPipe = (command) => {
 
 // sleep をくり返す待ち（Bash の for・while・until 〜 done、PowerShell の for・foreach・while・do・ForEach-Object の { }）。
 // 短い sleep でも、くり返せば前で待つことになり、オーナーのメッセージに答えるのが遅れる。
-// 文字列の中は文章と区別できないので見ない。限界：bash -c "…" の中・スクリプトのファイルの中のくり返し、
+// 文字列の中は文章と区別できないので見ない。限界：bash -c "…" の中の上限のあるくり返し（上限のないものは findEndlessWait が見る）・スクリプトのファイルの中のくり返し、
 // sleep を使わずに同じ確かめを何度も呼ぶことは見つけられない
 // 文字列とコメントを取り除く形。引用符の書き方が、Bash（\"・引用の外の \'）と PowerShell（`"・""・''・@' 〜 '@）で違う
 const STRINGS = {
@@ -255,7 +255,7 @@ const takeHeredocs = (command) => {
 };
 
 /** 終わりが決まっていない待ちか。sh -c "…" や heredoc のように、別のシェルに渡す文の中も見る */
-export const findEndlessWait = (command, tool) => {
+const findEndlessWait = (command, tool) => {
   if (typeof command !== "string") return false;
   const { code, scripts } = tool === "PowerShell" ? { code: command, scripts: [] } : takeHeredocs(command);
   if (sleepLoops(code, tool).includes(ENDLESS)) return true;

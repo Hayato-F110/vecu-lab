@@ -5,7 +5,6 @@
 //    理由：見ていないファイル（秘密情報・作業の途中のもの）まで入る
 // 3. cd（Set-Location など）と git を1つのコマンドに書くこと
 //    理由：別のフォルダへの cd と git を1つに書くと許可の確認が出る（https://code.claude.com/docs/en/permissions ）。
-//          会話の記録で、シェル 1,554 回のうち 233 回がこの形だった
 //          今いる場所への cd は、Claude Code が Hook の前に取り除くので止まらない。サブエージェントは、呼び出しごとに場所が
 //          戻り、cd を先に呼べないので、3 だけ通す
 // 入力の形は https://code.claude.com/docs/en/hooks で確かめた

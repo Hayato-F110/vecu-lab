@@ -29,7 +29,7 @@
 // 止める側に倒れる限界（直さない）：引数なしのレビューのあと、ほかのブランチへ移って戻った・
 // git checkout . でファイルを戻したときも数えない（引数にブランチを付けて呼び直せば通る）。
 // git checkout --detach <コミット>（古いコミットを取り出す）も切り替えに数える。直しを戻すと落ちるかを
-// 確かめるために取り出したあと、その前の ...HEAD のレビューを数えずに止めたのはこのため（テスト B21・B22）。
+// 確かめるために取り出したあと、その前の ...HEAD のレビューは数えずに止める。
 // テストは tests/hooks/。
 // レビューの時刻：git のコミットの時刻とは、レビューの「結果」の時刻で
 // 比べる。「呼び出し」の時刻は Claude が書いた時刻なので、コミットと同じ返答で続けて呼ぶと、実行の順と逆になる
@@ -79,7 +79,7 @@ const LEVELS = /^(low|medium|high|xhigh|max|ultra)$/i;
 const BRANCH_NAME = /^feature\/[A-Za-z0-9_-]+$/;
 
 /** PR のブランチ（--head）の前置き（refs/heads/・origin/）を外してそろえる */
-export const branchName = (name) =>
+const branchName = (name) =>
   name === null || name === undefined ? null : String(name).replace(/^refs\/heads\//, "").replace(/^origin\//, "");
 
 /**
@@ -154,7 +154,7 @@ const commitsAt = (entries, place, startCwd, skipFailed = false) => {
 
 /**
  * 会話の行だけにする。記録には、同じ呼び出しを写した行（type が api-request-blob。時刻も場所もない）があり、数えると
- * レビューとコミットの順が入れ替わる（実際の記録4つで確かめた）
+ * レビューとコミットの順が入れ替わる
  */
 const talkOnly = (entries) => entries.filter((e) => e?.type === undefined || e.type === "assistant" || e.type === "user");
 

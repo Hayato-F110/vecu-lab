@@ -8,7 +8,7 @@
 const blank = (text) => text.replace(/[^\n]/g, " ");
 
 /** Python のコードの、文字列とコメントの外を空白に変える */
-export const keepPythonStrings = (code) => {
+const keepPythonStrings = (code) => {
   let out = "";
   let i = 0;
   while (i < code.length) {

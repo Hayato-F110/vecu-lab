@@ -76,8 +76,8 @@ build/
 照らし合わせのコードは [fuzz_check.c](../../tests/fuzz/fuzz_check.c)（模型は [fuzz_model.c](../../tests/fuzz/fuzz_model.c)）。
 
 ```c
-if ((Fuzz_Actual.items[i].kind == ITEM_RTE) && !Fuzz_IsIssued((uint8_t)Fuzz_Actual.items[i].id) &&
-    (Fuzz_FindPending((uint8_t)Fuzz_Actual.items[i].id) == NULL))
+if ((item->kind == ITEM_RTE) && !Fuzz_IsIssued((uint8_t)item->id) &&
+    (Fuzz_FindPending((uint8_t)item->id) == NULL))
 {
     Fuzz_Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
 }

@@ -1,6 +1,6 @@
 # 通信の守りの設計判断
 
-コードは、断りがなければ [SecPdu.c](../../bsw/secpdu/SecPdu.c)（窓口と受ける側）。送る側は [SecPdu_Tx.c](../../bsw/secpdu/SecPdu_Tx.c)、保存を待つ分は [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c)、フレームの並びは [SecPdu_Bind.h](../../bsw/secpdu/SecPdu_Bind.h)。目次は [design-decisions.md](../design-decisions.md)。
+コードは、断りがなければ [SecPdu.c](../../bsw/secpdu/SecPdu.c)（窓口と受ける側）。送る側は [SecPdu_Tx.c](../../bsw/secpdu/SecPdu_Tx.c)、保存を待つ分は [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c)、長さの確かめは [SecPdu_Parse.c](../../bsw/secpdu/SecPdu_Parse.c)、フレームの並びは [SecPdu_Bind.h](../../bsw/secpdu/SecPdu_Bind.h)。目次は [design-decisions.md](../design-decisions.md)。
 
 ## DD-001 認証の値を削らず、1フレームに全部入れる
 
@@ -8,7 +8,7 @@
 
 ```c
 /* フレーム：[カウンター 8（ビッグエンディアン）][暗号文 n][認証タグ 16] */
-if (length != (SECPDU_OVERHEAD + Bsw_Messages[i].payloadLength))
+frame.length != (SECPDU_OVERHEAD + table.entries[index].payloadLength) /* 違えば断る */
 ```
 
 **採らなかったら**：従来の CAN は1フレーム 8 バイトなので、タグを 3 バイトほどに削ることになる。当てずっぽうで通る確率は、1回あたり 2の128乗分の1から、約1700万（2の24乗）分の1に上がる。カウンターも下の桁だけを送るので、受け手が上の桁を推測する処理が要り、桁上がりの前後で正規のフレームを断る不具合が入りやすい。

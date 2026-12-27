@@ -1,6 +1,7 @@
-// PreToolUse の Hook（transitionJiraIssue）：Jira の課題を「完了」に移す前に、この会話の中で、その課題に
+// PreToolUse の Hook（transitionJiraIssue・editJiraIssue・executeWrite）：Jira の課題を「完了」に移す前に、この会話の中で、その課題に
 // 「完了条件ごとの証拠の表」をコメントで書いたかを確かめる。なければ止める（終了コード 2）。
 // 表の行に「未達」があるときも止める（未達が1つでもあれば完了にしない。CLAUDE.md「課題を完了にする前に」）。
+// 証拠に「PR #番号」があり、その PR の URL のリンクがないときも止める。
 // 理由：完了条件を読み直さずに課題を完了にすると、未達の条件を見落とす。文章の決まりだけでは止まらないので、
 //       仕組みで止める。
 // 表とみなすもの：Markdown の表で、見出しの行に「完了条件」と「証拠」の列があるもの。
@@ -32,7 +33,7 @@ export const keyOf = (value) => {
 // Jira の遷移は 11 未着手・21 進行中・31 完了だけ（project.json に確かめた記録）。
 // 名前は「完了」で終わるもの（「未完了に戻す」は除く）と、単語の done（undone・not done は除く）を見る
 const DONE_NAME = /(?<!未)完了(?!に戻)|(?<!un|not\s)\bdone\b/i;
-export const isDoneTransition = (input) =>
+const isDoneTransition = (input) =>
   // 今の書き方（transition・targetStatus）と前の書き方（transitionId・transitionName）を全部見る
   [input?.transitionId, input?.transition?.id, input?.targetStatus?.id].some((id) => DONE_IDS.has(String(id ?? ""))) ||
   [input?.transitionName, input?.transition?.name, input?.targetStatus?.name].some((n) => DONE_NAME.test(String(n ?? "")));
@@ -58,7 +59,7 @@ const cellsOf = (line) =>
 // 番号と見分けられないので数えない
 // PR と数字の間に空白があるときは「#」「-」を求める（「PR 2 本」を番号とみなさない）
 const PR_MENTION = /(?<![A-Za-z])(?:PR|pull[\s-]*request)(?:\s*[-#]\s*)?(\d+)/gi;
-export const unlinkedPrsOf = (raw) => {
+const unlinkedPrsOf = (raw) => {
   // 全角の英数字・＃を半角にそろえる
   const cell = String(raw).normalize("NFKC");
   // 逆引用符の中の URL は Jira で押せないので、リンクとみなさない
@@ -108,7 +109,7 @@ export const evidenceTableOf = (body) => {
     }
     if (cells.every((c) => /^:?-+:?$/.test(c))) continue; // 表の区切りの行
     rows += 1;
-    // 2 回目の /code-review：結果の列は見出しが「結果」か「判定」ちょうどのものだけ。
+    // 結果の列は見出しが「結果」か「判定」ちょうどのものだけ。
     // ないときは、完了条件の列を除くセルで「未達」を含むものを数える
     const resultCol = header.findIndex((c) => c === "結果" || c === "判定");
     const isUnmet =
@@ -130,7 +131,7 @@ export const evidenceTableOf = (body) => {
 };
 
 /** 会話の記録（JSONL を読んだもの）から、その課題に書いた、成功したコメントの本文を集める */
-export const commentsFor = (entries, key) => {
+const commentsFor = (entries, key) => {
   const failed = new Set();
   for (const e of entries) {
     for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
@@ -150,7 +151,7 @@ export const commentsFor = (entries, key) => {
 
 /**
  * 道具の呼び出しを、遷移の形（issueIdOrKey・transitionId・transitionName）にそろえる。遷移でなければ null。
- * 2 回目の /code-review：transitionJiraIssue のほか、汎用の書き込み（executeWrite の遷移の操作）と、
+ * transitionJiraIssue のほか、汎用の書き込み（executeWrite の遷移の操作）と、
  * 課題の編集で状態（status）か解決（resolution）の欄を変えるものも、完了への移動とみなして見る
  */
 export const asTransition = (toolName, toolInput) => {
