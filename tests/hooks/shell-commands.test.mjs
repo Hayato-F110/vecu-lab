@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import os from "node:os";
 import { describe, test } from "node:test";
 
-import { gitCall, INNER, OUTER, QUOTED, readCommands } from "../../.claude/hooks/shell-commands.mjs";
+import { gitCall } from "../../.claude/hooks/git-call.mjs";
+import { INNER, OUTER, QUOTED, readCommands } from "../../.claude/hooks/shell-commands.mjs";
 
 const PS = "PowerShell";
 const wordsOf = (command, tool) => readCommands(command, tool).map((c) => c.words.join(" "));
@@ -22,18 +23,18 @@ describe("A-1 区切り", () => {
       ["a; b && c || d | e & f\ng", ["a", "b", "c", "d", "e", "f", "g"]],
       ["(a; b); c", ["a", "b", "c"]],
       ["{ a; b; }; c", ["a", "b", "c"]],
-      ["if ($x) { a } else { b }", ["$x", "if ", "a", "else", "b"], PS],
+      ["if ($x) { a } else { b }", ["$x", "if ($x)", "a", "else", "b"], PS],
       ["find . -exec a {} \\;", ["find . -exec a {} ;"]],
     ]);
   });
-  test("$( ) とバッククォートの中を、外の命令より先に読む。外の命令は1つのまま", () => {
+  test("$( ) とバッククォートの中を、外の命令より先に読む。外の命令は1つのままで、元の書き方を残す", () => {
     check([
-      ["a $(b; c) d", ["b", "c", "a  d"]],
-      ["x=`b c` d", ["b c", "x= d"]],
-      ['a "1 $(b) 2" d', ["b", "a 1  2 d"]],
-      ['a "`b`"', ["b", "a "]],
-      ["a $(b $(c))", ["c", "b ", "a "]],
-      ["a -m (b c) d", ["b c", "a -m  d"], PS],
+      ["a $(b; c) d", ["b", "c", "a $(b; c) d"]],
+      ["x=`b c` d", ["b c", "x=`b c` d"]],
+      ['a "1 $(b) 2" d', ["b", "a 1 $(b) 2 d"]],
+      ['a "`b`"', ["b", "a `b`"]],
+      ["a $(b $(c))", ["c", "b $(c)", "a $(b $(c))"]],
+      ["a -m (b c) d", ["b c", "a -m (b c) d"], PS],
     ]);
   });
   test("つなぎ先のファイルは、区切りでも引数でもない", () => {

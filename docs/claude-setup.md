@@ -39,7 +39,8 @@ flowchart LR
 
 | 部品 | すること | 使う所 |
 | --- | --- | --- |
-| `shell-commands.mjs` | コマンドの文を、命令ごとの語に分ける。引用符・`$( )`・`bash -c "…"` の中と、`cd` で移った先、`git -C x` のような前の指定も読む。Bash と PowerShell で読み方を変える | `guard-` で始まる Hook のうちコマンドを見るもの全部と、`pr-command.mjs` |
+| `shell-commands.mjs` | コマンドの文を、命令ごとの語に分ける。引用符・`$( )`・`bash -c "…"` の中と、`cd` で移った先も読む。Bash と PowerShell で読み方を変える | `guard-` で始まる Hook のうちコマンドを見るもの全部と、`pr-command.mjs` |
+| `git-call.mjs` | 命令の中の git を見つけ、`-C x` のような前の指定を飛ばして、サブコマンドと働く場所を返す | 同上 |
 | `inert-text.mjs` | 実行されないと確かに読めた文だけを外す。読めなければ、全部を調べる側に残す | `protect-secrets` だけ。読み違いが秘密情報の見逃しになるので、上の部品と混ぜない |
 | `markdown-table.mjs` | 表の1行を、セルに分ける（セルの中の `\|` も読む） | `guard-done-evidence`・`guard-merge-head` |
 

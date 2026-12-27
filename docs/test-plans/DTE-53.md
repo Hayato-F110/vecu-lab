@@ -30,7 +30,7 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 
 ### 部品
 
-`.claude/hooks/shell-commands.mjs` を1つ作る。次の3つを、ここだけで行う。
+`.claude/hooks/shell-commands.mjs` を作る。次の3つを、ここだけで行う（git の前の指定は、長さのため、隣の `git-call.mjs` に置く）。
 
 | 役割 | 決めること |
 | --- | --- |
@@ -87,7 +87,7 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 
 ## 4. テストの一覧
 
-置き場所は `tests/hooks/`。同じ書き方をどの Hook でも試すので、B〜E・G は `guard-missed-forms.test.mjs` の1つの表に並べる（E-1 だけ `hooks.test.mjs`）。A と F は `shell-commands.test.mjs`。
+置き場所は `tests/hooks/`。同じ書き方をどの Hook でも試すので、B〜E・G・H は `guard-missed-forms.test.mjs` の1つの表に並べる（E-1 だけ `hooks.test.mjs`）。A と F は `shell-commands.test.mjs`。
 
 | 番号 | 確かめること |
 | --- | --- |
@@ -115,6 +115,12 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 | G-1 | **今止まる形を固定する**（実装の前に、今のコードで合格させる）：`timeout 60 git stash`・`nice git stash`・`xargs git stash`・`find -exec git …`・`timeout 60 gh pr merge 5`・`function f { git stash; }`、``x=`git reset --hard` ``、`echo "$(rm x)"` |
 | G-2 | 同じく：`docker compose run --rm dev sh -c "rm -rf build"`・`find . -exec rm {} \;`・`xargs -0 rm`・`cmd /c del x`・`docker compose exec -T dev bash <<EOF` の中の `git stash` |
 | G-3 | 同じく、通る形：`python x.py < /c/a.txt`・`docker compose run dev sh -c "cd /work && git status"`・PowerShell の `cd C:\repo; gh pr merge 5` の場所 |
+| H-1 | レビューで見つけた抜け：`-m"test" --no-verify`（くっついた値）、`git rebase -m --no-verify`（値を取らない `-m`）、`X=/a/git git commit -n`・`sudo -u git git …`（名前が git の値） |
+| H-2 | 同じく：2つ目の `-exec rm`、`cmd /c "… rm x"`、`su -c`・`ksh -c`・`flock -c`、`git clean -evenv`（除外の名前の中の n） |
+| H-3 | 後ろの命令を隠さない：`${B:-"{}"}`・`` `# 注釈` `` のあと。命令になる所を読む：`${x:-$(…)}` と、展開する heredoc の中の `$( )` |
+| H-4 | 実行しないと分からない場所・番号（`$(cat n)`）は、元の書き方のまま残す。読めない場所なら止まる |
+| H-5 | `gh pr merge` の前の `GH_REPO=cli/gh`、PowerShell の `$env:GH_REPO = 'o/r'`、戻り先の分からない `popd`、1回の時間の上限 |
+| H-6・H-7 | `bash <<< '…'` の終わりのない待ちを止める。文の中の `gh pr checkout` を、ブランチの切り替えに数えない |
 
 ### 確かめないこと（残るリスク）
 
@@ -122,6 +128,7 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 | --- | --- |
 | 変数・関数・git の別名・環境変数（`GIT_DIR` など）で組み立てたコマンド、`-EncodedCommand` | 実行しないと分からない |
 | スクリプトのファイルの中の命令、Python など、ほかの言語から呼ぶ git | Hook に渡るのは、コマンドの文だけ |
+| `ssh` の先に渡す文（`ssh h 'git reset --hard'`）と、一覧にない前置き（`setsid rm x`・`coproc …`・`stdbuf …`） | 今も見ていない。前者は別の機械の操作。後者は、使ったことがない |
 | `git pull --autostash`、`git config core.hooksPath …`、`git checkout -- .`・`git push --mirror` など、今の決まりが見ていない操作 | 課題の範囲の外。止める操作を増やすときは、別の課題にする |
 | Claude Code が、時間切れのときに本当に止めること | 公式の文書で確かめるだけ。実際の時間切れは起こさない |
 | 部品が壊れると、使う Hook が全部影響を受け、`onFailure: "block"` の4つでコマンドが全部止まる | 部品のテストを CI で毎回流す。直すのは編集の道具（Edit）でできる |

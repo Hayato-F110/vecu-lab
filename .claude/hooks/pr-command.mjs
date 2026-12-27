@@ -3,7 +3,8 @@
 
 import path from "node:path";
 
-import { gitCall, isMove, readCommands } from "./shell-commands.mjs";
+import { commandAt, gitCall } from "./git-call.mjs";
+import { isMove, readCommands, skipOptions } from "./shell-commands.mjs";
 
 // コマンドの位置（行の頭か ; & | ( のあと）。前に付けた環境の指定（GH_PROMPT_DISABLED=1 など）も許す
 const AT_COMMAND = String.raw`(?:^|[;&|\n(]\s*)(?:[A-Za-z_]\w*=\S*\s+)*`;
@@ -74,6 +75,13 @@ export const commitPlace = (command, cwd, tool) => {
   return commit === undefined ? null : gitPlace(commit, cwd);
 };
 
+/** gh pr checkout か。文の中の言葉（git commit -m "gh pr checkout …"）は数えない */
+const isPrCheckout = (words) => {
+  const at = commandAt(words, "gh");
+  const rest = at < 0 ? [] : skipOptions(words.slice(at + 1), ["-R", "--repo"]);
+  return rest[0] === "pr" && rest[1] === "checkout";
+};
+
 /**
  * コマンドの中のブランチの切り替え（git switch・git checkout <ブランチ>・gh pr checkout）の場所の一覧。
  * ファイルを戻す checkout（-- のあるもの）は数えない。1つのコマンドの中を全部見る
@@ -84,7 +92,7 @@ export const switchPlaces = (command, cwd, tool) => {
     const git = gitCall(found);
     const switches = git?.sub === "switch" || (git?.sub === "checkout" && !git.args.includes("--"));
     if (switches) places.push(gitPlace(git, cwd));
-    else if (/\bgh(\.exe)? pr checkout\b/.test(found.words.join(" "))) places.push(gitPlace(found, cwd));
+    else if (isPrCheckout(found.words)) places.push(gitPlace(found, cwd));
   }
   return places;
 };

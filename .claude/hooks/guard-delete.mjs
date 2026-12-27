@@ -6,7 +6,8 @@
 //       git worktree remove（--force なし）。
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
 import { readStdin } from "./hook-io.mjs";
-import { gitCall, nameOf, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { gitCall } from "./git-call.mjs";
+import { nameOf, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
 
 // xargs の、値を取る指定
 const XARGS_VALUES = ["-I", "-n", "-P", "-d", "-L", "-s", "-a", "-E"];
@@ -20,14 +21,18 @@ const headsOf = (words) => {
   const head = withoutPrefix(words);
   const name = nameOf(head[0]);
   if (name === "xargs") return [head, ...headsOf(skipOptions(head.slice(1), XARGS_VALUES))];
-  const at = name === "find" ? head.findIndex((w) => EXECS.has(w)) : -1;
-  return at < 0 ? [head] : [head, ...headsOf(head.slice(at + 1))];
+  if (name !== "find") return [head];
+  const execs = head.flatMap((w, i) => (EXECS.has(w) ? [i] : []));
+  return [head, ...execs.flatMap((at, k) => headsOf(head.slice(at + 1, execs[k + 1])))];
 };
 
 /** 短い指定（-Df など、まとめた形も）の中に、letters のどれかがあるか */
 const hasShort = (args, letters) => args.some((a) => /^-[A-Za-z]+$/.test(a) && [...letters].some((l) => a.includes(l)));
 /** 長い指定があるか。git は、ほかと区別できる長さ（shortest）まで省いた形も受け付ける */
 const hasLong = (args, full, shortest) => args.some((a) => a.startsWith(shortest) && full.startsWith(a.split("=")[0]));
+/** git clean の -e（除外する名前）の値を外した指定。値の中の n を、試すだけの -n と取り違えないため */
+const withoutExcluded = (args) =>
+  args.filter((_, i) => !/^-[A-Za-z]*e$/.test(args[i - 1] ?? "")).map((a) => a.replace(/^(-[A-Za-df-z]*)e.*$/, "$1"));
 const hasForce = (args) => args.some((a) => a.startsWith("--forc")) || hasShort(args, "f");
 
 // git のサブコマンドごとの、消す・書き換える形か。args は、サブコマンドの後ろの語
@@ -39,7 +44,7 @@ const GIT_RULES = {
   ],
   push: ["git push --force", (args) => hasForce(args) || args.some((a) => /^\+\S/.test(a))],
   reset: ["git reset --hard", (args) => hasLong(args, "--hard", "--h")],
-  clean: ["git clean", (args) => !hasShort(args, "n") && !hasLong(args, "--dry-run", "--d")],
+  clean: ["git clean", (args) => !hasShort(withoutExcluded(args), "n") && !hasLong(args, "--dry-run", "--d")],
   worktree: ["git worktree remove --force", (args) => args[0] === "remove" && hasForce(args)],
 };
 const destructiveGit = (head) => {
@@ -51,10 +56,11 @@ const destructiveGit = (head) => {
 /** ファイルを消す命令か。同じ名前でも、動かすシェル（tool）で意味が違う */
 const destructiveFile = (head, tool) => {
   const name = nameOf(head[0]);
-  if (tool === "PowerShell") return REMOVE_ITEM.has(name) ? "Remove-Item" : null;
+  if (tool === "PowerShell" && REMOVE_ITEM.has(name)) return "Remove-Item";
   // cmd /c rmdir（/s なし）は、ジャンクションを外すだけなので通す
   if (name === "rmdir" || name === "rd") return head.some((w) => /^\/{1,2}s$/i.test(w)) ? "rmdir /s" : null;
-  if (tool === "cmd") return name === "del" || name === "erase" ? "del" : null;
+  // cmd・PowerShell の中でも、Git に付いてくる rm.exe・find.exe などが動く
+  if (tool === "cmd" && (name === "del" || name === "erase")) return "del";
   if (name === "rm" || name === "unlink") return name;
   return name === "find" && head.includes("-delete") ? "find -delete" : null;
 };

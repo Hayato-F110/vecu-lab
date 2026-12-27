@@ -7,7 +7,8 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 import { readStdin } from "./hook-io.mjs";
-import { gitCall, readCommands } from "./shell-commands.mjs";
+import { gitCall } from "./git-call.mjs";
+import { readCommands } from "./shell-commands.mjs";
 
 const BLOCK = 2;
 const NOT_STASH_AWAY = new Set(["list", "show", "apply", "pop", "drop", "clear", "branch", "create", "store"]);

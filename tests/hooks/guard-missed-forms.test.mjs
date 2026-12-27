@@ -15,7 +15,7 @@ import { findCommitRisk } from "../../.claude/hooks/guard-commit.mjs";
 import * as mergeHead from "../../.claude/hooks/guard-merge-head.mjs";
 import { findSkippedCheck } from "../../.claude/hooks/guard-no-verify.mjs";
 import { findStash } from "../../.claude/hooks/guard-settings-stash.mjs";
-import { commitPlace } from "../../.claude/hooks/pr-command.mjs";
+import { commitPlace, switchPlaces } from "../../.claude/hooks/pr-command.mjs";
 
 const { findMerges, run, testedCommits } = mergeHead;
 const BASH = "Bash";
@@ -341,5 +341,113 @@ describe("G 前から止めていた形を、これからも止める", () => {
     assert.equal(findDrivePathRisk("python x.py < /c/a.txt"), null);
     assert.equal(findCommitRisk('docker compose run dev sh -c "cd /work && git status"', BASH), null);
     assert.equal(findMerges("cd C:\\repo; gh pr merge 5", PS)[0].dir, "C:\\repo");
+  });
+});
+
+describe("H 読み取りの抜け道をふさぐ", () => {
+  each(
+    "H-1 検査を飛ばす指定：くっついた値・値を取らない -m・git という名前の値",
+    [
+      ['git commit -m"test" --no-verify'],
+      ["git commit -mtest -n"],
+      ["git commit -Sm --no-verify"],
+      ["git rebase -m --no-verify main"],
+      ["git am -m --no-verify x"],
+      ["X=/a/git git commit -n"],
+      ["sudo -u git git commit -n"],
+    ],
+    (command, tool) => assert.notEqual(findSkippedCheck(command, tool), null),
+  );
+  each(
+    "H-1 値の中の言葉は、これからも通す",
+    [['git merge -m "--no-verify" x'], ['git tag -m "--no-verify" x'], ['git commit -m"--no-verify"']],
+    (command, tool) => assert.equal(findSkippedCheck(command, tool), null),
+  );
+  each(
+    "H-2 消す操作：2つ目の -exec・cmd に渡す rm・-c を取るほかの命令・くっついた除外の名前",
+    [
+      ["find . -exec grep -q foo {} \\; -exec rm {} \\;"],
+      ['cmd /c "cd sub && rm -rf x"'],
+      ['cmd /c "a & rm x"', PS],
+      ['docker exec c su app -c "rm -rf /x"'],
+      ["su -c 'git reset --hard HEAD~1'"],
+      ["ksh -c 'rm x'"],
+      ["pwsh -c 'find . -delete'"],
+      ["flock l -c 'rm x'"],
+      ["git -C x clean -fdx -evenv"],
+      ["git clean -fdx -e -n"],
+    ],
+    (command, tool) => assert.notEqual(findDestructive(command, tool), null),
+  );
+  test("H-2 本当に試すだけの git clean は通す", () => {
+    for (const command of ["git clean -ndx", "git clean -n -evenv", "git clean --dry-run"]) {
+      assert.equal(findDestructive(command, BASH), null, command);
+    }
+  });
+  each(
+    "H-3 後ろの命令を隠さない・命令になる所を読む",
+    [
+      ['echo ${B:-"{}"}; rm -rf x'],
+      ["echo ${x%%'}'*}; rm -rf x"],
+      ['echo ${B//"}"/x}; rm -rf x'],
+      ["echo ${B:-${C:-x}}; rm -rf x"],
+      ["echo ${B:-$(rm x)}"],
+      ["echo ${B#'}; rm -rf x"],
+      ["echo a `# note`; rm -rf x"],
+      ["cat <<EOF\n$(rm -rf x)\nEOF"],
+      ['cat <<EOF\n"`rm -rf x`\nEOF'],
+      ['$x = @"\n$(rm x)\n"@', PS],
+    ],
+    (command, tool) => assert.notEqual(findDestructive(command, tool), null),
+  );
+  each(
+    "H-3 展開しない heredoc の中は、文のまま",
+    [["cat <<'EOF'\n$(rm x)\nEOF"], ["cat <<\\EOF\n$(rm x)\nEOF"], ["cat <<EOF\nrm x\nEOF"], ["$x = @'\n$(rm x)\n'@", PS]],
+    (command, tool) => assert.equal(findDestructive(command, tool), null),
+  );
+
+  const input = (command, tool = BASH) => ({ tool_name: tool, tool_input: { command } });
+  const good = { headRefOid: "abcdef1234", body: "" };
+  test("H-4 実行しないと分からない場所・番号は、「書いていない」とみなさない", () => {
+    assert.equal(findMerges("gh pr merge $(cat n) --squash")[0].target, "$(cat n)");
+    assert.equal(findMerges("gh pr merge `cat n`")[0].target, "`cat n`");
+    assert.equal(findMerges("gh pr merge (cat n)", PS)[0].target, "(cat n)");
+    assert.deepEqual(findStash('git -C "$(cat path)" stash').dirs, ["$(cat path)"]);
+    assert.deepEqual(findStash('cd "$(cat path)" && git stash').dirs, ["$(cat path)"]);
+    assert.equal(findDrivePathRisk('python "$(pwd)/a/b.py"'), null);
+  });
+  test("H-4 読めない場所の stash は、実際に動かしても止まる", () => {
+    const { status } = start("guard-settings-stash", { ...input("git -C ./no-such-folder stash"), cwd: os.tmpdir() });
+    assert.equal(status, 2);
+  });
+  test("H-5 マージ：名前が /gh で終わる指定のあとも、空白のある $env:GH_REPO も読む", () => {
+    assert.equal(findMerges("GH_REPO=cli/gh gh pr merge 5")[0].repo, "cli/gh");
+    assert.equal(findMerges("$env:GH_REPO = 'o/r'; gh pr merge 5", PS)[0].repo, "o/r");
+  });
+  test("H-5 戻り先の分からない移動のあとのマージは、PR を読まずに止める", () => {
+    let calls = 0;
+    const view = () => ((calls += 1), good);
+    assert.equal(run(input("popd; gh pr merge 5"), view).block, true);
+    assert.equal(calls, 0);
+    assert.equal(run(input("gh pr merge 5"), view).block, false); // 正規のマージは通る
+  });
+  test("H-5 PR を読む1回の時間は、残り時間を超えない", () => {
+    let now = 0;
+    const times = [];
+    const view = mergeHead.withinLimit(({ timeout }) => ((now += 7_000), times.push(timeout), good), 12_000, () => now);
+    run(input("gh pr merge 1; gh pr merge 2"), view);
+    assert.deepEqual(times, [10_000, 5_000]);
+  });
+  test("H-6 <<< で渡す、終わりのない待ちを止める。上限があれば通す", () => {
+    const wait = (command) =>
+      start("guard-long-foreground", { tool_name: BASH, tool_input: { command, run_in_background: true } }).status;
+    assert.equal(wait("bash <<< 'until test -f x; do sleep 5; done'"), 2);
+    assert.equal(wait("timeout 60 bash <<< 'until test -f x; do sleep 5; done'"), 0);
+  });
+  test("H-7 文の中の gh pr checkout は、ブランチの切り替えに数えない", () => {
+    assert.deepEqual(switchPlaces('git commit -m "gh pr checkout の扱いを直す"', "C:/r", BASH), []);
+    assert.deepEqual(switchPlaces("grep -rn 'gh pr checkout' docs", "C:/r", BASH), []);
+    assert.deepEqual(switchPlaces("gh pr checkout 5", "C:/r", BASH), ["c:/r"]);
+    assert.deepEqual(switchPlaces("GH_REPO=cli/gh gh -R o/r pr checkout 5", "C:/r", BASH), ["c:/r"]);
   });
 });

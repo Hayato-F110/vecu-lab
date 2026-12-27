@@ -14,7 +14,8 @@
 // 「&&」だけでない形は、正しくても止める（「&&」に書き直せる）。git add $(pwd) など、実行しないと分からない指定は止められない。
 // 初めから全部を防ぐ仕組みではなく、これまでの失敗の形をうっかり繰り返さないためのもの。
 import { readStdin } from "./hook-io.mjs";
-import { GIT_VALUES, isMove, nameOf, OUTER, QUOTED, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { GIT_VALUES } from "./git-call.mjs";
+import { isMove, nameOf, OUTER, QUOTED, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
 
 const BLOCK = 2;
 

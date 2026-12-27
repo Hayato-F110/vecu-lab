@@ -1,7 +1,6 @@
 // コマンドの文を読む部品。守りの Hook が共通で使う（読み方が Hook ごとに違うと、片方だけが見逃すため）。
 // 1. 区切り：引用符・heredoc・かっこ・行の続きを読み分け、命令ごとの語の並びにする（readCommands）
-// 2. git の前の指定：-C・--git-dir などを飛ばし、サブコマンドと場所を返す（gitCall）
-// 3. 場所の移動：cd・Push-Location などを追い、命令ごとに働く場所を付ける（dir）
+// 2. 場所の移動：cd・Push-Location などを追い、命令ごとに働く場所を付ける（dir）
 // Bash と PowerShell で読み方が違うので、道具の名前（tool_name）を必ず渡す。
 // 読み違えたときは「命令として読む」側に倒す（終わりのない heredoc は、捨てずに命令として読む）。
 // 使わないもの：protect-secrets.mjs と inert-text.mjs。あちらは「確実に無害と読めた所だけを外し、
@@ -48,7 +47,7 @@ const plainPlace = (place) => {
   return /^~(?=[\\/]|$)/.test(place) ? os.homedir() + place.slice(1) : place;
 };
 /** 場所をつなぐ（あとが絶対の場所なら、あとだけ） */
-const joinPlace = (base, next) => {
+export const joinPlace = (base, next) => {
   const place = plainPlace(next);
   return base === null || isAbsolute(place) ? place : `${base}/${place}`;
 };
@@ -83,7 +82,10 @@ class Place {
 
 // ---- ほかのシェルに渡す文 ----
 
-const POSIX_SHELLS = new Set(["bash", "sh", "zsh", "dash", "ash"]);
+// 後ろの4つはシェルではないが、-c の文をシェルに渡す
+const POSIX_SHELLS = new Set([
+  "bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "csh", "tcsh", "fish", "su", "runuser", "sg", "flock",
+]); // prettier-ignore
 const PS_SHELLS = new Set(["pwsh", "powershell"]);
 const EVALS = new Set(["eval", "iex", "invoke-expression"]);
 // -c をまとめた短い指定（-ec・-lc）も含める。-NonInteractive などを取り違えないよう、短いものだけ
@@ -182,7 +184,7 @@ class Reader {
     this.endWord();
     if (this.words.length > 0) {
       const { words, ops, kind, place, given } = this;
-      this.commands.push({ words, ops, kind, tool: this.tool, dir: place.dir, lost: place.lost });
+      this.commands.push({ words, ops, kind, tool: this.tool, dir: place.dir, lost: place.lost, given });
       this.readScripts(words, given);
       // Bash の | と & の前の命令は、別のシェルで動くので、移動が残らない
       if (this.ps || (op !== "|" && op !== "&")) place.follow(words);
@@ -202,12 +204,21 @@ class Reader {
     new Reader(text, tool, { place, kind: INNER, commands: this.commands }).read();
   }
 
-  /** $( ) やバッククォートの中を読み、終わりの次へ進む */
+  /**
+   * $( ) やバッククォートの中を読み、終わりの次へ進む。語には、元の書き方のまま残す
+   * （消すと、実行しないと分からない場所や番号を「書いていない」と取り違え、今の場所を調べて通してしまう）
+   */
   readSubstitution(from, stop, kind) {
-    const { s, tool, commands } = this;
+    const { s, tool, commands, i: start } = this;
     const place = this.place.copy();
     this.i = new Reader(s, tool, { from, stop, place, kind: this.kind === OUTER ? kind : this.kind, commands }).read();
-    this.add("");
+    this.add(s.slice(start, this.i));
+  }
+  /** 文の中の $( ) とバッククォートだけを、命令として読む（シェルが、文を渡す前に中を動かすため） */
+  readExpansions(text) {
+    const { tool, kind, commands } = this;
+    const inner = new Reader(text, tool, { place: this.place.copy(), kind, commands });
+    while (inner.i < text.length) readInsideQuotes(inner);
   }
 
   read() {
@@ -228,7 +239,8 @@ const readPowerShellBlock = (r) => {
   if (!r.ps) return false;
   const here = r.match(/^@(['"])\n/);
   if (here) {
-    r.until(`\n${here[1]}@`, r.i + 2);
+    const text = r.until(`\n${here[1]}@`, r.i + 2);
+    if (here[1] === '"') r.readExpansions(text);
     r.add("");
     return true;
   }
@@ -288,11 +300,28 @@ const readDoubleQuote = (r) => {
 
 const readComment = (r) => {
   if (r.s[r.i] !== "#" || r.word !== null) return false;
-  while (r.i < r.s.length && r.s[r.i] !== "\n") r.i += 1;
+  // バッククォートの中の注釈は、閉じるバッククォートで終わる（`# 注釈`）
+  const isEnd = (c) => c === "\n" || (c === "`" && r.stop === "`");
+  while (r.i < r.s.length && !isEnd(r.s[r.i])) r.i += 1;
   return true;
 };
 
-/** 命令を書けない所：算術と、${x#'}・PowerShell の @{u} の中 */
+/** Bash の ${x:-…}。中の引用符・$( )・${ } も読む。終わりが見つからなければ、読む前に戻して false */
+const readBraces = (r) => {
+  if (r.ps || !r.starts("${")) return false;
+  const { i: start, word } = r;
+  r.i += 2;
+  while (r.i < r.s.length && r.s[r.i] !== "}") {
+    INSIDE_BRACES.find((step) => step(r));
+  }
+  const isClosed = r.s[r.i] === "}";
+  r.i = isClosed ? r.i + 1 : start;
+  r.word = word;
+  if (isClosed) r.add(r.s.slice(start, r.i));
+  return isClosed;
+};
+
+/** 命令を書けない所：算術と、終わりの分からない ${x#'}・PowerShell の @{u} の中 */
 const readPlainBlock = (r) => {
   const block =
     (r.ps ? null : (r.match(ARITHMETIC) ?? r.match(BARE_ARITHMETIC))) ??
@@ -323,13 +352,15 @@ const readHeredocMark = (r) => {
     return true;
   }
   const mark = r.match(HEREDOC);
-  if (mark) r.heredocs.push({ tag: mark[1] ?? mark[2] ?? mark[3], from: r.commands.length });
+  // 印に引用符も \ もなければ、シェルが中の $( ) を動かす
+  const expands = mark?.[3] !== undefined && !mark[0].includes("\\");
+  if (mark) r.heredocs.push({ tag: mark[1] ?? mark[2] ?? mark[3], from: r.commands.length, expands });
   r.i += mark ? mark[0].length : 2;
   return true;
 };
 
 /** heredoc の中身を1つ読む。シェルに渡すものは、命令として読む。終わりの行がなければ、捨てずに次の行から命令として読む */
-const readHeredocBody = (r, { tag, from }) => {
+const readHeredocBody = (r, { tag, from, expands }) => {
   const lines = r.s.slice(r.i).split("\n");
   const end = lines.findIndex((line) => line.trim() === tag);
   if (end < 0) return;
@@ -338,6 +369,7 @@ const readHeredocBody = (r, { tag, from }) => {
   // cat <<EOF | bash のように、同じ行の後ろの命令がシェルのこともある
   const language = r.commands.slice(from).map((c) => stdinLanguage(c.words)).find((l) => l !== null);
   if (language !== undefined) r.readInner(body, language, false);
+  else if (expands) r.readExpansions(body);
 };
 const readNewline = (r) => {
   if (r.s[r.i] !== "\n") return false;
@@ -393,6 +425,19 @@ const readRest = (r) => {
   return true;
 };
 
+// ${ } の中で試す順番
+const INSIDE_BRACES = [
+  readEscape,
+  readSingleQuote,
+  readDoubleQuote,
+  readBraces,
+  readSubstitutions,
+  (r) => {
+    r.i += 1;
+    return true;
+  },
+];
+
 // 試す順番。長い記号を先に見る（<<< は < より前、&& は & より前）
 const STEPS = [
   readPowerShellBlock,
@@ -400,6 +445,7 @@ const STEPS = [
   readSingleQuote,
   readDoubleQuote,
   readComment,
+  readBraces,
   readPlainBlock,
   readSubstitutions,
   readHeredocMark,
@@ -446,32 +492,4 @@ export const withoutPrefix = (words) => {
       if (name === "timeout") w = w.slice(1);
     } else return w;
   }
-};
-
-// ---- git ----
-
-/** git の、サブコマンドの前に置く、次の語を値に取る指定（--exec-path は = の形だけが値を取る） */
-export const GIT_VALUES = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source"];
-
-/**
- * 命令の中の git の呼び出し。なければ null。先頭でなくても見る（timeout 60 git …・xargs git … を見逃さないため）。
- * sub：サブコマンド、args：その後ろの語、configs：-c の値、dir：働く場所、
- * unknown：--git-dir・--work-tree があるか、移動を追えず、どこの設定で動くかを決められない
- */
-export const gitCall = ({ words, dir = null, lost = false }) => {
-  const at = words.findIndex((w) => nameOf(w) === "git");
-  if (at < 0) return null;
-  const call = { sub: undefined, args: [], configs: [], dir, unknown: lost };
-  let i = at + 1;
-  while ((words[i] ?? "").startsWith("-")) {
-    const option = words[i];
-    const value = words[i + 1] ?? "";
-    if (option === "-C" && value !== "") call.dir = joinPlace(call.dir, value);
-    if (option === "-c") call.configs.push(value);
-    if (/^--(git-dir|work-tree)(=|$)/.test(option)) call.unknown = true;
-    i += GIT_VALUES.includes(option) ? 2 : 1;
-  }
-  call.sub = words[i];
-  call.args = words.slice(i + 1);
-  return call;
 };

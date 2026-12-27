@@ -613,6 +613,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.claude/hooks/answer-first.mjs` | 2・9・10 | — |
 | `.claude/hooks/answer-in-final.mjs` | 2・5・6・10 | — |
 | `.claude/hooks/format-and-lint.mjs` | 6 | — |
+| `.claude/hooks/git-call.mjs` | 4・5 | DTE-53 で作った。git の前の指定の読み方を、ここに寄せた |
 | `.claude/hooks/guard-commit.mjs` | 2 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
 | `.claude/hooks/guard-delete.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
 | `.claude/hooks/guard-done-evidence.mjs` | 2・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |

@@ -15,7 +15,8 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 import { readStdin } from "./hook-io.mjs";
-import { gitCall, nameOf, readCommands } from "./shell-commands.mjs";
+import { commandAt, gitCall } from "./git-call.mjs";
+import { readCommands } from "./shell-commands.mjs";
 import { cellsOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
@@ -43,7 +44,7 @@ const repoPrefix = (words) => words.map((w) => w.match(/^GH_REPO=(.+)$/)?.[1]).f
 
 /** 1つの命令の中の gh pr merge（なければ null）。{ target, repo, auto } */
 const mergeIn = (words) => {
-  const at = words.findIndex((w) => nameOf(w) === "gh");
+  const at = commandAt(words, "gh");
   if (at < 0) return null;
   // gh と pr の間の指定（-R o/r・--repo=o/r）
   let i = at + 1;
@@ -54,8 +55,9 @@ const mergeIn = (words) => {
   return { ...found, repo: found.repo ?? before ?? repoPrefix(words.slice(0, at)) };
 };
 
-/** 前の命令で設定した GH_REPO（export GH_REPO=…・$env:GH_REPO=…） */
+/** 前の命令で設定した GH_REPO（export GH_REPO=…・$env:GH_REPO=…・$env:GH_REPO = …） */
 const repoSetting = (words) => {
+  if (/^\$env:GH_REPO$/i.test(words[0] ?? "") && words[1] === "=") return words[2] ?? null;
   const isExport = words[0]?.toLowerCase() === "export";
   const pattern = isExport ? /^GH_REPO=(.+)$/ : /^\$env:GH_REPO=(.+)$/i;
   return words[isExport ? 1 : 0]?.match(pattern)?.[1] ?? null;

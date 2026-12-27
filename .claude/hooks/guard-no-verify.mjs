@@ -4,12 +4,14 @@
 //       そのときはオーナーが自分で実行する。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。Hook が失敗したときも止める側に倒す。
 import { readStdin } from "./hook-io.mjs";
-import { gitCall, readCommands } from "./shell-commands.mjs";
+import { gitCall } from "./git-call.mjs";
+import { readCommands } from "./shell-commands.mjs";
 
 const BLOCK = 2;
 
 // 次の語を値に取る指定。値の中の「--no-verify」「-n」は文なので、指定とみなさない。
-// commit だけのものは分ける（merge の --squash や pull の -t は、値を取らない）
+// サブコマンドで分ける（rebase・am の -m や、merge の --squash、pull の -t は、値を取らない）
+const TEXT_SUBS = new Set(["merge", "cherry-pick", "revert", "tag", "stash", "notes"]);
 const TEXT_OPTIONS = ["-m", "--message", "-F", "--file"];
 const COMMIT_OPTIONS = [
   ...TEXT_OPTIONS, "-C", "--reuse-message", "-c", "--reedit-message", "-t", "--template",
@@ -37,9 +39,11 @@ const hasShortN = (word) => {
 };
 /** 次の語が、この指定の値か。commit の -am のように、まとめた形の最後が値を取る指定のときも */
 const takesNext = (word, sub) => {
-  if (sub !== "commit") return TEXT_OPTIONS.includes(word);
-  const isBundle = /^-[A-Za-z]+$/.test(word) && NEXT_VALUES.includes(word.at(-1)) && !hasShortN(word);
-  return COMMIT_OPTIONS.includes(word) || isBundle;
+  if (sub !== "commit") return TEXT_SUBS.has(sub) && TEXT_OPTIONS.includes(word);
+  if (COMMIT_OPTIONS.includes(word)) return true;
+  // 値を取る文字のあとに何か続けば、それが値（-m"test"・-Sm）。次の語は値でない
+  const at = [...word].findIndex((letter, i) => i > 0 && SHORT_VALUES.includes(letter));
+  return /^-[A-Za-z]+$/.test(word) && at === word.length - 1 && NEXT_VALUES.includes(word[at]) && !hasShortN(word);
 };
 
 const skippedByOption = (word, sub) => {

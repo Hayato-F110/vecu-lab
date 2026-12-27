@@ -10,7 +10,8 @@
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
 import { readStdin } from "./hook-io.mjs";
-import { gitCall, INNER, nameOf, readCommands, skipOptions } from "./shell-commands.mjs";
+import { commandAt, gitCall } from "./git-call.mjs";
+import { INNER, nameOf, readCommands, skipOptions } from "./shell-commands.mjs";
 
 const BLOCK = 2;
 
@@ -207,7 +208,7 @@ const changesState = (command, tool) =>
   readCommands(command, tool).some((found) => {
     const git = gitCall(found);
     if (git !== null && git.sub !== undefined && !READ_GIT.has(git.sub)) return true;
-    const gh = found.words.findIndex((w) => nameOf(w) === "gh");
+    const gh = commandAt(found.words, "gh");
     return gh >= 0 && found.words[gh + 1] !== undefined && !READ_GH.test(found.words.slice(gh + 1, gh + 3).join(" "));
   });
 
@@ -255,9 +256,10 @@ const findEndlessWait = (command, tool) => {
   const { code, scripts } = tool === "PowerShell" ? { code: command, scripts: [] } : takeHeredocs(command);
   if (sleepLoops(code, tool).includes(ENDLESS)) return true;
   if (scripts.some(([body, language]) => findEndlessWait(body, language))) return true;
-  return outerCommands(code, tool).some(({ words }) => {
+  return outerCommands(code, tool).some(({ words, given }) => {
     const at = unlimitedShellAt(words);
-    return at >= 0 && words.slice(at + 1).some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
+    // given は、<<< で渡す文
+    return at >= 0 && [...words.slice(at + 1), ...given].some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
   });
 };
 
