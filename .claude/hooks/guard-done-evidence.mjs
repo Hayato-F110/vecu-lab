@@ -1,6 +1,7 @@
-// PreToolUse の Hook（transitionJiraIssue）：Jira の課題を「完了」に移す前に、この会話の中で、その課題に
+// PreToolUse の Hook（transitionJiraIssue・editJiraIssue・executeWrite）：Jira の課題を「完了」に移す前に、この会話の中で、その課題に
 // 「完了条件ごとの証拠の表」をコメントで書いたかを確かめる。なければ止める（終了コード 2）。
 // 表の行に「未達」があるときも止める（未達が1つでもあれば完了にしない。CLAUDE.md「課題を完了にする前に」）。
+// 証拠に「PR #番号」があり、その PR の URL のリンクがないときも止める。
 // 理由：完了条件を読み直さずに課題を完了にすると、未達の条件を見落とす。文章の決まりだけでは止まらないので、
 //       仕組みで止める。
 // 表とみなすもの：Markdown の表で、見出しの行に「完了条件」と「証拠」の列があるもの。
@@ -10,6 +11,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { entriesOf, readStdin } from "./hook-io.mjs";
+import { cellsOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,33 +34,16 @@ export const keyOf = (value) => {
 // Jira の遷移は 11 未着手・21 進行中・31 完了だけ（project.json に確かめた記録）。
 // 名前は「完了」で終わるもの（「未完了に戻す」は除く）と、単語の done（undone・not done は除く）を見る
 const DONE_NAME = /(?<!未)完了(?!に戻)|(?<!un|not\s)\bdone\b/i;
-export const isDoneTransition = (input) =>
+const isDoneTransition = (input) =>
   // 今の書き方（transition・targetStatus）と前の書き方（transitionId・transitionName）を全部見る
   [input?.transitionId, input?.transition?.id, input?.targetStatus?.id].some((id) => DONE_IDS.has(String(id ?? ""))) ||
   [input?.transitionName, input?.transition?.name, input?.targetStatus?.name].some((n) => DONE_NAME.test(String(n ?? "")));
 
-const cellsOf = (line) =>
-  line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "")
-    // セルの中の「\|」（文字としての縦線）では分けない
-    .split(/(?<!\\)\|/)
-    .map((c) => c.trim());
-
-/**
- * コメントの本文から、証拠の表（見出しに「完了条件」と「証拠」の列があり、中身の行が1つ以上ある表）を探す。
- * 「未達」は、見出しが「結果」か「判定」の列があればその列だけ、なければ「未達」だけのセルを数える
- * （条件の文の中の「未達」という語で止めないため）。
- * 証拠の列に「PR #番号」があれば、同じセルにその番号の PR の URL（github.com/…/pull/番号）が要る
- * （Jira から押して開けるように）。
- * 返す値：{ table: 表があるか, unmet: 未達の行の数, unlinked: URL のない「PR #番号」の一覧 }
- */
 // PR の書き方：PR #42・pr #42・PR ＃42（全角）・PR-42・PR42・Pull Request #42。「#42」だけは、課題などほかの
 // 番号と見分けられないので数えない
 // PR と数字の間に空白があるときは「#」「-」を求める（「PR 2 本」を番号とみなさない）
 const PR_MENTION = /(?<![A-Za-z])(?:PR|pull[\s-]*request)(?:\s*[-#]\s*)?(\d+)/gi;
-export const unlinkedPrsOf = (raw) => {
+const unlinkedPrsOf = (raw) => {
   // 全角の英数字・＃を半角にそろえる
   const cell = String(raw).normalize("NFKC");
   // 逆引用符の中の URL は Jira で押せないので、リンクとみなさない
@@ -71,64 +58,69 @@ export const unlinkedPrsOf = (raw) => {
   return [...new Set(mentioned)].filter((n) => !linked.has(n)).map((n) => `PR #${n}`);
 };
 
-export const evidenceTableOf = (body) => {
-  const lines = String(body ?? "").split(/\r?\n/);
-  let table = false;
-  let unmet = 0;
-  const unlinked = [];
-  let header = null; // 今読んでいる証拠の表の見出し（表の外では null）
-  let rows = 0;
-  let unmetHere = 0;
-  let unlinkedHere = [];
-  const close = () => {
-    // 見出しだけで中身の行がない表は、表とみなさない
-    if (header !== null && rows > 0) {
-      table = true;
-      unmet += unmetHere;
-      unlinked.push(...unlinkedHere);
+const isEvidenceHeader = (cells) => cells.some((c) => c.includes("完了条件")) && cells.some((c) => c.includes("証拠"));
+const isDivider = (cells) => cells.every((c) => /^:?-+:?$/.test(c));
+
+/**
+ * 「未達」の行か。見出しが「結果」か「判定」ちょうどの列があればその列だけ、
+ * なければ、完了条件の列を除くセルで見る（条件の文の中の「未達」という語で止めないため）
+ */
+const isUnmet = (header, cells) => {
+  const resultCol = header.findIndex((c) => c === "結果" || c === "判定");
+  if (resultCol >= 0) return (cells[resultCol] ?? "").includes("未達");
+  return cells.some((c, i) => !(header[i] ?? "").includes("完了条件") && c.includes("未達"));
+};
+
+/**
+ * 証拠を書く列の番号。見出しに「証拠」を含み、「完了条件」を含まない列だけを見る。完了条件の文の中の「PR #」は見ない
+ * （「完了条件（証拠の種類）」の列を取り違えない）。
+ * 証拠だけの列がないとき（1つのセルに「完了条件」と「証拠」が両方ある見出し）は、完了条件の列のほかを全部見る
+ * （どの列も見ずに通さない）。限界：証拠の列があるときは、ほかの列（備考など）は見ない
+ */
+const evidenceColsOf = (header) => {
+  const cols = header.flatMap((h, i) => (h.includes("証拠") && !h.includes("完了条件") ? [i] : []));
+  return cols.length > 0 ? cols : header.flatMap((h, i) => (h.includes("完了条件") ? [] : [i]));
+};
+
+/** 続いた | の行を1つの表にする（表ごとに、行のセルの並び） */
+const tablesOf = (body) => {
+  const tables = [];
+  let current = null;
+  for (const line of String(body ?? "").split(/\r?\n/)) {
+    if (!line.trim().startsWith("|")) current = null;
+    else {
+      if (current === null) tables.push((current = []));
+      current.push(cellsOf(line));
     }
-    header = null;
-  };
-  for (const line of lines) {
-    if (!line.trim().startsWith("|")) {
-      close();
-      continue;
-    }
-    const cells = cellsOf(line);
-    if (header === null) {
-      if (cells.some((c) => c.includes("完了条件")) && cells.some((c) => c.includes("証拠"))) {
-        header = cells;
-        rows = 0;
-        unmetHere = 0;
-        unlinkedHere = [];
-      }
-      continue;
-    }
-    if (cells.every((c) => /^:?-+:?$/.test(c))) continue; // 表の区切りの行
-    rows += 1;
-    // 2 回目の /code-review：結果の列は見出しが「結果」か「判定」ちょうどのものだけ。
-    // ないときは、完了条件の列を除くセルで「未達」を含むものを数える
-    const resultCol = header.findIndex((c) => c === "結果" || c === "判定");
-    const isUnmet =
-      resultCol >= 0
-        ? (cells[resultCol] ?? "").includes("未達")
-        : cells.some((c, i) => !(header[i] ?? "").includes("完了条件") && c.includes("未達"));
-    if (isUnmet) unmetHere += 1;
-    // 証拠の列（見出しに「証拠」を含み、「完了条件」を含まない列）だけを見る。完了条件の文の中の「PR #」は見ない
-    // （「完了条件（証拠の種類）」の列を取り違えない）
-    // 証拠だけの列がないとき（1つのセルに「完了条件」と「証拠」が両方ある見出し）は、完了条件の列のほかを全部見る
-    // （どの列も見ずに通さない）。限界：証拠の列があるときは、ほかの列（備考など）は見ない
-    const evidenceCols = header.flatMap((h, i) => (h.includes("証拠") && !h.includes("完了条件") ? [i] : []));
-    const cols =
-      evidenceCols.length > 0 ? evidenceCols : header.flatMap((h, i) => (h.includes("完了条件") ? [] : [i]));
-    for (const i of cols) unlinkedHere.push(...unlinkedPrsOf(cells[i] ?? ""));
   }
-  close();
-  return { table, unmet, unlinked };
+  return tables;
+};
+
+/**
+ * コメントの本文から、証拠の表（見出しに「完了条件」と「証拠」の列があり、中身の行が1つ以上ある表）を探す。
+ * 証拠の列に「PR #番号」があれば、同じセルにその番号の PR の URL（github.com/…/pull/番号）が要る
+ * （Jira から押して開けるように）。
+ * 返す値：{ table: 表があるか, unmet: 未達の行の数, unlinked: URL のない「PR #番号」の一覧 }
+ */
+export const evidenceTableOf = (body) => {
+  const found = { table: false, unmet: 0, unlinked: [] };
+  for (const table of tablesOf(body)) {
+    const at = table.findIndex(isEvidenceHeader);
+    if (at < 0) continue;
+    const header = table[at];
+    const cols = evidenceColsOf(header);
+    // 見出しだけで中身の行がない表は、表とみなさない
+    for (const cells of table.slice(at + 1).filter((c) => !isDivider(c))) {
+      found.table = true;
+      if (isUnmet(header, cells)) found.unmet += 1;
+      for (const i of cols) found.unlinked.push(...unlinkedPrsOf(cells[i] ?? ""));
+    }
+  }
+  return found;
 };
 
 /** 会話の記録（JSONL を読んだもの）から、その課題に書いた、成功したコメントの本文を集める */
-export const commentsFor = (entries, key) => {
+const commentsFor = (entries, key) => {
   const failed = new Set();
   for (const e of entries) {
     for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
@@ -148,7 +140,7 @@ export const commentsFor = (entries, key) => {
 
 /**
  * 道具の呼び出しを、遷移の形（issueIdOrKey・transitionId・transitionName）にそろえる。遷移でなければ null。
- * 2 回目の /code-review：transitionJiraIssue のほか、汎用の書き込み（executeWrite の遷移の操作）と、
+ * transitionJiraIssue のほか、汎用の書き込み（executeWrite の遷移の操作）と、
  * 課題の編集で状態（status）か解決（resolution）の欄を変えるものも、完了への移動とみなして見る
  */
 export const asTransition = (toolName, toolInput) => {
@@ -211,12 +203,6 @@ export const doneDecision = (toolInput, entries) => {
   return null;
 };
 
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
-
 // Hook の入口：「完了」への遷移のときだけ、この会話の記録（transcript）から証拠の表のコメントを探す
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
@@ -225,16 +211,7 @@ const main = async () => {
   let entries = [];
   if (typeof input.transcript_path === "string") {
     try {
-      entries = readFileSync(input.transcript_path, "utf8")
-        .split("\n")
-        .flatMap((l) => {
-          try {
-            return [JSON.parse(l)];
-          } catch {
-            // 壊れた行（書きかけの記録など）は飛ばす
-            return [];
-          }
-        });
+      entries = entriesOf(readFileSync(input.transcript_path, "utf8"));
     } catch {
       // 記録が読めなければ、表のコメントがないのと同じに扱う（止める側）
       entries = [];

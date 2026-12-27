@@ -1,5 +1,5 @@
 flowchart LR
-    bus{{"CAN バス<br/>だれでも書ける"}}:::ng --> gate["復号・認証・再送の検知"]:::main -->|通ったものだけ| app["アプリケーションの部品"]:::ok
+    bus{{"CAN バス<br/>だれでも書ける"}}:::ng --> gate["復号・認証・再送の検知"]:::main -->|通ったものだけ| app["機能の部品<br/>SWC"]:::ok
     gate -->|断る| log["理由を記録"]:::base
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

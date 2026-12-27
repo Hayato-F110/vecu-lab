@@ -55,7 +55,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-delete.mjs"
             ],
-            "timeout": 10
+            "timeout": 10,
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -71,7 +72,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-no-verify.mjs"
             ],
-            "timeout": 10
+            "timeout": 10,
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -96,7 +98,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-merge-head.mjs"
             ],
-            "timeout": 15
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       },
