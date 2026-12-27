@@ -1,6 +1,6 @@
 /* ドア・錠・キーの模擬とのやり取り */
-#ifndef IO_HW_AB_H
-#define IO_HW_AB_H
+#ifndef IOHWAB_H
+#define IOHWAB_H
 
 #include "Std_Types.h"
 

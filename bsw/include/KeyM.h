@@ -1,7 +1,7 @@
 /* 鍵の更新（SWR-030〜SWR-037。AUTOSAR の KeyM に当たる）。
  * 中身は [替える鍵の番号 1][0 が7つ][新しい鍵 16] */
-#ifndef KEY_M_H
-#define KEY_M_H
+#ifndef KEYM_H
+#define KEYM_H
 
 #include "Std_Types.h"
 

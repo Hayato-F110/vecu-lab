@@ -1,6 +1,6 @@
 /* 電源を切っても残す値。ファイルで真似る */
-#ifndef NV_M_H
-#define NV_M_H
+#ifndef NVM_H
+#define NVM_H
 
 #include "Std_Types.h"
 

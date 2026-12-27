@@ -12,6 +12,7 @@
 #include "Os.h"
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
+#include "SecPdu_Bind.h"
 
 /* 認証に通り、カウンターの保存を待っているフレーム。メッセージごとに1つまで */
 typedef struct
@@ -49,27 +50,6 @@ static bool IsReady(uint8_t messageIndex, NvM_Status status);
 static void RemoveFirst(void);
 static void FinishFirst(uint8_t messageIndex, bool stored);
 static bool TryFirst(void);
-
-/* 使い終わった中身を消す（新しい鍵が入ることがある）。
- * volatile がないと、この処理ごと最適化で消されうる（CERT C MSC06-C） */
-void SecPdu_Wipe(uint8_t *data, uint32_t length)
-{
-    if (data != NULL)
-    {
-        uint32_t i;
-        volatile uint8_t *bytes;
-
-        bytes = data;
-        for (i = 0U; i < length; i++)
-        {
-            bytes[i] = 0U;
-        }
-    }
-    else
-    {
-        /* 消すものがない */
-    }
-}
 
 void SecPduHeld_Init(void)
 {

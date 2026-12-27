@@ -1,6 +1,6 @@
 /* SWC が知らせた車の状態を持つ（SWR-036。AUTOSAR の BswM に当たる） */
-#ifndef BSW_M_H
-#define BSW_M_H
+#ifndef BSWM_H
+#define BSWM_H
 
 #include "Std_Types.h"
 

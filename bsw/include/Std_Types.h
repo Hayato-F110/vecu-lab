@@ -1,5 +1,6 @@
 /* 全層で使う型（bool・uint8_t など）と戻り値、1バイトを扱う定数。
- * IWYU pragma: export は、取り込んだ側へ型を渡すという印（エディターの「使っていないヘッダー」の知らせを止める） */
+ * IWYU pragma: export
+ * は、取り込んだ側へ型を渡すという印（エディターの「使っていないヘッダー」の知らせを止める） */
 #ifndef STD_TYPES_H
 #define STD_TYPES_H
 

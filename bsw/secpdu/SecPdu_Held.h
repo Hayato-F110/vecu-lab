@@ -13,7 +13,5 @@ void SecPduHeld_SetCounter(uint8_t messageIndex, uint64_t counter);
 uint64_t SecPduHeld_GetLast(uint8_t messageIndex);
 /* 認証に通ったフレームを列に入れ、カウンターの保存を頼む。payload は BSW_MAX_PAYLOAD バイト */
 void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
-/* 使い終わった中身を消す */
-void SecPdu_Wipe(uint8_t *data, uint32_t length);
 
 #endif

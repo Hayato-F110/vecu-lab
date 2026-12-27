@@ -1,6 +1,6 @@
 /* 暗号化・認証・再送の検知（SecOC に当たる）。守られたフレームの形は [カウンター 8][暗号文 n][認証タグ 16] */
-#ifndef SEC_PDU_H
-#define SEC_PDU_H
+#ifndef SECPDU_H
+#define SECPDU_H
 
 #include "Bsw_Cfg.h"
 #include "Csm_Types.h"

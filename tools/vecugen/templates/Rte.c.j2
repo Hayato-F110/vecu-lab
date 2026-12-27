@@ -8,11 +8,11 @@
 #include <string.h>
 {% endif %}
 
-{% if "send_can" in forms %}
-#include "Bsw_Cfg.h"
-{% endif %}
 {% if "tell_mode" in forms %}
 #include "BswM.h"
+{% endif %}
+{% if "send_can" in forms %}
+#include "Bsw_Cfg.h"
 {% endif %}
 {% if "write_io" in forms %}
 #include "IoHwAb.h"

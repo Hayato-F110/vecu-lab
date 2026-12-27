@@ -34,5 +34,7 @@ typedef struct
 void SecPdu_Bind(uint8_t messageIndex, SecPdu_Freshness fresh, SecPdu_Binding *out);
 /* 値の下の length バイトを、大きい桁から順に書く */
 void SecPdu_PutBigEndian(uint8_t *out, uint64_t value, uint8_t length);
+/* 使い終わった中身を消す */
+void SecPdu_Wipe(uint8_t *data, uint32_t length);
 
 #endif

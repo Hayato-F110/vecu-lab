@@ -1,6 +1,6 @@
 /* 起動・周期の処理・終了 */
-#ifndef ECU_M_H
-#define ECU_M_H
+#ifndef ECUM_H
+#define ECUM_H
 
 #include "Std_Types.h"
 

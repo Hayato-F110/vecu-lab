@@ -1,6 +1,6 @@
 /* CAN の口。SocketCAN を呼ぶのはここだけ */
-#ifndef CAN_IF_H
-#define CAN_IF_H
+#ifndef CANIF_H
+#define CANIF_H
 
 #include "Std_Types.h"
 
