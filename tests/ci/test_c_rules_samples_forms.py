@@ -12,6 +12,7 @@ from c_rules_forms import (
     PADDING,
     RETURN_VALUE,
     TERNARY,
+    UNMEASURED,
     VOID_POINTER,
 )
 from test_c_rules_samples import HEADER, assert_found, assert_quiet, body, typed
@@ -41,6 +42,27 @@ BROKEN = {
         PADDING,
         "struct Six\n{\nuint16_t a[3];\n};\n" + body("(void)Get();"),
         HEADER.replace("uint8_t x;", "uint32_t x;"),
+    ),
+    "構造体の中の、名前のある構造体": (
+        PADDING,
+        "struct Out\n{\nstruct In\n{\nuint8_t a;\n} in;\nuint8_t pad[3];\n};\n" + body("(void)Get();"),
+        HEADER.replace("uint8_t x;", "uint32_t x;"),
+    ),
+    "構造体の中の、名前のない構造体": (
+        UNMEASURED,
+        "struct Out\n{\nstruct\n{\nuint8_t a;\n} in;\nuint8_t pad[3];\n};\n" + body("(void)Get();"),
+    ),
+    "変数だけの、名前のない構造体": (UNMEASURED, "static struct\n{\nuint8_t a;\n} S;\n" + body("Use(&S.a);")),
+    "ポインターだけに名前を付けた構造体": (
+        UNMEASURED,
+        "typedef struct\n{\nuint8_t a;\n} *Ptr;\n" + body("(void)Get();"),
+    ),
+    "関数の中の構造体": (UNMEASURED, body("struct In\n{\nuint8_t a;\n};\nstatic struct In s;\nUse(&s.a);")),
+    "外の関数に渡す関数の、中の void *": (
+        VOID_POINTER,
+        "static int By(const void *l, const void *r);\nstatic int By(const void *l, const void *r)\n"
+        "{\nstatic const void *p;\np = l;\n(void)p;\n(void)r;\nreturn 0;\n}\n"
+        + body("static uint8_t t[4];\nqsort(t, 4U, 1U, By);"),
     ),
     "void * の変数": (VOID_POINTER, body("static void *p;\np = NULL;\n(void)p;")),
     "const void * の引数": (VOID_POINTER, "void P(const void *p);\nvoid P(const void *p)\n{\n(void)p;\n}\n"),
@@ -74,6 +96,12 @@ BROKEN = {
     "比較の中の関数": (CALL_IN_EXPRESSION, body(f"if (Get() == OK){ELSE}")),
     "否定の中の関数": (CALL_IN_EXPRESSION, body("static _Bool x;\nx = !Get();")),
     "足して代入の中の関数": (CALL_IN_EXPRESSION, body(X + "x += Get();")),
+    "番号の中の関数": (CALL_IN_EXPRESSION, body(X + "static uint8_t t[4];\nx = t[Get()];")),
+    "指す先を取り出す関数": (
+        CALL_IN_EXPRESSION,
+        "Item *Find(void);\n" + body(X + "x = Find()->x;"),
+    ),
+    "指す先を読む関数": (CALL_IN_EXPRESSION, "uint8_t *Find(void);\n" + body(X + "x = *Find();")),
     "比較の中の atomic_load": (CALL_IN_EXPRESSION, ATOMIC + body(f"if (atomic_load(&S) == 1){ELSE}")),
     "条件の中の atomic_load": (CONDITION, ATOMIC + body(f"if (atomic_load(&S) == 1){ELSE}")),
     "atomic_store の引数の計算": (ARGUMENT, ATOMIC + body("atomic_store(&S, a + 1);")),

@@ -9,6 +9,7 @@ from c_tree import Node, children, descendants
 DEFINE = "define の値にかっこがない"
 TERNARY = "三項演算子を使っている"
 PADDING = "構造体の大きさが4の倍数でない"
+UNMEASURED = "構造体の大きさを確かめられない（名前がないか、関数の中）"
 VOID_POINTER = "void * を使っている"
 CONDITION = "条件が1つの比較でない"
 ARGUMENT = "引数に式を書いている"
@@ -80,9 +81,9 @@ def condition_of(node: Node) -> Node | None:
 
 
 def is_expression(node: Node) -> bool:
-    """計算か比較か。代入だけなら、関数の結果を受けてよい。"""
-    if node["kind"] == "UnaryOperator":
-        return node["opcode"] in ("!", "-", "+", "~")
+    """計算・比較・要素や欄の取り出しか。代入だけなら、関数の結果を受けてよい。"""
+    if node["kind"] in ("UnaryOperator", "ArraySubscriptExpr", "MemberExpr"):
+        return True
     if node["kind"] == "BinaryOperator":
         return node["opcode"] not in ("=", ",")
     return node["kind"] == "CompoundAssignOperator"
@@ -110,6 +111,8 @@ def void_pointers(declaration: Node, allowed: set[str], given: set[str]) -> Iter
     """自分で void * と書いた所。allowed は外の関数とやり取りする変数、given は外の関数に渡す関数。"""
     is_given = declaration.get("name") in given
     for part in descendants(declaration):
+        if is_given and part["kind"] in ("FunctionDecl", "ParmVarDecl"):
+            continue  # 引数と戻り値の型だけ。本体の中は、自分で決められる
         written = str(part.get("type", {}).get("qualType", ""))
         if part["kind"] == "FunctionDecl":
             written = written.split("(", 1)[0]
@@ -117,7 +120,7 @@ def void_pointers(declaration: Node, allowed: set[str], given: set[str]) -> Iter
             continue  # NULL
         elif part["kind"] not in NAMED | {"CStyleCastExpr"}:
             continue
-        if VOID.search(written) and not is_given and part["id"] not in allowed:
+        if VOID.search(written) and part["id"] not in allowed:
             yield part
 
 
@@ -174,17 +177,25 @@ def bare_defines(code: str) -> Iterator[int]:
             yield code.count("\n", 0, found.start(1)) + 1
 
 
-def structs(declarations: list[Node]) -> dict[str, Node]:
-    """大きさを確かめる構造体の、C で書ける名前と場所。名前のない構造体は、typedef の名前で呼ぶ。"""
-    found = {}
+def names_struct(after: Node) -> bool:
+    """名前のない構造体に、すぐ後ろで名前を付ける typedef か。ポインターや配列では、大きさが分からない。"""
+    return after.get("kind") == "TypedefDecl" and not re.search(r"[*\[]", after["type"]["qualType"])
+
+
+def structs(declarations: list[Node]) -> tuple[dict[str, Node], list[Node]]:
+    """大きさを確かめる構造体の、C で書ける名前と場所。もう1つは、ファイルの外から呼べない構造体の場所。"""
+    found, unmeasured = {}, []
     for node, after in zip(declarations, [*declarations[1:], {}], strict=True):
-        if node["kind"] != "RecordDecl" or not node.get("completeDefinition"):
-            continue
-        if "name" in node:
-            found[f"{node['tagUsed']} {node['name']}"] = node["loc"]
-        elif after.get("kind") == "TypedefDecl":
-            found[after["name"]] = after["loc"]
-    return found
+        for part in descendants(node):
+            if part["kind"] != "RecordDecl" or not part.get("completeDefinition"):
+                continue
+            if node["kind"] == "RecordDecl" and "name" in part:
+                found[f"{part['tagUsed']} {part['name']}"] = part["loc"]
+            elif part is node and names_struct(after):
+                found[after["name"]] = after["loc"]
+            else:
+                unmeasured.append(part["loc"])
+    return found, unmeasured
 
 
 def size_probe(source: str, names: set[str]) -> str:
