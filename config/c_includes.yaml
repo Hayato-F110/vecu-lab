@@ -101,6 +101,7 @@ outside:
   semaphore.h: [sem_*]
   unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, ssize_t, off_t, usleep]
   net/if.h: [ifreq, IFNAMSIZ]
+  sanitizer/asan_interface.h: [__asan_*]
   sys/ioctl.h: [ioctl]
   sys/socket.h: [socket(), bind(), setsockopt(), sockaddr, SOCK_*, PF_CAN, AF_CAN]
   linux/can.h: [canfd_frame, sockaddr_can, CANFD_*, CAN_RAW]

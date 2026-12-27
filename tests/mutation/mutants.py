@@ -1084,6 +1084,26 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     ),
     "Rust カウンターの並びを逆にする": ("parse", "C-RUST", (RUST, "from_be_bytes", "from_le_bytes")),
     "Rust 送る側の ID も受ける": ("parse", "C-RUST", (RUST, "entry.is_tx || ", "")),
+    "解析（C） フレームの始まりの、1つ前を読む": (
+        "parse",
+        "F-1",
+        (
+            PARSE,
+            "            result->counter = GetCounter(frame.data);\n",
+            "            result->counter = GetCounter(frame.data);\n"
+            "            (void)*(const volatile uint8_t *)(frame.data - 1);\n",
+        ),
+    ),
+    "解析（C） フレームの終わりの、1つ先を読む": (
+        "parse",
+        "F-1",
+        (
+            PARSE,
+            "            result->counter = GetCounter(frame.data);\n",
+            "            result->counter = GetCounter(frame.data);\n"
+            "            (void)*(const volatile uint8_t *)(frame.data + frame.length);\n",
+        ),
+    ),
     "Rust ID を比べない": ("parse", "C-RUST", (RUST, "entry.can_id != can_id", "can_id == 0")),
     "M-1 長さを見ない": (
         "ecu_b",

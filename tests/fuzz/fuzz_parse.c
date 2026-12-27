@@ -2,7 +2,6 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "rust_parse.h"
 
@@ -149,10 +148,8 @@ static void Compare(SecPdu_Frame frame)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     static const uint32_t ids[CHOICES] = {0x100U, 0x102U, 0x100U, 0x102U, 0x101U, 0x103U, 0x80000100U, 0U};
-    static uint8_t space[MAX_LENGTH];
     SecPdu_Frame frame;
-    size_t given;
-    uint32_t start;
+    uint32_t given;
     int result;
     bool usable;
 
@@ -161,10 +158,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     {
         frame.canId = ids[data[0] & CHOICE_MASK];
         frame.length = ChooseLength(data[1]);
-        /* 置き場の終わりにそろえる。長さの先を読めば、置き場の外なので ASan が止める */
-        start = MAX_LENGTH - frame.length;
-        frame.data = &space[start];
-        given = size - HEAD_LENGTH;
+        given = (uint32_t)size - HEAD_LENGTH;
         if (given > frame.length)
         {
             given = frame.length;
@@ -173,8 +167,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         {
             /* 足りない分は 0 */
         }
-        (void)memset(space, 0, MAX_LENGTH);
-        (void)memcpy(&space[start], &data[HEAD_LENGTH], given);
+        frame.data = RustParse_Fence(&data[HEAD_LENGTH], given, frame.length);
         Compare(frame);
     }
     else

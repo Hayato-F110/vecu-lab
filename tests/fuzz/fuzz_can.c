@@ -111,10 +111,8 @@ static SecPdu_ParseTable MakeTable(void)
 /* 受信の処理へ渡すフレームを、C と Rust の解析に入れて比べる */
 static void CompareParsers(const struct canfd_frame *frame)
 {
-    static uint8_t space[CANFD_MAX_DLEN];
     static SecPdu_ParseResult c;
     static SecPdu_ParseResult rust;
-    uint32_t start;
     SecPdu_ParseTable table;
     SecPdu_Frame received;
     bool same;
@@ -124,10 +122,7 @@ static void CompareParsers(const struct canfd_frame *frame)
     Fuzz_Require(given);
     received.canId = frame->can_id;
     received.length = (uint8_t)Fuzz_Min(frame->len, CANFD_MAX_DLEN);
-    /* 置き場の終わりにそろえる。長さの先を読めば、置き場の外なので ASan が止める */
-    start = CANFD_MAX_DLEN - received.length;
-    received.data = &space[start];
-    (void)memcpy(&space[start], frame->data, received.length);
+    received.data = RustParse_Fence(frame->data, received.length, received.length);
     table = MakeTable();
     SecPdu_Parse(table, received, &c);
     Rust_Parse(table, received, &rust);
