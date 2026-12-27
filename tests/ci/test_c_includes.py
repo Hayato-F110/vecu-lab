@@ -154,6 +154,23 @@ HIDDEN = {
         {LOW_C: LOW + 'char *c = "/*";\n#include "Up.h"\nchar *d = "*/";\n'},
         c_includes.LAYER + "：Up.h（下）",
     ),
+    "関数の中だけの static と同じ名前の、上の部品の関数": (
+        {
+            LOW_C: LOW + "void F(void)\n{\n    extern void Up_Do(bool isOn);\n    Up_Do(true);\n}\n"
+            "void G(void)\n{\n    static int Up_Do;\n}\n"
+        },
+        c_includes.INDIRECT + "：Up_Do（Up.h）",
+    ),
+}
+
+# 下のヘッダーでの宣言の形：（宣言、名前）。どれも、上の部品が取り込まずに使えば見つかる
+DECLARED = {
+    "戻り値の型と名前が別の行": ("Std_ReturnType\nLow_New(bool isOn);", "Low_New"),
+    "ポインターを返し、名前が別の行": ("const Std_ReturnType *\nLow_New(bool isOn);", "Low_New"),
+    "関数ポインターの型": ("typedef void (*Low_Entry)(void);", "Low_Entry"),
+    "関数の型": ("typedef void Low_Body(void);", "Low_Body"),
+    "配列の型": ("typedef int Low_Key[16];", "Low_Key"),
+    "関数ポインターの変数": ("extern void (*Low_Hook)(void);", "Low_Hook"),
 }
 
 
@@ -163,6 +180,38 @@ def test_hidden_include_is_found(name: str, tmp_path: Path, capsys: pytest.Captu
     code, out = run(tmp_path, capsys, changed=changed)
     assert code == 1
     assert expected in out
+
+
+@pytest.mark.parametrize("name", DECLARED)
+def test_every_form_of_declaration_is_read(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    declaration, given = DECLARED[name]
+    header = "bsw/include/Low.h"
+    changed = {
+        header: FILES[header] + declaration + "\n",
+        "bsw/up/New.c": f"void F(void)\n{{\n    {given};\n}}\n",
+    }
+    code, out = run(tmp_path, capsys, changed=changed)
+    assert code == 1
+    assert f"{c_includes.INDIRECT}：{given}（Low.h）" in out
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        "static void Up_Do(void);\nstatic void Up_Do(void)\n{\n}\n",
+        "static bool Up_Do;\n",
+        "static const bool Up_Do[2] = {true, false};\n",
+        "typedef struct\n{\n    bool isOn;\n} Up_Do;\n",
+    ],
+)
+def test_name_private_to_a_file_is_not_from_a_header(
+    own: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """同じ名前のものがほかのヘッダーにあっても、この C の中だけの名前なら、取り込みは要らない"""
+    code, out = run(tmp_path, capsys, changed={LOW_C: LOW + own})
+    assert code == 0, out
 
 
 @pytest.mark.parametrize(

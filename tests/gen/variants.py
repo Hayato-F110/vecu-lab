@@ -69,6 +69,15 @@ def _most_inputs(c: Config) -> None:
     ]
 
 
+def _names_inside_bsw(c: Config) -> None:
+    """BSW の C の中だけで使う名前（static の関数・変数と型）と、同じ名前の Runnable。"""
+    names = iter(("Run", "Running", "Job", "Finish"))
+    for ecu in c["ecus"].values():
+        for swc in ecu["swcs"]:
+            for runnable in swc["runnables"]:
+                runnable.update(name=next(names))
+
+
 VARIANTS: dict[str, Callable[[Config], Any]] = {
     "今の設定": lambda c: None,
     "CAN から受け取らない ecu_b": _no_can_inputs,
@@ -94,5 +103,6 @@ VARIANTS: dict[str, Callable[[Config], Any]] = {
         {f"V{i}": 100 + i for i in range(20)}
     ),
     "いちばん長い名前": _long_names,
+    "BSW の中の名前と同じ Runnable": _names_inside_bsw,
     "io から受ける口が上限まで": _most_inputs,
 }

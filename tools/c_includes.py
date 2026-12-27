@@ -45,9 +45,16 @@ CALL = re.compile(r"\b([A-Za-z_]\w*)\(")  # 名前の表の「read()」と比べ
 # ヘッダーが渡す名前
 DEFINED = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", re.MULTILINE)
 ENUM = re.compile(r"\benum\b[^{;]*\{([^}]*)\}")
-TYPE = re.compile(r"\}\s*(\w+)\s*;|\btypedef\b[^{};]*?(\w+)\s*;")
-FUNCTION = re.compile(r"^(?!typedef|#)\w[\w \t*]*?\b(\w+)\(", re.MULTILINE)
+TYPE = re.compile(r"\}\s*(\w+)\s*(?:\[[^\]]*\]\s*)*;|\btypedef\b[^{};]*?(\w+)\s*(?:\[[^\]]*\]\s*)*;")
+# 関数と、関数の型。長い宣言は、戻り値の型と名前が別の行になる
+FUNCTION = re.compile(r"^\w[\w\s*]*?\b(\w+)\(", re.MULTILINE)
+# 関数ポインターの型と変数
+POINTER = re.compile(r"^(?:typedef|extern)\b[^{};]*?\(\s*\*\s*(\w+)", re.MULTILINE)
 VARIABLE = re.compile(r"\bextern\b[^;(]*?(\w+)\s*(?:\[[^\]]*\])*\s*;")
+
+# C の中だけの名前（static の関数・変数と型）。行の頭のものだけ。
+# 関数の中の static は、その関数の外で使う同じ名前とは別のもの
+PRIVATE = re.compile(r"^static\b[^;{=(]*?\b(\w+)\s*(?:\[[^\]]*\]\s*)*[;=(]|^\}\s*(\w+)\s*;", re.MULTILINE)
 
 
 class Include(NamedTuple):
@@ -60,6 +67,7 @@ class Source(NamedTuple):
     includes: list[Include]
     used: set[str]
     given: set[str]
+    private: set[str]  # この C の中だけの名前
     is_readable: bool  # include を、全部読めたか
 
 
@@ -74,7 +82,7 @@ def without_comment(found: re.Match[str]) -> str:
 
 def declared(code: str) -> set[str]:
     """ヘッダーが渡す名前。構造体の欄は、型の名前と一緒に渡るので数えない"""
-    names = set(DEFINED.findall(code)) | set(FUNCTION.findall(code)) | set(VARIABLE.findall(code))
+    names = {name for form in (DEFINED, FUNCTION, POINTER, VARIABLE) for name in form.findall(code)}
     names |= {first or second for first, second in TYPE.findall(code)}
     for body in ENUM.findall(code):
         names |= {part.split("=")[0].strip() for part in body.split(",")}
@@ -90,7 +98,8 @@ def read(path: Path, name: str) -> Source:
     code = INCLUDE_LINE.sub("", IGNORED.sub(blank, text))
     used = set(NAME.findall(code)) | {f"{call}()" for call in CALL.findall(code)}
     is_readable = len(ANY_INCLUDE.findall(plain.replace("\\\n", ""))) == len(includes)
-    return Source(name, includes, used, declared(code), is_readable)
+    private = {first or second for first, second in PRIVATE.findall(code)} if path.suffix == ".c" else set()
+    return Source(name, includes, used, declared(code), private, is_readable)
 
 
 def matches(name: str, patterns: list[str]) -> bool:
@@ -172,8 +181,8 @@ class Rules:
                 yield f"{include.line} 行 {UNUSED}：{include.header}"
         visible = [*headers, *self.includes_of(own)]
         ready = [name for header in visible for name in self.provided(header)]
-        # C が作る関数も見る。宣言と本体が食い違ったとき、コンパイラーに気づかせるため
-        names = source.used if source.name.endswith(".c") else source.used - source.given
+        # C が作る、外から呼ばれる関数も見る。宣言と本体が食い違ったとき、コンパイラーに気づかせるため
+        names = source.used - (source.private if source.name.endswith(".c") else source.given)
         for name in sorted(names):
             if matches(name, ready):
                 continue
