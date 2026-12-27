@@ -5,7 +5,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isPrMerge, mergeDecision, mergeTarget, run, testedCommits } from "../../.claude/hooks/guard-merge-head.mjs";
+import { findMerges, mergeDecision, run, testedCommits } from "../../.claude/hooks/guard-merge-head.mjs";
+
+const isPrMerge = (command, tool) => findMerges(command, tool).length > 0;
+// 最初のマージの PR の指定。なければ null（今のブランチの PR）
+const mergeTarget = (command, tool) => findMerges(command, tool)[0]?.target ?? null;
 
 // PR の説明の見本（この PR の決まりの形：「### 実施したテスト」の表の1列目がコミット）
 const body = (commits) => `## 何を変えるか
@@ -131,7 +135,7 @@ describe("guard-merge-head：シェルを重ねた形・引用符・2つ目の�
   };
 
   test("行の続きのあとの --auto・--repo も見る", () => {
-    assert.equal(run({ tool_input: { command: "gh pr merge 121 `\n  --auto --merge" } }, ok).block, true);
+    assert.equal(run({ tool_name: "PowerShell", tool_input: { command: "gh pr merge 121 `\n  --auto --merge" } }, ok).block, true);
     assert.equal(run({ tool_input: { command: "gh pr merge 121 \\\n  --auto" } }, ok).block, true);
     const { seen, view } = seenBy();
     run({ tool_input: { command: "gh pr merge 121 \\\r\n --repo o/other" } }, view);
@@ -251,8 +255,8 @@ describe("guard-merge-head：表の形・まとめて流す形・PR の場所", 
       "pwsh -Command 'gh pr merge 121'",
       "gh\tpr\tmerge 121",
     ])
-      assert.equal(isPrMerge(command), true, command);
-    assert.equal(mergeTarget("if ($x) { gh pr merge 121 --merge }"), "121");
+      assert.equal(isPrMerge(command, "PowerShell"), true, command);
+    assert.equal(mergeTarget("if ($x) { gh pr merge 121 --merge }", "PowerShell"), "121");
   });
 
   test("--repo・GH_REPO・先頭の cd を、PR を読むときに渡す", () => {

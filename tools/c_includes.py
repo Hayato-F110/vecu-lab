@@ -27,11 +27,17 @@ INDIRECT = "自分で取り込まずに使っている"
 LAYER = "この部品が使ってよいヘッダーでない"
 UNKNOWN = "表にないヘッダー"
 TWICE = "2回取り込んでいる"
+SAME = "表：同じ名前のヘッダーが2つ以上ある"
+COPIED = "ほかのヘッダーが渡す名前を、宣言し直している"
+UNREADABLE = "読めない書き方の include がある"
 
 # コメントと文字列。中の名前を、使ったと数えない
 IGNORED = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|' + r"'(?:\\.|[^'\\\n])*'", re.DOTALL)
-COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
+# コメントか文字列。文字列の中の // や /* を、コメントの始まりと取り違えないように、一緒に読む
+COMMENT = re.compile(r'"(?:\\.|[^"\\\n])*"|(?P<comment>/\*.*?\*/|//[^\n]*)', re.DOTALL)
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^>"]+)[>"]', re.MULTILINE)
+# include のほかの書き方（# の代わりの記号、define の名前、include_next）も数える
+ANY_INCLUDE = re.compile(r"^[ \t]*(?:#|%:|\?\?=)[ \t]*include", re.MULTILINE)
 INCLUDE_LINE = re.compile(r"^[ \t]*#[ \t]*include[^\n]*", re.MULTILINE)
 NAME = re.compile(r"\b[A-Za-z_]\w*\b")
 CALL = re.compile(r"\b([A-Za-z_]\w*)\(")  # 名前の表の「read()」と比べる。変数の read と取り違えないため
@@ -39,9 +45,16 @@ CALL = re.compile(r"\b([A-Za-z_]\w*)\(")  # 名前の表の「read()」と比べ
 # ヘッダーが渡す名前
 DEFINED = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", re.MULTILINE)
 ENUM = re.compile(r"\benum\b[^{;]*\{([^}]*)\}")
-TYPE = re.compile(r"\}\s*(\w+)\s*;|\btypedef\b[^{};]*?(\w+)\s*;")
-FUNCTION = re.compile(r"^(?!typedef|#)\w[\w \t*]*?\b(\w+)\(", re.MULTILINE)
+TYPE = re.compile(r"\}\s*(\w+)\s*(?:\[[^\]]*\]\s*)*;|\btypedef\b[^{};]*?(\w+)\s*(?:\[[^\]]*\]\s*)*;")
+# 関数と、関数の型。長い宣言は、戻り値の型と名前が別の行になる
+FUNCTION = re.compile(r"^\w[\w\s*]*?\b(\w+)\(", re.MULTILINE)
+# 関数ポインターの型と変数
+POINTER = re.compile(r"^(?:typedef|extern)\b[^{};]*?\(\s*\*\s*(\w+)", re.MULTILINE)
 VARIABLE = re.compile(r"\bextern\b[^;(]*?(\w+)\s*(?:\[[^\]]*\])*\s*;")
+
+# C の中だけの名前（static の関数・変数と型）。行の頭のものだけ。
+# 関数の中の static は、その関数の外で使う同じ名前とは別のもの
+PRIVATE = re.compile(r"^static\b[^;{=(]*?\b(\w+)\s*(?:\[[^\]]*\]\s*)*[;=(]|^\}\s*(\w+)\s*;", re.MULTILINE)
 
 
 class Include(NamedTuple):
@@ -54,6 +67,8 @@ class Source(NamedTuple):
     includes: list[Include]
     used: set[str]
     given: set[str]
+    private: set[str]  # この C の中だけの名前
+    is_readable: bool  # include を、全部読めたか
 
 
 def blank(found: re.Match[str]) -> str:
@@ -61,9 +76,13 @@ def blank(found: re.Match[str]) -> str:
     return " " + "\n" * found[0].count("\n")
 
 
+def without_comment(found: re.Match[str]) -> str:
+    return blank(found) if found["comment"] else found[0]
+
+
 def declared(code: str) -> set[str]:
     """ヘッダーが渡す名前。構造体の欄は、型の名前と一緒に渡るので数えない"""
-    names = set(DEFINED.findall(code)) | set(FUNCTION.findall(code)) | set(VARIABLE.findall(code))
+    names = {name for form in (DEFINED, FUNCTION, POINTER, VARIABLE) for name in form.findall(code)}
     names |= {first or second for first, second in TYPE.findall(code)}
     for body in ENUM.findall(code):
         names |= {part.split("=")[0].strip() for part in body.split(",")}
@@ -72,13 +91,15 @@ def declared(code: str) -> set[str]:
 
 def read(path: Path, name: str) -> Source:
     text = path.read_text(encoding="utf-8")
-    plain = COMMENT.sub(blank, text)
+    plain = COMMENT.sub(without_comment, text)
     includes = [
         Include(found[2], plain.count("\n", 0, found.start()) + 1) for found in INCLUDE.finditer(plain)
     ]
     code = INCLUDE_LINE.sub("", IGNORED.sub(blank, text))
     used = set(NAME.findall(code)) | {f"{call}()" for call in CALL.findall(code)}
-    return Source(name, includes, used, declared(code))
+    is_readable = len(ANY_INCLUDE.findall(plain.replace("\\\n", ""))) == len(includes)
+    private = {first or second for first, second in PRIVATE.findall(code)} if path.suffix == ".c" else set()
+    return Source(name, includes, used, declared(code), private, is_readable)
 
 
 def matches(name: str, patterns: list[str]) -> bool:
@@ -142,7 +163,10 @@ class Rules:
         groups = [self.group(include, own) for include in source.includes]
         if groups != sorted(groups):
             yield f"{ORDER}（自分 → C の標準 → OS・外の部品 → プロジェクト）"
+        if not source.is_readable:
+            yield UNREADABLE
         yield from self.check_names(source, own)
+        yield from self.check_copies(source)
         yield from self.check_layer(source, own)
 
     def check_names(self, source: Source, own: str) -> Iterator[str]:
@@ -157,14 +181,22 @@ class Rules:
                 yield f"{include.line} 行 {UNUSED}：{include.header}"
         visible = [*headers, *self.includes_of(own)]
         ready = [name for header in visible for name in self.provided(header)]
-        # C が作る関数も見る。宣言と本体が食い違ったとき、コンパイラーに気づかせるため
-        names = source.used if source.name.endswith(".c") else source.used - source.given
+        # C が作る、外から呼ばれる関数も見る。宣言と本体が食い違ったとき、コンパイラーに気づかせるため
+        names = source.used - (source.private if source.name.endswith(".c") else source.given)
         for name in sorted(names):
             if matches(name, ready):
                 continue
             givers = [header for header in self.all_headers() if matches(name, self.direct_names(header))]
             if givers and Path(source.name).name not in givers:
                 yield f"{INDIRECT}：{name}（{'・'.join(givers)}）"
+
+    def check_copies(self, source: Source) -> Iterator[str]:
+        """名前を写したヘッダーを使うと、本物を取り込まずに呼べて、層の検査を通ってしまう"""
+        header = Path(source.name).name
+        for name in sorted(source.given) if header in self.names else []:
+            givers = [other for other, names in self.names.items() if name in names and other != header]
+            if givers:
+                yield f"{COPIED}：{name}（{'・'.join(givers)}）"
 
     def includes_of(self, header: str) -> list[str]:
         """自分のヘッダーが取り込むもの。C と1組なので、C でも使ってよい"""
@@ -194,7 +226,9 @@ class Rules:
             return
         module = modules[0]
         permits = [*module.get("may_use", []), *module.get("outside", [])]
-        free = [own, *module.get("base", self.table["base"])]
+        free = [*module.get("base", self.table["base"])]
+        # 名前が同じだけの、ほかの部品のヘッダーは、自分のヘッダーとみなさない
+        free += [Path(name).name for name in self.files_of(module) if Path(name).name == own]
         if module.get("standard", True):
             free += list(self.table["standard"])
         for include in source.includes:
@@ -203,14 +237,30 @@ class Rules:
             if not found and include.header not in free:
                 yield f"{include.line} 行 {LAYER}：{include.header}（{module['name']}）"
 
+    def places(self) -> dict[str, set[str]]:
+        """ヘッダーの名前 → 場所。同じ名前が2か所にあると見分けられない。ECU ごとの Rte.h は1つに数える"""
+        found: dict[str, set[str]] = {}
+        for path in (Path(source.name) for source in self.sources if source.name.endswith(".h")):
+            is_generated = path.parts[0] == "generated"
+            found.setdefault(path.name, set()).add("generated" if is_generated else path.as_posix())
+        return found
+
+    def files_of(self, module: dict[str, Any]) -> list[str]:
+        return [source.name for source in self.sources if matches(source.name, module["files"])]
+
     def check_table(self) -> Iterator[str]:
         """表に残った、もう当てはまらない行。残ると、境界がいつのまにか緩む"""
         for module in self.table["modules"]:
-            if not any(matches(source.name, module["files"]) for source in self.sources):
+            if not self.files_of(module):
                 yield f"表：{module['name']} に当てはまるファイルがない"
+            if module["files"][0].startswith("generated/"):
+                continue  # 生成した C が何を使うかは、設定で変わる
             for permit in [*module.get("may_use", []), *module.get("outside", [])]:
                 if (module["name"], permit) not in self.used_permits:
                     yield f"表：{module['name']} は {permit} を使っていない"
+        for header, places in self.places().items():
+            if len(places) > 1:
+                yield f"{SAME}：{header}（{'・'.join(sorted(places))}）"
         for name in self.table["own"]:
             if name not in {source.name for source in self.sources}:
                 yield f"表：own の {name} がない"

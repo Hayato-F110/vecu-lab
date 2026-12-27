@@ -6,9 +6,14 @@
 // 進める課題が本当にないときは「待つ間に進める課題：なし（理由）」と書けば通す。理由のない「なし」は止める。
 // 同じ止め方を続けないよう、止めたあとの再実行（stop_hook_active）では止めない。
 
+import { readFileSync } from "node:fs";
+
+import { readStdin } from "./hook-io.mjs";
 import { hasRunningTask } from "./no-idle-stop.mjs";
 
 const BLOCK = 2;
+// 課題キーは .claude/hooks/project.json から読む
+const { jiraKey } = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8"));
 
 // 裏の作業を待つ言葉
 const WAITING = /裏で|見張|待ちます|待っています|待っている|届いたら|終わったら|緑なら|待ち（|の待ち/;
@@ -39,12 +44,6 @@ export const waitStopReason = (input) => {
   return findWaitWithoutNext(input?.last_assistant_message);
 };
 
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
-
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   if (input.stop_hook_active) return;
@@ -53,7 +52,7 @@ const main = async () => {
   process.stderr.write(
     `止めました：${reason}（CLAUDE.md「CI・マージを待たない」「応答を遅くしない」）。` +
       "「待つ間に進める課題：〜」を1行書き、その課題をすぐ進めてください。" +
-      "本当にないときは「待つ間に進める課題：なし（DTE-xx：理由）」と書いてください。直す行だけを書いてください（返答の全文を出し直さない）。\n",
+      `本当にないときは「待つ間に進める課題：なし（${jiraKey}-xx：理由）」と書いてください。直す行だけを書いてください（返答の全文を出し直さない）。\n`,
   );
   process.exit(BLOCK);
 };

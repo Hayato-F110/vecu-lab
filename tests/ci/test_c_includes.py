@@ -125,6 +125,95 @@ def test_broken_code_is_found(name: str, tmp_path: Path, capsys: pytest.CaptureF
     assert expected in out
 
 
+# 層の検査をすり抜ける書き方：（足すファイル、出るはずの理由）
+HIDDEN = {
+    "下の部品に、上の部品と同じ名前の C": (
+        {"bsw/low/Up.c": '#include "Up.h"\n\nvoid F(void)\n{\n    Up_Do(true);\n}\n'},
+        "1 行 " + c_includes.LAYER + "：Up.h（下）",
+    ),
+    "ほかの部品と同じ名前のヘッダー": (
+        {
+            "bsw/up/Low.h": '#include "Std_Types.h"\nStd_ReturnType Low_Do(bool isOn);\n',
+            "bsw/up/Low.c": '#include "Low.h"\n\nvoid F(void)\n{\n    (void)Low_Do(true);\n}\n',
+        },
+        c_includes.SAME + "：Low.h（bsw/include/Low.h・bsw/up/Low.h）",
+    ),
+    "下の部品の関数を、上のヘッダーで宣言し直す": (
+        {"bsw/up/Copy.h": '#include "Std_Types.h"\nStd_ReturnType Low_Do(bool isOn);\n'},
+        c_includes.COPIED + "：Low_Do（Low.h）",
+    ),
+    "ヘッダーの名前を define で書く": (
+        {LOW_C: LOW + '#define H "Up.h"\n#include H\n'},
+        c_includes.UNREADABLE,
+    ),
+    "include_next": ({LOW_C: LOW + "#include_next <stdio.h>\n"}, c_includes.UNREADABLE),
+    "# の別の書き方": ({LOW_C: LOW + '%:include "Up.h"\n'}, c_includes.UNREADABLE),
+    "行をつないだ include": ({LOW_C: LOW + '#inc\\\nlude "Up.h"\n'}, c_includes.UNREADABLE),
+    "場所の中に // がある": ({LOW_C: LOW + '#include ".//Up.h"\n'}, c_includes.UNKNOWN + "：.//Up.h"),
+    "文字列の中の /* のあと": (
+        {LOW_C: LOW + 'char *c = "/*";\n#include "Up.h"\nchar *d = "*/";\n'},
+        c_includes.LAYER + "：Up.h（下）",
+    ),
+    "関数の中だけの static と同じ名前の、上の部品の関数": (
+        {
+            LOW_C: LOW + "void F(void)\n{\n    extern void Up_Do(bool isOn);\n    Up_Do(true);\n}\n"
+            "void G(void)\n{\n    static int Up_Do;\n}\n"
+        },
+        c_includes.INDIRECT + "：Up_Do（Up.h）",
+    ),
+}
+
+# 下のヘッダーでの宣言の形：（宣言、名前）。どれも、上の部品が取り込まずに使えば見つかる
+DECLARED = {
+    "戻り値の型と名前が別の行": ("Std_ReturnType\nLow_New(bool isOn);", "Low_New"),
+    "ポインターを返し、名前が別の行": ("const Std_ReturnType *\nLow_New(bool isOn);", "Low_New"),
+    "関数ポインターの型": ("typedef void (*Low_Entry)(void);", "Low_Entry"),
+    "関数の型": ("typedef void Low_Body(void);", "Low_Body"),
+    "配列の型": ("typedef int Low_Key[16];", "Low_Key"),
+    "関数ポインターの変数": ("extern void (*Low_Hook)(void);", "Low_Hook"),
+}
+
+
+@pytest.mark.parametrize("name", HIDDEN)
+def test_hidden_include_is_found(name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    changed, expected = HIDDEN[name]
+    code, out = run(tmp_path, capsys, changed=changed)
+    assert code == 1
+    assert expected in out
+
+
+@pytest.mark.parametrize("name", DECLARED)
+def test_every_form_of_declaration_is_read(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    declaration, given = DECLARED[name]
+    header = "bsw/include/Low.h"
+    changed = {
+        header: FILES[header] + declaration + "\n",
+        "bsw/up/New.c": f"void F(void)\n{{\n    {given};\n}}\n",
+    }
+    code, out = run(tmp_path, capsys, changed=changed)
+    assert code == 1
+    assert f"{c_includes.INDIRECT}：{given}（Low.h）" in out
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        "static void Up_Do(void);\nstatic void Up_Do(void)\n{\n}\n",
+        "static bool Up_Do;\n",
+        "static const bool Up_Do[2] = {true, false};\n",
+        "typedef struct\n{\n    bool isOn;\n} Up_Do;\n",
+    ],
+)
+def test_name_private_to_a_file_is_not_from_a_header(
+    own: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """同じ名前のものがほかのヘッダーにあっても、この C の中だけの名前なら、取り込みは要らない"""
+    code, out = run(tmp_path, capsys, changed={LOW_C: LOW + own})
+    assert code == 0, out
+
+
 @pytest.mark.parametrize(
     ("before", "after", "expected"),
     [

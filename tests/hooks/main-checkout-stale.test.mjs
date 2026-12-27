@@ -6,7 +6,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { staleWarning } from "../../.claude/hooks/main-checkout-stale.mjs";
+import { staleState } from "../../.claude/hooks/main-checkout-stale.mjs";
+
+const staleWarning = (root) => staleState(root)?.warning ?? "";
 
 const hook = (name) => fileURLToPath(new URL(`../../.claude/hooks/${name}`, import.meta.url));
 const runHook = (name, input, env = {}) =>
