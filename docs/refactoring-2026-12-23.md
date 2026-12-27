@@ -439,6 +439,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/guard-no-verify.test.mjs` | 4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-project-checks.test.mjs` | 2 | — |
 | `tests/hooks/guard-settings-stash.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/hook-io.test.mjs` | 5 | Hook の共通の部品（`hook-io.mjs`）のテスト |
 | `tests/hooks/hooks.test.mjs` | 1・2・4・9 | — |
 | `tests/hooks/ide-context.test.mjs` | 2 | — |
 | `tests/hooks/leftover-changes.test.mjs` | 2 | — |
