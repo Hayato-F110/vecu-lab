@@ -418,6 +418,8 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/fuzz/regressions/ecu_b-key-update-in-the-cycle-of-speed` | なし | ファジングが、毎回先に流す入力（文字ではない） |
 | `tests/fuzz/regressions/ecu_b-speed-dropped-while-saving` | なし | ファジングが、毎回先に流す入力（文字ではない） |
 | `tests/fuzz/regressions/ecu_b-speed-uses-unlock-challenge` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/regressions/ecu_b-stashed-speed-rejected` | なし | ファジングが、毎回先に流す入力（文字ではない） |
+| `tests/fuzz/regressions/ecu_b-stashed-unlock-rejected` | なし | ファジングが、毎回先に流す入力（文字ではない） |
 | `tests/fuzz/rust_parse.c` | 5 | `fuzz_fakes.c`・`fuzz_parse.c` に重なっていた、C と Rust の結果の比べ方 |
 | `tests/fuzz/rust_parse.h` | 5 | 同上の宣言 |
 | `tests/fuzz/swc_ecu_a.c` | なし | 線を超えた所がない |
