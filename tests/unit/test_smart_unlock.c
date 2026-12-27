@@ -1,6 +1,7 @@
 /* スマートアンロックの SWC の単体テスト。RTE を差し替え、1回の Step を 10 ms とみなす。
  * 名前の SWR-xxx は docs/standard/02-requirements.md の要求 */
 #include "Rte.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 /* 周期を変えても10秒が変わらないことを見るため、CMake が 20 ms の版も作る */

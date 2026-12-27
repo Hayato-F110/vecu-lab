@@ -2,7 +2,17 @@
  * 新しい鍵を、持っている鍵の全部と比べること（SWR-030）も、鍵が3つ要るのでここで見る */
 #include <string.h>
 
-#include "Bsw.h"
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "KeyM.h"
+#include "NvM.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "Std_Types.h"
 #include "frame.h"
 #include "unity.h"
 

@@ -13,7 +13,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "Bsw.h"
+#include <stddef.h>
+
+#include "Bsw_Cfg.h"
+#include "Csm_Types.h"
+#include "NvM.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #define BLOCK (7U)

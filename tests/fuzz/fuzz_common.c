@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "Bsw_Cfg.h"
 #include "fuzz.h"
 
 #define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。ここから下は、docs/standard/02-requirements.md から書く */

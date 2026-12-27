@@ -4,7 +4,21 @@
  * 保存は、テストが Complete を呼ぶまで終わらない */
 #include <string.h>
 
-#include "Bsw.h"
+#include <stddef.h>
+
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Challenge.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "KeyM.h"
+#include "NvM.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
+#include "Std_Types.h"
 #include "exchange.h"
 #include "frame.h"
 #include "unity.h"

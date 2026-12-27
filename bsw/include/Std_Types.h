@@ -1,8 +1,10 @@
-/* 全層で使う戻り値の型と、1バイトを扱う定数 */
+/* 全層で使う型（bool・uint8_t など）と戻り値、1バイトを扱う定数。
+ * IWYU pragma: export は、取り込んだ側へ型を渡すという印（エディターの「使っていないヘッダー」の知らせを止める） */
 #ifndef STD_TYPES_H
 #define STD_TYPES_H
 
-#include <stdint.h>
+#include <stdbool.h> /* IWYU pragma: export */
+#include <stdint.h>  /* IWYU pragma: export */
 
 typedef uint8_t Std_ReturnType;
 

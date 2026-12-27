@@ -6,7 +6,9 @@
 #ifndef SECPDU_BIND_H
 #define SECPDU_BIND_H
 
-#include "Bsw.h"
+#include "Challenge.h"
+#include "Csm_Types.h"
+#include "Std_Types.h"
 
 #define SECPDU_CAN_ID_LENGTH (4U)
 #define SECPDU_DATA_ID_LENGTH (2U)

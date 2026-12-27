@@ -1,5 +1,5 @@
 /* SWC が知らせた車の状態を持つ部品の単体テスト（SWR-036） */
-#include "Bsw.h"
+#include "BswM.h"
 #include "unity.h"
 
 void setUp(void)

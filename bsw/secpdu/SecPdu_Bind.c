@@ -1,7 +1,11 @@
 /* 認証の計算へ渡す値（nonce と AAD）を作る。並びは SecPdu_Bind.h */
 #include "SecPdu_Bind.h"
 
+#include <stddef.h>
 #include <string.h>
+
+#include "Bsw_Cfg.h"
+#include "SecPdu.h"
 
 /* nonce の終わりの 8 バイトがカウンター */
 #define NONCE_COUNTER_AT (CSM_NONCE_LENGTH - SECPDU_COUNTER_LENGTH)

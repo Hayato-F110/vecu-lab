@@ -1,9 +1,9 @@
 /* 認証に通ったフレームの、保存を待つ列。SecPdu.c だけが使う。
- * 列を進める SecPdu_MainFunction と、鍵を替えたときの SecPdu_DropHeld は、Bsw.h にある */
+ * 列を進める SecPdu_MainFunction と、鍵を替えたときの SecPdu_DropHeld は、SecPdu.h にある */
 #ifndef SECPDU_HELD_H
 #define SECPDU_HELD_H
 
-#include "Bsw.h"
+#include "Std_Types.h"
 
 /* 起動のとき、列を空にする */
 void SecPduHeld_Init(void);

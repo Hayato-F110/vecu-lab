@@ -2,7 +2,7 @@
 #ifndef FUZZ_SWC_H
 #define FUZZ_SWC_H
 
-#include "Bsw.h"
+#include "Std_Types.h"
 
 #define MOVING_SPEED (5U) /* km/h。これ以上は走行中（SWR-043）。代役と、照らし合わせの両方が使う */
 

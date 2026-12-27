@@ -1,0 +1,23 @@
+/* 暗号化・認証・再送の検知（SecOC に当たる）。守られたフレームの形は [カウンター 8][暗号文 n][認証タグ 16] */
+#ifndef SEC_PDU_H
+#define SEC_PDU_H
+
+#include "Bsw_Cfg.h"
+#include "Csm_Types.h"
+#include "Std_Types.h"
+
+#define SECPDU_COUNTER_LENGTH (8U)
+#define SECPDU_TAG_LENGTH (CSM_TAG_LENGTH)
+#define SECPDU_OVERHEAD (SECPDU_COUNTER_LENGTH + SECPDU_TAG_LENGTH)
+#define SECPDU_MAX_FRAME (SECPDU_OVERHEAD + BSW_MAX_PAYLOAD)
+
+Std_ReturnType SecPdu_Init(void);
+Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload);
+void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
+void SecPdu_MainFunction(void); /* EcuM から、1周期に1回。保存できたフレームを、届いた順に渡す */
+/* 鍵が替わった。その鍵で守られ、保存を待っているフレームを、渡さずに捨てさせる */
+void SecPdu_DropHeld(uint8_t keyId);
+/* 1フレームを守って送る。challenge は認証の計算にだけ含める値（なければ NULL）。Challenge が使う */
+Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const uint8_t *challenge);
+
+#endif

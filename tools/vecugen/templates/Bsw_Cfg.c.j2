@@ -1,7 +1,9 @@
 {# Bsw_Cfg.c のひな形。BSW が読む、メッセージ・io・周期の表を作る。形を直すのはここ。値は generate.py が渡す #}
 /* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
 /* BSW が読む、メッセージ・io・周期の表 */
-#include "Bsw.h"
+#include "Bsw_Cfg.h"
+
+#include "Os.h"
 #include "Rte.h"
 
 const Bsw_EcuConfig Bsw_Ecu = {

@@ -1,5 +1,13 @@
 /* 守られた CAN フレームの窓口と、受ける側（SWR-010〜SWR-015）。
  * 送る側は SecPdu_Tx.c、保存を待つフレームは SecPdu_Held.c、フレームの並びは SecPdu_Bind.h */
+#include "SecPdu.h"
+
+#include <stddef.h>
+
+#include "Challenge.h"
+#include "Csm.h"
+#include "Dem.h"
+#include "NvM.h"
 #include "SecPdu_Bind.h"
 #include "SecPdu_Held.h"
 #include "SecPdu_Parse.h"

@@ -1,14 +1,19 @@
 /* CAN の口（Linux の SocketCAN）。SocketCAN を呼ぶのはこのファイルだけ。CAN FD のフレームだけを扱う */
+#include "CanIf.h"
+
 #include <errno.h>
+#include <stddef.h>
+#include <string.h>
+
 #include <linux/can.h>
 #include <linux/can/raw.h>
 #include <net/if.h>
-#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "Bsw.h"
+#include "Dem.h"
+#include "SecPdu.h"
 
 /* 1周期に読むフレームの上限。大量のフレームを送られても、Runnable の実行を止めないため（SWR-016） */
 #define MAX_FRAMES_PER_TICK (64U)

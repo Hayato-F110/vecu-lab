@@ -3,6 +3,7 @@
 #define SECPDU_TX_H
 
 #include "SecPdu_Bind.h"
+#include "Std_Types.h"
 
 /* 起動のとき、保存してあった値から始める。はじめの予約を保存できなければ E_NOT_OK */
 Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored);

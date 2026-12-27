@@ -1,7 +1,17 @@
 /* 認証に通ったフレームを、カウンターを保存できるまで持ち、届いた順に渡す（SWR-024） */
 #include "SecPdu_Held.h"
 
+#include <stddef.h>
 #include <string.h>
+
+#include "Bsw_Cfg.h"
+#include "Challenge.h"
+#include "Dem.h"
+#include "KeyM.h"
+#include "NvM.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
 
 /* 認証に通り、カウンターの保存を待っているフレーム。メッセージごとに1つまで */
 typedef struct

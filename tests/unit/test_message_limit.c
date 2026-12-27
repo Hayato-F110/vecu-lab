@@ -2,7 +2,16 @@
  * 超えたまま動くと、カウンターと鍵の表の外を読み書きする。生成器も断るので、設定だけを差し替えて確かめる */
 #include <string.h>
 
-#include "Bsw.h"
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "NvM.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #define TOO_MANY (BSW_MAX_MESSAGES + 1U)

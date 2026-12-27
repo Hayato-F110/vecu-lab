@@ -13,7 +13,7 @@ NO_SPEED = 254
 # 出力。状態：0 = 起動、1 = 施錠、2 = 待ち、3 = 解錠のまま
 INIT, LOCKED, WAIT, HOLD = 0, 1, 2, 3
 NONE, LOCK, UNLOCK = 0, 1, 2
-# 車の状態。C の番号（Bsw.h の BSWM_MOTION_*：1 = 走行中、2 = 停車中）とは違う。smart_unlock_csv.c が直す
+# 車の状態。C の番号（BswM.h の BSWM_MOTION_*：1 = 走行中、2 = 停車中）とは違う。smart_unlock_csv.c が直す
 MOTION_UNKNOWN, MOTION_STOPPED, MOTION_MOVING = 0, 1, 2
 # 解錠を断った理由
 NO_DENY, DENY_MOVING, DENY_SPEED_UNKNOWN = 0, 1, 2

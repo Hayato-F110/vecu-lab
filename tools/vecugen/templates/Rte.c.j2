@@ -3,10 +3,27 @@
 /* SWC と BSW の間で、値を受け渡しする */
 #include "Rte.h"
 
-#include "Bsw.h"
-
 #include <stddef.h>
+{% if "send_can" in forms %}
 #include <string.h>
+{% endif %}
+
+{% if "send_can" in forms %}
+#include "Bsw_Cfg.h"
+{% endif %}
+{% if "tell_mode" in forms %}
+#include "BswM.h"
+{% endif %}
+{% if "write_io" in forms %}
+#include "IoHwAb.h"
+{% endif %}
+{% if uses_clock %}
+#include "Os.h"
+{% endif %}
+#include "Rte_Cbk.h"
+{% if "send_can" in forms %}
+#include "SecPdu.h"
+{% endif %}
 
 /* つなぎ先の番号と、信号の位置。CAN や io のことを SWC に見せないため、Rte.h ではなく、ここに置く */
 {% for p in ports if p.io_macro is defined %}
