@@ -128,24 +128,6 @@
 | ☐ | 16 数字に名前がある | Hook の時間の上限・欄の位置・出す行の数に、名前を付けた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 | ☐ | 18 リンク・図と文の食い違い | 図2枚の古い文（SWC の数、鍵を持つ相手）と、日程の図を直した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 
-#### 長い関数の分け方
-
-1回目の判定で挙がった13個。動きが変わらないことは、Hook のテストと、これまでに流したコマンドを直す前と後の Hook に渡して判断を比べることで確かめた（DTE-53）。
-
-| ファイル | 元の関数 | 分けたあと |
-| --- | --- | --- |
-| `guard-commit.mjs` | `splitCommands` | なくした。`shell-commands.mjs` の `readCommands` を使う |
-| `guard-inline-backslash.mjs` | `splitCommands` | 同上 |
-| `guard-merge-head.mjs` | `segments`・`scan`・`mergeIn` | 同上。`gh pr merge` の読み方だけを残した |
-| `guard-commit.mjs` | `isCheck` | 前に付く道具を外す `withoutRunner` と、道具ごとの表 `CHECKS` |
-| `guard-done-evidence.mjs` | `evidenceTableOf` | 表に分ける `tablesOf`、列を選ぶ `evidenceColsOf`、行を見る `isUnmet` |
-| `leftover-changes.mjs` | `sortChanges` | 中身を読む `hashesOf`、比べる `isSameAsMain`、名前を並べる `labelsOf` |
-| `review-before-pr.mjs` | `reviewDecision` | 前の会話のレビューを集める `pastReviewsAt` と、文 `blockReason` を外へ出した |
-| `review-before-pr.mjs` | `main` | 分けない。入力を読み、git に聞き、判断の関数に渡すだけで、上から順に読める。分けると、受け渡す値が増える |
-| `inert-text.mjs` | `readShell` | `ShellReader` の小さな関数（区切り・つなぎ先・1語・heredoc） |
-| `protect-secrets.mjs` | `copySources` | 引数の役割を決める `flagRole` と、写す元を集める `readCopyArgs` |
-| `protect-secrets.mjs` | `listedRiskySource` | 一覧にする場所を取り出す `listedPaths` |
-
 ### 表にない組み合わせ
 
 18観点 × 4つの PR ＝ 72 のうち、次の14個は、見るものがないので58個に入れていない。
@@ -192,6 +174,24 @@
 
 - 行数は、空の行を除く。複雑さ（McCabe）は「分かれ道の数＋1」のこと。C では、`if`・`for`・`while`・`case`・`&&`・`||`・`?` の数に1を足す。中身が同じ `case` の並びは、1つと数える
 - 数える観点でも、機械では分からないことがある。コメントが分かりやすいか、書き方だけが違う似た処理、テンプレート（`.j2`）の関数の長さと数字、JavaScript・シェルの名前のない数字、画像の中身は、数に入らない。だから「読む」を合わせる
+
+### 長い関数の分け方
+
+1回目の判定で挙がった13個。動きが変わらないことは、Hook のテストと、これまでに流したコマンドを直す前と後の Hook に渡して判断を比べることで確かめた（DTE-53）。
+
+| ファイル | 元の関数 | 分けたあと |
+| --- | --- | --- |
+| `guard-commit.mjs` | `splitCommands` | なくした。`shell-commands.mjs` の `readCommands` を使う |
+| `guard-inline-backslash.mjs` | `splitCommands` | 同上 |
+| `guard-merge-head.mjs` | `segments`・`scan`・`mergeIn` | 同上。`gh pr merge` の読み方だけを残した |
+| `guard-commit.mjs` | `isCheck` | 前に付く道具を外す `withoutRunner` と、道具ごとの表 `CHECKS` |
+| `guard-done-evidence.mjs` | `evidenceTableOf` | 表に分ける `tablesOf`、列を選ぶ `evidenceColsOf`、行を見る `isUnmet` |
+| `leftover-changes.mjs` | `sortChanges` | 中身を読む `hashesOf`、比べる `isSameAsMain`、名前を並べる `labelsOf` |
+| `review-before-pr.mjs` | `reviewDecision` | 前の会話のレビューを集める `pastReviewsAt` と、文 `blockReason` を外へ出した |
+| `review-before-pr.mjs` | `main` | 分けない。入力を読み、git に聞き、判断の関数に渡すだけで、上から順に読める。分けると、受け渡す値が増える |
+| `inert-text.mjs` | `readShell` | `ShellReader` の小さな関数（区切り・つなぎ先・1語・heredoc） |
+| `protect-secrets.mjs` | `copySources` | 引数の役割を決める `flagRole` と、写す元を集める `readCopyArgs` |
+| `protect-secrets.mjs` | `listedRiskySource` | 一覧にする場所を取り出す `listedPaths` |
 
 ### 出典
 
@@ -504,11 +504,13 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/guard-done-evidence.test.mjs` | 4・10 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 2 |
 | `tests/hooks/guard-drive-path.test.mjs` | 2 | — |
 | `tests/hooks/guard-inline-backslash.test.mjs` | 4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-inner-forms.test.mjs` | なし | DTE-53 で足した。ほかのシェルに渡す文・場所の移動の読み違いのテスト |
 | `tests/hooks/guard-jira-execute.test.mjs` | 2・4 | — |
 | `tests/hooks/guard-jira-fields.test.mjs` | 4・10 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-jira-new-shapes.test.mjs` | 10 | — |
 | `tests/hooks/guard-long-foreground.test.mjs` | 4・8 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-merge-head.test.mjs` | 2 | — |
+| `tests/hooks/guard-missed-forms.test.mjs` | なし | DTE-53 で足した。書き方を変えた形の見逃しのテスト |
 | `tests/hooks/guard-no-verify.test.mjs` | 4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-project-checks.test.mjs` | 2 | — |
 | `tests/hooks/guard-settings-stash.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
@@ -525,6 +527,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/protect-secrets.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/review-before-pr-jira-key.test.mjs` | 4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1 |
 | `tests/hooks/review-before-pr.test.mjs` | 2・4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1・長さ（一続きの処理・1つの対象） 1・似た並び（代役・準備） 2 |
+| `tests/hooks/shell-commands.test.mjs` | なし | DTE-53 で足した。コマンドを読む部品のテスト |
 | `tests/integration/conftest.py` | 2・5 | — |
 | `tests/integration/key_tool.py` | なし | 線を超えた所がない |
 | `tests/integration/maintenance.py` | なし | 線を超えた所がない |
@@ -640,6 +643,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.claude/hooks/save-agent-report.mjs` | 2・9 | — |
 | `.claude/hooks/shell-commands.mjs` | 5・7 | DTE-53 で作った。コマンドの読み方を、ここに寄せた |
 | `.claude/hooks/wait-needs-next.mjs` | 10 | — |
+| `.claude/hooks/work-place.mjs` | 4・5 | DTE-53 で作った。場所の移動と設定の追い方を、ここに寄せた |
 | `.claude/settings.json` | なし | 線を超えた所がない |
 | `.claude/skills/away/SKILL.md` | 10 | — |
 | `.claude/skills/design-decisions/SKILL.md` | なし | 線を超えた所がない |

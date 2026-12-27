@@ -11,7 +11,8 @@
 
 import { readStdin } from "./hook-io.mjs";
 import { commandAt, gitCall } from "./git-call.mjs";
-import { INNER, nameOf, readCommands, skipOptions } from "./shell-commands.mjs";
+import { INNER, readCommands, skipOptions } from "./shell-commands.mjs";
+import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
 
@@ -236,7 +237,9 @@ const takeHeredocs = (command) => {
   const code = command.replace(
     /(?<!<)<<(?!<)-?[ \t]*(['"]?)\\?([\w.-]+)\1([^\n]*)\n((?:[^\n]*\n)*?)[ \t]*\2[ \t]*(?=\n|$)/g,
     (_match, _quote, _tag, rest, body, offset) => {
-      const receiver = outerCommands(command.slice(0, offset), "Bash").slice(-1);
+      const before = outerCommands(command.slice(0, offset), "Bash");
+      // $( ) の途中なら、いちばん内側の命令が受け取る（内側から順に読み終わる）
+      const receiver = [before.find((c) => c.open) ?? before.at(-1)].filter((c) => c !== undefined);
       const after = outerCommands(`x ${rest}`, "Bash").slice(1);
       const end = after.findIndex(({ ops }) => ops.join() !== "|");
       const piped = end < 0 ? after : after.slice(0, end);

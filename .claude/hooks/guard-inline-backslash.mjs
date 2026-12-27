@@ -5,7 +5,8 @@
 //       Python の文字列で "\N" がエラーになったりする。こうした書き換えは Edit の道具で行う。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 import { readStdin } from "./hook-io.mjs";
-import { INNER, nameOf, readCommands } from "./shell-commands.mjs";
+import { INNER, readCommands } from "./shell-commands.mjs";
+import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
 

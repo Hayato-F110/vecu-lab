@@ -7,7 +7,8 @@
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
 import { readStdin } from "./hook-io.mjs";
 import { gitCall } from "./git-call.mjs";
-import { nameOf, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { nameOf } from "./work-place.mjs";
 
 // xargs の、値を取る指定
 const XARGS_VALUES = ["-I", "-n", "-P", "-d", "-L", "-s", "-a", "-E"];
@@ -58,7 +59,7 @@ const destructiveFile = (head, tool) => {
   const name = nameOf(head[0]);
   if (tool === "PowerShell" && REMOVE_ITEM.has(name)) return "Remove-Item";
   // cmd /c rmdir（/s なし）は、ジャンクションを外すだけなので通す
-  if (name === "rmdir" || name === "rd") return head.some((w) => /^\/{1,2}s$/i.test(w)) ? "rmdir /s" : null;
+  if (name === "rmdir" || name === "rd") return head.some((w) => /^(?:\/{1,2}[a-z])+$/i.test(w) && /\/s/i.test(w)) ? "rmdir /s" : null;
   // cmd・PowerShell の中でも、Git に付いてくる rm.exe・find.exe などが動く
   if (tool === "cmd" && (name === "del" || name === "erase")) return "del";
   if (name === "rm" || name === "unlink") return name;

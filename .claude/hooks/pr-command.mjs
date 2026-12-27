@@ -3,8 +3,9 @@
 
 import path from "node:path";
 
-import { commandAt, gitCall } from "./git-call.mjs";
-import { isMove, readCommands, skipOptions } from "./shell-commands.mjs";
+import { gitCall } from "./git-call.mjs";
+import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { isMove, nameOf } from "./work-place.mjs";
 
 // コマンドの位置（行の頭か ; & | ( のあと）。前に付けた環境の指定（GH_PROMPT_DISABLED=1 など）も許す
 const AT_COMMAND = String.raw`(?:^|[;&|\n(]\s*)(?:[A-Za-z_]\w*=\S*\s+)*`;
@@ -67,18 +68,29 @@ export const prPlace = (command, cwd, tool) => {
 /** 命令の中の git が働く場所。移動・-C を読む。--git-dir があっても、作業の場所は今いる所とみなす */
 const gitPlace = (git, cwd) => norm(resolveIn(cwd ?? ".", git.dir ?? "."));
 
+// 同じコマンドを何度も読むので、覚えておく（長い会話の記録を読むと、Hook の時間の上限に近づくため）
+const READ = new Map();
+/** 命令の並び。前置き（X=1・timeout 60・then など）は外す。git も gh もない文は読まない */
+const headsOf = (command, tool) => {
+  if (typeof command !== "string" || !/git|gh/i.test(command)) return [];
+  const key = `${tool} ${command}`;
+  if (!READ.has(key)) READ.set(key, readCommands(command, tool).map((c) => ({ ...c, words: withoutPrefix(c.words) })));
+  return READ.get(key);
+};
+/** 先頭が git の命令だけを読む（grep -rn git commit は、git を動かしていない） */
+const gitHead = (found) => (nameOf(found.words[0]) === "git" ? gitCall(found) : null);
+
 /** コマンドがコミットなら、その場所（移動・git -C・入力の cwd から）。コミットでなければ null */
 export const commitPlace = (command, cwd, tool) => {
-  const commit = readCommands(command, tool)
-    .map((c) => gitCall(c))
+  const commit = headsOf(command, tool)
+    .map((c) => gitHead(c))
     .find((git) => git?.sub === "commit");
   return commit === undefined ? null : gitPlace(commit, cwd);
 };
 
 /** gh pr checkout か。文の中の言葉（git commit -m "gh pr checkout …"）は数えない */
 const isPrCheckout = (words) => {
-  const at = commandAt(words, "gh");
-  const rest = at < 0 ? [] : skipOptions(words.slice(at + 1), ["-R", "--repo"]);
+  const rest = nameOf(words[0]) === "gh" ? skipOptions(words.slice(1), ["-R", "--repo"]) : [];
   return rest[0] === "pr" && rest[1] === "checkout";
 };
 
@@ -88,8 +100,8 @@ const isPrCheckout = (words) => {
  */
 export const switchPlaces = (command, cwd, tool) => {
   const places = [];
-  for (const found of readCommands(command, tool)) {
-    const git = gitCall(found);
+  for (const found of headsOf(command, tool)) {
+    const git = gitHead(found);
     const switches = git?.sub === "switch" || (git?.sub === "checkout" && !git.args.includes("--"));
     if (switches) places.push(gitPlace(git, cwd));
     else if (isPrCheckout(found.words)) places.push(gitPlace(found, cwd));

@@ -1,12 +1,12 @@
 // コマンドの文を読む部品。守りの Hook が共通で使う（読み方が Hook ごとに違うと、片方だけが見逃すため）。
 // 1. 区切り：引用符・heredoc・かっこ・行の続きを読み分け、命令ごとの語の並びにする（readCommands）
-// 2. 場所の移動：cd・Push-Location などを追い、命令ごとに働く場所を付ける（dir）
+// 2. 命令ごとに、働く場所（work-place.mjs が追う）と、そこで効いている設定を付ける（dir・env）
 // Bash と PowerShell で読み方が違うので、道具の名前（tool_name）を必ず渡す。
 // 読み違えたときは「命令として読む」側に倒す（終わりのない heredoc は、捨てずに命令として読む）。
 // 使わないもの：protect-secrets.mjs と inert-text.mjs。あちらは「確実に無害と読めた所だけを外し、
 // 読めなければ全部を調べる」役で、ここの読み違いが秘密情報の見逃しになるのを避けるため、分けておく。
 // 読めないもの：変数・別名・スクリプトのファイルの中・-EncodedCommand（実行しないと分からない）。
-import os from "node:os";
+import { nameOf, Place } from "./work-place.mjs";
 
 const POWERSHELL = "PowerShell";
 const CMD = "cmd";
@@ -16,69 +16,12 @@ export const OUTER = "outer";
 export const QUOTED = "quoted";
 export const INNER = "inner";
 
-/** 場所や .exe・.cmd を外した、命令の名前（小文字） */
-export const nameOf = (word) =>
-  String(word ?? "")
-    .replace(/\\/g, "/")
-    .split("/")
-    .pop()
-    .toLowerCase()
-    .replace(/\.(exe|cmd)$/, "");
-
 /** 指定（-x・--xx。値を取るものは値も）を飛ばした残り */
 export const skipOptions = (words, withValue) => {
   let i = 0;
   while ((words[i] ?? "").startsWith("-")) i += withValue.includes(words[i]) ? 2 : 1;
   return words.slice(i);
 };
-
-// ---- 場所の移動 ----
-
-const MOVES = new Set(["cd", "chdir", "sl", "set-location", "pushd", "push-location"]);
-const PUSHES = new Set(["pushd", "push-location"]);
-const POPS = new Set(["popd", "pop-location"]);
-export const isMove = (word) => MOVES.has(nameOf(word)) || POPS.has(nameOf(word));
-
-const isAbsolute = (place) => /^(?:[A-Za-z]:)?[\\/]/.test(place);
-/** Git Bash の /c/… は c:/…、~ は自分のフォルダにする（そのまま渡すと、場所が見つからないため） */
-const plainPlace = (place) => {
-  const drive = place.match(/^\/([a-zA-Z])(\/.*)?$/);
-  if (drive) return `${drive[1]}:${drive[2] ?? "/"}`;
-  return /^~(?=[\\/]|$)/.test(place) ? os.homedir() + place.slice(1) : place;
-};
-/** 場所をつなぐ（あとが絶対の場所なら、あとだけ） */
-export const joinPlace = (base, next) => {
-  const place = plainPlace(next);
-  return base === null || isAbsolute(place) ? place : `${base}/${place}`;
-};
-
-/** 今いる場所。dir が null なら、コマンドを始めた場所。lost は、戻った先が分からない */
-class Place {
-  constructor({ dir, last, pushed, lost } = { dir: null, last: undefined, pushed: [], lost: false }) {
-    this.dir = dir;
-    this.last = last;
-    this.pushed = [...pushed];
-    this.lost = lost;
-  }
-  copy() {
-    return new Place(this);
-  }
-  go(dir) {
-    this.last = this.dir;
-    this.lost = dir === undefined;
-    this.dir = dir ?? null;
-  }
-  /** 移動の命令なら、場所を変える */
-  follow(words) {
-    const name = nameOf(words[0]);
-    if (POPS.has(name)) this.go(this.pushed.pop());
-    if (!MOVES.has(name)) return;
-    const target = words.slice(1).find((w) => w === "-" || (!w.startsWith("-") && w.toLowerCase() !== "/d"));
-    if (PUSHES.has(name)) this.pushed.push(this.dir);
-    if (target === undefined) this.go(PUSHES.has(name) ? undefined : os.homedir());
-    else this.go(target === "-" ? this.last : joinPlace(this.dir, target));
-  }
-}
 
 // ---- ほかのシェルに渡す文 ----
 
@@ -88,8 +31,13 @@ const POSIX_SHELLS = new Set([
 ]); // prettier-ignore
 const PS_SHELLS = new Set(["pwsh", "powershell"]);
 const EVALS = new Set(["eval", "iex", "invoke-expression"]);
-// -c をまとめた短い指定（-ec・-lc）も含める。-NonInteractive などを取り違えないよう、短いものだけ
-const RUN_OPTION = /^(?:-[a-z]{0,3}c[a-z]{0,3}|-command)$/i;
+// ssh の、値を取る指定
+const SSH_VALUES = [..."pilomFJLRDbcEeIOQSWw"].map((letter) => `-${letter}`);
+/** 次の語が、動かす文になる指定か。Bash などは -c をまとめた短い指定（-ec・-lc）も、PowerShell は -Command を省いた形も */
+const isRunOption = (word, isPs) =>
+  isPs ? word.length > 1 && "-command".startsWith(word.toLowerCase()) : /^-[a-z]{0,3}c[a-z]{0,3}$/i.test(word) || word === "--command";
+/** シェルの名前が入っている変数か（$SHELL -c）。命令の先頭なら、どの変数も */
+const isShellVariable = (word, i) => /^\$\{?(?:SHELL|BASH|SH)\}?$/.test(word) || (i === 0 && /^\$\{?\w+\}?$/.test(word));
 
 const languageOf = (name) => (PS_SHELLS.has(name) ? POWERSHELL : "Bash");
 /** 標準入力の文を命令として動かすもの（ssh の先も、シェルが読む）の言葉。なければ null */
@@ -97,6 +45,17 @@ const stdinLanguage = (words) => {
   const name = words.map(nameOf).find((n) => POSIX_SHELLS.has(n) || PS_SHELLS.has(n) || n === "ssh");
   return name === undefined ? null : languageOf(name);
 };
+
+/** cmd の /d /s /c のように並ぶ指定の、/c か /k の位置。なければ -1 */
+const cmdRunAt = (words) => {
+  const end = words.findIndex((w) => !/^(?:\/{1,2}[a-z](?::\w+)?)+$/i.test(w));
+  return (end < 0 ? words : words.slice(0, end)).findIndex((w) => /\/[ck]$/i.test(w));
+};
+/** git rebase の -x・--exec に渡す文 */
+const rebaseScripts = (words) =>
+  words[0] === "rebase" || words.includes("rebase")
+    ? words.flatMap((w, i) => (w === "-x" || w === "--exec" ? [words[i + 1] ?? ""] : w.startsWith("--exec=") ? [w.slice(7)] : []))
+    : [];
 
 /** 命令がほかのシェルに渡す文 [{ text, tool, stays }]。stays は、同じシェルで動き、移動が外に残るもの */
 const scriptsIn = (words, tool) => {
@@ -107,12 +66,19 @@ const scriptsIn = (words, tool) => {
     if (EVALS.has(name)) {
       const text = rest.filter((w) => !/^-command$/i.test(w)).join(" ");
       scripts.push({ text, tool: name === "eval" ? "Bash" : tool, stays: true });
-    } else if (name === "cmd" && /^\/{1,2}[ck]$/i.test(rest[0] ?? "")) {
-      scripts.push({ text: rest.slice(1).join(" "), tool: CMD, stays: false });
-    } else if (POSIX_SHELLS.has(name) || PS_SHELLS.has(name)) {
-      const at = rest.findIndex((w) => RUN_OPTION.test(w));
+    } else if (name === "cmd" && cmdRunAt(rest) >= 0) {
+      scripts.push({ text: rest.slice(cmdRunAt(rest) + 1).join(" "), tool: CMD, stays: false });
+    } else if (name === "ssh") {
+      scripts.push({ text: skipOptions(rest, SSH_VALUES).slice(1).join(" "), tool: "Bash", stays: false });
+    } else if (name === "trap") {
+      scripts.push({ text: skipOptions(rest, [])[0] ?? "", tool: "Bash", stays: false });
+    } else if (name === "git") {
+      for (const text of rebaseScripts(rest)) scripts.push({ text, tool: "Bash", stays: false });
+    } else if (POSIX_SHELLS.has(name) || PS_SHELLS.has(name) || isShellVariable(word, i)) {
+      const isPs = PS_SHELLS.has(name);
+      const at = rest.findIndex((w) => isRunOption(w, isPs));
       if (at < 0) return;
-      const text = PS_SHELLS.has(name) ? rest.slice(at + 1).join(" ") : (rest[at + 1] ?? "");
+      const text = isPs ? rest.slice(at + 1).join(" ") : (rest[at + 1] ?? "");
       scripts.push({ text, tool: languageOf(name), stays: false });
     }
   });
@@ -131,7 +97,7 @@ const HEREDOC = /^<<-?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([\w.-]+))/;
  * commands は、読んだ順の命令の並び（中のシェルの命令も同じ並びに入れる）
  */
 class Reader {
-  constructor(text, tool, { from = 0, stop = null, place = new Place(), kind = OUTER, commands = [] } = {}) {
+  constructor(text, tool, { from = 0, stop = null, place = new Place(), kind = OUTER, commands = [], nested = false } = {}) {
     this.s = text;
     this.i = from;
     this.tool = tool;
@@ -141,6 +107,8 @@ class Reader {
     this.places = [place]; // かっこごとの場所。最後が今の場所
     this.kind = kind;
     this.commands = commands;
+    this.nested = nested; // $( ) の中か
+    this.output = []; // $( ) の中の heredoc の文。外の命令の引数になる
     this.heredocs = []; // 次の改行のあとに始まる heredoc
     this.clear();
     this.ops = [];
@@ -151,6 +119,7 @@ class Reader {
     this.words = [];
     this.redirect = null; // 次の語は、つなぎ先のファイル（file）か、渡す文（text）
     this.given = []; // <<< で渡す文
+    this.texts = []; // 引数の $( ) が出す文（中の heredoc）
   }
   get place() {
     return this.places.at(-1);
@@ -179,15 +148,18 @@ class Reader {
     this.word = null;
   }
 
-  /** 命令を1つ終える。op は、次の命令との間のつなぎ */
-  endCommand(op) {
+  /** 命令を1つ終える。op は、次の命令との間のつなぎ。open は、文の終わりで途切れた命令 */
+  endCommand(op, open = false) {
     this.endWord();
     if (this.words.length > 0) {
-      const { words, ops, kind, place, given } = this;
-      this.commands.push({ words, ops, kind, tool: this.tool, dir: place.dir, lost: place.lost, given });
+      const { words, ops, kind, place, given, nested } = this;
+      this.commands.push({ words, ops, kind, tool: this.tool, ...place.here, env: place.env, given, nested, open });
       this.readScripts(words, given);
-      // Bash の | と & の前の命令は、別のシェルで動くので、移動が残らない
-      if (this.ps || (op !== "|" && op !== "&")) place.follow(words);
+      // Bash の | と & の前の命令は、別のシェルで動くので、移動も設定も残らない
+      if (this.ps || (op !== "|" && op !== "&")) {
+        place.follow(withoutPrefix(words));
+        place.remember(this.ps ? words : withoutPrefix(words));
+      }
       this.ops = [];
     }
     this.clear();
@@ -195,7 +167,11 @@ class Reader {
   }
 
   readScripts(words, given) {
-    for (const { text, tool, stays } of scriptsIn(words, this.tool)) this.readInner(text, tool, stays);
+    for (const { text, tool, stays } of scriptsIn(words, this.tool)) {
+      this.readInner(text, tool, stays);
+      for (const output of this.texts) this.readInner(output, tool, stays);
+    }
+    this.output.push(...this.texts);
     const language = given.length > 0 ? stdinLanguage(words) : null;
     if (language !== null) for (const text of given) this.readInner(text, language, false);
   }
@@ -211,7 +187,9 @@ class Reader {
   readSubstitution(from, stop, kind) {
     const { s, tool, commands, i: start } = this;
     const place = this.place.copy();
-    this.i = new Reader(s, tool, { from, stop, place, kind: this.kind === OUTER ? kind : this.kind, commands }).read();
+    const inner = new Reader(s, tool, { from, stop, place, kind: this.kind === OUTER ? kind : this.kind, commands, nested: true });
+    this.i = inner.read();
+    this.texts.push(...inner.output);
     this.add(s.slice(start, this.i));
   }
   /** 文の中の $( ) とバッククォートだけを、命令として読む（シェルが、文を渡す前に中を動かすため） */
@@ -229,7 +207,7 @@ class Reader {
       }
       STEPS.find((step) => step(this));
     }
-    this.endCommand(null);
+    this.endCommand(null, true);
     return this.i;
   }
 }
@@ -237,9 +215,9 @@ class Reader {
 /** PowerShell だけの書き方：ヒアストリングと、範囲の注釈 */
 const readPowerShellBlock = (r) => {
   if (!r.ps) return false;
-  const here = r.match(/^@(['"])\n/);
+  const here = r.match(/^@(['"])[ \t]*\n/);
   if (here) {
-    const text = r.until(`\n${here[1]}@`, r.i + 2);
+    const text = r.until(`\n${here[1]}@`, r.i + here[0].length - 1);
     if (here[1] === '"') r.readExpansions(text);
     r.add("");
     return true;
@@ -354,7 +332,9 @@ const readHeredocMark = (r) => {
   const mark = r.match(HEREDOC);
   // 印に引用符も \ もなければ、シェルが中の $( ) を動かす
   const expands = mark?.[3] !== undefined && !mark[0].includes("\\");
-  if (mark) r.heredocs.push({ tag: mark[1] ?? mark[2] ?? mark[3], from: r.commands.length, expands });
+  // (bash) <<EOF・done <<EOF は、囲みの中の命令が受け取る。どれかは決められないので、前の命令を全部見る
+  const isGroup = r.words.length === 0 || /^(?:done|fi|esac)$/.test(r.words[0]);
+  if (mark) r.heredocs.push({ tag: mark[1] ?? mark[2] ?? mark[3], from: isGroup ? 0 : r.commands.length, expands });
   r.i += mark ? mark[0].length : 2;
   return true;
 };
@@ -369,7 +349,10 @@ const readHeredocBody = (r, { tag, from, expands }) => {
   // cat <<EOF | bash のように、同じ行の後ろの命令がシェルのこともある
   const language = r.commands.slice(from).map((c) => stdinLanguage(c.words)).find((l) => l !== null);
   if (language !== undefined) r.readInner(body, language, false);
-  else if (expands) r.readExpansions(body);
+  else {
+    r.output.push(body);
+    if (expands) r.readExpansions(body);
+  }
 };
 const readNewline = (r) => {
   if (r.s[r.i] !== "\n") return false;
@@ -457,8 +440,9 @@ const STEPS = [
 ];
 
 /**
- * コマンドを、読んだ順の命令の並びにする：{ words, ops, kind, tool, dir, lost }。
- * ops は前の命令との間のつなぎ、tool はその命令を動かすシェル、dir は働く場所（null は、始めた場所）
+ * コマンドを、読んだ順の命令の並びにする：{ words, ops, kind, tool, dir, lost, env, given, nested, open }。
+ * ops は前の命令との間のつなぎ、tool はその命令を動かすシェル、dir は働く場所（null は、始めた場所）、env は決めた設定、
+ * given は <<< で渡す文、nested は $( ) の中の命令、open は文の終わりで途切れた命令
  */
 export const readCommands = (command, tool = "Bash") => {
   if (typeof command !== "string") return [];

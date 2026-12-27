@@ -1,6 +1,6 @@
 // 命令の中の git を読む部品。守りの Hook が共通で使う（shell-commands.mjs が分けた語を受け取る）。
 // -C・--git-dir などの前の指定を飛ばし、サブコマンド・その後ろの語・働く場所を返す（gitCall）。
-import { joinPlace, nameOf } from "./shell-commands.mjs";
+import { joinPlace, nameOf } from "./work-place.mjs";
 
 /**
  * 命令の中の、名前が name のプログラムの位置。なければ -1。前に置いた指定（GH_REPO=cli/gh）は、名前でない。

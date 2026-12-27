@@ -55,14 +55,6 @@ const mergeIn = (words) => {
   return { ...found, repo: found.repo ?? before ?? repoPrefix(words.slice(0, at)) };
 };
 
-/** 前の命令で設定した GH_REPO（export GH_REPO=…・$env:GH_REPO=…・$env:GH_REPO = …） */
-const repoSetting = (words) => {
-  if (/^\$env:GH_REPO$/i.test(words[0] ?? "") && words[1] === "=") return words[2] ?? null;
-  const isExport = words[0]?.toLowerCase() === "export";
-  const pattern = isExport ? /^GH_REPO=(.+)$/ : /^\$env:GH_REPO=(.+)$/i;
-  return words[isExport ? 1 : 0]?.match(pattern)?.[1] ?? null;
-};
-
 /**
  * コマンドの中のすべての gh pr merge。{ target, repo, auto, dir, lost, pushBefore }。
  * pushBefore：前に push がある。lost：戻り先の分からない popd で、場所を決められない
@@ -70,12 +62,10 @@ const repoSetting = (words) => {
 export const findMerges = (command, tool = "Bash") => {
   const found = [];
   let pushBefore = false;
-  let setting = null;
-  for (const { words, dir, lost } of readCommands(command, tool)) {
-    setting = repoSetting(words) ?? setting;
+  for (const { words, dir, lost, env } of readCommands(command, tool)) {
     if (gitCall({ words })?.sub === "push") pushBefore = true;
     const merge = mergeIn(words);
-    if (merge !== null) found.push({ ...merge, repo: merge.repo ?? setting, dir, lost, pushBefore });
+    if (merge !== null) found.push({ ...merge, repo: merge.repo ?? env.GH_REPO ?? null, dir, lost, pushBefore });
   }
   return found;
 };

@@ -15,7 +15,8 @@
 // 初めから全部を防ぐ仕組みではなく、これまでの失敗の形をうっかり繰り返さないためのもの。
 import { readStdin } from "./hook-io.mjs";
 import { GIT_VALUES } from "./git-call.mjs";
-import { isMove, nameOf, OUTER, QUOTED, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { OUTER, QUOTED, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { isMove, nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
 
@@ -111,7 +112,10 @@ export const findCommitRisk = (command, tool, { subagent = false } = {}) => {
 
   const commit = git.findLastIndex((a) => a?.[0] === "commit");
   const check = list.findIndex((c) => isCheck(c.words));
-  const broken = check >= 0 && check < commit && !list.slice(check + 1, commit + 1).every((c) => isAnd(c.ops));
+  // 引数の $( ) の中のつなぎは、検査とコミットの間のつなぎではない。x=$(git commit …) は、外の命令（x=）のつなぎで見る
+  const end = list.findIndex((c, i) => i >= commit && !c.nested);
+  const between = list.slice(check + 1, end + 1).filter((c) => !c.nested || list[check]?.nested);
+  const broken = check >= 0 && check < commit && !between.every((c) => isAnd(c.ops));
   // 引用の中の $(検査) の結果は、外の命令（echo など）の結果に隠れる
   if (broken || (commit >= 0 && all.some((c) => c.kind === QUOTED && isCheck(c.words)))) {
     reasons.push(
