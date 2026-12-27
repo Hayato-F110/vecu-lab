@@ -21,7 +21,7 @@ flowchart LR
 | Hook | すること |
 | --- | --- |
 | `protect-secrets` | 鍵・`.env` などに触る操作と、秘密の文字列の書き込みを止める |
-| `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す。設定の退避・検査の飛ばしを止める |
+| `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す（リモートのブランチの削除は出さない。GitHub の画面や手元から戻せるため。残るリスク：手元にも PR にもないブランチは戻しにくい。`main` は GitHub の決まりで守る）。設定の退避・検査の飛ばしを止める |
 | `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
 | `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限・開始日の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
 | `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しは止める）。Windows で壊れる書き方を止める |

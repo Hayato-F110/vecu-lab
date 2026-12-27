@@ -4,7 +4,6 @@
 """
 
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -28,9 +27,10 @@ EXCERPTS = [
 
 @pytest.fixture(scope="module")
 def code() -> list[str]:
-    command = ["git", "ls-files", "bsw/*.[ch]", "ecu_a/*.[ch]", "ecu_b/*.[ch]", "tests/*.[ch]"]
-    files = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-    return [squeeze((ROOT / name).read_text(encoding="utf-8")) for name in files]
+    # git は使わない。開発用のコンテナの中では、フォルダの持ち主が違うので git が動かない
+    folders = [ROOT / name for name in ("bsw", "ecu_a", "ecu_b", "tests")]
+    files = [file for folder in folders for file in folder.rglob("*.[ch]")]
+    return [squeeze(file.read_text(encoding="utf-8")) for file in files]
 
 
 @pytest.mark.parametrize("excerpt", EXCERPTS)
