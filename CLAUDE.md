@@ -14,9 +14,9 @@ PC の上のデジタルツイン（Docker・仮想 CAN）で、2つの仮想 EC
 
 ## 技術の方針
 
-- ECU は C（C11）、生成器と試験は Python。Rust は後半に、受信フレームの解析だけを書いて比べる
+- ECU は C（C11）、生成器と試験は Python。Rust は、受信フレームの解析だけを書いて C と比べた（`docs/c-and-rust.md`）
 - 通信は CAN FD ＋ AES-128-GCM。ECU 側は wolfSSL、試験側は Python の `cryptography`（OpenSSL）で、別の実装どうしを突き合わせる
-- 置き場所：`config/`（設定の正本とスキーマ）、`tools/vecugen/`（生成器）、`bsw/`（共通の基本ソフト）、`ecu_a/`・`ecu_b/`（SWC と入口）、`tests/unit/`（C の単体）・`tests/gen/`（生成器）・`tests/integration/`（結合と攻撃）・`tests/hooks/`（Hook）、`docker/`、`docs/standard/`
+- 置き場所：`config/`（設定の正本とスキーマ）、`tools/vecugen/`（生成器）、`tools/`（検査の道具）、`bsw/`（共通の基本ソフト）、`ecu_a/`・`ecu_b/`（SWC と入口）、`tests/unit/`（C の単体）・`tests/gen/`（生成器）・`tests/integration/`（結合と攻撃）・`tests/hooks/`（Hook）・`tests/ci/`（検査の道具と CI の設定）・`tests/docs/`（文書）・`tests/model/`（Simulink のモデルとの比較）・`tests/fuzz/`（でたらめな入力）・`tests/mutation/`（守りを外す確かめ）・`tests/os_compare/`（2つの OS の比較）・`tests/rust/`（Rust との比較）、`docker/`、`docs/standard/`
 - 生成したコード（`build/`）は、手で直さず、コミットしない
 - wolfSSL は GPLv3 なので、リポジトリに入れない。ビルドしたイメージ・バイナリを配らない
 - 依存は固定する：Python は `uv.lock` をコミット、イメージは digest、wolfSSL・Unity と外部の Actions はコミットの番号。入れる前に、公式の変更履歴とセキュリティ情報を確かめる
@@ -50,7 +50,7 @@ PC の上のデジタルツイン（Docker・仮想 CAN）で、2つの仮想 EC
 - 人の名前を、リポジトリ・コミット・PR・Jira に書かない（「オーナー」と書く）。例外：外の部品のライセンスが求める著作権の表示
 - 既定の動作（公開・非公開、権限など）は、実行する前に確かめる
 - Jira のサイトの本当の名前を、リポジトリのファイルに書かない（`<サイト名>` と書く）
-- gh のログインの権限を広げない。`.github/workflows/` を変える PR は、オーナーが GitHub の画面でマージする
+- gh のログインの権限を広げない
 - `.claude/` に未コミットの変更があるときは `git stash` を使わない（設定を退避すると、その間 deny などが外れる）。仕組み：Hook `guard-settings-stash`
 - Jira の MCP は**作成・更新まで**。削除系（`executeDestructive`。スプリントの作成・開始・終了も含む）は使わない（deny）。まとめて作る前に1件で試す、作る前に同じ要約の課題がないか確かめる、間違えた課題は削除せず「完了」＋ラベルで閉じる
 

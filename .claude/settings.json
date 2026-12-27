@@ -336,8 +336,6 @@
       "Bash(git reset --hard*)",
       "Bash(git clean*)",
       "Bash(git branch -D*)",
-      "Bash(git push origin --delete*)",
-      "Bash(git push origin :*)",
       "Bash(git rebase*)",
       "Bash(git filter-branch*)",
       "Bash(gh release delete*)",
@@ -352,7 +350,6 @@
       "PowerShell(git reset --hard*)",
       "PowerShell(git clean*)",
       "PowerShell(git branch -D*)",
-      "PowerShell(git push origin --delete*)",
       "PowerShell(git rebase*)",
       "PowerShell(gh repo create*)",
       "PowerShell(winget install*)"

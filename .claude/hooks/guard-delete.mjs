@@ -3,7 +3,7 @@
 // 理由：settings.json の ask は、文の始めが rm などの決まった形だけで、前置きの付いた rm や find -delete などは通る。
 //       CLAUDE.md「必ず止まってオーナーの承認をもらう」の1を、書くだけでなく仕組みで止める。
 // 通すもの（CLAUDE.md の例外）：git branch -d、git push origin --delete、cmd /c rmdir（/s なし。ジャンクションを外す）、
-//       git worktree remove（--force なし）。
+//       git worktree remove（--force なし）。リモートの枝は、コミットが Git（手元の記録か PR）に残り、元に戻せるため。
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
 import { readStdin } from "./hook-io.mjs";
 import { gitCall } from "./git-call.mjs";
