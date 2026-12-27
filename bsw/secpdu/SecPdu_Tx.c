@@ -6,15 +6,18 @@
 /* カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
 #define RESERVE_AGAIN_AT (512U) /* 残りがこれだけになったら、次を予約する */
 #define COUNTER_RESERVE (2U * RESERVE_AGAIN_AT)
+#define COUNTER_LIMIT (UINT64_MAX - COUNTER_RESERVE) /* これを超えたら、次を予約できない */
 
 static uint64_t LastUsed[BSW_MAX_MESSAGES];   /* 最後に使った値 */
 static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 保存ずみの予約の上限 */
 static bool Reserving[BSW_MAX_MESSAGES];      /* 次の予約を保存している */
 static uint64_t ReservingTo[BSW_MAX_MESSAGES];
+static uint8_t Frame[SECPDU_MAX_FRAME]; /* 送るフレーム */
 
 static void CollectReservation(uint8_t messageIndex);
 static void KeepReserved(uint8_t messageIndex);
 static bool IsCounterReady(uint8_t messageIndex);
+static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
 static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
 
 Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
@@ -25,7 +28,7 @@ Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
     LastUsed[messageIndex] = stored;
     ReservedTo[messageIndex] = stored;
     Reserving[messageIndex] = false;
-    if (stored <= (UINT64_MAX - COUNTER_RESERVE))
+    if (stored <= COUNTER_LIMIT)
     {
         ReservedTo[messageIndex] = stored + COUNTER_RESERVE;
         result = NvM_WriteCounter(Bsw_Messages[messageIndex].dataId, ReservedTo[messageIndex]);
@@ -40,24 +43,25 @@ Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
 /* 頼んだ予約の保存が終わっていれば、使える範囲を広げる */
 static void CollectReservation(uint8_t messageIndex)
 {
-    if (Reserving[messageIndex])
-    {
-        NvM_Status status;
+    NvM_Status status;
 
+    status = NVM_BUSY;
+    if (Reserving[messageIndex] == true)
+    {
         status = NvM_GetStatus(Bsw_Messages[messageIndex].dataId);
         Reserving[messageIndex] = (status == NVM_BUSY);
-        if (status == NVM_DONE)
-        {
-            ReservedTo[messageIndex] = ReservingTo[messageIndex];
-        }
-        else
-        {
-            /* 保存の途中か、失敗。使える範囲は、前のまま */
-        }
     }
     else
     {
         /* 頼んだ予約はない */
+    }
+    if (status == NVM_DONE)
+    {
+        ReservedTo[messageIndex] = ReservingTo[messageIndex];
+    }
+    else
+    {
+        /* 頼んでいないか、保存の途中か、失敗。使える範囲は、前のまま */
     }
 }
 
@@ -65,10 +69,14 @@ static void CollectReservation(uint8_t messageIndex)
 static void KeepReserved(uint8_t messageIndex)
 {
     uint64_t current;
+    uint64_t left;
+    bool isLow;
 
     current = LastUsed[messageIndex];
     CollectReservation(messageIndex);
-    if ((!Reserving[messageIndex]) && ((ReservedTo[messageIndex] - current) <= RESERVE_AGAIN_AT))
+    left = ReservedTo[messageIndex] - current;
+    isLow = (!Reserving[messageIndex]) && (left <= RESERVE_AGAIN_AT);
+    if (isLow == true)
     {
         Reserving[messageIndex] = true;
         ReservingTo[messageIndex] = current + COUNTER_RESERVE;
@@ -92,7 +100,7 @@ static bool IsCounterReady(uint8_t messageIndex)
     name = Bsw_Messages[messageIndex].name;
     current = LastUsed[messageIndex];
     ready = false;
-    if (current > (UINT64_MAX - COUNTER_RESERVE))
+    if (current > COUNTER_LIMIT)
     {
         Dem_Report("COUNTER_EXHAUSTED", name);
     }
@@ -101,7 +109,7 @@ static bool IsCounterReady(uint8_t messageIndex)
         KeepReserved(messageIndex);
         /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
         ready = (current < ReservedTo[messageIndex]);
-        if (!ready)
+        if (ready == false)
         {
             Dem_Report("NVM_WRITE_FAILED", name);
         }
@@ -116,29 +124,24 @@ static bool IsCounterReady(uint8_t messageIndex)
 /* fresh の値で守ったフレームを作り、CAN に出す */
 static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
 {
-    static uint8_t frame[SECPDU_MAX_FRAME];
-    static SecPdu_Binding binding;
     const Bsw_MessageConfig *message;
-    Csm_AeadInput in;
-    Csm_AeadOutput out;
     Std_ReturnType result;
+    uint8_t length;
 
     message = &Bsw_Messages[messageIndex];
-    (void)memset(frame, 0, sizeof(frame));
-    SecPdu_Bind(messageIndex, fresh, &binding);
-    in.nonce = binding.nonce;
-    in.aad = binding.aad;
-    in.aadLength = binding.aadLength;
-    in.input = payload;
-    in.inputLength = message->payloadLength;
-    in.tag = NULL; /* 復号だけが使う */
-    out.data = &frame[SECPDU_COUNTER_LENGTH];
-    out.tag = &frame[SECPDU_COUNTER_LENGTH + message->payloadLength];
-    SecPdu_PutBigEndian(frame, fresh.counter, SECPDU_COUNTER_LENGTH);
-    result = (payload == NULL) ? E_NOT_OK : Csm_AeadEncrypt(message->keyId, in, out);
+    length = (uint8_t)(SECPDU_OVERHEAD + message->payloadLength);
+    result = E_NOT_OK;
+    if (payload != NULL)
+    {
+        result = Protect(messageIndex, fresh, payload);
+    }
+    else
+    {
+        /* 送る中身がない */
+    }
     if (result == E_OK)
     {
-        result = CanIf_Transmit(message->canId, frame, (uint8_t)(SECPDU_OVERHEAD + message->payloadLength));
+        result = CanIf_Transmit(message->canId, Frame, length);
     }
     else
     {
@@ -147,12 +150,55 @@ static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, co
     return result;
 }
 
+/* fresh の値で守ったフレームを、Frame に作る */
+static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
+{
+    static SecPdu_Binding binding;
+    const Bsw_MessageConfig *message;
+    Csm_AeadInput in;
+    Csm_AeadOutput out;
+    Std_ReturnType result;
+
+    message = &Bsw_Messages[messageIndex];
+    result = E_NOT_OK;
+    (void)memset(Frame, 0, SECPDU_MAX_FRAME);
+    SecPdu_Bind(messageIndex, fresh, &binding);
+    in.nonce = binding.nonce;
+    in.aad = binding.aad;
+    in.aadLength = binding.aadLength;
+    in.input = payload;
+    in.inputLength = message->payloadLength;
+    in.tag = NULL; /* 復号だけが使う */
+    out.data = &Frame[SECPDU_COUNTER_LENGTH];
+    out.tag = &Frame[SECPDU_COUNTER_LENGTH + message->payloadLength];
+    SecPdu_PutBigEndian(Frame, fresh.counter, SECPDU_COUNTER_LENGTH);
+    if (payload != NULL)
+    {
+        result = Csm_AeadEncrypt(message->keyId, in, out);
+    }
+    else
+    {
+        /* 起きない。SendFrame が確かめた */
+    }
+    return result;
+}
+
 Std_ReturnType SecPduTx_Send(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
 {
     Std_ReturnType result;
+    bool ready;
 
     result = E_NOT_OK;
-    if ((payload != NULL) && IsCounterReady(messageIndex))
+    ready = false;
+    if (payload != NULL)
+    {
+        ready = IsCounterReady(messageIndex);
+    }
+    else
+    {
+        /* 中身がない。カウンターも使わない */
+    }
+    if (ready == true)
     {
         SecPdu_Freshness next;
 

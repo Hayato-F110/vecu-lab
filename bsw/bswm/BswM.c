@@ -11,9 +11,17 @@ void BswM_Init(void)
 
 void BswM_SetVehicleMotion(uint8_t motion)
 {
-    /* 決まりにない値で、前の「停車中」を残さない */
-    Motion =
-        ((motion == BSWM_MOTION_MOVING) || (motion == BSWM_MOTION_STOPPED)) ? motion : BSWM_MOTION_UNKNOWN;
+    bool known;
+
+    known = (motion == BSWM_MOTION_MOVING) || (motion == BSWM_MOTION_STOPPED);
+    if (known == true)
+    {
+        Motion = motion;
+    }
+    else
+    {
+        Motion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
+    }
 }
 
 uint8_t BswM_GetVehicleMotion(void)

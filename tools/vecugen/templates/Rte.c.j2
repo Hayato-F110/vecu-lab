@@ -94,7 +94,7 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
         /* 渡す先がない。出来事は、次に読まれるまで残す */
         result = E_NOT_OK;
     }
-    else if (Fresh_{{ p.id }})
+    else if (Fresh_{{ p.id }} == true)
     {
         *value = Buffer_{{ p.id }};
         Fresh_{{ p.id }} = false;
@@ -111,11 +111,17 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 {
     Std_ReturnType result;
+{% if p.max_age_ticks is defined %}
+    uint32_t now;
+    uint32_t age;
+{% endif %}
 
     result = E_NOT_OK;
 {% if p.max_age_ticks is defined %}
     /* 時計が一周しても差は正しい。符号なしの引き算の折り返しを、わざと使う */
-    if ((Os_GetTick() - ReceivedTick_{{ p.id }}) >= {{ p.max_age_macro }})
+    now = Os_GetTick();
+    age = now - ReceivedTick_{{ p.id }};
+    if (age >= {{ p.max_age_macro }})
     {
         /* 古い値を信じ続けない。書き換えておくので、時計が一周しても生き返らない */
         Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
@@ -149,16 +155,18 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 {
     Std_ReturnType result;
+    bool valid;
 
     result = E_NOT_OK;
-    if (IsValid_{{ p.type }}(value))
+    valid = IsValid_{{ p.type }}(value);
+    if (valid == true)
     {
 {% if p.form == "write_io" %}
         result = IoHwAb_Write({{ p.io_macro }}, value);
 {% else %}
         static uint8_t payload[BSW_MAX_PAYLOAD];
 
-        (void)memset(payload, 0, sizeof(payload)); /* 前に送った値を残さない */
+        (void)memset(payload, 0, BSW_MAX_PAYLOAD); /* 前に送った値を残さない */
         payload[{{ p.byte_macro }}] = value;
         result = SecPdu_Transmit({{ p.message_macro }}, payload);
 {% endif %}
@@ -177,9 +185,11 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 static Std_ReturnType Store_{{ p.id }}(uint8_t value)
 {
     Std_ReturnType result;
+    bool valid;
 
     result = E_NOT_OK;
-    if (IsValid_{{ p.type }}(value))
+    valid = IsValid_{{ p.type }}(value);
+    if (valid == true)
     {
 {% if p.has_none %}
         if (value != {{ p.type | upper }}_NONE)

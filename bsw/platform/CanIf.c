@@ -12,6 +12,11 @@
 
 /* 1周期に読むフレームの上限。大量のフレームを送られても、Runnable の実行を止めないため（SWR-016） */
 #define MAX_FRAMES_PER_TICK (64U)
+#define SOCKET_KIND (SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC)
+#define REQUEST_LENGTH (sizeof(struct ifreq))
+#define ADDRESS_LENGTH (sizeof(struct sockaddr_can))
+#define ENABLE_LENGTH (sizeof(int))
+#define FRAME_LENGTH (sizeof(struct canfd_frame))
 
 static int Socket; /* 閉じている間は -1。CanIf_Init が、使う前に入れる */
 static char Interface[IFNAMSIZ];
@@ -21,6 +26,7 @@ static void Close(void);
 static bool Attach(void);
 static Std_ReturnType Open(void);
 static void HandleReadError(bool empty, bool gone);
+static bool ReadFrame(void);
 
 static void Close(void)
 {
@@ -41,19 +47,24 @@ static bool Attach(void)
     static struct ifreq request;
     static struct sockaddr_can address;
     static int enable;
+    int enabled;
+    int found;
+    int bound;
     bool ok;
 
     enable = 1;
-    (void)memset(&request, 0, sizeof(request));
-    (void)memset(&address, 0, sizeof(address));
-    (void)memcpy(request.ifr_name, Interface, sizeof(request.ifr_name));
-    ok = (setsockopt(Socket, SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &enable, sizeof(enable)) == 0) &&
-         (ioctl(Socket, SIOCGIFINDEX, &request) == 0);
-    if (ok)
+    (void)memset(&request, 0, REQUEST_LENGTH);
+    (void)memset(&address, 0, ADDRESS_LENGTH);
+    (void)memcpy(request.ifr_name, Interface, IFNAMSIZ);
+    enabled = setsockopt(Socket, SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &enable, ENABLE_LENGTH);
+    found = ioctl(Socket, SIOCGIFINDEX, &request);
+    ok = (enabled == 0) && (found == 0);
+    if (ok == true)
     {
         address.can_family = AF_CAN;
         address.can_ifindex = request.ifr_ifindex;
-        ok = (bind(Socket, (const struct sockaddr *)&address, sizeof(address)) == 0);
+        bound = bind(Socket, (const struct sockaddr *)&address, ADDRESS_LENGTH);
+        ok = (bound == 0);
     }
     else
     {
@@ -65,10 +76,20 @@ static bool Attach(void)
 static Std_ReturnType Open(void)
 {
     Std_ReturnType result;
+    bool ok;
 
     result = E_OK;
-    Socket = socket(PF_CAN, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC, CAN_RAW);
-    if ((Socket < 0) || (!Attach()))
+    ok = false;
+    Socket = socket(PF_CAN, SOCKET_KIND, CAN_RAW);
+    if (Socket >= 0)
+    {
+        ok = Attach();
+    }
+    else
+    {
+        /* 口を作れない */
+    }
+    if (ok == false)
     {
         Close();
         result = E_NOT_OK;
@@ -83,10 +104,22 @@ static Std_ReturnType Open(void)
 Std_ReturnType CanIf_Init(const char *interfaceName)
 {
     Std_ReturnType result;
+    size_t length;
+    bool fits;
 
     result = E_NOT_OK;
     Socket = -1;
-    if ((interfaceName != NULL) && (strlen(interfaceName) < sizeof(Interface)))
+    fits = false;
+    if (interfaceName != NULL)
+    {
+        length = strlen(interfaceName);
+        fits = (length < IFNAMSIZ);
+    }
+    else
+    {
+        /* 名前がない */
+    }
+    if (fits == true)
     {
         (void)strcpy(Interface, interfaceName);
         result = Open();
@@ -101,85 +134,117 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
 /* 「届いていない」（empty）以外は記録する。口が消えていたら（gone）閉じ、次の周期に開き直す（SWR-019） */
 static void HandleReadError(bool empty, bool gone)
 {
-    if (empty)
+    bool isNew;
+
+    isNew = (!empty) && (!Failed);
+    if (isNew == true)
     {
-        Failed = false;
+        Dem_Report("CAN_READ_FAILED", Interface);
     }
     else
     {
-        if (!Failed)
-        {
-            Dem_Report("CAN_READ_FAILED", Interface);
-        }
-        else
-        {
-            /* 記録ずみ */
-        }
-        Failed = true;
-        if (gone)
-        {
-            Close();
-        }
-        else
-        {
-            /* 口は残っている。次の周期も、同じ口から読む */
-        }
+        /* 届いていないだけか、記録ずみ */
+    }
+    Failed = !empty;
+    if (gone == true)
+    {
+        Close();
+    }
+    else
+    {
+        /* 口は残っている。次の周期も、同じ口から読む */
     }
 }
 
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
     static struct canfd_frame frame;
+    ssize_t size;
     Std_ReturnType result;
+    bool ok;
 
     result = E_NOT_OK;
-    (void)memset(&frame, 0, sizeof(frame));
-    if ((data != NULL) && (length <= sizeof(frame.data)))
+    (void)memset(&frame, 0, FRAME_LENGTH);
+    ok = (data != NULL) && (length <= CANFD_MAX_DLEN);
+    if (ok == true)
     {
         frame.can_id = canId;
         frame.len = length;
         (void)memcpy(frame.data, data, length);
-        if (write(Socket, &frame, CANFD_MTU) == (ssize_t)CANFD_MTU)
-        {
-            result = E_OK;
-        }
-        else
-        {
-            /* 送れない。記録は SecPdu がする */
-        }
+        size = write(Socket, &frame, CANFD_MTU);
+        ok = (size == (ssize_t)CANFD_MTU);
     }
     else
     {
         /* 中身がないか、長すぎる。切り詰めて送らない */
     }
+    if (ok == true)
+    {
+        result = E_OK;
+    }
+    else
+    {
+        /* 送れない。記録は SecPdu がする */
+    }
     return result;
+}
+
+/* 1つ読んで渡す。もう届いていないか、読めなければ false */
+static bool ReadFrame(void)
+{
+    static struct canfd_frame frame;
+    ssize_t size;
+    bool more;
+    bool empty;
+    bool gone;
+    bool isFd;
+
+    size = read(Socket, &frame, FRAME_LENGTH);
+    more = (size > 0);
+    isFd = (size == (ssize_t)CANFD_MTU) && (frame.len <= CANFD_MAX_DLEN);
+    if (more == false)
+    {
+        empty = (size == 0) || (errno == EAGAIN) || (errno == EINTR);
+        gone = (!empty) && (errno == ENODEV);
+        HandleReadError(empty, gone);
+    }
+    else if (isFd == true)
+    {
+        /* 標準の ID だけを見る。拡張 ID・エラーのフレームは、印のビットが残るので一致しない */
+        SecPdu_RxIndication(frame.can_id, frame.data, frame.len);
+    }
+    else
+    {
+        /* 従来の CAN のフレーム。この仕様では使わない */
+    }
+    return more;
 }
 
 void CanIf_MainFunction(void)
 {
     uint32_t i;
+    Std_ReturnType opened;
     bool more;
 
-    more = (Socket >= 0) || (Open() == E_OK);
-    for (i = 0U; (i < MAX_FRAMES_PER_TICK) && more; i++)
+    opened = E_OK;
+    if (Socket < 0)
     {
-        static struct canfd_frame frame;
-        ssize_t size;
-
-        size = read(Socket, &frame, sizeof(frame));
-        if (size <= 0)
+        opened = Open();
+    }
+    else
+    {
+        /* もう開いている */
+    }
+    more = (opened == E_OK);
+    for (i = 0U; i < MAX_FRAMES_PER_TICK; i++)
+    {
+        if (more == true)
         {
-            HandleReadError((size == 0) || (errno == EAGAIN) || (errno == EINTR), errno == ENODEV);
-            more = false;
-        }
-        else if ((size == (ssize_t)CANFD_MTU) && (frame.len <= sizeof(frame.data)))
-        {
-            /* 標準の ID だけを見る。拡張 ID・エラーのフレームは、印のビットが残るので一致しない */
-            SecPdu_RxIndication(frame.can_id, frame.data, frame.len);
+            more = ReadFrame();
         }
         else
         {
-            /* 従来の CAN のフレーム。この仕様では使わない */
+            /* 口が開かないか、届いた分を読み終えた */
         }
     }
 }

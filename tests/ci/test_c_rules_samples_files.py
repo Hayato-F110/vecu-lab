@@ -90,7 +90,7 @@ GOOD = {
     ),
     "static の変数": (STATIC_VARIABLE, "static uint8_t Count;\n" + body("Count = a;"), HEADER, ""),
     "関数の中の変数": (STATIC_VARIABLE, body("uint8_t x;\nx = a;\n(void)x;"), HEADER, ""),
-    "ヘッダーに宣言だけ": (IN_HEADER, EMPTY, header("extern uint8_t X;\n"), ""),
+    "ヘッダーに宣言だけ": (IN_HEADER, EMPTY, header("extern const uint8_t X;\n"), ""),
     "守りがある": (GUARD, EMPTY, HEADER, ""),
     "文字列の中の //": (COMMENT, body('static const char *p;\np = "http://x";\n(void)p;'), HEADER, ""),
     "コメントの中の //": (COMMENT, "/* http://x */\n" + EMPTY, HEADER, ""),

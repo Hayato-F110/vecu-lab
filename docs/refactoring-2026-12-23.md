@@ -78,7 +78,7 @@
 | ☑ | 2 流用の妨げ | 直す所はなかった | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☑ | 3 理解を助けるコメント | 守りと順番の理由（保存が先で送信があと、など）と、コメントだけの `else` の理由 | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☑ | 4 長さ | `SecPdu.c`（608行）から、送る側（`SecPdu_Tx.c`）と、認証の計算へ渡す値（`SecPdu_Bind.c`）を分けた。長い関数（`NvM_ReadCounter`・`EcuM_Run`・`SmartUnlock_Step` など）を、役割ごとに分けた | 残り 0 |
-| ☑ | 5 重なり | 似た処理を寄せた。コメントだけの `else` で同じ並びに届く所は、数えないことにした（`else` を必ず書く決まりなので、まとめられない）。見逃しがないことは `tests/ci/test_judge.py` が確かめる | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、2回目の判定）。残り 0。残す組と理由：値を大きい桁から並べる処理（`KeyM.c` と `SecPdu_Bind.c`。中身の約束が別）、車速から車の状態を決める処理（`ecu_a` と `ecu_b`。別の ECU の SWC）。どちらも、コードにも理由を書いた |
+| ☑ | 5 重なり | 似た処理を寄せた。コメントだけの `else` で同じ並びに届く所は、数えないことにした（`else` を必ず書く決まりなので、まとめられない）。見逃しがないことは `tests/ci/test_judge.py` が確かめる | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、2回目の判定）。残すもの：6（判定のあとに C の決まりを41個に増やし、結果を変数に受けてから分ける書き方で、骨組みだけが同じになった所。中身は違う：`main` の2つは別の ECU の入口、`Crypto_Encrypt` と `Crypto_Decrypt` の終わりは失敗の意味、`Csm_Init` と `SecPdu_Init` は読むものが違う）。道具では数えない組と理由：値を大きい桁から並べる処理（`KeyM.c` と `SecPdu_Bind.c`。中身の約束が別）、車速から車の状態を決める処理（`ecu_a` と `ecu_b`。別の ECU の SWC）。どちらも、コードにも理由を書いた |
 | ☑ | 6 古い記述 | 保存に失敗したときに残る値（`NvM.c`）、乱数を取る回数（`Crypto.c`）、時計が一周するときの説明（`Os.c`・`Challenge.c`）。2回目：`Challenge_MainFunction` を受け手でも必ず呼ぶこと・`Challenge_OnLost` が呼ばれる場合（`Bsw.h`）、2つのスレッドが触る値（`NvM.c`）、周期の数を書いた説明（`Crypto.c`・`SpeedSender.c`）、待った時間の例外と、渡した周期の覚え方（`SecPdu.c`） | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、3回目の判定）。残り 0 |
 | ☑ | 7 複雑さ | 分かれ道の多い関数を、役割ごとに分けた | 残り 0。`tools/c_rules.py` が、複雑さ10までを確かめる |
 | ☑ | 8 名前 | 引数をまとめた構造体に、入力と出力が分かる名前を付けた（`Csm_AeadInput`・`Csm_AeadOutput` など） | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
@@ -194,6 +194,8 @@
 ### 観点14：C の決まり4つ
 
 オーナーが決めた。手書きの C と、生成器が作る C に当てる。テストの C には当てない。検査は `tools/c_rules.py`、決まりの説明は [03-coding.md](standard/03-coding.md)。
+
+2026-12-27 に、オーナーが決まりを41個に増やし、テストの C にも当てると決めた。今の決まりは 03-coding.md を正とする。下の表と数は、4つの決まりだけのときのもの。
 
 | 決まり | 手書きの C（18ファイル、関数 109個） | 生成した C（4ファイル、関数 26個） |
 | --- | --- | --- |
@@ -347,10 +349,15 @@ PR が終わるたびに、見たファイルを全部書く。
 | `bsw/os_freertos/OsFreeRtos.c` | 11・14 | — |
 | `bsw/platform/CanIf.c` | 11・14 | — |
 | `bsw/platform/EcuM.c` | 4・10・11・14・15・16 | — |
+| `bsw/platform/EcuM_Input.c` | — | C の決まり41個に合わせる PR で、`EcuM.c` から分けた。標準入力の行の読み取りだけ |
+| `bsw/platform/EcuM_Input.h` | — | C の決まり41個に合わせる PR で、`EcuM.c` から分けた |
 | `bsw/platform/NvM.c` | 4・6・7・10・11・14・16 | — |
 | `bsw/platform/NvM_File.c` | — | この PR で、`NvM.c` から分けた。ファイルの読み書きだけ |
 | `bsw/platform/NvM_File.h` | — | この PR で、`NvM.c` から分けた |
-| `bsw/platform/NvM_Folder.h` | — | この PR で作った。環境変数の名前を、`NvM.c` と `EcuM.c` で共用する |
+| `bsw/platform/NvM_Folder.h` | — | この PR で作った。環境変数の名前を、`NvM_Slot.c`・`NvM_Key.c` と `EcuM.c` で共用する |
+| `bsw/platform/NvM_Key.c` | — | C の決まり41個に合わせる PR で、`NvM.c` から分けた。鍵の読み書きだけ |
+| `bsw/platform/NvM_Slot.c` | — | C の決まり41個に合わせる PR で、`NvM.c` から分けた。カウンターのファイルの形と読み書きだけ |
+| `bsw/platform/NvM_Slot.h` | — | C の決まり41個に合わせる PR で、`NvM.c` から分けた |
 | `bsw/secpdu/SecPdu.c` | 4・6・11・14・16 | 送る側と、認証の計算へ渡す値と、保存を待つフレームの列を、別のファイルに分けた |
 | `bsw/secpdu/SecPdu_Bind.c` | — | この PR で、`SecPdu.c` から分けた |
 | `bsw/secpdu/SecPdu_Bind.h` | — | この PR で、`SecPdu.c` から分けた |
@@ -392,6 +399,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/ci/test_c_rules_samples.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/ci/test_c_rules_samples_forms.py` | — | C の決まり41個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_check_script.py` | 1・8 | 残すもの：期待の値・入力の列 1 |
 | `tests/ci/test_coverage_gaps.py` | なし | 線を超えた所がない |
 | `tests/ci/test_dockerfile.py` | なし | 線を超えた所がない |
@@ -512,6 +520,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/audit_native.py` | 2 | — |
 | `tools/c_rules_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tools/c_rules_forms.py` | — | C の決まり41個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_syntax.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_tree.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/check.sh` | 6 | — |

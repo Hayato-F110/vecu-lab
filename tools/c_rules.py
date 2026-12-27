@@ -18,12 +18,14 @@ from typing import Any, NamedTuple
 
 import c_rules_files
 import c_rules_flow
+import c_rules_forms
 import c_rules_syntax
 import yaml
 from c_tree import Node, Place, children, fill_places, place
 
 ROOT = Path(__file__).resolve().parents[1]
 CLANG = "clang-19"  # docker/Dockerfile が入れる版
+COMPILE = [CLANG, "-std=c11", "-D_GNU_SOURCE", "-fsyntax-only"]
 MAX_PARAMS = 3
 MAX_IF_DEPTH = 3
 MAX_COMPLEXITY = 10  # 分かれ道の数＋1
@@ -84,16 +86,39 @@ class Checker:
         own = [node for node in children(tree) if self.is_own(place(node["loc"]).file)]
         inside = {node["name"] for node in own if node["kind"] == "FunctionDecl"}
         functions = {node["name"] for node in children(tree) if node["kind"] == "FunctionDecl"}
-        allowed = c_rules_flow.given_to_outside(tree, functions - inside)
+        outside = functions - inside
+        allowed = c_rules_flow.given_to_outside(tree, outside)
+        given = c_rules_forms.names_given_to_outside(tree, outside)
         for node in own:
-            found = [*c_rules_syntax.check(node), *c_rules_flow.check(node, allowed)]
+            found = [
+                *c_rules_syntax.check(node),
+                *c_rules_flow.check(node, allowed),
+                *c_rules_forms.check(node, allowed, given),
+            ]
             places = [(rule, place(location)) for rule, location in found]
             for rule, at in [*places, *c_rules_files.check_declaration(node)]:
                 if self.is_own(at.file):
                     self.found.add(Violation(name_of(at.file), at.line, node.get("name", ""), rule))
             program.add(source, node)
-        for file in {source} | {place(node["loc"]).file for node in own}:
+        # マクロだけのヘッダーは、構文の木に出てこない。フォルダにあるヘッダーを、全部読む
+        headers = {str(header) for folder in self.own for header in folder.glob("*.h")}
+        for file in {source} | headers:
             self.found |= {named(violation) for violation in c_rules_files.check_text(file)}
+
+    def check_sizes(self, source: Path, tree: Node, options: list[str]) -> str:
+        """構造体の大きさを、実際にコンパイルして確かめる。大きさのほかの理由で止まったら、その文を返す。"""
+        own = [node for node in children(tree) if "loc" in node and self.is_own(place(node["loc"]).file)]
+        structs = c_rules_forms.structs(own)
+        probe = c_rules_forms.size_probe(source.resolve().as_posix(), set(structs))
+        command = [*COMPILE, "-ferror-limit=0", "-x", "c", "-", *options]
+        result = subprocess.run(  # noqa: S603  流すのは、いつも clang だけ
+            command, input=probe, capture_output=True, text=True, encoding="utf-8"
+        )
+        wrong = set(c_rules_forms.PROBE_ERROR.findall(result.stderr))
+        for name in wrong:
+            at = place(structs[name])
+            self.found.add(Violation(name_of(at.file), at.line, name, c_rules_forms.PADDING))
+        return "" if wrong or result.returncode == 0 else result.stderr
 
     def check_function(self, node: Node, body: Node) -> None:
         name, start = node["name"], place(node["range"]["begin"])
@@ -195,7 +220,7 @@ def apply_config(found: set[Violation], config: dict[str, Any]) -> list[str]:
 
 
 def read_tree(source: Path, options: list[str]) -> tuple[Node, str]:
-    command = [CLANG, "-std=c11", "-D_GNU_SOURCE", "-fsyntax-only", "-Xclang", "-ast-dump=json"]
+    command = [*COMPILE, "-Xclang", "-ast-dump=json"]
     result = subprocess.run(  # noqa: S603  流すのは、いつも clang だけ
         [*command, *options, str(source)], capture_output=True, text=True, encoding="utf-8"
     )
@@ -233,6 +258,8 @@ def main(arguments: list[str]) -> int:
         checker = Checker([path.resolve() for path in [*own, source.parent]])
         checker.check(tree)
         checker.check_values(str(source), tree, program)
+        if error := checker.check_sizes(source, tree, includes):
+            problems.append(f"構造体の大きさを確かめられない：{name_of(str(source))}\n{error}")
         found |= checker.found
         count = checker.functions[str(source)]
         total += count
