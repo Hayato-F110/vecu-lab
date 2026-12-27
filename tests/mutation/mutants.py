@@ -498,12 +498,18 @@ MUTANTS: dict[str, Change] = {
     "SWR-037 カウンターを読んだあとで比べる": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
-        ("(void)SecPdu_Init();\n        result = KeyM_Init(&first, &second);"),
+        (
+            "result = SecPdu_Init();\n        if (result == E_OK) {\n"
+            "            result = KeyM_Init(&first, &second);\n        }"
+        ),
     ),
     "SWR-037 CAN の口を開いたあとで比べる": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
-        ('(void)CanIf_Init(getenv("VECU_CAN_IF"));\n        result = KeyM_Init(&first, &second);'),
+        (
+            'result = CanIf_Init(getenv("VECU_CAN_IF"));\n        if (result == E_OK) {\n'
+            "            result = KeyM_Init(&first, &second);\n        }"
+        ),
     ),
     "SWR-037 隣どうしのメッセージの鍵だけを比べる": (
         KEYM,
