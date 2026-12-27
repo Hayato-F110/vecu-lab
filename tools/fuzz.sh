@@ -65,8 +65,9 @@ short() {
   # 前に見つかった入力を、先に流す
   for file in tests/fuzz/regressions/"$1"-*; do
     [ -e "$file" ] || continue
-    "$BUILD/fuzz_$1" -timeout=10 "$file" > "$BUILD/$1-regression.txt" 2>&1 \
-      || { cat "$BUILD/$1-regression.txt"; echo "NG $1：前に見つかった入力 $file で止まった"; return 1; }
+    log="$BUILD/regression-$(basename "$file").txt"
+    "$BUILD/fuzz_$1" -timeout=10 "$file" > "$log" 2>&1 \
+      || { cat "$log"; echo "NG $1：前に見つかった入力 $file で止まった"; return 1; }
   done
   # 同じ種・同じ件数なら、必ず同じ結果になること。少ない件数で2回流し、結果の要約（digest）を比べる
   for n in 1 2; do
@@ -79,8 +80,23 @@ short() {
     echo "NG $1：同じ種・同じ件数で2回流したら、結果が違った"
     return 1
   fi
+  # 前に見つかった入力は、本番の入力の始まりにもする。まれにしか起きない場面にも、種やコードの形によらず届く
+  seeds=$(mktemp -d) || return 1
+  for file in tests/fuzz/regressions/"$1"-*; do
+    [ ! -e "$file" ] || cp "$file" "$seeds/" || return 1
+  done
   # shellcheck disable=SC2086
-  fuzz "$1" "$BUILD/$1-short.txt" $SAME -runs="$RUNS"
+  fuzz "$1" "$BUILD/$1-short.txt" $SAME -runs="$RUNS" "$seeds" || return 1
+  # 名前が場面の名前と同じ入力（ecu_b-stashed-unlock-rejected など）は、それ1つで、その場面に届くこと。
+  # 本番のあとに見る。守りを外す確かめ（tests/mutation）が、本番で起きなかった出来事の名前を読むため
+  for file in tests/fuzz/regressions/"$1"-*; do
+    [ -e "$file" ] || continue
+    sight=$(basename "$file" | sed "s/^$1-//" | tr 'a-z-' 'A-Z_')
+    if grep -q "^MISSING $sight " "$BUILD/regression-$(basename "$file").txt"; then
+      echo "NG $1：入力 $file が、名前の場面 $sight に届かない（コードか模型が変わったら、入力を作り直す）"
+      return 1
+    fi
+  done
 }
 
 long() {
