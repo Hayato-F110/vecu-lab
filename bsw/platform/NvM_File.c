@@ -9,51 +9,29 @@
 #include <unistd.h>
 
 #define OWNER_ONLY (0600) /* ファイルの権限：持ち主だけが読み書きできる */
+#define OPEN_FOLDER (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+#define OPEN_TO_READ (O_RDONLY | O_CLOEXEC)
+#define OPEN_NEW (O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC)
 
+static bool Sync(int folder, bool sync);
+static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length);
 static bool WriteAll(const char *path, const uint8_t *record, size_t length);
+static bool Rename(const char *from, const char *to, const char *variable);
 
 /* 名前に ECU の名前を入れる。2つの ECU が同じ置き場所を使っても、互いの値を上書きしない */
 bool NvMFile_MakePath(char *path, NvM_FileName name, const char *suffix)
 {
     const char *directory;
     int written;
+    bool ok;
 
     directory = getenv(name.variable);
-    written = -1;
-    if ((path != NULL) && (suffix != NULL) && (directory != NULL))
+    ok = (path != NULL) && (suffix != NULL) && (directory != NULL);
+    if (ok == true)
     {
         written = snprintf(path, NVM_PATH_LENGTH, "%s/%s_%s_%u%s", directory, name.kind, Bsw_Ecu.name,
                            name.id, suffix);
-    }
-    else
-    {
-        /* 環境変数がない。場所を推測せず、失敗にする */
-    }
-    return (written > 0) && ((size_t)written < NVM_PATH_LENGTH);
-}
-
-/* 置き場所のフォルダを開く。sync なら、名前の変更を記憶装置まで書き込む */
-bool NvMFile_CheckFolder(const char *variable, bool sync)
-{
-    const char *directory;
-    bool ok;
-
-    directory = (variable != NULL) ? getenv(variable) : NULL;
-    ok = false;
-    if (directory != NULL)
-    {
-        int folder;
-
-        folder = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        if (folder >= 0)
-        {
-            ok = (!sync) || (fsync(folder) == 0);
-            (void)close(folder); /* 読むために開いただけ。失敗しても、書いた値は変わらない */
-        }
-        else
-        {
-            /* フォルダを開けない */
-        }
+        ok = (written > 0) && ((size_t)written < NVM_PATH_LENGTH);
     }
     else
     {
@@ -62,32 +40,125 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
     return ok;
 }
 
+/* sync なら、記憶装置まで書き込む */
+static bool Sync(int folder, bool sync)
+{
+    int synced;
+    bool ok;
+
+    synced = 0;
+    if (sync == true)
+    {
+        synced = fsync(folder);
+    }
+    else
+    {
+        /* 開けるかだけを見る */
+    }
+    ok = (synced == 0);
+    return ok;
+}
+
+/* 置き場所のフォルダを開く。sync なら、名前の変更を記憶装置まで書き込む */
+bool NvMFile_CheckFolder(const char *variable, bool sync)
+{
+    const char *directory;
+    int folder;
+    bool ok;
+
+    directory = NULL;
+    folder = -1;
+    if (variable != NULL)
+    {
+        directory = getenv(variable);
+    }
+    else
+    {
+        /* 環境変数の名前がない */
+    }
+    if (directory != NULL)
+    {
+        folder = open(directory, OPEN_FOLDER);
+    }
+    else
+    {
+        /* 環境変数がない。場所を推測せず、失敗にする */
+    }
+    ok = (folder >= 0);
+    if (ok == true)
+    {
+        ok = Sync(folder, sync);
+        (void)close(folder); /* 読むために開いただけ。失敗しても、書いた値は変わらない */
+    }
+    else
+    {
+        /* フォルダを開けない */
+    }
+    return ok;
+}
+
+static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length)
+{
+    static uint8_t extra;
+    ssize_t size;
+    ssize_t more;
+    bool ok;
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    ok = false;
+    if (data != NULL)
+    {
+        size = read(file, data, length);
+        more = read(file, &extra, 1U);
+        ok = (size == (ssize_t)length) && (more == 0);
+    }
+    else
+    {
+        /* 読む場所がない */
+    }
+    if (ok == true)
+    {
+        result = E_OK;
+    }
+    else
+    {
+        /* 長さが違う。途中までの値を使わない */
+    }
+    return result;
+}
+
 /* ちょうど length バイトのファイルだけを受け入れる */
 Std_ReturnType NvMFile_ReadExact(const char *path, uint8_t *data, size_t length)
 {
     Std_ReturnType result;
     int file;
+    bool ok;
 
     result = E_NOT_OK;
     errno = 0;
-    file = ((path != NULL) && (data != NULL)) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
-    if (file < 0)
+    file = -1;
+    ok = (path != NULL) && (data != NULL);
+    if (ok == true)
     {
-        result = (errno == ENOENT) ? E_NO_DATA : E_NOT_OK;
+        file = open(path, OPEN_TO_READ);
     }
     else
     {
-        static uint8_t extra;
-
-        if ((read(file, data, length) == (ssize_t)length) && (read(file, &extra, 1U) == 0))
-        {
-            result = E_OK;
-        }
-        else
-        {
-            /* 長さが違う。途中までの値を使わない */
-        }
+        /* 読む場所がない */
+    }
+    if (file >= 0)
+    {
+        result = ReadAll(file, data, length);
         (void)close(file); /* 読むために開いただけ。失敗しても、読めた値は正しい */
+    }
+    else if (errno == ENOENT)
+    {
+        result = E_NO_DATA;
+    }
+    else
+    {
+        /* ファイルはあるが、開けない */
     }
     return result;
 }
@@ -96,20 +167,59 @@ Std_ReturnType NvMFile_ReadExact(const char *path, uint8_t *data, size_t length)
 static bool WriteAll(const char *path, const uint8_t *record, size_t length)
 {
     int file;
+    ssize_t size;
+    int synced;
+    int closed;
     bool ok;
 
-    ok = false;
-    file = ((path != NULL) && (record != NULL))
-               ? open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, OWNER_ONLY)
-               : -1;
-    if (file >= 0)
+    file = -1;
+    ok = (path != NULL) && (record != NULL);
+    if (ok == true)
     {
-        ok = (write(file, record, length) == (ssize_t)length) && (fsync(file) == 0);
-        ok = (close(file) == 0) && ok;
+        file = open(path, OPEN_NEW, OWNER_ONLY);
+    }
+    else
+    {
+        /* 書くものがない */
+    }
+    ok = (file >= 0);
+    if (ok == true)
+    {
+        size = write(file, record, length);
+        synced = fsync(file);
+        closed = close(file);
+        ok = (size == (ssize_t)length) && (synced == 0) && (closed == 0);
     }
     else
     {
         /* 仮のファイルを作れない。前のファイルは変えていない */
+    }
+    return ok;
+}
+
+/* 名前を替え、フォルダも書き込む。フォルダを書き込むまでは、停電で名前の変更が消えることがある */
+static bool Rename(const char *from, const char *to, const char *variable)
+{
+    int renamed;
+    bool ok;
+
+    ok = (from != NULL) && (to != NULL) && (variable != NULL);
+    if (ok == true)
+    {
+        renamed = rename(from, to);
+        ok = (renamed == 0);
+    }
+    else
+    {
+        /* 名前がない */
+    }
+    if (ok == true)
+    {
+        ok = NvMFile_CheckFolder(variable, true);
+    }
+    else
+    {
+        /* 名前を替えられない。前のファイルが残っている */
     }
     return ok;
 }
@@ -120,26 +230,37 @@ Std_ReturnType NvMFile_Replace(NvM_FileName name, const uint8_t *record, size_t 
     static char path[NVM_PATH_LENGTH];
     static char temporary[NVM_PATH_LENGTH];
     Std_ReturnType result;
+    bool isMade;
+    bool ok;
 
     result = E_NOT_OK;
-    if ((record != NULL) && NvMFile_MakePath(path, name, NVM_STORED) &&
-        NvMFile_MakePath(temporary, name, ".new"))
+    isMade = NvMFile_MakePath(path, name, NVM_STORED);
+    ok = NvMFile_MakePath(temporary, name, ".new");
+    ok = ok && isMade && (record != NULL);
+    if (ok == true)
     {
-        /* フォルダも書き込むまでは、停電で名前の変更が消えることがある */
-        if (WriteAll(temporary, record, length) && (rename(temporary, path) == 0) &&
-            NvMFile_CheckFolder(name.variable, true))
-        {
-            result = E_OK;
-        }
-        else
-        {
-            /* 名前を替える前の失敗なら、前のファイルが残っている。フォルダを書き込めなかっただけなら、
-             * もう新しいファイルに替わっていて、次の起動では新しい値になりうる */
-        }
+        ok = WriteAll(temporary, record, length);
     }
     else
     {
         /* 名前が長すぎるか、環境変数がない */
+    }
+    if (ok == true)
+    {
+        ok = Rename(temporary, path, name.variable);
+    }
+    else
+    {
+        /* 仮のファイルに書けない。前のファイルが残っている */
+    }
+    if (ok == true)
+    {
+        result = E_OK;
+    }
+    else
+    {
+        /* 名前を替える前の失敗なら、前のファイルが残っている。フォルダを書き込めなかっただけなら、
+         * もう新しいファイルに替わっていて、次の起動では新しい値になりうる */
     }
     return result;
 }

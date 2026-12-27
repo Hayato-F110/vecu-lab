@@ -9,8 +9,10 @@
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
-import { GIT_VALUES, nameOf, skipOptions, splitCommands } from "./guard-commit.mjs";
 import { readStdin } from "./hook-io.mjs";
+import { commandAt, gitCall } from "./git-call.mjs";
+import { INNER, readCommands, skipOptions } from "./shell-commands.mjs";
+import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
 
@@ -202,22 +204,14 @@ const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-file
 const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "pwsh", "powershell", "eval"]);
 
-/** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても見つけるよう、命令の中のどの語でも見る */
-const changesState = (command, tool) => {
-  const { list, nested } = splitCommands(command, tool);
-  return [...list, ...nested].some(({ words }) => {
-    const names = words.map(nameOf);
-    // sh -c "…" に渡す文は、中の命令も見る
-    if (names.some((n) => SHELLS.has(n)) && words.some((w) => /\s/.test(w) && changesState(w, tool))) return true;
-    return names.some((n, i) => {
-      if (n === "git") {
-        const sub = skipOptions(words.slice(i + 1), GIT_VALUES)[0];
-        return sub !== undefined && !READ_GIT.has(sub);
-      }
-      return n === "gh" && words[i + 1] !== undefined && !READ_GH.test(words.slice(i + 1, i + 3).join(" "));
-    });
+/** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても、sh -c "…" の中でも見つける */
+const changesState = (command, tool) =>
+  readCommands(command, tool).some((found) => {
+    const git = gitCall(found);
+    if (git !== null && git.sub !== undefined && !READ_GIT.has(git.sub)) return true;
+    const gh = commandAt(found.words, "gh");
+    return gh >= 0 && found.words[gh + 1] !== undefined && !READ_GH.test(found.words.slice(gh + 1, gh + 3).join(" "));
   });
-};
 
 /** 語の並びの中に、上限のある timeout があるか（0 は上限なしの意味） */
 const hasTimeout = (words) => {
@@ -234,14 +228,19 @@ const unlimitedShellAt = (words) => {
 };
 const languageOf = (shell) => (/^(?:pwsh|powershell)$/.test(nameOf(shell)) ? "PowerShell" : "Bash");
 
+/** ほかのシェルに渡す文の中を除いた命令。中は、上限（timeout）があるかを見てから、別に読む */
+const outerCommands = (command, tool) => readCommands(command, tool).filter((c) => c.kind !== INNER);
+
 /** Bash の heredoc を取り除いた文と、上限のないシェルに渡している中身。cat <<EOF | bash の形も見る */
 const takeHeredocs = (command) => {
   const scripts = [];
   const code = command.replace(
     /(?<!<)<<(?!<)-?[ \t]*(['"]?)\\?([\w.-]+)\1([^\n]*)\n((?:[^\n]*\n)*?)[ \t]*\2[ \t]*(?=\n|$)/g,
     (_match, _quote, _tag, rest, body, offset) => {
-      const receiver = splitCommands(command.slice(0, offset), "Bash").list.slice(-1);
-      const after = splitCommands(`x ${rest}`, "Bash").list.slice(1);
+      const before = outerCommands(command.slice(0, offset), "Bash");
+      // $( ) の途中なら、いちばん内側の命令が受け取る（内側から順に読み終わる）
+      const receiver = [before.find((c) => c.open) ?? before.at(-1)].filter((c) => c !== undefined);
+      const after = outerCommands(`x ${rest}`, "Bash").slice(1);
       const end = after.findIndex(({ ops }) => ops.join() !== "|");
       const piped = end < 0 ? after : after.slice(0, end);
       for (const { words } of [...receiver, ...piped]) {
@@ -260,10 +259,10 @@ const findEndlessWait = (command, tool) => {
   const { code, scripts } = tool === "PowerShell" ? { code: command, scripts: [] } : takeHeredocs(command);
   if (sleepLoops(code, tool).includes(ENDLESS)) return true;
   if (scripts.some(([body, language]) => findEndlessWait(body, language))) return true;
-  const { list, nested } = splitCommands(code, tool);
-  return [...list, ...nested].some(({ words }) => {
+  return outerCommands(code, tool).some(({ words, given }) => {
     const at = unlimitedShellAt(words);
-    return at >= 0 && words.slice(at + 1).some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
+    // given は、<<< で渡す文
+    return at >= 0 && [...words.slice(at + 1), ...given].some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
   });
 };
 

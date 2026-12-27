@@ -5,7 +5,7 @@
 
 typedef struct
 {
-    uint8_t id;
+    uint32_t id; /* 鍵の番号。構造体を4の倍数バイトにするため、4バイトで持つ */
     uint8_t value[CSM_KEY_LENGTH];
 } KeySlot;
 
@@ -38,10 +38,12 @@ static const uint8_t *FindKey(uint8_t keyId)
 /* 鍵を1つ読み、置き場に入れる。もう読んであれば、何もしない */
 static Std_ReturnType LoadKey(uint8_t keyId)
 {
+    const uint8_t *known;
     Std_ReturnType result;
 
+    known = FindKey(keyId);
     result = E_OK;
-    if (FindKey(keyId) != NULL)
+    if (known != NULL)
     {
         /* 読みずみ。いくつかのメッセージが、同じ鍵を使う */
     }
@@ -55,7 +57,7 @@ static Std_ReturnType LoadKey(uint8_t keyId)
         }
         else
         {
-            /* 鍵を読めない。Csm_Init が、くり返しを抜けて失敗を返す */
+            /* 鍵を読めない。Csm_Init が、残りを読まずに失敗を返す */
         }
     }
     else
@@ -80,9 +82,16 @@ Std_ReturnType Csm_Init(void)
     {
         /* 置き場に入る */
     }
-    for (i = 0U; (i < Bsw_Ecu.messageCount) && (result == E_OK); i++)
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        result = LoadKey(Bsw_Messages[i].keyId);
+        if (result == E_OK)
+        {
+            result = LoadKey(Bsw_Messages[i].keyId);
+        }
+        else
+        {
+            /* 置き場に入らないか、前の鍵を読めなかった。残りは読まない */
+        }
     }
     return result;
 }
@@ -90,22 +99,55 @@ Std_ReturnType Csm_Init(void)
 Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, Csm_AeadInput in, Csm_AeadOutput out)
 {
     const uint8_t *key;
+    Std_ReturnType result;
 
     key = FindKey(keyId);
-    return (key == NULL) ? E_NOT_OK : Crypto_Encrypt(key, in, out);
+    result = E_NOT_OK;
+    if (key != NULL)
+    {
+        result = Crypto_Encrypt(key, in, out);
+    }
+    else
+    {
+        /* 鍵がない。平文のまま送らせない */
+    }
+    return result;
 }
 
 Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, Csm_AeadInput in, uint8_t *output)
 {
     const uint8_t *key;
+    Std_ReturnType result;
+    bool usable;
 
     key = FindKey(keyId);
-    return ((key == NULL) || (output == NULL)) ? E_NOT_OK : Crypto_Decrypt(key, in, output);
+    result = E_NOT_OK;
+    usable = (key != NULL) && (output != NULL);
+    if (usable == true)
+    {
+        result = Crypto_Decrypt(key, in, output);
+    }
+    else
+    {
+        /* 鍵か、書く所がない。認証に失敗したのと同じ扱いにする */
+    }
+    return result;
 }
 
 Std_ReturnType Csm_RandomGenerate(uint8_t *output, uint32_t length)
 {
-    return (output == NULL) ? E_NOT_OK : Crypto_Random(output, length);
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    if (output != NULL)
+    {
+        result = Crypto_Random(output, length);
+    }
+    else
+    {
+        /* 書く所がない */
+    }
+    return result;
 }
 
 Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
@@ -114,9 +156,12 @@ Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
     Std_ReturnType result;
 
     result = E_NOT_OK;
-    for (i = 0U; (i < SlotCount) && (value != NULL); i++)
+    for (i = 0U; i < SlotCount; i++)
     {
-        if (Slots[i].id == keyId)
+        bool isTarget;
+
+        isTarget = (value != NULL) && (Slots[i].id == keyId);
+        if (isTarget == true)
         {
             /* 保存が先、使い始めるのがあと。逆だと、電源を入れ直したときに前の鍵へ戻る */
             result = NvM_WriteKey(keyId, value);
@@ -131,7 +176,7 @@ Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
         }
         else
         {
-            /* 別の鍵。変えない */
+            /* 別の鍵か、値がない。変えない */
         }
     }
     return result;
@@ -139,24 +184,46 @@ Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
 
 bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value)
 {
-    uint32_t i;
     const uint8_t *key;
     uint8_t difference;
+    bool usable;
+    bool equal;
 
     key = FindKey(keyId);
     difference = 0U;
-    /* 違いを見つけても途中でやめない。やめると、かかる時間から何バイト目まで合ったかが分かる */
-    for (i = 0U; (i < CSM_KEY_LENGTH) && (key != NULL) && (value != NULL); i++)
+    usable = (key != NULL) && (value != NULL);
+    if (usable == true)
     {
-        difference |= (uint8_t)(key[i] ^ value[i]);
+        uint32_t i;
+
+        /* 違いを見つけても途中でやめない。やめると、かかる時間から何バイト目まで合ったかが分かる */
+        for (i = 0U; i < CSM_KEY_LENGTH; i++)
+        {
+            difference |= (uint8_t)(key[i] ^ value[i]);
+        }
     }
-    return (key != NULL) && (value != NULL) && (difference == 0U);
+    else
+    {
+        /* 比べるものがない */
+    }
+    equal = usable && (difference == 0U);
+    return equal;
 }
 
 bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId)
 {
     const uint8_t *second;
+    bool equal;
 
     second = FindKey(secondKeyId);
-    return (second != NULL) && Csm_IsKeyEqual(firstKeyId, second);
+    equal = false;
+    if (second != NULL)
+    {
+        equal = Csm_IsKeyEqual(firstKeyId, second);
+    }
+    else
+    {
+        /* 比べる鍵がない */
+    }
+    return equal;
 }

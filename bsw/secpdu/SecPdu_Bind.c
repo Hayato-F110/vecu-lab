@@ -8,14 +8,21 @@
 
 void SecPdu_PutBigEndian(uint8_t *out, uint64_t value, uint8_t length)
 {
-    uint8_t i;
-    uint64_t rest;
-
-    rest = value;
-    for (i = 0U; (i < length) && (out != NULL); i++)
+    if (out != NULL)
     {
-        out[length - 1U - i] = (uint8_t)(rest & BYTE_MASK);
-        rest >>= BITS_PER_BYTE;
+        uint8_t i;
+        uint64_t rest;
+
+        rest = value;
+        for (i = 0U; i < length; i++)
+        {
+            out[length - 1U - i] = (uint8_t)(rest & BYTE_MASK);
+            rest >>= BITS_PER_BYTE;
+        }
+    }
+    else
+    {
+        /* 書く所がない */
     }
 }
 
@@ -26,7 +33,7 @@ void SecPdu_Bind(uint8_t messageIndex, SecPdu_Freshness fresh, SecPdu_Binding *o
     message = &Bsw_Messages[messageIndex];
     if (out != NULL)
     {
-        (void)memset(out->nonce, 0, sizeof(out->nonce)); /* data_id とカウンターの間は 0 */
+        (void)memset(out->nonce, 0, CSM_NONCE_LENGTH); /* data_id とカウンターの間は 0 */
         SecPdu_PutBigEndian(&out->nonce[0], message->dataId, SECPDU_DATA_ID_LENGTH);
         SecPdu_PutBigEndian(&out->nonce[NONCE_COUNTER_AT], fresh.counter, SECPDU_COUNTER_LENGTH);
         SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);

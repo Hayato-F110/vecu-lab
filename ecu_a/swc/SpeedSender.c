@@ -5,9 +5,11 @@
 void SpeedSender_Step(void)
 {
     static VehicleSpeed_t speed;
+    Std_ReturnType result;
 
     speed = VEHICLESPEED_UNKNOWN;
-    if (Rte_Read_SpeedSender_SpeedInput(&speed) != E_OK)
+    result = Rte_Read_SpeedSender_SpeedInput(&speed);
+    if (result != E_OK)
     {
         speed = VEHICLESPEED_UNKNOWN;
     }
@@ -25,10 +27,14 @@ void SpeedSender_ReportMotion(void)
 {
     static VehicleSpeed_t speed;
     VehicleMotion_t motion;
+    Std_ReturnType result;
+    bool unknown;
 
     speed = VEHICLESPEED_UNKNOWN;
     motion = VEHICLEMOTION_STOPPED;
-    if ((Rte_Read_SpeedSender_SpeedInput(&speed) != E_OK) || (speed == VEHICLESPEED_UNKNOWN))
+    result = Rte_Read_SpeedSender_SpeedInput(&speed);
+    unknown = (result != E_OK) || (speed == VEHICLESPEED_UNKNOWN);
+    if (unknown == true)
     {
         motion = VEHICLEMOTION_UNKNOWN;
     }

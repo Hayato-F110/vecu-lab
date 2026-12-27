@@ -56,7 +56,7 @@ import {
   norm,
   prPlace,
   resolveIn,
-  stripQuoted,
+  stripHeredocs,
   switchPlaces,
   within,
 } from "./pr-command.mjs";
@@ -124,7 +124,7 @@ const switchesAt = (entries, place, startCwd) => {
     if (typeof entry?.cwd === "string") here = entry.cwd;
     contentOf(entry).forEach((c, j) => {
       if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (switchPlaces(c.input?.command, here).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
+      if (switchPlaces(c.input?.command, here, c.name).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
     });
   });
   return found;
@@ -146,7 +146,7 @@ const commitsAt = (entries, place, startCwd, skipFailed = false) => {
     contentOf(entry).forEach((c, j) => {
       if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
       if (skipFailed && failed.has(c.id)) return;
-      if (within(commitPlace(c.input?.command, here), place)) found.push(pos(i, j));
+      if (within(commitPlace(c.input?.command, here, c.name), place)) found.push(pos(i, j));
     });
   });
   return found;
@@ -211,54 +211,20 @@ export const pastTranscripts = (current, branchStart) => {
   }
 };
 
-/** 止めるか通すか。diffFiles が null なら差分が取れなかった（通して知らせる） */
-export const reviewDecision = ({
-  command,
-  cwd,
-  entries,
-  diffFiles,
-  prBody = "",
-  branchStart = null,
-  pastEntries = [], // 前の会話の記録（ファイルごとの行の一覧）
-  branch = null, // PR のブランチ
-  lastCommit: lastCommitAt = null, // そのブランチの最後のコミットの時刻（git から）
-  placeDir = null, // PR のリポジトリ（作業場所）のいちばん上（git から）。分からなければシェルのフォルダ
-  repoRoot = null, // 元のリポジトリのいちばん上（git の共通の場所から。作業場所でも元の場所を指す）
-}) => {
-  branch = branchName(branch);
-  const root = repoRoot === null ? null : norm(repoRoot);
-  if (!isPrCreate(command)) return { block: false, reason: "" };
-  entries = talkOnly(entries);
-  // 下のフォルダ（backend/ など）から PR を出しても、作業場所のいちばん上で比べる
-  const place = placeDir === null ? prPlace(command, cwd).dir : norm(placeDir);
-  if (diffFiles === null) {
-    return {
-      block: false,
-      reason:
-        "review-before-pr：PR の差分が取れなかったので、/code-review を呼んだかを確かめずに通しました。" +
-        "コードを変える PR なら、出す前に /code-review を呼んだか確かめてください（CLAUDE.md「進め方」）。",
-    };
-  }
-  const code = diffFiles.filter(isCodeFile);
-  if (code.length === 0) return { block: false, reason: "" };
+// 時刻の使い分け：git の時刻とは結果の時刻、記録の中の切り替えとは呼び出しの時刻で比べる
+// git の時刻は秒で切り捨てるので、結果が git の時刻の次の秒より前なら「あと」と数えない（
+// 09:00:00.800 のコミットは git では 09:00:00 になり、09:00:00.300 の結果のほうがあとに見えるため）
+const afterGit = (r, gitTime) => r.doneAt >= gitTime + 1000;
+const callTime = (r) => Date.parse(r.entry?.timestamp ?? "");
 
-  const lastCommit = Math.max(-1, ...commitsAt(entries, place, cwd));
-  const reviews = reviewsAt(entries, place, cwd, branch, root);
-  const ok = lastCommit >= 0 ? reviews.some((r) => r.i > lastCommit) : reviews.length > 0;
-  if (ok) return { block: false, reason: "" };
-  // 前の会話のレビュー。ブランチが分からなければ数えない（安全な側）
+/** 前の会話のレビュー（start よりあとのもの）。ブランチが分からなければ数えない（安全な側） */
+const pastReviewsAt = ({ entries, pastEntries, cwd, place, branch, root, start }) => {
   const inWorktree = place.includes("/.claude/worktrees/");
-  const start = Date.parse(branchStart ?? "");
-  // 時刻の使い分け：git の時刻とは結果の時刻、記録の中の切り替えとは呼び出しの時刻で比べる
-  // git の時刻は秒で切り捨てるので、結果が git の時刻の次の秒より前なら「あと」と数えない（
-  // 09:00:00.800 のコミットは git では 09:00:00 になり、09:00:00.300 の結果のほうがあとに見えるため）
-  const afterGit = (r, gitTime) => r.doneAt >= gitTime + 1000;
-  const callTime = (r) => Date.parse(r.entry?.timestamp ?? "");
   // 記録ごとの、PR の場所での切り替えの時刻（時刻のない行は比べられないので除く。除かないと NaN になり、絞り込みが効かない）
   const switchTimes = (list, startCwd) => switchesAt(list, place, startCwd).map((s) => s.t).filter(Number.isFinite);
   const pastLists = pastEntries.map(talkOnly);
   const switchTimesOf = [switchTimes(entries, cwd), ...pastLists.map((list) => switchTimes(list, null))];
-  const pastReviews = pastLists
+  return pastLists
     .flatMap((list, k) => {
       // 同じ記録の中は、記録の順で比べる。レビューの呼び出しより後に、PR の場所での
       // コミットの呼び出しがあれば、そのレビューは最後のコミットを見ていない（呼び出し < コミット < 結果 の順も含む）。
@@ -277,8 +243,60 @@ export const reviewDecision = ({
     })
     // 対象のブランチを指したレビューは、記録のブランチ名より引数を使う
     .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
+};
+
+const blockReason = (code) =>
+  "止めました：コードを変える PR です（例：" +
+  code.slice(0, 3).join("、") +
+  "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
+  "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
+  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
+  "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
+  "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
+  "もう一度 gh pr create を流してください。\n" +
+  "最後のレビューのあと（回数の上限に達したあと）の直しなら、回し直さずに、PR の説明（--body-file）に「## 直しの証拠の表」" +
+  "（列：コミット・どの指摘の直しか・一般的な言葉で何が変わるか・直しを戻すと落ちるテスト）を書けば通します。\n";
+
+/** 止めるか通すか。diffFiles が null なら差分が取れなかった（通して知らせる） */
+export const reviewDecision = ({
+  command,
+  cwd,
+  entries,
+  diffFiles,
+  prBody = "",
+  branchStart = null,
+  pastEntries = [], // 前の会話の記録（ファイルごとの行の一覧）
+  branch = null, // PR のブランチ
+  lastCommit: lastCommitAt = null, // そのブランチの最後のコミットの時刻（git から）
+  tool = "Bash", // コマンドを流す道具（Bash か PowerShell）
+  placeDir = null, // PR のリポジトリ（作業場所）のいちばん上（git から）。分からなければシェルのフォルダ
+  repoRoot = null, // 元のリポジトリのいちばん上（git の共通の場所から。作業場所でも元の場所を指す）
+}) => {
+  branch = branchName(branch);
+  const root = repoRoot === null ? null : norm(repoRoot);
+  if (!isPrCreate(command)) return { block: false, reason: "" };
+  entries = talkOnly(entries);
+  // 下のフォルダ（backend/ など）から PR を出しても、作業場所のいちばん上で比べる
+  const place = placeDir === null ? prPlace(command, cwd, tool).dir : norm(placeDir);
+  if (diffFiles === null) {
+    return {
+      block: false,
+      reason:
+        "review-before-pr：PR の差分が取れなかったので、/code-review を呼んだかを確かめずに通しました。" +
+        "コードを変える PR なら、出す前に /code-review を呼んだか確かめてください（CLAUDE.md「進め方」）。",
+    };
+  }
+  const code = diffFiles.filter(isCodeFile);
+  if (code.length === 0) return { block: false, reason: "" };
+
+  const lastCommit = Math.max(-1, ...commitsAt(entries, place, cwd));
+  const reviews = reviewsAt(entries, place, cwd, branch, root);
+  const ok = lastCommit >= 0 ? reviews.some((r) => r.i > lastCommit) : reviews.length > 0;
+  if (ok) return { block: false, reason: "" };
+  const start = Date.parse(branchStart ?? "");
+  const pastReviews = pastReviewsAt({ entries, pastEntries, cwd, place, branch, root, start });
   // このコマンドの中でコミットするなら、git から読んだ時刻はまだ古い
-  const commitsNow = within(commitPlace(command, cwd), place);
+  const commitsNow = within(commitPlace(command, cwd, tool), place);
   if (!commitsNow && pastReviews.some((r) => !r.commitAfter && afterGit(r, Date.parse(lastCommitAt ?? "")))) return { block: false, reason: "" };
   // 最後のレビューのあとに直した PR：
   // このブランチの最初のコミット（branchStart）よりあとに、その場所でレビューを1回以上していて、PR の説明に
@@ -288,17 +306,7 @@ export const reviewDecision = ({
   if (reviewedOnBranch && hasFixEvidenceTable(prBody)) return { block: false, reason: "" };
   return {
     block: true,
-    reason:
-      "止めました：コードを変える PR です（例：" +
-      code.slice(0, 3).join("、") +
-      "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
-      "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
-      "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
-      "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
-      "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
-      "もう一度 gh pr create を流してください。\n" +
-      "最後のレビューのあと（回数の上限に達したあと）の直しなら、回し直さずに、PR の説明（--body-file）に「## 直しの証拠の表」" +
-      "（列：コミット・どの指摘の直しか・一般的な言葉で何が変わるか・直しを戻すと落ちるテスト）を書けば通します。\n",
+    reason: blockReason(code),
   };
 };
 
@@ -312,7 +320,7 @@ export const jiraKeyDecision = ({ command, prBody, jiraKey }) => {
   // 引用（"…"・'…'）の中の gh pr create は見ない（git grep "x|gh pr create" などの読み取りを止めない）。
   // レビューの確かめ（isPrCreate）は変えない（緩めない）。\" を逃がしとみなさない：PowerShell では \ で終わる場所
   // （"C:\repo\"）で引用が閉じるため。bash の "a\"b" は早く閉じたとみなし、止めすぎる側に倒れる
-  const outside = stripQuoted(command).replace(/"[^"]*"|'[^']*'/g, '""');
+  const outside = stripHeredocs(command).replace(/"[^"]*"|'[^']*'/g, '""');
   if (!isPrCreate(outside)) return { block: false, reason: "" };
   const first = String(prBody ?? "").replace(/^\uFEFF/, "").split(/\r?\n/)[0].trimEnd();
   const key = String.raw`\[${String(jiraKey).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-\d+\]`;
@@ -361,7 +369,7 @@ export const hasFixEvidenceTable = (body) => {
  * dir は小文字にしていない場所を渡す（大文字と小文字を区別する OS でも読めるように）
  */
 export const prBodyOf = (command, dir, read = (f) => readFileSync(f, "utf8")) => {
-  const all = stripQuoted(command);
+  const all = stripHeredocs(command);
   const at = all.search(/gh\s+pr\s+create\b/);
   const s = at < 0 ? "" : all.slice(at);
   const file = s.match(/(?:--body-file|\s-F)[=\s]+("([^"]+)"|'([^']+)'|(\S+))/);
@@ -395,7 +403,7 @@ const main = async () => {
   if (!isPrCreate(command)) return;
   const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
   // 説明のファイルは、小文字にしていない場所から読む（prPlace の dir は比べるために小文字にしてある）
-  const bodyDir = resolveIn(cwd, leadingDir(stripQuoted(command)) ?? ".");
+  const bodyDir = resolveIn(cwd, leadingDir(command, input.tool_name) ?? ".");
   const prBody = prBodyOf(command, bodyDir);
   // 先に、説明の1行目の Jira の課題を見る。課題キーの頭は project.json から読む
   const jiraKey = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8")).jiraKey;
@@ -404,7 +412,7 @@ const main = async () => {
     process.stderr.write(keyCheck.reason);
     process.exit(BLOCK);
   }
-  const { dir, head } = prPlace(command, cwd);
+  const { dir, head } = prPlace(command, cwd, input.tool_name);
   let diffFiles = null;
   try {
     diffFiles = execFileSync("git", ["-C", dir, "diff", "--name-only", `origin/main...${head ?? "HEAD"}`], {
@@ -444,6 +452,7 @@ const main = async () => {
   const pastEntries = transcript === null ? [] : pastTranscripts(transcript, branchStart).map(readEntries);
   const d = reviewDecision({
     command,
+    tool: input.tool_name,
     cwd,
     entries,
     diffFiles,

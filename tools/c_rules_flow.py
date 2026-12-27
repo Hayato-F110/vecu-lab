@@ -141,12 +141,24 @@ def same_parameters(tree: Node, names: set[str]) -> set[str]:
     return {name for group in groups.values() if group & names for name in group}
 
 
+def returned_variables(function: Node) -> set[str]:
+    """return に書いた変数。"""
+    return {
+        name["referencedDecl"]["id"]
+        for part in descendants(function)
+        if part["kind"] == "ReturnStmt"
+        for name in descendants(part)
+        if name["kind"] == "DeclRefExpr"
+    }
+
+
 def signed_declarations(declaration: Node, allowed: set[str]) -> Iterator[Node]:
-    # main の戻り値と引数の型は、C の標準が決めている
+    # main の戻り値と引数の型は、C の標準が決めている。戻り値は、いったん変数に入れる（決まり41）
     is_main = declaration["kind"] == "FunctionDecl" and declaration["name"] == "main"
+    returned = returned_variables(declaration) if is_main else set()
     for part in descendants(declaration):
         named = part["kind"] in ("VarDecl", "ParmVarDecl", "FieldDecl", "FunctionDecl")
-        of_main = is_main and part["kind"] in ("ParmVarDecl", "FunctionDecl")
+        of_main = is_main and (part["kind"] in ("ParmVarDecl", "FunctionDecl") or part["id"] in returned)
         if named and not of_main and part["id"] not in allowed and is_signed(part):
             yield part
 

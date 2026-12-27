@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { entriesOf, readStdin } from "./hook-io.mjs";
+import { cellsOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,23 +39,6 @@ const isDoneTransition = (input) =>
   [input?.transitionId, input?.transition?.id, input?.targetStatus?.id].some((id) => DONE_IDS.has(String(id ?? ""))) ||
   [input?.transitionName, input?.transition?.name, input?.targetStatus?.name].some((n) => DONE_NAME.test(String(n ?? "")));
 
-const cellsOf = (line) =>
-  line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "")
-    // セルの中の「\|」（文字としての縦線）では分けない
-    .split(/(?<!\\)\|/)
-    .map((c) => c.trim());
-
-/**
- * コメントの本文から、証拠の表（見出しに「完了条件」と「証拠」の列があり、中身の行が1つ以上ある表）を探す。
- * 「未達」は、見出しが「結果」か「判定」の列があればその列だけ、なければ「未達」だけのセルを数える
- * （条件の文の中の「未達」という語で止めないため）。
- * 証拠の列に「PR #番号」があれば、同じセルにその番号の PR の URL（github.com/…/pull/番号）が要る
- * （Jira から押して開けるように）。
- * 返す値：{ table: 表があるか, unmet: 未達の行の数, unlinked: URL のない「PR #番号」の一覧 }
- */
 // PR の書き方：PR #42・pr #42・PR ＃42（全角）・PR-42・PR42・Pull Request #42。「#42」だけは、課題などほかの
 // 番号と見分けられないので数えない
 // PR と数字の間に空白があるときは「#」「-」を求める（「PR 2 本」を番号とみなさない）
@@ -74,60 +58,65 @@ const unlinkedPrsOf = (raw) => {
   return [...new Set(mentioned)].filter((n) => !linked.has(n)).map((n) => `PR #${n}`);
 };
 
-export const evidenceTableOf = (body) => {
-  const lines = String(body ?? "").split(/\r?\n/);
-  let table = false;
-  let unmet = 0;
-  const unlinked = [];
-  let header = null; // 今読んでいる証拠の表の見出し（表の外では null）
-  let rows = 0;
-  let unmetHere = 0;
-  let unlinkedHere = [];
-  const close = () => {
-    // 見出しだけで中身の行がない表は、表とみなさない
-    if (header !== null && rows > 0) {
-      table = true;
-      unmet += unmetHere;
-      unlinked.push(...unlinkedHere);
+const isEvidenceHeader = (cells) => cells.some((c) => c.includes("完了条件")) && cells.some((c) => c.includes("証拠"));
+const isDivider = (cells) => cells.every((c) => /^:?-+:?$/.test(c));
+
+/**
+ * 「未達」の行か。見出しが「結果」か「判定」ちょうどの列があればその列だけ、
+ * なければ、完了条件の列を除くセルで見る（条件の文の中の「未達」という語で止めないため）
+ */
+const isUnmet = (header, cells) => {
+  const resultCol = header.findIndex((c) => c === "結果" || c === "判定");
+  if (resultCol >= 0) return (cells[resultCol] ?? "").includes("未達");
+  return cells.some((c, i) => !(header[i] ?? "").includes("完了条件") && c.includes("未達"));
+};
+
+/**
+ * 証拠を書く列の番号。見出しに「証拠」を含み、「完了条件」を含まない列だけを見る。完了条件の文の中の「PR #」は見ない
+ * （「完了条件（証拠の種類）」の列を取り違えない）。
+ * 証拠だけの列がないとき（1つのセルに「完了条件」と「証拠」が両方ある見出し）は、完了条件の列のほかを全部見る
+ * （どの列も見ずに通さない）。限界：証拠の列があるときは、ほかの列（備考など）は見ない
+ */
+const evidenceColsOf = (header) => {
+  const cols = header.flatMap((h, i) => (h.includes("証拠") && !h.includes("完了条件") ? [i] : []));
+  return cols.length > 0 ? cols : header.flatMap((h, i) => (h.includes("完了条件") ? [] : [i]));
+};
+
+/** 続いた | の行を1つの表にする（表ごとに、行のセルの並び） */
+const tablesOf = (body) => {
+  const tables = [];
+  let current = null;
+  for (const line of String(body ?? "").split(/\r?\n/)) {
+    if (!line.trim().startsWith("|")) current = null;
+    else {
+      if (current === null) tables.push((current = []));
+      current.push(cellsOf(line));
     }
-    header = null;
-  };
-  for (const line of lines) {
-    if (!line.trim().startsWith("|")) {
-      close();
-      continue;
-    }
-    const cells = cellsOf(line);
-    if (header === null) {
-      if (cells.some((c) => c.includes("完了条件")) && cells.some((c) => c.includes("証拠"))) {
-        header = cells;
-        rows = 0;
-        unmetHere = 0;
-        unlinkedHere = [];
-      }
-      continue;
-    }
-    if (cells.every((c) => /^:?-+:?$/.test(c))) continue; // 表の区切りの行
-    rows += 1;
-    // 結果の列は見出しが「結果」か「判定」ちょうどのものだけ。
-    // ないときは、完了条件の列を除くセルで「未達」を含むものを数える
-    const resultCol = header.findIndex((c) => c === "結果" || c === "判定");
-    const isUnmet =
-      resultCol >= 0
-        ? (cells[resultCol] ?? "").includes("未達")
-        : cells.some((c, i) => !(header[i] ?? "").includes("完了条件") && c.includes("未達"));
-    if (isUnmet) unmetHere += 1;
-    // 証拠の列（見出しに「証拠」を含み、「完了条件」を含まない列）だけを見る。完了条件の文の中の「PR #」は見ない
-    // （「完了条件（証拠の種類）」の列を取り違えない）
-    // 証拠だけの列がないとき（1つのセルに「完了条件」と「証拠」が両方ある見出し）は、完了条件の列のほかを全部見る
-    // （どの列も見ずに通さない）。限界：証拠の列があるときは、ほかの列（備考など）は見ない
-    const evidenceCols = header.flatMap((h, i) => (h.includes("証拠") && !h.includes("完了条件") ? [i] : []));
-    const cols =
-      evidenceCols.length > 0 ? evidenceCols : header.flatMap((h, i) => (h.includes("完了条件") ? [] : [i]));
-    for (const i of cols) unlinkedHere.push(...unlinkedPrsOf(cells[i] ?? ""));
   }
-  close();
-  return { table, unmet, unlinked };
+  return tables;
+};
+
+/**
+ * コメントの本文から、証拠の表（見出しに「完了条件」と「証拠」の列があり、中身の行が1つ以上ある表）を探す。
+ * 証拠の列に「PR #番号」があれば、同じセルにその番号の PR の URL（github.com/…/pull/番号）が要る
+ * （Jira から押して開けるように）。
+ * 返す値：{ table: 表があるか, unmet: 未達の行の数, unlinked: URL のない「PR #番号」の一覧 }
+ */
+export const evidenceTableOf = (body) => {
+  const found = { table: false, unmet: 0, unlinked: [] };
+  for (const table of tablesOf(body)) {
+    const at = table.findIndex(isEvidenceHeader);
+    if (at < 0) continue;
+    const header = table[at];
+    const cols = evidenceColsOf(header);
+    // 見出しだけで中身の行がない表は、表とみなさない
+    for (const cells of table.slice(at + 1).filter((c) => !isDivider(c))) {
+      found.table = true;
+      if (isUnmet(header, cells)) found.unmet += 1;
+      for (const i of cols) found.unlinked.push(...unlinkedPrsOf(cells[i] ?? ""));
+    }
+  }
+  return found;
 };
 
 /** 会話の記録（JSONL を読んだもの）から、その課題に書いた、成功したコメントの本文を集める */

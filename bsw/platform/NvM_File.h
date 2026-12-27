@@ -1,4 +1,4 @@
-/* 不揮発メモリーの真似が使う、ファイルの読み書き。NvM.c だけが使う */
+/* 不揮発メモリーの真似が使う、ファイルの読み書き。NvM_Slot.c と NvM_Key.c が使う */
 #ifndef NVM_FILE_H
 #define NVM_FILE_H
 
@@ -7,7 +7,7 @@
 #include "Bsw.h"
 
 #define NVM_PATH_LENGTH (512U)
-#define NVM_STORED ".bin" /* 保存した値のファイルの、名前の終わり */
+#define NVM_STORED (".bin") /* 保存した値のファイルの、名前の終わり */
 
 /* ファイルの名前の部品 */
 typedef struct

@@ -3,14 +3,14 @@
 
 import path from "node:path";
 
+import { gitCall } from "./git-call.mjs";
+import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { isMove, nameOf } from "./work-place.mjs";
+
 // コマンドの位置（行の頭か ; & | ( のあと）。前に付けた環境の指定（GH_PROMPT_DISABLED=1 など）も許す
 const AT_COMMAND = String.raw`(?:^|[;&|\n(]\s*)(?:[A-Za-z_]\w*=\S*\s+)*`;
-const PATH_ARG = String.raw`("([^"]+)"|'([^']+)'|(\S+?))`;
-// git と commit の間の指定（-C 場所、-c 設定、--no-pager など）
-const GIT_OPTS = String.raw`((?:\s+(?:-C\s+(?:"[^"]+"|'[^']+'|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?))*)`;
-
 /** heredoc（<<'EOF' … EOF）と PowerShell のヒアストリング（@' … '@）の中身を取り除く（中の語をコマンドとみなさない） */
-export const stripQuoted = (command) =>
+export const stripHeredocs = (command) =>
   String(command ?? "")
     .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g, "")
     .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "");
@@ -46,51 +46,65 @@ export const within = (here, place) => {
 };
 const unquote = (m) => m?.[2] ?? m?.[3] ?? m?.[4] ?? m?.[1] ?? null;
 
-/** コマンドの先頭の cd X && ／ cd X; ／ Set-Location X; ／ Push-Location X; の場所（なければ null） */
-export const leadingDir = (command) => {
-  const m = String(command ?? "").match(
-    new RegExp(String.raw`^\s*(?:cd|Set-Location|Push-Location|sl|pushd)\s+${PATH_ARG}\s*(?:&&|;)`, "i"),
-  );
-  return m ? unquote(m) : null;
+/** コマンドの先頭の移動（cd X && など）の先（なければ null） */
+export const leadingDir = (command, tool) => {
+  const [first, second] = readCommands(command, tool);
+  return first !== undefined && isMove(first.words[0]) ? (second?.dir ?? null) : null;
 };
 
 export const isPrCreate = (command) =>
-  new RegExp(`${AT_COMMAND}gh\\s+pr\\s+create\\b`, "m").test(stripQuoted(command));
+  new RegExp(`${AT_COMMAND}gh\\s+pr\\s+create\\b`, "m").test(stripHeredocs(command));
 
 /** PR のブランチの場所（先頭の cd などか、入力の cwd）と、--head で指したブランチ */
-export const prPlace = (command, cwd) => {
-  const s = stripQuoted(command);
-  const dir = leadingDir(s);
+export const prPlace = (command, cwd, tool) => {
+  const s = stripHeredocs(command);
+  const dir = leadingDir(command, tool);
   const m = s.match(/(?:--head[=\s]+|\s-H\s+)("([^"]+)"|'([^']+)'|(\S+))/);
   // owner:branch の形は、: のあとをブランチとする
   const head = m ? unquote(m).replace(/^[^:]*:/, "") : null;
   return { dir: norm(resolveIn(cwd ?? ".", dir ?? ".")), head };
 };
 
-/** コマンドがコミットなら、その場所（git -C、先頭の cd など、入力の cwd の順）。コミットでなければ null */
-export const commitPlace = (command, cwd) => {
-  const s = stripQuoted(command);
-  const m = s.match(new RegExp(String.raw`${AT_COMMAND}git${GIT_OPTS}\s+commit\b`, "m"));
-  if (m === null) return null;
-  const base = resolveIn(cwd ?? ".", leadingDir(s) ?? ".");
-  const c = unquote(String(m[1] ?? "").match(new RegExp(String.raw`-C\s+${PATH_ARG}(?=\s|$)`)));
-  return norm(c === null ? base : resolveIn(base, c));
+/** 命令の中の git が働く場所。移動・-C を読む。--git-dir があっても、作業の場所は今いる所とみなす */
+const gitPlace = (git, cwd) => norm(resolveIn(cwd ?? ".", git.dir ?? "."));
+
+// 同じコマンドを何度も読むので、覚えておく（長い会話の記録を読むと、Hook の時間の上限に近づくため）
+const READ = new Map();
+/** 命令の並び。前置き（X=1・timeout 60・then など）は外す。git も gh もない文は読まない */
+const headsOf = (command, tool) => {
+  if (typeof command !== "string" || !/git|gh/i.test(command)) return [];
+  const key = `${tool} ${command}`;
+  if (!READ.has(key)) READ.set(key, readCommands(command, tool).map((c) => ({ ...c, words: withoutPrefix(c.words) })));
+  return READ.get(key);
+};
+/** 先頭が git の命令だけを読む（grep -rn git commit は、git を動かしていない） */
+const gitHead = (found) => (nameOf(found.words[0]) === "git" ? gitCall(found) : null);
+
+/** コマンドがコミットなら、その場所（移動・git -C・入力の cwd から）。コミットでなければ null */
+export const commitPlace = (command, cwd, tool) => {
+  const commit = headsOf(command, tool)
+    .map((c) => gitHead(c))
+    .find((git) => git?.sub === "commit");
+  return commit === undefined ? null : gitPlace(commit, cwd);
+};
+
+/** gh pr checkout か。文の中の言葉（git commit -m "gh pr checkout …"）は数えない */
+const isPrCheckout = (words) => {
+  const rest = nameOf(words[0]) === "gh" ? skipOptions(words.slice(1), ["-R", "--repo"]) : [];
+  return rest[0] === "pr" && rest[1] === "checkout";
 };
 
 /**
  * コマンドの中のブランチの切り替え（git switch・git checkout <ブランチ>・gh pr checkout）の場所の一覧。
  * ファイルを戻す checkout（-- のあるもの）は数えない。1つのコマンドの中を全部見る
  */
-export const switchPlaces = (command, cwd) => {
-  const s = stripQuoted(command);
-  const base = resolveIn(cwd ?? ".", leadingDir(s) ?? ".");
+export const switchPlaces = (command, cwd, tool) => {
   const places = [];
-  const git = new RegExp(String.raw`${AT_COMMAND}git${GIT_OPTS}\s+(switch|checkout)\b([^\n;&|]*)`, "gm");
-  for (const m of s.matchAll(git)) {
-    if (m[2] === "checkout" && /(^|\s)--(\s|$)/.test(m[3])) continue;
-    const c = unquote(String(m[1] ?? "").match(new RegExp(String.raw`-C\s+${PATH_ARG}(?=\s|$)`)));
-    places.push(norm(c === null ? base : resolveIn(base, c)));
+  for (const found of headsOf(command, tool)) {
+    const git = gitHead(found);
+    const switches = git?.sub === "switch" || (git?.sub === "checkout" && !git.args.includes("--"));
+    if (switches) places.push(gitPlace(git, cwd));
+    else if (isPrCheckout(found.words)) places.push(gitPlace(found, cwd));
   }
-  if (new RegExp(`${AT_COMMAND}gh\\s+pr\\s+checkout\\b`, "m").test(s)) places.push(norm(base));
   return places;
 };

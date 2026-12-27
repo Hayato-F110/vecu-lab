@@ -9,32 +9,23 @@ static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、�
 static uint8_t Payload[BSW_MAX_PAYLOAD];               /* 復号した中身。使い終わったら、すぐ消す */
 static bool Initialized;
 
+static Std_ReturnType SaveFirst(uint8_t messageIndex, Std_ReturnType read, uint64_t stored);
 static Std_ReturnType LoadCounter(uint8_t messageIndex);
 static bool ReadChallenge(uint8_t messageIndex, uint8_t *challenge);
 static Std_ReturnType Authenticate(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *data);
+static void Accept(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *data);
 static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8_t *data);
 
-/* 起動のとき、保存した値を読む。送り手の予約と、ない時のファイルは、ここで保存しておく。
+/* 送り手の予約と、ない時のファイルは、起動のときに保存しておく。
  * 動き始めてからだと、最初の解錠で、問いの期限の中の保存が増える */
-static Std_ReturnType LoadCounter(uint8_t messageIndex)
+static Std_ReturnType SaveFirst(uint8_t messageIndex, Std_ReturnType read, uint64_t stored)
 {
     const Bsw_MessageConfig *message;
-    static uint64_t stored;
-    Std_ReturnType read;
     Std_ReturnType result;
 
     message = &Bsw_Messages[messageIndex];
-    stored = 0U;
-    read = NvM_ReadCounter(message->dataId, &stored);
     result = E_OK;
-    SecPduHeld_SetCounter(messageIndex, stored);
-    if (read == E_NOT_OK)
-    {
-        /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
-        Dem_Report("NVM_COUNTER_INVALID", message->name);
-        result = E_NOT_OK;
-    }
-    else if (message->isTx)
+    if (message->isTx == true)
     {
         result = SecPduTx_Init(messageIndex, stored);
     }
@@ -46,13 +37,38 @@ static Std_ReturnType LoadCounter(uint8_t messageIndex)
     {
         /* 受け手の値を読めた */
     }
-    if ((result != E_OK) && (read != E_NOT_OK))
+    if (result != E_OK)
     {
         Dem_Report("NVM_WRITE_FAILED", message->name);
     }
     else
     {
-        /* できた。または、読めないことを、上で記録した */
+        /* できた */
+    }
+    return result;
+}
+
+/* 起動のとき、保存した値を読む */
+static Std_ReturnType LoadCounter(uint8_t messageIndex)
+{
+    const Bsw_MessageConfig *message;
+    static uint64_t stored;
+    Std_ReturnType read;
+    Std_ReturnType result;
+
+    message = &Bsw_Messages[messageIndex];
+    stored = 0U;
+    result = E_NOT_OK;
+    read = NvM_ReadCounter(message->dataId, &stored);
+    SecPduHeld_SetCounter(messageIndex, stored);
+    if (read == E_NOT_OK)
+    {
+        /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
+        Dem_Report("NVM_COUNTER_INVALID", message->name);
+    }
+    else
+    {
+        result = SaveFirst(messageIndex, read, stored);
     }
     return result;
 }
@@ -74,12 +90,19 @@ Std_ReturnType SecPdu_Init(void)
     {
         /* 表に入る */
     }
-    for (i = 0U; (i < Bsw_Ecu.messageCount) && (result == E_OK); i++)
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        result = LoadCounter(i);
-        ParseTable[i].canId = Bsw_Messages[i].canId;
-        ParseTable[i].payloadLength = Bsw_Messages[i].payloadLength;
-        ParseTable[i].isTx = Bsw_Messages[i].isTx;
+        if (result == E_OK)
+        {
+            result = LoadCounter(i);
+            ParseTable[i].canId = Bsw_Messages[i].canId;
+            ParseTable[i].payloadLength = Bsw_Messages[i].payloadLength;
+            ParseTable[i].isTx = Bsw_Messages[i].isTx;
+        }
+        else
+        {
+            /* 表に入らないか、前のメッセージで失敗した。残りは読まない */
+        }
     }
     Initialized = (result == E_OK);
     return result;
@@ -88,18 +111,19 @@ Std_ReturnType SecPdu_Init(void)
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result;
+    bool usable;
+    bool isCommand;
 
     result = E_NOT_OK;
-    if ((payload != NULL) && (messageIndex < Bsw_Ecu.messageCount))
+    usable = (payload != NULL) && (messageIndex < Bsw_Ecu.messageCount);
+    isCommand = usable && (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND);
+    if (isCommand == true)
     {
-        if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
-        {
-            result = Challenge_Request(messageIndex, payload); /* 問いが届いてから送る */
-        }
-        else
-        {
-            result = SecPdu_Send(messageIndex, payload, NULL);
-        }
+        result = Challenge_Request(messageIndex, payload); /* 問いが届いてから送る */
+    }
+    else if (usable == true)
+    {
+        result = SecPdu_Send(messageIndex, payload, NULL);
     }
     else
     {
@@ -112,25 +136,24 @@ Std_ReturnType SecPdu_Send(uint8_t messageIndex, const uint8_t *payload, const u
 {
     SecPdu_Freshness fresh;
     Std_ReturnType result;
+    bool usable;
+    bool unprotected;
+    bool allowed;
 
     result = E_NOT_OK;
     fresh.counter = 0U; /* 送る側が、次の値を入れる */
     fresh.challenge = challenge;
-    if ((!Initialized) || (payload == NULL) || (messageIndex >= Bsw_Ecu.messageCount))
-    {
-        /* 準備ができていないか、中身がないか、表にない番号。送らない */
-    }
-    else if ((challenge == NULL) && (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND))
-    {
-        /* 要求は、問いなしでは送らない。受け手が必ず断る */
-    }
-    else if (Bsw_Messages[messageIndex].isTx)
+    usable = Initialized && (payload != NULL) && (messageIndex < Bsw_Ecu.messageCount);
+    /* 要求は、問いなしでは送らない。受け手が必ず断る */
+    unprotected = usable && (challenge == NULL) && (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND);
+    allowed = usable && (!unprotected) && Bsw_Messages[messageIndex].isTx;
+    if (allowed == true)
     {
         result = SecPduTx_Send(messageIndex, fresh, payload);
     }
     else
     {
-        /* 自分が送るメッセージではない */
+        /* 準備ができていないか、中身・問いがないか、自分が送るメッセージではない。送らない */
     }
     return result;
 }
@@ -186,39 +209,75 @@ static void VerifyAndDeliver(uint8_t messageIndex, uint64_t counter, const uint8
     static uint8_t challenge[CHALLENGE_LENGTH];
     const Bsw_MessageConfig *message;
     SecPdu_Freshness fresh;
+    uint64_t last;
+    bool ready;
 
     message = &Bsw_Messages[messageIndex];
     fresh.counter = counter;
-    /* 問いを使う要求だけ、問いも認証の計算に入れる */
-    fresh.challenge = (message->role == BSW_ROLE_COMMAND) ? challenge : NULL;
-    if (counter <= SecPduHeld_GetLast(messageIndex))
+    fresh.challenge = NULL;
+    if (message->role == BSW_ROLE_COMMAND)
+    {
+        fresh.challenge = challenge; /* 問いを使う要求だけ、問いも認証の計算に入れる */
+    }
+    else
+    {
+        /* 問いを使わない */
+    }
+    last = SecPduHeld_GetLast(messageIndex);
+    ready = ReadChallenge(messageIndex, challenge);
+    if (counter <= last)
     {
         Dem_Report("FRESHNESS_FAILED", message->name);
     }
-    else if (!ReadChallenge(messageIndex, challenge))
+    else if (ready == false)
     {
         /* 止めておいた要求は、ここか、次の認証（別の問い）で断る。カウンターは変えない */
         Dem_Report("CHALLENGE_MISSING", message->name);
     }
+    else if (data != NULL)
+    {
+        Accept(messageIndex, fresh, data);
+    }
     else
     {
-        if ((data == NULL) || (Authenticate(messageIndex, fresh, data) != E_OK))
-        {
-            Dem_Report("AUTH_FAILED", message->name);
-        }
-        else
-        {
-            SecPduHeld_Add(messageIndex, counter, Payload);
-        }
-        SecPdu_Wipe(Payload, sizeof(Payload));
+        /* 起きない。SecPdu_RxIndication が確かめた */
     }
+}
+
+/* 認証に通ったフレームだけを、カウンターの保存へ進める */
+static void Accept(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *data)
+{
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    if (data != NULL)
+    {
+        result = Authenticate(messageIndex, fresh, data);
+    }
+    else
+    {
+        /* 確かめるものがない。認証に失敗したのと同じ扱いにする */
+    }
+    if (result != E_OK)
+    {
+        Dem_Report("AUTH_FAILED", Bsw_Messages[messageIndex].name);
+    }
+    else
+    {
+        SecPduHeld_Add(messageIndex, fresh.counter, Payload);
+    }
+    SecPdu_Wipe(Payload, BSW_MAX_PAYLOAD);
 }
 
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
 {
-    if (Initialized && (data != NULL))
+    static SecPdu_ParseResult parsed;
+    bool usable;
+
+    parsed.status = SECPDU_PARSE_IGNORED;
+    usable = Initialized && (data != NULL);
+    if (usable == true)
     {
-        static SecPdu_ParseResult parsed;
         SecPdu_ParseTable table;
         SecPdu_Frame frame;
 
@@ -229,21 +288,21 @@ void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
         frame.length = length;
         /* 形を確かめてから、認証に進む。ここで断っても、カウンターは変えない */
         SecPdu_Parse(table, frame, &parsed);
-        if (parsed.status == SECPDU_PARSE_BAD_LENGTH)
-        {
-            Dem_Report("LENGTH_INVALID", Bsw_Messages[parsed.messageIndex].name);
-        }
-        else if (parsed.status == SECPDU_PARSE_OK)
-        {
-            VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);
-        }
-        else
-        {
-            /* 受け取るメッセージではない。ほかの ECU 宛てなので、記録もしない */
-        }
     }
     else
     {
         /* 準備ができていないか、中身がない。何も受け入れない */
+    }
+    if (parsed.status == SECPDU_PARSE_BAD_LENGTH)
+    {
+        Dem_Report("LENGTH_INVALID", Bsw_Messages[parsed.messageIndex].name);
+    }
+    else if (parsed.status == SECPDU_PARSE_OK)
+    {
+        VerifyAndDeliver(parsed.messageIndex, parsed.counter, data);
+    }
+    else
+    {
+        /* 受け取るメッセージではない。ほかの ECU 宛てなので、記録もしない */
     }
 }

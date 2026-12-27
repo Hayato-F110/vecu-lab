@@ -23,19 +23,35 @@ static VehicleMotion_t ToMotion(VehicleSpeed_t speed);
 static bool IsUnlockAllowed(VehicleMotion_t motion);
 static void ChangeState(DoorState_t door, bool requested);
 static DoorState_t ReadDoor(void);
+static VehicleSpeed_t ReadSpeed(void);
 
 static void Unlock(DoorState_t door)
 {
     (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_UNLOCK); /* 決まった値だけを書くので、断られない */
     ElapsedTicks = 0U;
-    Current = (door == DOORSTATE_OPEN) ? STATE_HOLD : STATE_WAITING;
+    if (door == DOORSTATE_OPEN)
+    {
+        Current = STATE_HOLD;
+    }
+    else
+    {
+        Current = STATE_WAITING;
+    }
 }
 
 static void ReportFault(DoorState_t door)
 {
     FaultState_t now;
 
-    now = (door == DOORSTATE_UNKNOWN) ? FAULTSTATE_ACTIVE : FAULTSTATE_NONE;
+    now = FAULTSTATE_NONE;
+    if (door == DOORSTATE_UNKNOWN)
+    {
+        now = FAULTSTATE_ACTIVE;
+    }
+    else
+    {
+        /* 開閉が分かる */
+    }
     if (now != Fault)
     {
         Fault = now;
@@ -131,11 +147,14 @@ static bool IsUnlockAllowed(VehicleMotion_t motion)
 /* ドアの状態と、通してよい要求から、錠と状態を変える */
 static void ChangeState(DoorState_t door, bool requested)
 {
-    if (requested)
+    bool isFirstClosed;
+
+    isFirstClosed = (Current == STATE_INIT) && (door == DOORSTATE_CLOSED);
+    if (requested == true)
     {
         Unlock(door);
     }
-    else if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
+    else if (isFirstClosed == true)
     {
         /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
         (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK); /* 決まった値だけを書くので、断られない */
@@ -154,9 +173,11 @@ static void ChangeState(DoorState_t door, bool requested)
 static DoorState_t ReadDoor(void)
 {
     static DoorState_t door;
+    Std_ReturnType result;
 
     door = DOORSTATE_UNKNOWN;
-    if (Rte_Read_SmartUnlock_DoorInput(&door) != E_OK)
+    result = Rte_Read_SmartUnlock_DoorInput(&door);
+    if (result != E_OK)
     {
         door = DOORSTATE_UNKNOWN;
     }
@@ -167,21 +188,16 @@ static DoorState_t ReadDoor(void)
     return door;
 }
 
-void SmartUnlock_Step(void)
+/* 要求がなくても毎周期読む（SWR-042）。
+ * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */
+static VehicleSpeed_t ReadSpeed(void)
 {
-    static KeyRequest_t request;
-    DoorState_t door;
     static VehicleSpeed_t speed;
-    VehicleMotion_t motion;
-    bool requested;
+    Std_ReturnType result;
 
-    request = KEYREQUEST_NONE;
-    door = ReadDoor();
     speed = VEHICLESPEED_UNKNOWN;
-    ReportFault(door);
-    /* 要求がなくても毎周期読む（SWR-042）。
-     * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */
-    if (Rte_Read_SmartUnlock_VehicleSpeed(&speed) != E_OK)
+    result = Rte_Read_SmartUnlock_VehicleSpeed(&speed);
+    if (result != E_OK)
     {
         speed = VEHICLESPEED_UNKNOWN;
     }
@@ -189,11 +205,27 @@ void SmartUnlock_Step(void)
     {
         /* 読めた値を使う */
     }
+    return speed;
+}
+
+void SmartUnlock_Step(void)
+{
+    static KeyRequest_t request;
+    DoorState_t door;
+    VehicleSpeed_t speed;
+    VehicleMotion_t motion;
+    Std_ReturnType received;
+    bool requested;
+
+    request = KEYREQUEST_NONE;
+    door = ReadDoor();
+    ReportFault(door);
+    speed = ReadSpeed();
     motion = ToMotion(speed);
     (void)Rte_Write_SmartUnlock_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */
-    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
-
-    if (requested)
+    received = Rte_Receive_SmartUnlock_UnlockRequest(&request);
+    requested = (received == E_OK) && (request == KEYREQUEST_UNLOCK);
+    if (requested == true)
     {
         /* 断った要求は、要求がないのと同じ。この周期のほかの処理（再施錠など）は、いつもどおり行う */
         requested = IsUnlockAllowed(motion);

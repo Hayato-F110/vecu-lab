@@ -10,6 +10,9 @@
 static uint8_t MotionAtArrival[BSW_MAX_MESSAGES]; /* 更新が届いた時点の、車の状態 */
 
 static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey);
+static bool IsSameValue(uint8_t firstKeyId, uint8_t secondKeyId);
+static Std_ReturnType CheckLater(uint8_t messageIndex, uint8_t *first, uint8_t *second);
+static void Replace(uint8_t messageIndex, uint64_t counter, const uint8_t *newKey);
 static bool IsPayloadValid(uint8_t targetKeyId, const uint8_t *payload);
 static bool IsVehicleStopped(uint8_t messageIndex);
 static void SendStatus(uint8_t statusIndex, uint64_t counter);
@@ -23,13 +26,13 @@ static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey)
     bool inUse;
 
     inUse = (newKey == NULL); /* 値がなければ、使ってよいと言えない */
-    for (i = 0U; (i < Bsw_Ecu.messageCount) && (!inUse); i++)
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        uint8_t keyId;
+        bool same;
 
-        keyId = Bsw_Messages[i].keyId;
+        same = Csm_IsKeyEqual(Bsw_Messages[i].keyId, newKey);
         /* 替える鍵と同じ値は、道具の送り直しなので受け入れる */
-        inUse = (keyId != targetKeyId) && Csm_IsKeyEqual(keyId, newKey);
+        inUse = inUse || (same && (Bsw_Messages[i].keyId != targetKeyId));
     }
     return inUse;
 }
@@ -37,16 +40,28 @@ static bool IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey)
 /* 断るときは、何も変えない（SWR-030） */
 static bool IsPayloadValid(uint8_t targetKeyId, const uint8_t *payload)
 {
-    uint32_t i;
     uint8_t rest;
+    bool valid;
 
     rest = 0U;
-    for (i = 1U; (i < KEY_OFFSET) && (payload != NULL); i++)
+    valid = false;
+    if (payload != NULL)
     {
-        rest |= payload[i];
+        uint32_t i;
+        bool inUse;
+
+        for (i = 1U; i < KEY_OFFSET; i++)
+        {
+            rest |= payload[i];
+        }
+        inUse = IsKeyInUse(targetKeyId, &payload[KEY_OFFSET]);
+        valid = (payload[0] == targetKeyId) && (rest == 0U) && (!inUse);
     }
-    return (payload != NULL) && (payload[0] == targetKeyId) && (rest == 0U) &&
-           (!IsKeyInUse(targetKeyId, &payload[KEY_OFFSET]));
+    else
+    {
+        /* 中身がない */
+    }
+    return valid;
 }
 
 /* 走行中と、車の状態が分からないときは、正しい更新でも鍵を替えない（SWR-036） */
@@ -54,6 +69,7 @@ static bool IsVehicleStopped(uint8_t messageIndex)
 {
     const char *name;
     uint8_t motion;
+    bool stopped;
 
     name = Bsw_Messages[messageIndex].name;
     motion = MotionAtArrival[messageIndex];
@@ -66,12 +82,12 @@ static bool IsVehicleStopped(uint8_t messageIndex)
     {
         /* 届いた時点で停車中でなければ、今の状態にかかわらず断る */
     }
-
+    stopped = (motion == BSWM_MOTION_STOPPED);
     if (motion == BSWM_MOTION_MOVING)
     {
         Dem_Report("KEY_UPDATE_DENIED_MOVING", name);
     }
-    else if (motion != BSWM_MOTION_STOPPED)
+    else if (stopped == false)
     {
         Dem_Report("KEY_UPDATE_DENIED_SPEED_UNKNOWN", name);
     }
@@ -79,7 +95,7 @@ static bool IsVehicleStopped(uint8_t messageIndex)
     {
         /* 停車中。鍵を替えてよい */
     }
-    return motion == BSWM_MOTION_STOPPED;
+    return stopped;
 }
 
 static void SendStatus(uint8_t statusIndex, uint64_t counter)
@@ -100,35 +116,78 @@ static void SendStatus(uint8_t statusIndex, uint64_t counter)
     (void)SecPdu_Send(statusIndex, status, NULL);
 }
 
+/* 番号の違う2つの鍵が、同じ値か。1つの鍵を、いくつかのメッセージで使うのは、誤りではない */
+static bool IsSameValue(uint8_t firstKeyId, uint8_t secondKeyId)
+{
+    bool same;
+
+    same = false;
+    if (firstKeyId != secondKeyId)
+    {
+        same = Csm_AreKeysEqual(firstKeyId, secondKeyId);
+    }
+    else
+    {
+        /* 同じ鍵 */
+    }
+    return same;
+}
+
+/* このメッセージより後ろに、番号が違うのに同じ値の鍵があれば、最初の1組の番号を書いて失敗を返す */
+static Std_ReturnType CheckLater(uint8_t messageIndex, uint8_t *first, uint8_t *second)
+{
+    Std_ReturnType check;
+    uint8_t i;
+
+    check = E_OK;
+    for (i = messageIndex + 1U; i < Bsw_Ecu.messageCount; i++)
+    {
+        bool same;
+        bool isFirst;
+
+        same = IsSameValue(Bsw_Messages[messageIndex].keyId, Bsw_Messages[i].keyId);
+        isFirst = same && (check == E_OK) && (first != NULL) && (second != NULL);
+        if (isFirst == true)
+        {
+            *first = Bsw_Messages[messageIndex].keyId;
+            *second = Bsw_Messages[i].keyId;
+            check = E_NOT_OK;
+        }
+        else
+        {
+            /* 同じ番号の鍵か、値の違う鍵か、もう1組見つけた */
+        }
+    }
+    return check;
+}
+
 /* 工場で同じ値を書いた誤りに、起動のときに気づく（SWR-037）。
  * 同じ値だと、用途を分けた意味がなくなり、片方の鍵の漏れで、もう片方の守りも破られる */
 Std_ReturnType KeyM_Init(uint8_t *first, uint8_t *second)
 {
-    uint8_t i;
-    uint8_t j;
     Std_ReturnType check;
+    uint8_t i;
+    bool usable;
 
-    check = ((first == NULL) || (second == NULL)) ? E_NOT_OK : E_OK;
+    check = E_OK;
+    usable = (first != NULL) && (second != NULL);
+    if (usable == false)
+    {
+        check = E_NOT_OK; /* 番号を書く所がない */
+    }
+    else
+    {
+        /* 確かめられる */
+    }
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        for (j = i + 1U; (j < Bsw_Ecu.messageCount) && (check == E_OK); j++)
+        if (check == E_OK)
         {
-            uint8_t a;
-            uint8_t b;
-
-            a = Bsw_Messages[i].keyId;
-            b = Bsw_Messages[j].keyId;
-            /* 1つの鍵を、いくつかのメッセージで使うのは、誤りではない */
-            if ((a != b) && Csm_AreKeysEqual(a, b))
-            {
-                *first = a;
-                *second = b;
-                check = E_NOT_OK;
-            }
-            else
-            {
-                /* 同じ鍵か、値の違う鍵。問題ない */
-            }
+            check = CheckLater(i, first, second);
+        }
+        else
+        {
+            /* 確かめられないか、もう見つけた。知らせるのは、最初の1組だけ */
         }
     }
     return check;
@@ -139,23 +198,23 @@ void KeyM_OnArrival(uint8_t messageIndex)
     MotionAtArrival[messageIndex] = BswM_GetVehicleMotion();
 }
 
-Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
+/* 鍵を替え、替わったことを道具に知らせる */
+static void Replace(uint8_t messageIndex, uint64_t counter, const uint8_t *newKey)
 {
     const Bsw_MessageConfig *message;
-    Std_ReturnType result;
+    Std_ReturnType stored;
 
     message = &Bsw_Messages[messageIndex];
-    result = E_OK;
-    if ((payload == NULL) || (!IsPayloadValid(message->targetKeyId, payload)))
+    stored = E_NOT_OK;
+    if (newKey != NULL)
     {
-        result = E_NOT_OK;
+        stored = Csm_KeyUpdate(message->targetKeyId, newKey);
     }
-    else if (!IsVehicleStopped(messageIndex))
+    else
     {
-        /* 理由はもう記録した。E_NOT_OK を返すと、SecPdu が「中身の誤り」も記録してしまう。
-         * カウンターは使い終わっているので、録っておいて停車後に流しても通らない */
+        /* 起きない。KeyM_OnUpdate が確かめた */
     }
-    else if (Csm_KeyUpdate(message->targetKeyId, &payload[KEY_OFFSET]) != E_OK)
+    if (stored != E_OK)
     {
         /* 前の鍵のまま動く。返事をしないので、道具は替わっていないと分かる */
         Dem_Report("KEY_STORE_FAILED", message->name);
@@ -167,6 +226,44 @@ Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8
         SecPdu_DropHeld(message->targetKeyId);
         Dem_Report("KEY_UPDATED", message->name);
         SendStatus(message->statusIndex, counter);
+    }
+}
+
+Std_ReturnType KeyM_OnUpdate(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
+{
+    Std_ReturnType result;
+    bool valid;
+    bool stopped;
+
+    result = E_NOT_OK;
+    valid = false;
+    stopped = false;
+    if (payload != NULL)
+    {
+        valid = IsPayloadValid(Bsw_Messages[messageIndex].targetKeyId, payload);
+    }
+    else
+    {
+        /* 中身がない */
+    }
+    if (valid == true)
+    {
+        /* 停車中でないときも E_OK を返す。E_NOT_OK だと、SecPdu が「中身の誤り」も記録してしまう。
+         * カウンターは使い終わっているので、録っておいて停車後に流しても通らない */
+        result = E_OK;
+        stopped = IsVehicleStopped(messageIndex);
+    }
+    else
+    {
+        /* 決まりと違う中身。何も変えない */
+    }
+    if (stopped == true)
+    {
+        Replace(messageIndex, counter, &payload[KEY_OFFSET]);
+    }
+    else
+    {
+        /* 中身の誤りか、走行中・車速が分からない（理由は記録した） */
     }
     return result;
 }

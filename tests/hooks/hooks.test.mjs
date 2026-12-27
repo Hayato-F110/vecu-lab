@@ -139,7 +139,8 @@ describe("settings.json のつなぎ方", () => {
   });
   test("守りの Hook は、失敗・時間切れのときも止める側に倒す（onFailure: block）", () => {
     const hooks = entries.flatMap((e) => e.hooks);
-    for (const name of ["protect-secrets.mjs", "guard-settings-stash.mjs"]) {
+    const guards = ["protect-secrets", "guard-settings-stash", "guard-no-verify", "guard-delete", "guard-merge-head"];
+    for (const name of guards.map((g) => `${g}.mjs`)) {
       const h = hooks.find((x) => x.args?.[0]?.endsWith(name));
       assert.equal(h?.onFailure, "block", name);
     }
