@@ -7,9 +7,11 @@
 /* 起動の直後：車速は「分からない」、届いた要求はない */
 void Swc_Reset(void)
 {
-    KeyRequest_t request = KEYREQUEST_NONE;
+    static KeyRequest_t request;
+    uint8_t i;
 
-    for (uint8_t i = 0U; i < Bsw_Ecu.messageCount; i++)
+    request = KEYREQUEST_NONE;
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         Real_Rte_OnMessageLost(i);
     }
@@ -18,11 +20,16 @@ void Swc_Reset(void)
 
 SwcResult Swc_Step(void)
 {
-    VehicleSpeed_t speed = VEHICLESPEED_UNKNOWN;
-    KeyRequest_t request = KEYREQUEST_NONE;
-    SwcResult result = {.motion = BSWM_MOTION_STOPPED};
+    static VehicleSpeed_t speed;
+    static KeyRequest_t request;
+    SwcResult result;
+    Std_ReturnType received;
     bool requested;
 
+    speed = VEHICLESPEED_UNKNOWN;
+    request = KEYREQUEST_NONE;
+    result.motion = BSWM_MOTION_STOPPED;
+    result.spare = 0U;
     (void)Rte_Read_SmartUnlock_VehicleSpeed(&speed); /* 読めないときは UNKNOWN のまま */
     if (speed == VEHICLESPEED_UNKNOWN)
     {
@@ -37,7 +44,8 @@ SwcResult Swc_Step(void)
         /* 停車中 */
     }
     (void)Rte_Write_SmartUnlock_VehicleMotion(result.motion); /* 決まった値だけを渡す */
-    requested = (Rte_Receive_SmartUnlock_UnlockRequest(&request) == E_OK) && (request == KEYREQUEST_UNLOCK);
+    received = Rte_Receive_SmartUnlock_UnlockRequest(&request);
+    requested = (received == E_OK) && (request == KEYREQUEST_UNLOCK);
     result.unlocked = requested && (result.motion == BSWM_MOTION_STOPPED);
     result.denied = requested && (result.motion != BSWM_MOTION_STOPPED);
     return result;

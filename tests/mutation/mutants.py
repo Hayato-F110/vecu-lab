@@ -28,7 +28,9 @@ BSWM = "bsw/bswm/BswM.c"
 MOTION = "({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); })"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
+FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
 FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
+FUZZ_START = "tests/fuzz/fuzz_start.c"
 MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 GENERATE = "tools/vecugen/generate.py"
@@ -1082,6 +1084,26 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     ),
     "Rust カウンターの並びを逆にする": ("parse", "C-RUST", (RUST, "from_be_bytes", "from_le_bytes")),
     "Rust 送る側の ID も受ける": ("parse", "C-RUST", (RUST, "entry.is_tx || ", "")),
+    "解析（C） フレームの始まりの、1つ前を読む": (
+        "parse",
+        "F-1",
+        (
+            PARSE,
+            "            result->counter = GetCounter(frame.data);\n",
+            "            result->counter = GetCounter(frame.data);\n"
+            "            (void)*(const volatile uint8_t *)(frame.data - 1);\n",
+        ),
+    ),
+    "解析（C） フレームの終わりの、1つ先を読む": (
+        "parse",
+        "F-1",
+        (
+            PARSE,
+            "            result->counter = GetCounter(frame.data);\n",
+            "            result->counter = GetCounter(frame.data);\n"
+            "            (void)*(const volatile uint8_t *)(frame.data + frame.length);\n",
+        ),
+    ),
     "Rust ID を比べない": ("parse", "C-RUST", (RUST, "entry.can_id != can_id", "can_id == 0")),
     "M-1 長さを見ない": (
         "ecu_b",
@@ -1207,9 +1229,9 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_b",
         "OLD_KEY_REJECTED",
         (
-            FUZZ_FRAME,
-            "key = Fuzz_Model.previousKey;",
-            "key = (Bsw_Messages[index].keyId == Fuzz_UnlockKeyId) ? key : Fuzz_Model.previousKey;",
+            FUZZ_BUILD,
+            "key = model->previousKey;",
+            "key = (Bsw_Messages[index].keyId == Fuzz_GetSetup()->unlockKeyId) ? key : model->previousKey;",
         ),
     ),
     "W-2 取っておくフレームを、始めから壊しておく": (
@@ -1217,8 +1239,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "STASHED_UNLOCK_REJECTED",
         (
             FUZZ_FRAME,
-            "Stash[StashCount % SLOTS] = made.frame;",
-            "made.frame.data[8] ^= 1U; Stash[StashCount % SLOTS] = made.frame;",
+            "    judged = Fuzz_Judge(&made);\n",
+            "    made.frame.data[8] ^= 1U;\n    judged = Fuzz_Judge(&made);\n",
         ),
     ),
     "W-3 2回流して比べる所だけで止まる": (
@@ -1234,7 +1256,24 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "W-4 保存を、いつもその場で終える": (
         "ecu_b",
         "NVM_BUSY",
-        (FUZZ, "    Fuzz_SaveDelay[index] = delay;\n", "    Fuzz_SaveDelay[index] = delay * 0U;\n"),
+        (
+            FUZZ_START,
+            "    world->saveDelay[index] = delay;\n",
+            "    world->saveDelay[index] = delay * 0U;\n",
+        ),
+    ),
+    # 見ない決まり（F-7）が先に破れた入力は捨て、次の入力で F-3 を見つける
+    "W-5 余分な記録を並べたあと、保存した範囲の外のカウンターで送る": (
+        "ecu_a",
+        "F-3",
+        (
+            TX,
+            "        next.counter = LastUsed[messageIndex] + 1U;\n",
+            "        static int sent;\n"
+            '        for (int i = 0; (i < 32) && (sent < 3); i++) { Dem_Report("EXTRA", "EXTRA"); }\n'
+            "        next.counter = LastUsed[messageIndex] + 1U + ((sent < 3) ? 0U : COUNTER_RESERVE);\n"
+            "        sent++;\n",
+        ),
     ),
 }
 

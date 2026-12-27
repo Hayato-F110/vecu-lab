@@ -79,14 +79,19 @@ if(VECU_FUZZ)
   if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "VECU_FUZZ は clang でだけ使える（tools/fuzz.sh で流す）")
   endif()
-  # OS の関数を、fuzz_fakes.c の代役に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
+  # OS の関数を、fuzz_can.c の代役に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
   set_source_files_properties(bsw/platform/CanIf.c PROPERTIES COMPILE_DEFINITIONS
-    "socket=Fuzz_Socket;setsockopt=Fuzz_Setsockopt;ioctl=Fuzz_Ioctl;bind=Fuzz_Bind;close=Fuzz_Close;read=Fuzz_Read;write=Fuzz_Write")
+    "socket=__wrap_socket;setsockopt=__wrap_setsockopt;ioctl=__wrap_ioctl;bind=__wrap_bind;close=__wrap_close;read=__wrap_read;write=__wrap_write")
   # 乱数だけを偽物に替え、暗号の計算は本物を使う
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
-  # 入口、フレームを作る、共通、代役、模型、照らし合わせ
-  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/rust_parse.c tests/fuzz/fuzz_model.c
-    tests/fuzz/fuzz_check.c)
+  set(FUZZ_SOURCES
+    tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_cycle.c tests/fuzz/fuzz_start.c # 入口と操作、1周期、起動
+    tests/fuzz/fuzz_input.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_build.c # 入力とフレーム
+    tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_can.c tests/fuzz/rust_parse.c # 代役と、Rust との比較
+    tests/fuzz/fuzz_model.c tests/fuzz/fuzz_judge.c tests/fuzz/fuzz_deliver.c
+    tests/fuzz/fuzz_queue.c tests/fuzz/fuzz_arrive.c # 模型
+    tests/fuzz/fuzz_check.c tests/fuzz/fuzz_after.c tests/fuzz/fuzz_facts.c # 照らし合わせ
+    tests/fuzz/fuzz_common.c tests/fuzz/fuzz_setup.c tests/fuzz/fuzz_report.c) # 共通
   # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
   # 深い再帰を見つけるための記録で、ECU のコードは再帰を使わない（docs/standard/03-coding.md）
   set(FUZZ_COVERAGE -fsanitize=fuzzer-no-link -fno-sanitize-coverage=stack-depth)

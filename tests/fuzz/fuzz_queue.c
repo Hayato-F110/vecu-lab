@@ -1,0 +1,436 @@
+/* 模型：認証に通ったフレームが、番号の保存を待つ列（SWR-024） */
+#include <string.h>
+
+#include "fuzz_model.h"
+
+#define PENDING_SIZE (sizeof(Pending))
+#define JUDGEMENT_SIZE (sizeof(Judgement))
+/* 1回に片付ける上限。1つの番号につき、フレームと、捨てたフレームの番号の、2つまで */
+#define MAX_DRAIN (BSW_MAX_MESSAGES + BSW_MAX_MESSAGES)
+
+static Pending *Find(uint8_t index);
+static bool IsForSwc(uint8_t index);
+static void ExpectDiscard(uint8_t index, const char *reason);
+static void ExpectLost(uint8_t index);
+static void HoldNewer(Pending pending);
+static void SawWait(uint32_t waited);
+static bool ExpectSaved(const Pending *pending);
+static void ExpectFinish(const Pending *pending);
+static bool TakeFirst(Pending *first);
+static void NoteWaited(bool waited);
+
+static Pending *Find(uint8_t index)
+{
+    Model *model;
+    Pending *found;
+    uint32_t i;
+
+    model = Fuzz_EditModel();
+    found = NULL;
+    for (i = 0U; i < model->queueCount; i++)
+    {
+        if (model->queue[i].judged.index == index)
+        {
+            found = &model->queue[i];
+        }
+        else
+        {
+            /* 別のメッセージ */
+        }
+    }
+    return found;
+}
+
+/* 前の分の保存を待つ間に、新しいフレームが届いた。番号だけを覚えて捨てる */
+void Fuzz_DropNewer(Judgement judged)
+{
+    Pending *pending;
+    bool given;
+
+    pending = Find(judged.index);
+    given = (pending != NULL);
+    Fuzz_Require(given);
+    pending->highest = judged.counter;
+    if (pending->busyReported == false)
+    {
+        pending->busyReported = true;
+        Fuzz_ExpectEvent("NVM_BUSY", Bsw_Messages[judged.index].name);
+    }
+    else
+    {
+        /* 1つの保存につき、1回だけ記録する */
+    }
+}
+
+const Pending *Fuzz_FindPending(uint8_t index)
+{
+    const Pending *found;
+
+    found = Find(index);
+    return found;
+}
+
+uint64_t Fuzz_LastCounter(uint8_t index)
+{
+    const Model *model;
+    const Pending *pending;
+    uint64_t result;
+
+    model = Fuzz_GetModel();
+    pending = Find(index);
+    result = model->counter[index];
+    if (pending != NULL)
+    {
+        result = pending->highest;
+    }
+    else
+    {
+        /* 待っているものはない */
+    }
+    return result;
+}
+
+static bool IsForSwc(uint8_t index)
+{
+    bool result;
+    Bsw_MessageRole role;
+
+    role = Bsw_Messages[index].role;
+    result = (role == BSW_ROLE_PLAIN) || (role == BSW_ROLE_COMMAND);
+    return result;
+}
+
+void Fuzz_SettlePending(Pending pending)
+{
+    Model *model;
+
+    model = Fuzz_EditModel();
+    if (pending.fails == false)
+    {
+        model->stored[pending.judged.index] = pending.judged.counter;
+        model->exists[pending.judged.index] = true;
+    }
+    else
+    {
+        /* 前の値が残る */
+    }
+}
+
+void Fuzz_SettleQueue(void)
+{
+    Model *model;
+    Pending *pending;
+    uint32_t i;
+
+    model = Fuzz_EditModel();
+    for (i = 0U; i < model->queueCount; i++)
+    {
+        pending = &model->queue[i];
+        if (pending->left == 1U)
+        {
+            pending->left = 0U;
+            Fuzz_SettlePending(*pending);
+        }
+        else if (pending->left > 1U)
+        {
+            pending->left -= 1U;
+        }
+        else
+        {
+            /* 保存は終わり、順番を待っている */
+        }
+    }
+}
+
+/* 番号の保存を頼み、列の最後に並べる */
+void Fuzz_ExpectHold(Judgement judged, bool dropped)
+{
+    const World *world;
+    Model *model;
+    Pending *pending;
+    Item *item;
+    bool fits;
+
+    world = Fuzz_GetWorld();
+    model = Fuzz_EditModel();
+    fits = (model->queueCount < BSW_MAX_MESSAGES);
+    Fuzz_Require(fits);
+    pending = &model->queue[model->queueCount];
+    model->queueCount = Fuzz_Next(model->queueCount);
+    (void)memset(pending, 0, PENDING_SIZE);
+    pending->judged = judged;
+    pending->highest = judged.counter;
+    pending->tick = world->tick;
+    pending->left = world->saveDelay[judged.index];
+    pending->fails = world->saveFails[judged.index] || world->fail.counter;
+    pending->motion = model->motion;
+    pending->dropped = dropped;
+    item = Fuzz_AddExpected(ITEM_COUNTER);
+    item->id = Bsw_Messages[judged.index].dataId;
+    item->value = judged.counter;
+    item->length = (uint8_t)(Bsw_Messages[judged.index].role == BSW_ROLE_KEY_UPDATE); /* SWR-013 */
+    if (pending->left == 0U)
+    {
+        Fuzz_SettlePending(*pending);
+    }
+    else
+    {
+        /* left 周期のあとに終わる */
+    }
+}
+
+static void ExpectDiscard(uint8_t index, const char *reason)
+{
+    Model *model;
+    uint8_t command;
+    bool given;
+
+    given = (reason != NULL);
+    Fuzz_Require(given);
+    Fuzz_ExpectEvent(reason, Bsw_Messages[index].name);
+    if (Bsw_Messages[index].role == BSW_ROLE_CHALLENGE)
+    {
+        model = Fuzz_EditModel();
+        command = Fuzz_CommandOf(index);
+        model->exchange[command].arrived = false; /* 待ち時間が過ぎたら、時間切れになる */
+    }
+    else
+    {
+        /* 問いではない */
+    }
+}
+
+/* 新しい値を渡せなかった。SWC が使うものなら、前の値を「分からない」にさせる */
+static void ExpectLost(uint8_t index)
+{
+    Item *item;
+    bool isForSwc;
+    bool isSpeed;
+
+    isForSwc = IsForSwc(index);
+    isSpeed = Fuzz_IsSpeed(index);
+    if (isForSwc == true)
+    {
+        item = Fuzz_AddExpected(ITEM_LOST);
+        item->id = index;
+        if (isSpeed == true)
+        {
+            Fuzz_Saw("SPEED_LOST");
+        }
+        else
+        {
+            /* 解錠の要求 */
+        }
+    }
+    else
+    {
+        /* SWC は使わない */
+    }
+}
+
+static void SawWait(uint32_t waited)
+{
+    if (waited > 0U)
+    {
+        Fuzz_Saw("DELIVERED_AFTER_WAIT");
+    }
+    else
+    {
+        /* 届いた周期のうちに渡す */
+    }
+}
+
+/* 保存できた。渡すか、捨てる。新しい値があったのに渡せなければ true */
+static bool ExpectSaved(const Pending *pending)
+{
+    Model *model;
+    const World *world;
+    uint8_t index;
+    uint32_t waited;
+    bool lost;
+    bool given;
+
+    given = (pending != NULL);
+    Fuzz_Require(given);
+    model = Fuzz_EditModel();
+    world = Fuzz_GetWorld();
+    index = pending->judged.index;
+    waited = world->tick - pending->tick;
+    lost = false;
+    model->counter[index] = pending->judged.counter;
+    if (pending->dropped == true)
+    {
+        Fuzz_Saw("DROPPED_COUNTER_SAVED");
+    }
+    else if (pending->keyReplaced == true)
+    {
+        ExpectDiscard(index, "KEY_REPLACED");
+    }
+    else if (waited >= HOLD_CYCLES)
+    {
+        ExpectDiscard(index, "NVM_LATE");
+        lost = true;
+    }
+    else
+    {
+        SawWait(waited);
+        Fuzz_ExpectDelivery(pending);
+    }
+    return lost;
+}
+
+/* 待つ間に捨てたフレームの番号も、保存する */
+static void HoldNewer(Pending pending)
+{
+    static Judgement number;
+
+    (void)memset(&number, 0, JUDGEMENT_SIZE);
+    number.verdict = ACCEPT;
+    number.index = pending.judged.index;
+    number.counter = pending.highest;
+    if (number.counter > pending.judged.counter)
+    {
+        Fuzz_ExpectHold(number, true);
+    }
+    else
+    {
+        /* 捨てたフレームはない */
+    }
+}
+
+/* 列の先頭の保存が終わった */
+static void ExpectFinish(const Pending *pending)
+{
+    Model *model;
+    uint8_t index;
+    bool lost;
+    bool given;
+
+    given = (pending != NULL);
+    Fuzz_Require(given);
+    model = Fuzz_EditModel();
+    index = pending->judged.index;
+    lost = false;
+    if (pending->fails == false)
+    {
+        lost = ExpectSaved(pending);
+    }
+    else
+    {
+        ExpectDiscard(index, "NVM_WRITE_FAILED");
+        if (pending->dropped == true)
+        {
+            model->counter[index] = pending->judged.counter; /* 動いている間は断る */
+        }
+        else
+        {
+            /* 番号は進めない */
+        }
+    }
+    lost = lost || (pending->highest > pending->judged.counter);
+    if (lost == true)
+    {
+        ExpectLost(index);
+    }
+    else
+    {
+        /* 渡したか、前の値のままでよい */
+    }
+    HoldNewer(*pending);
+}
+
+/* 先頭の保存が終わっていれば、列から取り出す */
+static bool TakeFirst(Pending *first)
+{
+    Model *model;
+    const World *world;
+    size_t size;
+    bool ready;
+    bool yields;
+    bool given;
+
+    given = (first != NULL);
+    Fuzz_Require(given);
+    model = Fuzz_EditModel();
+    world = Fuzz_GetWorld();
+    *first = model->queue[0];
+    ready = (first->left == 0U);
+    yields = ready && (Bsw_Messages[first->judged.index].role == BSW_ROLE_KEY_UPDATE) && model->hasWaited &&
+             (model->waitedTick == world->tick);
+    if (yields == true)
+    {
+        ready = false;
+        Fuzz_Saw("UPDATE_WAITED_FOR_SPEED");
+    }
+    else
+    {
+        /* 順番をゆずらない */
+    }
+    if (ready == true)
+    {
+        model->queueCount -= 1U; /* 列が空でないことは、呼んだ側が確かめた */
+        size = model->queueCount * PENDING_SIZE;
+        (void)memmove(&model->queue[0], &model->queue[1], size);
+    }
+    else
+    {
+        /* まだ取り出さない */
+    }
+    return ready;
+}
+
+/* 待ってから SWC へ渡す順番が来た周期を覚える */
+static void NoteWaited(bool waited)
+{
+    Model *model;
+    const World *world;
+
+    model = Fuzz_EditModel();
+    world = Fuzz_GetWorld();
+    if (waited == true)
+    {
+        model->hasWaited = true;
+        model->waitedTick = world->tick;
+    }
+    else
+    {
+        /* 届いた周期のうちに片付いた */
+    }
+}
+
+void Fuzz_ExpectDrain(void)
+{
+    static Pending first;
+    Model *model;
+    const World *world;
+    uint32_t i;
+    bool ready;
+    bool waited;
+
+    model = Fuzz_EditModel();
+    world = Fuzz_GetWorld();
+    ready = true;
+    for (i = 0U; i < MAX_DRAIN; i++)
+    {
+        ready = ready && (model->queueCount > 0U);
+        if (ready == true)
+        {
+            ready = TakeFirst(&first);
+        }
+        else
+        {
+            /* 残りの回は、何もしない */
+        }
+        if (ready == true)
+        {
+            ExpectFinish(&first);
+            waited = IsForSwc(first.judged.index);
+            waited = waited && (first.tick != world->tick);
+            NoteWaited(waited);
+        }
+        else
+        {
+            /* 同じく */
+        }
+    }
+}
