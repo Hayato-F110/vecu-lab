@@ -1,6 +1,6 @@
 # 自作の OS の層と FreeRTOS の違い
 
-ECU の処理を動かす部分（OS の層）を、自作の版と FreeRTOS の Linux 版（V11.3.3）で差し替えて比べた記録（DTE-19、2026-12-23）。
+ECU の処理を動かす部分（OS の層）を、自作の版と FreeRTOS の Linux 版（V11.3.3）で差し替えて比べた記録（2026-12-23）。
 
 **分かったこと**
 
@@ -109,7 +109,7 @@ OSEK/VDX は、AUTOSAR OS の元になった車載の OS の規格。Docker で�
 | Q | 機能安全（ISO 26262）の認証 | なし | なし | なし | ASIL D（[SAFERTOS](https://www.highintegritysystems.com/safertos/) は認証ずみの版がある） | ASIL B（[Red Hat](https://www.redhat.com/en/resources/in-vehicle-operating-system-datasheet)。決まった機器の上で）。AGL は ― |
 | C | はじめの費用 | 0円 | 0円 | 0円（MIT） | [5,980 ユーロから](https://www.segger.com/purchase/pricing/embos/)（embOS。税抜き、1製品） | AGL は公開のソフト。Red Hat は、価格を公開していない（問い合わせ）。[Red Hat の製品は年ごとの契約で、動かす数だけ要る](https://www.redhat.com/en/about/subscription-model-faq)。もとになる [AutoSD](https://sig.centos.org/automotive/latest/) は無償だが、認証はなく、評価と開発用。[終了した CentOS Linux](https://www.centos.org/cl-vs-cs/) とは別で、続いている CentOS Stream をもとにしている |
 | C | OS のプログラムの大きさ | 周期を数える分だけ（測っていない） | 289 バイト（実測、x86-64） | 約 22 KB（実測、x86-64）。[一般の RTOS は 4〜9 KB](https://docs.aws.amazon.com/freertos/latest/userguide/dev-guide-freertos-kernel.html) | [6〜15 KB](https://www.highintegritysystems.com/safertos/rtos-features/)（SAFERTOS） | ―（ビルドに[空き 100 GB 以上](https://docs.automotivelinux.org/en/master/01_Getting_Started/02_Building_AGL_Image/02_Preparing_Your_Build_Host/)） |
-| D | 使い始めるまでに自分で書く行数 | 周期を数えるコードが要る（`ecu_a` は 10 ms と 200 ms）。行数は測っていない | 35（実測） | 98（実測。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
+| D | 使い始めるまでに自分で書く行数 | 周期を数えるコードが要る（`ecu_a` は 10 ms と 200 ms）。行数は測っていない | 35（実測。比べた日の版 f3c8042） | 98（実測。同じ版。つなぐ層 74 ＋ 設定 24） | ―（つなぐ層のほかに、契約が要る） | ―（OS のイメージ作りから） |
 
 **点数**（5がいちばん良い。Q・C は2つの項目の平均）。線引きは、点を付ける前に決めた。「*」は公式の値がなく、仕組みから推定した点。有償の RTOS は、認証も価格も、公開されている製品の値を合わせて付けた（認証つきの版の価格は、どちらも問い合わせ）。
 

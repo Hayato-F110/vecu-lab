@@ -1,11 +1,11 @@
-// SessionStart・PostToolUse（Bash）の Hook：元の場所（CLAUDE_PROJECT_DIR。Hook が動く場所）の HEAD が origin/main を
+// SessionStart・PostToolUse（Bash・PowerShell）の Hook：元の場所（CLAUDE_PROJECT_DIR。Hook が動く場所）の HEAD が origin/main を
 // 含まない（古い版を取り出している）なら、追加の文脈（additionalContext）で Claude に知らせる。止めはしない。
 // 理由：テストのために元の場所で古い版を取り出すと、Hook も古い版に戻り、
 //       main にマージ済みの Hook の直しが効かずに止められることがある。
 //       取り出し自体はテストに要る（作業場所には環境変数のファイルがない）ので、止めずに気づける形にした。
 // 入力と出力の形は https://code.claude.com/docs/en/hooks で確かめた（exit 0 の標準エラーは Claude に見えない。
 // additionalContext は hookSpecificOutput に入れる）。
-// 見ないもの：origin/main がない・Git でない場所（何も出さない）。origin/main は手元の記録で比べる（fetch はしない）。
+// 見ないもの：作業のブランチ（main 以外）、origin/main がない・Git でない場所（何も出さない）。origin/main は手元の記録で比べる（fetch はしない）。
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -13,12 +13,17 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const git = (cwd, ...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 5000 });
+import { readStdin } from "./hook-io.mjs";
+
+// git の1回の時間の上限。settings.json の、この Hook の時間の制限より短くする
+const GIT_LIMIT_MS = 5000;
+
+const git = (cwd, ...args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: GIT_LIMIT_MS });
 
 /** 今の状態：古い版なら { key, warning }、そうでなければ null */
-const staleState = (root) => {
-  // 作業のブランチ（main 以外）では見ない。作業のブランチは main より古いことがふつうで、main に戻す話ではないため
-  //。見るのは、ブランチなし（古い版を取り出した）か main のブランチだけ
+export const staleState = (root) => {
+  // 作業のブランチ（main 以外）では見ない。作業のブランチは main より古いことがふつうで、main に戻す話ではないため。
+  // 見るのは、ブランチなし（古い版を取り出した）か main のブランチだけ
   const branch = git(root, "symbolic-ref", "-q", "--short", "HEAD");
   const name = branch.status === 0 ? branch.stdout.trim() : "";
   if (name !== "" && name !== "main") return null;
@@ -37,15 +42,12 @@ const staleState = (root) => {
   };
 };
 
-/** 元の場所が古い版なら警告の文、そうでなければ空の文字列 */
-export const staleWarning = (root) => staleState(root)?.warning ?? "";
-
 // 同じ古い版について、道具の後に毎回知らせない（文脈を埋めないため）。
 // 最後に知らせた状態を、一時フォルダのファイルに置く（テストでは MAIN_CHECKOUT_STALE_STATE_DIR で場所を変える）
 const stateFile = (root) =>
   path.join(
     process.env.MAIN_CHECKOUT_STALE_STATE_DIR || os.tmpdir(),
-    `sc3-main-checkout-stale-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.txt`,
+    `main-checkout-stale-${createHash("sha256").update(root).digest("hex").slice(0, 16)}.txt`,
   );
 const lastKey = (file) => {
   try {
@@ -54,12 +56,6 @@ const lastKey = (file) => {
     // 前に知らせた記録がなければ、初めてとして扱う（知らせる側）
     return "";
   }
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {
