@@ -9,7 +9,6 @@
 #include "csv_row.h"
 
 static void Step(Csv_Row row);
-static Csv_Result ReadAndStep(void);
 
 /* 1周期動かし、出力を1行書く */
 static void Step(Csv_Row row)
@@ -23,44 +22,13 @@ static void Step(Csv_Row row)
                  smart_unlock_model_Y.deny, smart_unlock_model_Y.motion, smart_unlock_model_Y.state);
 }
 
-/* 1行読めたら、1周期動かす */
-static Csv_Result ReadAndStep(void)
-{
-    static Csv_Row row;
-    Csv_Result result;
-
-    result = Csv_Read(&row);
-    if (result == CSV_ROW)
-    {
-        Step(row);
-    }
-    else
-    {
-        /* 終わったか、決まりと違う行があった */
-    }
-    return result;
-}
-
 int main(void)
 {
     Csv_Result result;
-    uint32_t i;
     int status;
 
     smart_unlock_model_initialize();
-    result = Csv_SkipHeader();
-    (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
-    for (i = 0U; i < CSV_MAX_ROWS; i++)
-    {
-        if (result == CSV_ROW)
-        {
-            result = ReadAndStep();
-        }
-        else
-        {
-            /* もう動かさない */
-        }
-    }
+    result = Csv_Run(Step);
     status = EXIT_SUCCESS;
     if (result != CSV_END)
     {

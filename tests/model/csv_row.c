@@ -5,12 +5,16 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#define MAX_ROWS (1000000U) /* 読む行の上限。試験の入力は、これよりずっと短い */
 #define LINE_LENGTH (64)
 #define FIELDS (3)         /* 1行の値の数 */
 #define SPEED_LIMIT (250U) /* config/system.yaml の車速の範囲の上限 */
 
 static bool IsAllowed(Csv_Row row);
+static Csv_Result SkipHeader(void);
 static Csv_Result Parse(const char *line, Csv_Row *row);
+static Csv_Result Read(Csv_Row *row);
+static Csv_Result ReadAndStep(Csv_Step step);
 
 static bool IsAllowed(Csv_Row row)
 {
@@ -25,7 +29,8 @@ static bool IsAllowed(Csv_Row row)
     return allowed;
 }
 
-Csv_Result Csv_SkipHeader(void)
+/* 見出しの1行を読み飛ばす。なければ CSV_BAD */
+static Csv_Result SkipHeader(void)
 {
     static char line[LINE_LENGTH];
     Csv_Result result;
@@ -78,7 +83,7 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
     return result;
 }
 
-Csv_Result Csv_Read(Csv_Row *row)
+static Csv_Result Read(Csv_Row *row)
 {
     static char line[LINE_LENGTH];
     Csv_Result result;
@@ -96,6 +101,57 @@ Csv_Result Csv_Read(Csv_Row *row)
     else
     {
         result = Parse(line, row);
+    }
+    return result;
+}
+
+/* 1行読めたら、1周期動かす */
+static Csv_Result ReadAndStep(Csv_Step step)
+{
+    static Csv_Row row;
+    Csv_Result result;
+
+    result = Read(&row);
+    if (step == NULL)
+    {
+        result = CSV_BAD;
+    }
+    else if (result == CSV_ROW)
+    {
+        step(row);
+    }
+    else
+    {
+        /* 終わったか、決まりと違う行があった */
+    }
+    return result;
+}
+
+Csv_Result Csv_Run(Csv_Step step)
+{
+    Csv_Result result;
+    uint32_t i;
+
+    result = CSV_BAD;
+    if (step != NULL)
+    {
+        result = SkipHeader();
+    }
+    else
+    {
+        /* 呼ぶ側の誤り */
+    }
+    (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
+    for (i = 0U; i < MAX_ROWS; i++)
+    {
+        if (result == CSV_ROW)
+        {
+            result = ReadAndStep(step);
+        }
+        else
+        {
+            /* もう動かさない */
+        }
     }
     return result;
 }

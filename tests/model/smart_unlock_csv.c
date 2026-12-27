@@ -42,7 +42,6 @@ static void Stop(const char *reason);
 static uint32_t ToCsv(uint32_t value, NameList list);
 static DoorState_t ToDoor(uint32_t value);
 static void Step(Csv_Row row);
-static Csv_Result ReadAndStep(void);
 
 /* 決まりにない値は、比べる前に止める */
 static void Stop(const char *reason)
@@ -220,42 +219,11 @@ static void Step(Csv_Row row)
     (void)printf("%u,%u,%u,%u,%u\n", LockOut, FaultOut, DeniedOut, MotionOut, state);
 }
 
-/* 1行読めたら、1周期動かす */
-static Csv_Result ReadAndStep(void)
-{
-    static Csv_Row row;
-    Csv_Result result;
-
-    result = Csv_Read(&row);
-    if (result == CSV_ROW)
-    {
-        Step(row);
-    }
-    else
-    {
-        /* 終わったか、決まりと違う行があった */
-    }
-    return result;
-}
-
 int main(void)
 {
     Csv_Result result;
-    uint32_t i;
 
-    result = Csv_SkipHeader();
-    (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
-    for (i = 0U; i < CSV_MAX_ROWS; i++)
-    {
-        if (result == CSV_ROW)
-        {
-            result = ReadAndStep();
-        }
-        else
-        {
-            /* もう動かさない */
-        }
-    }
+    result = Csv_Run(Step);
     if (result != CSV_END)
     {
         Stop("入力が、決まりと違う");
