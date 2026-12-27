@@ -1,7 +1,12 @@
 /* 暗号の窓口。鍵の番号を鍵の値に結びつける。鍵の値を上の層に返す関数は作らない（HSM の形だけの真似） */
+#include "Csm.h"
+
+#include <stddef.h>
 #include <string.h>
 
-#include "Bsw.h"
+#include "Bsw_Cfg.h"
+#include "Crypto.h"
+#include "NvM.h"
 
 typedef struct
 {

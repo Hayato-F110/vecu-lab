@@ -3,7 +3,17 @@
  * 暗号化・認証・再送の検知は SecPdu がする。ここに来る値は、どれも認証に通っている。
  * 中身：[替える鍵の番号 1][0 が7つ][新しい鍵 16]。返事の中身：[受け入れた更新のカウンター 8]
  */
-#include "Bsw.h"
+#include "KeyM.h"
+
+#include <stddef.h>
+
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "Challenge.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "SecPdu.h"
 
 #define KEY_OFFSET (KEYM_UPDATE_LENGTH - CSM_KEY_LENGTH)
 

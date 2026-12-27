@@ -1,7 +1,9 @@
 /* ecu_a（キー受付）の入口 */
+#include <stddef.h>
 #include <stdlib.h>
 
-#include "Bsw.h"
+#include "EcuM.h"
+#include "Std_Types.h"
 
 int main(int argc, char *argv[])
 {

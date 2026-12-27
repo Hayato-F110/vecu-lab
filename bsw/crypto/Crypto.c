@@ -1,12 +1,13 @@
 /* 暗号ドライバー：AES-128-GCM と乱数。wolfSSL を呼ぶのはこのファイルだけ（替えるときは、ここだけを直す） */
+#include "Crypto.h"
+
+#include <stddef.h>
 #include <string.h>
 
 #include <wolfssl/options.h>
 
 #include <wolfssl/wolfcrypt/aes.h>
 #include <wolfssl/wolfcrypt/random.h>
-
-#include "Bsw.h"
 
 #define AES_LENGTH (sizeof(Aes))
 
@@ -86,7 +87,7 @@ Std_ReturnType Crypto_Encrypt(const uint8_t *key, Csm_AeadInput in, Csm_AeadOutp
     if (ready == true)
     {
         error = wc_AesGcmEncrypt(&aes, out.data, in.input, in.inputLength, in.nonce, CSM_NONCE_LENGTH,
-                                 out.tag, SECPDU_TAG_LENGTH, in.aad, in.aadLength);
+                                 out.tag, CSM_TAG_LENGTH, in.aad, in.aadLength);
         End(&aes);
     }
     else
@@ -126,7 +127,7 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *out
     {
         /* 認証タグが合わなければ、wolfSSL が 0 以外を返す */
         error = wc_AesGcmDecrypt(&aes, output, in.input, in.inputLength, in.nonce, CSM_NONCE_LENGTH, in.tag,
-                                 SECPDU_TAG_LENGTH, in.aad, in.aadLength);
+                                 CSM_TAG_LENGTH, in.aad, in.aadLength);
         End(&aes);
     }
     else

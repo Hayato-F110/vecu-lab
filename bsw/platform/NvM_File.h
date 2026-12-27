@@ -4,7 +4,7 @@
 
 #include <stddef.h>
 
-#include "Bsw.h"
+#include "Std_Types.h"
 
 #define NVM_PATH_LENGTH (512U)
 #define NVM_STORED (".bin") /* 保存した値のファイルの、名前の終わり */

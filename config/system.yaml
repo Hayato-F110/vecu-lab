@@ -25,7 +25,7 @@ types:
     base: uint8
     values: { UNKNOWN: 254 }
     range: { min: 0, max: 250 }
-  # 車の状態。SWC が BSW に知らせる（SWR-036）。番号は bsw/include/Bsw.h の BSWM_MOTION_* と同じにする
+  # 車の状態。SWC が BSW に知らせる（SWR-036）。番号は bsw/include/BswM.h の BSWM_MOTION_* と同じにする
   - name: VehicleMotion
     base: uint8
     values: { UNKNOWN: 0, MOVING: 1, STOPPED: 2 }

@@ -1,0 +1,109 @@
+# インクルードの決まり（docs/standard/03-coding.md）の表。tools/c_includes.py が読む。
+# 部品を足したときは modules に、標準・外のヘッダーを初めて使うときは standard・outside に足す。書かないと、検査が落ちる
+
+# どの部品も使ってよい土台（C の標準ヘッダーも、standard: false の部品のほかは、どこでも使ってよい）。
+# Std_Types.h は bool・uint8_t などの型と戻り値、Bsw_Cfg.h は生成した設定
+base: [Std_Types.h, Bsw_Cfg.h]
+
+# 部品ごとの、使ってよいほかの部品のヘッダー。上から、上の層 → 下の層の順。
+# ここにないものを取り込むと、検査が落ちる。足すのは、層の境界（docs/standard/01-architecture.md）を変えるとき
+modules:
+  - name: 入口
+    files: [ecu_a/main.c, ecu_b/main.c]
+    may_use: [EcuM.h]
+  - name: SWC
+    files: [ecu_a/swc/*, ecu_b/swc/*]
+    base: [] # Std_Types.h も直接は使わない。SWC が知ってよいのは Rte.h だけ
+    may_use: [Rte.h]
+    standard: false
+  - name: RTE（生成した C）
+    files: [generated/*/Rte.c, generated/*/Rte.h]
+    may_use: [Rte.h, Rte_Cbk.h, SecPdu.h, BswM.h, IoHwAb.h, Os.h]
+  - name: RTE の、下の層から呼ばれる入口
+    files: [bsw/include/Rte_Cbk.h]
+  - name: 生成した設定
+    files: [generated/*/Bsw_Cfg.c, bsw/include/Bsw_Cfg.h]
+    may_use: [Rte.h, Os.h]
+  - name: 起動と周期の処理
+    files: [bsw/platform/EcuM*, bsw/include/EcuM.h, bsw/include/IoHwAb.h, bsw/include/Dem.h]
+    # 全部の部品を準備して、周期ごとに呼ぶ役なので、どの層も見える。Crypto.h だけは Csm に任せる
+    may_use: [EcuM.h, EcuM_Input.h, IoHwAb.h, Dem.h, Os.h, Rte_Cbk.h, SecPdu.h, Challenge.h, KeyM.h, BswM.h, Csm.h, NvM.h, NvM_Folder.h, CanIf.h]
+    outside: [poll.h, unistd.h]
+  - name: SecPdu（暗号化・認証・再送の検知）
+    files: [bsw/secpdu/*, bsw/include/SecPdu.h]
+    may_use: [SecPdu.h, SecPdu_*.h, Challenge.h, KeyM.h, Rte_Cbk.h, Csm.h, Csm_Types.h, NvM.h, CanIf.h, Dem.h, Os.h]
+  - name: Challenge（問いの管理）
+    files: [bsw/challenge/*, bsw/include/Challenge.h]
+    may_use: [Challenge.h, SecPdu.h, Csm.h, Dem.h, Os.h]
+  - name: KeyM（鍵の更新）
+    files: [bsw/keym/*, bsw/include/KeyM.h]
+    may_use: [KeyM.h, SecPdu.h, Challenge.h, BswM.h, Csm.h, Csm_Types.h, Dem.h]
+  - name: BswM（車の状態）
+    files: [bsw/bswm/*, bsw/include/BswM.h]
+    may_use: [BswM.h]
+  - name: Csm（暗号の受付）
+    files: [bsw/csm/*, bsw/include/Csm.h, bsw/include/Csm_Types.h]
+    may_use: [Csm.h, Csm_Types.h, Crypto.h, NvM.h]
+  - name: Crypto（暗号ドライバー）
+    files: [bsw/crypto/*, bsw/include/Crypto.h]
+    base: [Std_Types.h] # 設定も知らない
+    may_use: [Crypto.h, Csm_Types.h]
+    outside: [wolfssl/*]
+  - name: NvM（電源を切っても残す値）
+    files: [bsw/platform/NvM*, bsw/include/NvM.h]
+    may_use: [NvM.h, NvM_*.h, Csm_Types.h]
+    outside: [fcntl.h, pthread.h, semaphore.h, unistd.h]
+  - name: CanIf（CAN の口）
+    files: [bsw/platform/CanIf.c, bsw/include/CanIf.h]
+    may_use: [CanIf.h, SecPdu.h, Dem.h]
+    outside: [linux/*, net/*, sys/*, unistd.h]
+  - name: OS
+    files: [bsw/os/*, bsw/os_freertos/*, bsw/include/Os.h]
+    may_use: [Os.h, Os_Port.h]
+    outside: [FreeRTOS.h, task.h]
+  - name: 土台の型
+    files: [bsw/include/Std_Types.h]
+    base: []
+
+# 名前の違う、自分のヘッダー（C の1行目に書くもの）。書かなければ、C と同じ名前のもの
+own:
+  bsw/os/OsOwn.c: Os_Port.h
+  bsw/os_freertos/OsFreeRtos.c: Os_Port.h
+  bsw/platform/NvM_Key.c: NvM.h
+
+# 取り込んだ側へ、名前を渡してよいヘッダー。ほかのヘッダーの中身は、使う側が自分で取り込む
+exports:
+  Std_Types.h: [stdbool.h, stdint.h]
+  Rte.h: [Std_Types.h, stdbool.h, stdint.h] # SWC は Rte.h だけを使うので、型も渡す
+
+# 標準と外のヘッダー → そこから使う名前（末尾の * は、その頭で始まる名前の全部。() を付けると、
+# 関数として呼ぶときだけ。変数の名前と重なりやすいもの）。使っていないヘッダーを見つけるために要る
+standard:
+  assert.h: [assert]
+  ctype.h: [isdigit]
+  errno.h: [errno, EAGAIN, EINTR, ENODEV, ENOENT]
+  signal.h: [sigaction, sigfillset, sigset_t, SIGALRM, SA_RESTART, SIG_BLOCK, SIG_SETMASK, pthread_sigmask]
+  stdatomic.h: [atomic_*]
+  stdbool.h: [bool, "true", "false"]
+  stddef.h: ["NULL", size_t]
+  stdint.h: [uint8_t, uint16_t, uint32_t, uint64_t, int32_t, int64_t, UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX]
+  stdio.h: [printf, fprintf, snprintf, sscanf, fflush, stdout, stderr, rename()]
+  stdlib.h: [getenv, strtoul, EXIT_SUCCESS, EXIT_FAILURE]
+  string.h: [memcpy, memset, memcmp, strcmp, strlen, strnlen, explicit_bzero]
+  time.h: [clock_gettime, timespec, CLOCK_MONOTONIC]
+outside:
+  fcntl.h: [open(), O_*]
+  poll.h: [poll(), pollfd, POLLIN]
+  pthread.h: [pthread_t, pthread_create, pthread_join]
+  semaphore.h: [sem_*]
+  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, ssize_t, off_t]
+  net/if.h: [ifreq, IFNAMSIZ]
+  sys/ioctl.h: [ioctl()]
+  sys/socket.h: [socket(), bind(), setsockopt(), sockaddr, SOCK_*, PF_CAN, AF_CAN]
+  linux/can.h: [canfd_frame, sockaddr_can, CANFD_*, CAN_RAW]
+  linux/can/raw.h: [SOL_CAN_RAW, CAN_RAW_*]
+  wolfssl/options.h: [] # 名前は使わない。wolfSSL を作ったときの設定。ほかの wolfSSL のヘッダーより先に要る
+  wolfssl/wolfcrypt/aes.h: [Aes, wc_Aes*]
+  wolfssl/wolfcrypt/random.h: [WC_RNG, wc_*Rng, wc_RNG_*]
+  FreeRTOS.h: [pdTRUE, pdPASS, portMAX_DELAY, StackType_t, StaticTask_t, BaseType_t]
+  task.h: [TaskHandle_t, xTask*, vTask*, ulTask*]

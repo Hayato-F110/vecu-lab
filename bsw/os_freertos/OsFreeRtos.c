@@ -1,11 +1,16 @@
 /* FreeRTOS の版：Runnable ごとに1つ、本体（受信と時計）に1つのタスクを作る。
  * 本体は Runnable の終わりを待つので、動く順番は自作の版と同じになる。
  * FreeRTOS の時計は使わない（時計は EcuM が進める）。 */
+#include "Os_Port.h"
+
 #include <signal.h> /* cppcheck-suppress misra-c2012-21.5 ; DEV-005 */
+#include <stddef.h>
 
 #include "FreeRTOS.h"
-#include "Os_Port.h"
 #include "task.h"
+
+#include "Bsw_Cfg.h"
+#include "Os.h"
 
 #define STACK_WORDS (16384U)
 #define BODY_PRIORITY (1U)

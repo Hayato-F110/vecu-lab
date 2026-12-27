@@ -2,7 +2,18 @@
  * 暗号は本物（wolfSSL）、不揮発メモリーと CAN は差し替える */
 #include <string.h>
 
-#include "Bsw.h"
+#include <stddef.h>
+
+#include "Bsw_Cfg.h"
+#include "CanIf.h"
+#include "Csm.h"
+#include "Csm_Types.h"
+#include "Dem.h"
+#include "NvM.h"
+#include "Os.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #define TX (0U)

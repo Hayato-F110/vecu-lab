@@ -1,6 +1,11 @@
 /* 生成した RTE（ecu_a）の単体テスト（SWR-015・SWR-036）。決まりにない値を、CAN に送らない・SWC に渡さない */
-#include "Bsw.h"
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "Os.h"
 #include "Rte.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #include <string.h>

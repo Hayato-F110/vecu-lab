@@ -55,7 +55,7 @@ flowchart TB
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-- **SWC が呼んでよいのは `Rte_*` だけ。** `#include` は `Rte.h` だけにする
+- **SWC が呼んでよいのは `Rte_*` だけ。** `#include` は `Rte.h` だけにする。ほかの部品も、使ってよいヘッダーを [config/c_includes.yaml](../../config/c_includes.yaml) に書き、`tools/c_includes.py` が確かめる
 - **確かめに通った要求だけが、`Rte_OnMessage` から上へ届く。** 復号・認証・再送の検知は `SecPdu` で終わらせる
 - 処理の動かし方（OS）が違うのは `bsw/os/OsOwn.c` と `bsw/os_freertos/OsFreeRtos.c` だけ。SWC も、ほかの BSW も、版で変わらない
 - wolfSSL を呼ぶのは `bsw/crypto/`、SocketCAN を呼ぶのは `bsw/platform/CanIf.c` だけ。替えるときは、そこだけを直す

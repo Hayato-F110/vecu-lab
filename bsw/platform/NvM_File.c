@@ -3,10 +3,13 @@
 #include "NvM_File.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+#include <fcntl.h>
 #include <unistd.h>
+
+#include "Bsw_Cfg.h"
 
 #define OWNER_ONLY (0600) /* ファイルの権限：持ち主だけが読み書きできる */
 #define OPEN_FOLDER (O_RDONLY | O_DIRECTORY | O_CLOEXEC)

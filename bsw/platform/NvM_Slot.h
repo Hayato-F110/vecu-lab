@@ -3,6 +3,7 @@
 #define NVM_SLOT_H
 
 #include "NvM_File.h"
+#include "Std_Types.h"
 
 #define NVM_SLOT_COUNT (2U)
 #define NVM_RECORD_LENGTH (2U * sizeof(uint64_t)) /* 値と、その反転 */

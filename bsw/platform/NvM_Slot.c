@@ -3,9 +3,12 @@
  * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」） */
 #include "NvM_Slot.h"
 
+#include <stddef.h>
+
 #include <fcntl.h>
 #include <unistd.h>
 
+#include "NvM.h"
 #include "NvM_Folder.h"
 
 /* 値と、その反転を続けて書く（壊れたことに気づくため） */

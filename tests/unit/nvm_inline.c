@@ -1,6 +1,7 @@
 /* 単体テストの代役：頼まれた保存を、その場で終える（手で時計を進めるときの ECU と同じ）。
  * 結果は、テストごとの NvM_WriteCounter が決める */
-#include "Bsw.h"
+#include "NvM.h"
+#include "Std_Types.h"
 
 static NvM_Status InlineStatus = NVM_FAILED;
 

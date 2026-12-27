@@ -1,5 +1,6 @@
 /* キー受付の SWC の単体テスト（SWR-001）。RTE の口を差し替える */
 #include "Rte.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 static Std_ReturnType Result;

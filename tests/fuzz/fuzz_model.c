@@ -3,6 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "Challenge.h"
+#include "Crypto.h"
+#include "Csm_Types.h"
+#include "KeyM.h"
+#include "Std_Types.h"
 #include "fuzz.h"
 
 /* 暗号の入力の形（docs/standard/02-requirements.md）。

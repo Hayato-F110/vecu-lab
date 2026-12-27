@@ -2,6 +2,10 @@
  * 同じものを Rust で書いた tests/rust/parse.rs と、ファジングで比べている（docs/c-and-rust.md） */
 #include "SecPdu_Parse.h"
 
+#include <stddef.h>
+
+#include "SecPdu.h"
+
 static uint64_t GetCounter(const uint8_t *data);
 static uint8_t FindMessage(SecPdu_ParseTable table, uint32_t canId);
 
