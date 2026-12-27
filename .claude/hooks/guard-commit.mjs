@@ -31,6 +31,42 @@ const NPM_VALUES = ["--prefix", "-C", "-w", "--workspace"];
 const DOCKER_RUN_VALUES = ["-e", "--env", "-v", "--volume", "-w", "--workdir", "-u", "--user", "--name", "--entrypoint", "-p", "--publish"];
 const CHECK_SCRIPT = /(?:^|\/)(?:tools\/check(?:\.sh|\.ps1)?|mutate\.py)$/;
 
+const slashed = (word) => String(word ?? "").replace(/\\/g, "/");
+const isPython = (word) => /^python[\d.]*$/.test(nameOf(word));
+
+/** uv run・uvx・npx・python -m を外した、検査の道具から後ろの語 */
+const withoutRunner = (words) => {
+  let w = words;
+  if (w[0] === "uv") {
+    w = skipOptions(w.slice(1), UV_VALUES);
+    if (w[0] === "run") w = skipOptions(w.slice(1), UV_VALUES);
+  } else if (w[0] === "uvx") w = skipOptions(w.slice(1), UV_VALUES);
+  else if (w[0] === "npx") w = skipOptions(w.slice(1), ["-p", "--package", "--prefix"]);
+  return isPython(w[0]) && w.includes("-m") ? w.slice(w.indexOf("-m") + 1) : w;
+};
+
+const isNpmCheck = (words) => {
+  const sub = skipOptions(words, NPM_VALUES);
+  if (sub[0] === "test" || sub[0] === "t") return true;
+  return /^run(-script)?$/.test(sub[0] ?? "") && /^(test|lint|build)\b/.test(skipOptions(sub.slice(1), NPM_VALUES)[0] ?? "");
+};
+const isTerraformCheck = (words) => {
+  const sub = skipOptions(words, []);
+  return sub[0] === "validate" || (sub[0] === "fmt" && sub.includes("-check"));
+};
+// どう呼んでも検査になる道具と、呼び方で決まる道具（args は、道具の名前の後ろの語）
+const ALWAYS_CHECKS = new Set(["pytest", "vitest", "eslint", "tsc", "ctest", "mypy", "cppcheck"]);
+const CHECKS = {
+  cmake: (args) => args.includes("--build"),
+  vecugen: (args) => args[0] === "check",
+  "clang-format": (args) => args.includes("--dry-run") || args.includes("-n"),
+  ruff: (args) => args[0] === "check" || (args[0] === "format" && args.includes("--check")),
+  prettier: (args) => args.includes("--check") || args.includes("-c"),
+  node: (args) => args.includes("--test"),
+  terraform: isTerraformCheck,
+  npm: isNpmCheck,
+};
+
 const isCheck = (words) => {
   let w = withoutPrefix(words);
   // コンテナの中・sh に渡す検査は、中の命令で見る
@@ -40,32 +76,10 @@ const isCheck = (words) => {
     if (w[1] === "-c") return /tools\/check|mutate\.py|\b(?:pytest|ctest|mypy|ruff)\b/.test(w[2] ?? "");
     w = w.slice(1);
   }
-  if (CHECK_SCRIPT.test(String(w[0] ?? "").replace(/\\/g, "/"))) return true;
-  if (w[0] === "uv") {
-    w = skipOptions(w.slice(1), UV_VALUES);
-    if (w[0] === "run") w = skipOptions(w.slice(1), UV_VALUES);
-  } else if (w[0] === "uvx") w = skipOptions(w.slice(1), UV_VALUES);
-  else if (w[0] === "npx") w = skipOptions(w.slice(1), ["-p", "--package", "--prefix"]);
-  if (/^python[\d.]*$/.test(nameOf(w[0])) && w.includes("-m")) w = w.slice(w.indexOf("-m") + 1);
-  if (/^python[\d.]*$/.test(nameOf(w[0])) && CHECK_SCRIPT.test(String(w[1] ?? "").replace(/\\/g, "/"))) return true;
+  w = withoutRunner(w);
+  if (CHECK_SCRIPT.test(slashed(w[isPython(w[0]) ? 1 : 0]))) return true;
   const name = nameOf(w[0]);
-  if (["pytest", "vitest", "eslint", "tsc", "ctest", "mypy", "cppcheck"].includes(name)) return true;
-  if (name === "cmake") return w.includes("--build");
-  if (name === "vecugen") return w[1] === "check";
-  if (name === "clang-format") return w.includes("--dry-run") || w.includes("-n");
-  if (name === "ruff") return w[1] === "check" || (w[1] === "format" && w.includes("--check"));
-  if (name === "prettier") return w.includes("--check") || w.includes("-c");
-  if (name === "node") return w.includes("--test");
-  if (name === "terraform") {
-    const sub = skipOptions(w.slice(1), []);
-    return sub[0] === "validate" || (sub[0] === "fmt" && sub.includes("-check"));
-  }
-  if (name === "npm") {
-    const sub = skipOptions(w.slice(1), NPM_VALUES);
-    if (sub[0] === "test" || sub[0] === "t") return true;
-    return /^run(-script)?$/.test(sub[0] ?? "") && /^(test|lint|build)\b/.test(skipOptions(sub.slice(1), NPM_VALUES)[0] ?? "");
-  }
-  return false;
+  return ALWAYS_CHECKS.has(name) || (Object.hasOwn(CHECKS, name) && CHECKS[name](w.slice(1)));
 };
 
 /** 「&&」だけでつないであるか（&& のあとの改行は、コマンドの続き） */

@@ -116,10 +116,10 @@
 | ☐ | 2 流用の妨げ | Hook・スキル・文書から、課題の番号・コミットの番号・経緯・前のプロジェクトの名前を消した。README の経緯を、進み具合の表に寄せた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。残すのは、測った日、期限の日付、書き方の見本（「DTE-12」など）、記録の文書の番号 |
 | ☑ | 3 理解を助けるコメント | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
 | ☐ | 4 長さ | まだ | 残るのは `review-before-pr.mjs`（1つの判定の処理）と、この記録 |
-| ☐ | 5 重なり | `answer-in-final.mjs` の2重の数え方と、`no-idle-stop.mjs`・`answer-first.mjs` の同じ文を、1つにした | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。コマンドの区切り方の重なりは、直すと守りの動きが変わるので DTE-53 で直す |
+| ☐ | 5 重なり | `answer-in-final.mjs` の2重の数え方と、`no-idle-stop.mjs`・`answer-first.mjs` の同じ文を、1つにした | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。コマンドの区切り方の重なりは、DTE-53 で `shell-commands.mjs` の1つにした |
 | ☐ | 6 古い記述 | Hook の先頭の説明（見る道具・止める条件）、文書の抜粋と数、要求の番号の範囲、図2枚の文、表の抜けた行を、今のコードに合わせた。測った数には、測った版を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 7 複雑さ | まだ | 1回目の判定（2026-12-27）で、10を超えて追いにくい関数が13個。守りの Hook なので、DTE-53 でテストを足してから分ける |
-| ☐ | 8 名前 | SWC の呼び方を「機能の部品」にそろえた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。Hook の `splitCommands`・`stripQuoted` は DTE-53 で直す |
+| ☐ | 7 複雑さ | 追いにくい関数13個を、DTE-53 で役割ごとに分けた（下の「長い関数の分け方」） | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 8 名前 | SWC の呼び方を「機能の部品」にそろえた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。Hook の `splitCommands`・`stripQuoted` は、DTE-53 でなくなったか、する事に合う名前にした |
 | ☐ | 9 使っていないもの | Hook の、テストだけが使う関数4つと、外で使わない公開の印15個を消した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 | ☐ | 10 環境や流用で変わる値 | 課題キー・欄の番号・見出しの文字を1か所から読むようにした。外の部品の版は、`tests/docs/test_code_origin.py` が Dockerfile と突き合わせる | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 | ☐ | 11 エラーの扱い | 失敗を無視する所2つに、理由を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。`guard-no-verify` と時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
@@ -127,6 +127,24 @@
 | ☐ | 13 流用の条件 | 外の部品の一覧に、hatchling・Node.js・Simulink が生成した C を足し、Python の部品の例外を2つ足した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 | ☐ | 16 数字に名前がある | Hook の時間の上限・欄の位置・出す行の数に、名前を付けた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
 | ☐ | 18 リンク・図と文の食い違い | 図2枚の古い文（SWC の数、鍵を持つ相手）と、日程の図を直した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+
+#### 長い関数の分け方
+
+1回目の判定で挙がった13個。動きが変わらないことは、Hook のテストと、これまでに流したコマンドを直す前と後の Hook に渡して判断を比べることで確かめた（DTE-53）。
+
+| ファイル | 元の関数 | 分けたあと |
+| --- | --- | --- |
+| `guard-commit.mjs` | `splitCommands` | なくした。`shell-commands.mjs` の `readCommands` を使う |
+| `guard-inline-backslash.mjs` | `splitCommands` | 同上 |
+| `guard-merge-head.mjs` | `segments`・`scan`・`mergeIn` | 同上。`gh pr merge` の読み方だけを残した |
+| `guard-commit.mjs` | `isCheck` | 前に付く道具を外す `withoutRunner` と、道具ごとの表 `CHECKS` |
+| `guard-done-evidence.mjs` | `evidenceTableOf` | 表に分ける `tablesOf`、列を選ぶ `evidenceColsOf`、行を見る `isUnmet` |
+| `leftover-changes.mjs` | `sortChanges` | 中身を読む `hashesOf`、比べる `isSameAsMain`、名前を並べる `labelsOf` |
+| `review-before-pr.mjs` | `reviewDecision` | 前の会話のレビューを集める `pastReviewsAt` と、文 `blockReason` を外へ出した |
+| `review-before-pr.mjs` | `main` | 分けない。入力を読み、git に聞き、判断の関数に渡すだけで、上から順に読める。分けると、受け渡す値が増える |
+| `inert-text.mjs` | `readShell` | `ShellReader` の小さな関数（区切り・つなぎ先・1語・heredoc） |
+| `protect-secrets.mjs` | `copySources` | 引数の役割を決める `flagRole` と、写す元を集める `readCopyArgs` |
+| `protect-secrets.mjs` | `listedRiskySource` | 一覧にする場所を取り出す `listedPaths` |
 
 ### 表にない組み合わせ
 
@@ -541,29 +559,31 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.claude/hooks/answer-first.mjs` | 2・9・10 | — |
 | `.claude/hooks/answer-in-final.mjs` | 2・5・6・10 | — |
 | `.claude/hooks/format-and-lint.mjs` | 6 | — |
-| `.claude/hooks/guard-commit.mjs` | 2 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| `.claude/hooks/guard-delete.mjs` | 6 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| `.claude/hooks/guard-done-evidence.mjs` | 2・6・9 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| `.claude/hooks/guard-inline-backslash.mjs` | 6 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| `.claude/hooks/guard-commit.mjs` | 2 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
+| `.claude/hooks/guard-delete.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
+| `.claude/hooks/guard-done-evidence.mjs` | 2・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |
+| `.claude/hooks/guard-inline-backslash.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
 | `.claude/hooks/guard-jira-fields.mjs` | 2・6・9 | — |
 | `.claude/hooks/guard-long-foreground.mjs` | 6・9 | — |
-| `.claude/hooks/guard-merge-head.mjs` | 2・9・16 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| `.claude/hooks/guard-no-verify.mjs` | 6 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| `.claude/hooks/guard-settings-stash.mjs` | 2・9 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| `.claude/hooks/guard-merge-head.mjs` | 2・9・16 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
+| `.claude/hooks/guard-no-verify.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
+| `.claude/hooks/guard-settings-stash.mjs` | 2・9 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
 | `.claude/hooks/hook-io.mjs` | 5 | ④ で作った。入力と会話の記録の読み取りを、ここに寄せた |
-| `.claude/hooks/inert-text.mjs` | 9 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| `.claude/hooks/inert-text.mjs` | 9 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/japanese-reply.mjs` | 2・6・9・16 | — |
-| `.claude/hooks/leftover-changes.mjs` | 6・11・16 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| `.claude/hooks/leftover-changes.mjs` | 6・11・16 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/link-paths.mjs` | 5 | — |
 | `.claude/hooks/main-checkout-stale.mjs` | 2・6・9・16 | — |
+| `.claude/hooks/markdown-table.mjs` | 5 | DTE-53 で作った。表の1行の読み方を、ここに寄せた |
 | `.claude/hooks/no-idle-stop.mjs` | 5 | — |
 | `.claude/hooks/plain-terms.json` | 2 | — |
 | `.claude/hooks/plain-terms.mjs` | 9 | — |
-| `.claude/hooks/pr-command.mjs` | 4・5 | ④ で `review-before-pr.mjs` から分けた。コマンドの区切り方は DTE-53 で直す |
+| `.claude/hooks/pr-command.mjs` | 4・5 | ④ で `review-before-pr.mjs` から分けた。コマンドの区切り方は DTE-53 で `shell-commands.mjs` にまとめた |
 | `.claude/hooks/project.json` | なし | 線を超えた所がない |
-| `.claude/hooks/protect-secrets.mjs` | 6 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| `.claude/hooks/review-before-pr.mjs` | 2・9 | コマンドの区切り方・複雑さ・時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| `.claude/hooks/protect-secrets.mjs` | 6 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/review-before-pr.mjs` | 2・9 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/save-agent-report.mjs` | 2・9 | — |
+| `.claude/hooks/shell-commands.mjs` | 5・7 | DTE-53 で作った。コマンドの読み方を、ここに寄せた |
 | `.claude/hooks/wait-needs-next.mjs` | 10 | — |
 | `.claude/settings.json` | なし | 線を超えた所がない |
 | `.claude/skills/away/SKILL.md` | 10 | — |

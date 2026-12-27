@@ -155,31 +155,35 @@ const selectsByExt = (pattern) => {
   return ext !== undefined && !ext.startsWith("tfstate") && ext !== "backup";
 };
 
+const isNameFilter = (name) => ["-name", "-iname", "-include"].includes(name) || psMatches(name, "-filter", 4);
+const isPathFlag = (name) => psMatches(name, "-path", 4) || psMatches(name, "-literalpath", 3);
+const LIST_VALUE_FLAGS = new Set(["-type", "-maxdepth", "-mindepth", "-depth", "-exclude"]);
+
+/** 一覧を出すコマンドの引数から、一覧にする場所を取り出す。名前を拡張子で選んでいれば null */
+const listedPaths = (args, isFind) => {
+  const paths = [];
+  let findPaths = isFind;
+  for (let j = 0; j < args.length; j++) {
+    const t = args[j];
+    const name = t.toLowerCase().split(/[=:]/)[0];
+    if (isFind && (t === "-exec" || t === "-execdir")) break;
+    if (t.startsWith("-")) findPaths = false;
+    if (isNameFilter(name)) {
+      if (selectsByExt(args[++j] ?? "")) return null;
+    } else if (isPathFlag(name)) paths.push(args[++j] ?? "");
+    else if (LIST_VALUE_FLAGS.has(name)) j++;
+    // find の探す場所は、コマンド名のすぐ後に並ぶ
+    else if (!t.startsWith("-") && (!isFind || findPaths)) paths.push(t);
+  }
+  return paths.length === 0 ? ["."] : paths;
+};
+
 // 一覧を出すコマンドで、infra のフォルダをまとめて選んでいれば、その元を返す
 const listedRiskySource = (tokens, cwd, root) => {
   const i = verbIndex(tokens);
   const verb = baseName(tokens[i]);
   if (!LIST_VERBS.has(verb)) return null;
-  const paths = [];
-  let findPaths = verb === "find";
-  for (let j = i + 1; j < tokens.length; j++) {
-    const t = tokens[j];
-    const name = t.toLowerCase().split(/[=:]/)[0];
-    if (verb === "find" && (t === "-exec" || t === "-execdir")) break;
-    if (t.startsWith("-")) findPaths = false;
-    if (["-name", "-iname", "-include"].includes(name) || psMatches(name, "-filter", 4)) {
-      if (selectsByExt(tokens[j + 1] ?? "")) return null;
-      j++;
-    } else if (psMatches(name, "-path", 4) || psMatches(name, "-literalpath", 3)) {
-      paths.push(tokens[++j] ?? "");
-    } else if (["-type", "-maxdepth", "-mindepth", "-depth", "-exclude"].includes(name)) {
-      j++;
-    } else if (!t.startsWith("-") && (verb !== "find" || findPaths)) {
-      // find の探す場所は、コマンド名のすぐ後に並ぶ
-      paths.push(t);
-    }
-  }
-  if (paths.length === 0) paths.push(".");
+  const paths = listedPaths(tokens.slice(i + 1), verb === "find") ?? [];
   return paths.find((p) => p !== "" && riskySource(p, cwd, root)) ?? null;
 };
 
@@ -189,60 +193,71 @@ const execCopies = (tokens) => {
   return at !== -1 && ALL_COPY_VERBS.has(baseName(tokens[at + 1]));
 };
 
+/** 引数を、名前と、くっついた値（-Path:infra・--target-directory=x）に分ける */
+const splitFlag = (token, isPs) => {
+  const at = token.search(isPs ? /[=:]/ : /=/);
+  return {
+    name: (at === -1 ? token : token.slice(0, at)).toLowerCase(),
+    inline: at === -1 ? undefined : token.slice(at + 1),
+  };
+};
+
+// 引数の役割：写す先（dest）・写す元（source）・そのほかの値（value）・値を取らない（なし）
+const flagRole = (token, name, verb) => {
+  if (PS_VERBS.has(verb)) {
+    if (isPsDest(name)) return "dest";
+    if (isPsSource(name)) return "source";
+    return isPsValue(name) || VALUE_FLAGS.has(name) ? "value" : null;
+  }
+  // cp -rt 先 元：t を含む短い引数のまとまりも、次の引数が写す先
+  if (DEST_FLAGS.has(name) || (verb === "cp" && /^-[a-z]*t[a-z]*$/.test(token))) return "dest";
+  // tar -C 元のフォルダ：固めるときは、そのフォルダの中を写す元とみなす
+  if (verb === "tar" && token === "-C") return "source";
+  // tar -czf の f は、次の引数が固めたファイルの名前
+  return VALUE_FLAGS.has(name) || (verb === "tar" && /^-[a-z]*f$/.test(name)) ? "value" : null;
+};
+
+/** 写すコマンドの引数を、名前で指した写す元（sources）と、名前のない引数（positional）に分ける */
+const readCopyArgs = (tokens, verb) => {
+  const isPs = PS_VERBS.has(verb);
+  const found = { sources: [], positional: [], destByFlag: false };
+  let robocopyList = false;
+  for (let j = 0; j < tokens.length; j++) {
+    const token = tokens[j];
+    if (!isFlag(token, verb)) {
+      // robocopy /XF a b /XD c：除く名前は、写す元の選び方ではない
+      if (!robocopyList) found.positional.push(token);
+      continue;
+    }
+    robocopyList = verb === "robocopy" && ROBOCOPY_LIST_FLAGS.has(token.toLowerCase());
+    const { name, inline } = splitFlag(token, isPs);
+    const role = flagRole(token, name, verb);
+    if (role === null) continue;
+    const value = inline !== undefined ? inline : tokens[++j];
+    if (role === "dest") found.destByFlag = true;
+    if (role === "source" && value !== undefined) found.sources.push(value);
+  }
+  return found;
+};
+
 // 1つのコマンド（; や && で区切った1つ）から、写す元の引数を取り出す
 const copySources = (tokens) => {
   const i = verbIndex(tokens);
   const verb = baseName(tokens[i]);
-  const isCopy = COPY_VERBS.has(verb);
-  const isPs = PS_VERBS.has(verb);
-  if (!isCopy && !ARCHIVE_VERBS.has(verb) && verb !== "robocopy") return [];
+  if (!ALL_COPY_VERBS.has(verb)) return [];
+  const args = tokens.slice(i + 1);
+  const { sources, positional, destByFlag } = readCopyArgs(args, verb);
   // tar の展開（-x・--extract）では、-C は戻す先になる
-  const tarExtract = verb === "tar" && tokens.some((t) => /^-[a-zA-Z]*x/.test(t) || t === "--extract");
-
-  const sources = [];
-  const positional = [];
-  let destByFlag = false;
-  let robocopyList = false;
-  for (let j = i + 1; j < tokens.length; j++) {
-    const token = tokens[j];
-    if (!isFlag(token, verb)) {
-      // robocopy /XF a b /XD c：除く名前は、写す元の選び方ではない
-      if (!robocopyList) positional.push(token);
-      continue;
-    }
-    robocopyList = verb === "robocopy" && ROBOCOPY_LIST_FLAGS.has(token.toLowerCase());
-    // -Path:infra（PowerShell のコロン）・--target-directory=x（等号）
-    const sep = isPs ? /[=:]/ : /=/;
-    const at = token.search(sep);
-    const name = (at === -1 ? token : token.slice(0, at)).toLowerCase();
-    const inline = at === -1 ? undefined : token.slice(at + 1);
-    const takeValue = () => (inline !== undefined ? inline : tokens[++j]);
-    if (isPs ? isPsDest(name) : DEST_FLAGS.has(name) || (verb === "cp" && /^-[a-z]*t[a-z]*$/.test(token))) {
-      // cp -rt 先 元：t を含む短い引数のまとまりも、次の引数が写す先
-      destByFlag = true;
-      takeValue();
-    } else if (isPs && isPsSource(name)) {
-      const value = takeValue();
-      if (value !== undefined) sources.push(value);
-    } else if (verb === "tar" && token === "-C") {
-      // tar -C 元のフォルダ：固めるときは、そのフォルダの中を写す元とみなす
-      const value = takeValue();
-      if (value !== undefined && !tarExtract) sources.push(value);
-    } else if ((isPs && isPsValue(name)) || VALUE_FLAGS.has(name) || (verb === "tar" && /^-[a-z]*f$/.test(name))) {
-      // tar -czf の f は、次の引数が固めたファイルの名前
-      takeValue();
-    }
-  }
-
+  const tarExtract = verb === "tar" && args.some((t) => /^-[a-zA-Z]*x/.test(t) || t === "--extract");
+  if (tarExtract) return positional;
   if (verb === "robocopy") {
     // robocopy 元 先 [ファイルの名前…]：名前で選んでいれば、その名前を調べる
     const [source, , ...patterns] = positional;
     if (source === undefined) return sources;
-    if (patterns.length === 0) return [...sources, source];
-    return [...sources, ...patterns.map((p) => `${source}/${p}`)];
+    return [...sources, ...(patterns.length === 0 ? [source] : patterns.map((p) => `${source}/${p}`))];
   }
   if (verb === "zip") return [...sources, ...positional.slice(1)];
-  if (isCopy && !destByFlag) return [...sources, ...positional.slice(0, -1)];
+  if (COPY_VERBS.has(verb) && !destByFlag) return [...sources, ...positional.slice(0, -1)];
   return [...sources, ...positional];
 };
 

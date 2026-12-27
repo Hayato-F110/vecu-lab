@@ -8,7 +8,7 @@ import { gitCall, isMove, readCommands } from "./shell-commands.mjs";
 // コマンドの位置（行の頭か ; & | ( のあと）。前に付けた環境の指定（GH_PROMPT_DISABLED=1 など）も許す
 const AT_COMMAND = String.raw`(?:^|[;&|\n(]\s*)(?:[A-Za-z_]\w*=\S*\s+)*`;
 /** heredoc（<<'EOF' … EOF）と PowerShell のヒアストリング（@' … '@）の中身を取り除く（中の語をコマンドとみなさない） */
-export const stripQuoted = (command) =>
+export const stripHeredocs = (command) =>
   String(command ?? "")
     .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g, "")
     .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "");
@@ -51,11 +51,11 @@ export const leadingDir = (command, tool) => {
 };
 
 export const isPrCreate = (command) =>
-  new RegExp(`${AT_COMMAND}gh\\s+pr\\s+create\\b`, "m").test(stripQuoted(command));
+  new RegExp(`${AT_COMMAND}gh\\s+pr\\s+create\\b`, "m").test(stripHeredocs(command));
 
 /** PR のブランチの場所（先頭の cd などか、入力の cwd）と、--head で指したブランチ */
 export const prPlace = (command, cwd, tool) => {
-  const s = stripQuoted(command);
+  const s = stripHeredocs(command);
   const dir = leadingDir(command, tool);
   const m = s.match(/(?:--head[=\s]+|\s-H\s+)("([^"]+)"|'([^']+)'|(\S+))/);
   // owner:branch の形は、: のあとをブランチとする

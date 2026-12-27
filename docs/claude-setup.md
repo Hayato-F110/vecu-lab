@@ -33,7 +33,17 @@ flowchart LR
 
 `guard-long-foreground` が見つけられない、終わらない待ち：スクリプトのファイルの中のくり返し、`sleep` を使わない待ち、終わらないコマンドそのもの、二重引用の中の `$(…)` に書いたくり返し、`echo '…' | bash` でシェルに渡す文、`1`・`true` 以外のいつも真の条件の `for`。`while`・`until` は、中で回数を数えていても、`while read` でファイルを最後まで読むだけでも止める（`timeout` で包むか、`for` に書き直す）。表で流す `sh -c '…'` の中の待ちは、長い命令として裏へ回すときだけ見る。
 
-課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）。`pr-command.mjs` は `review-before-pr`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop`・`guard-commit` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
+課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）。`pr-command.mjs` は `review-before-pr`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
+
+コマンドを読む Hook の部品：
+
+| 部品 | すること | 使う所 |
+| --- | --- | --- |
+| `shell-commands.mjs` | コマンドの文を、命令ごとの語に分ける。引用符・`$( )`・`bash -c "…"` の中と、`cd` で移った先、`git -C x` のような前の指定も読む。Bash と PowerShell で読み方を変える | `guard-` で始まる Hook のうちコマンドを見るもの全部と、`pr-command.mjs` |
+| `inert-text.mjs` | 実行されないと確かに読めた文だけを外す。読めなければ、全部を調べる側に残す | `protect-secrets` だけ。読み違いが秘密情報の見逃しになるので、上の部品と混ぜない |
+| `markdown-table.mjs` | 表の1行を、セルに分ける（セルの中の `\|` も読む） | `guard-done-evidence`・`guard-merge-head` |
+
+`settings.json` で `"onFailure": "block"` を付けた Hook は、時間切れや中のエラーのときにも、操作を止める（付けないと通る。[公式の文書](https://code.claude.com/docs/en/hooks)、2026-12-27 に確認）。`review-before-pr` には付けていない。`gh pr create` のほかのコマンドも全部この Hook を通り、時間切れで止めるとふだんの作業も止まるため。残るリスク：git が15秒答えないと、レビューなしの PR を通す。マージの前に、PR の説明のレビューの記録で気づける。
 
 ## スキル（決まった手順）
 

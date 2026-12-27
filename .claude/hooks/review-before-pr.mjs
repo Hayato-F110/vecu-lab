@@ -56,7 +56,7 @@ import {
   norm,
   prPlace,
   resolveIn,
-  stripQuoted,
+  stripHeredocs,
   switchPlaces,
   within,
 } from "./pr-command.mjs";
@@ -211,6 +211,52 @@ export const pastTranscripts = (current, branchStart) => {
   }
 };
 
+// 時刻の使い分け：git の時刻とは結果の時刻、記録の中の切り替えとは呼び出しの時刻で比べる
+// git の時刻は秒で切り捨てるので、結果が git の時刻の次の秒より前なら「あと」と数えない（
+// 09:00:00.800 のコミットは git では 09:00:00 になり、09:00:00.300 の結果のほうがあとに見えるため）
+const afterGit = (r, gitTime) => r.doneAt >= gitTime + 1000;
+const callTime = (r) => Date.parse(r.entry?.timestamp ?? "");
+
+/** 前の会話のレビュー（start よりあとのもの）。ブランチが分からなければ数えない（安全な側） */
+const pastReviewsAt = ({ entries, pastEntries, cwd, place, branch, root, start }) => {
+  const inWorktree = place.includes("/.claude/worktrees/");
+  // 記録ごとの、PR の場所での切り替えの時刻（時刻のない行は比べられないので除く。除かないと NaN になり、絞り込みが効かない）
+  const switchTimes = (list, startCwd) => switchesAt(list, place, startCwd).map((s) => s.t).filter(Number.isFinite);
+  const pastLists = pastEntries.map(talkOnly);
+  const switchTimesOf = [switchTimes(entries, cwd), ...pastLists.map((list) => switchTimes(list, null))];
+  return pastLists
+    .flatMap((list, k) => {
+      // 同じ記録の中は、記録の順で比べる。レビューの呼び出しより後に、PR の場所での
+      // コミットの呼び出しがあれば、そのレビューは最後のコミットを見ていない（呼び出し < コミット < 結果 の順も含む）。
+      // 同じ記録の切り替えは reviewsAt が記録の順で見ているので、下の時刻の比べには使わない
+      // 数えるのは、レビューのあと、その場所で次に切り替えるまでのコミットだけ。切り替えたあとのコミットは別のブランチの
+      // ものかもしれない（ブランチ名つきのレビューは切り替えても残る）。戻ってからのコミットは git の時刻で見る
+      const commits = commitsAt(list, place, null, true);
+      const switches = switchesAt(list, place, null).map((s) => s.i);
+      const staleBy = (r) => commits.some((c) => c > r.i && !switches.some((s) => s > r.i && s < c));
+      // ほかの記録の切り替えとは時刻で比べる。同じ時刻なら捨てる（止める側）
+      const otherSwitchAt = Math.max(-Infinity, ...switchTimesOf.filter((_, j) => j !== k + 1).flat());
+      // 「最後のコミットのあと」の判定だけに使う。表の例外の「このブランチでレビューした」には、あとにコミットがあっても数える
+      return reviewsAt(list, place, null, branch, root)
+        .filter((r) => r.target !== null || !(callTime(r) <= otherSwitchAt))
+        .map((r) => ({ ...r, commitAfter: staleBy(r) }));
+    })
+    // 対象のブランチを指したレビューは、記録のブランチ名より引数を使う
+    .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
+};
+
+const blockReason = (code) =>
+  "止めました：コードを変える PR です（例：" +
+  code.slice(0, 3).join("、") +
+  "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
+  "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
+  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
+  "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
+  "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
+  "もう一度 gh pr create を流してください。\n" +
+  "最後のレビューのあと（回数の上限に達したあと）の直しなら、回し直さずに、PR の説明（--body-file）に「## 直しの証拠の表」" +
+  "（列：コミット・どの指摘の直しか・一般的な言葉で何が変わるか・直しを戻すと落ちるテスト）を書けば通します。\n";
+
 /** 止めるか通すか。diffFiles が null なら差分が取れなかった（通して知らせる） */
 export const reviewDecision = ({
   command,
@@ -247,37 +293,8 @@ export const reviewDecision = ({
   const reviews = reviewsAt(entries, place, cwd, branch, root);
   const ok = lastCommit >= 0 ? reviews.some((r) => r.i > lastCommit) : reviews.length > 0;
   if (ok) return { block: false, reason: "" };
-  // 前の会話のレビュー。ブランチが分からなければ数えない（安全な側）
-  const inWorktree = place.includes("/.claude/worktrees/");
   const start = Date.parse(branchStart ?? "");
-  // 時刻の使い分け：git の時刻とは結果の時刻、記録の中の切り替えとは呼び出しの時刻で比べる
-  // git の時刻は秒で切り捨てるので、結果が git の時刻の次の秒より前なら「あと」と数えない（
-  // 09:00:00.800 のコミットは git では 09:00:00 になり、09:00:00.300 の結果のほうがあとに見えるため）
-  const afterGit = (r, gitTime) => r.doneAt >= gitTime + 1000;
-  const callTime = (r) => Date.parse(r.entry?.timestamp ?? "");
-  // 記録ごとの、PR の場所での切り替えの時刻（時刻のない行は比べられないので除く。除かないと NaN になり、絞り込みが効かない）
-  const switchTimes = (list, startCwd) => switchesAt(list, place, startCwd).map((s) => s.t).filter(Number.isFinite);
-  const pastLists = pastEntries.map(talkOnly);
-  const switchTimesOf = [switchTimes(entries, cwd), ...pastLists.map((list) => switchTimes(list, null))];
-  const pastReviews = pastLists
-    .flatMap((list, k) => {
-      // 同じ記録の中は、記録の順で比べる。レビューの呼び出しより後に、PR の場所での
-      // コミットの呼び出しがあれば、そのレビューは最後のコミットを見ていない（呼び出し < コミット < 結果 の順も含む）。
-      // 同じ記録の切り替えは reviewsAt が記録の順で見ているので、下の時刻の比べには使わない
-      // 数えるのは、レビューのあと、その場所で次に切り替えるまでのコミットだけ。切り替えたあとのコミットは別のブランチの
-      // ものかもしれない（ブランチ名つきのレビューは切り替えても残る）。戻ってからのコミットは git の時刻で見る
-      const commits = commitsAt(list, place, null, true);
-      const switches = switchesAt(list, place, null).map((s) => s.i);
-      const staleBy = (r) => commits.some((c) => c > r.i && !switches.some((s) => s > r.i && s < c));
-      // ほかの記録の切り替えとは時刻で比べる。同じ時刻なら捨てる（止める側）
-      const otherSwitchAt = Math.max(-Infinity, ...switchTimesOf.filter((_, j) => j !== k + 1).flat());
-      // 「最後のコミットのあと」の判定だけに使う。表の例外の「このブランチでレビューした」には、あとにコミットがあっても数える
-      return reviewsAt(list, place, null, branch, root)
-        .filter((r) => r.target !== null || !(callTime(r) <= otherSwitchAt))
-        .map((r) => ({ ...r, commitAfter: staleBy(r) }));
-    })
-    // 対象のブランチを指したレビューは、記録のブランチ名より引数を使う
-    .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
+  const pastReviews = pastReviewsAt({ entries, pastEntries, cwd, place, branch, root, start });
   // このコマンドの中でコミットするなら、git から読んだ時刻はまだ古い
   const commitsNow = within(commitPlace(command, cwd, tool), place);
   if (!commitsNow && pastReviews.some((r) => !r.commitAfter && afterGit(r, Date.parse(lastCommitAt ?? "")))) return { block: false, reason: "" };
@@ -289,17 +306,7 @@ export const reviewDecision = ({
   if (reviewedOnBranch && hasFixEvidenceTable(prBody)) return { block: false, reason: "" };
   return {
     block: true,
-    reason:
-      "止めました：コードを変える PR です（例：" +
-      code.slice(0, 3).join("、") +
-      "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
-      "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
-      "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
-      "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
-      "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
-      "もう一度 gh pr create を流してください。\n" +
-      "最後のレビューのあと（回数の上限に達したあと）の直しなら、回し直さずに、PR の説明（--body-file）に「## 直しの証拠の表」" +
-      "（列：コミット・どの指摘の直しか・一般的な言葉で何が変わるか・直しを戻すと落ちるテスト）を書けば通します。\n",
+    reason: blockReason(code),
   };
 };
 
@@ -313,7 +320,7 @@ export const jiraKeyDecision = ({ command, prBody, jiraKey }) => {
   // 引用（"…"・'…'）の中の gh pr create は見ない（git grep "x|gh pr create" などの読み取りを止めない）。
   // レビューの確かめ（isPrCreate）は変えない（緩めない）。\" を逃がしとみなさない：PowerShell では \ で終わる場所
   // （"C:\repo\"）で引用が閉じるため。bash の "a\"b" は早く閉じたとみなし、止めすぎる側に倒れる
-  const outside = stripQuoted(command).replace(/"[^"]*"|'[^']*'/g, '""');
+  const outside = stripHeredocs(command).replace(/"[^"]*"|'[^']*'/g, '""');
   if (!isPrCreate(outside)) return { block: false, reason: "" };
   const first = String(prBody ?? "").replace(/^\uFEFF/, "").split(/\r?\n/)[0].trimEnd();
   const key = String.raw`\[${String(jiraKey).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-\d+\]`;
@@ -362,7 +369,7 @@ export const hasFixEvidenceTable = (body) => {
  * dir は小文字にしていない場所を渡す（大文字と小文字を区別する OS でも読めるように）
  */
 export const prBodyOf = (command, dir, read = (f) => readFileSync(f, "utf8")) => {
-  const all = stripQuoted(command);
+  const all = stripHeredocs(command);
   const at = all.search(/gh\s+pr\s+create\b/);
   const s = at < 0 ? "" : all.slice(at);
   const file = s.match(/(?:--body-file|\s-F)[=\s]+("([^"]+)"|'([^']+)'|(\S+))/);
