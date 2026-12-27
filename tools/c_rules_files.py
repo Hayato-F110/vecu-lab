@@ -80,7 +80,8 @@ class Program:
     def __init__(self) -> None:
         self.made: dict[tuple[str, str], tuple[Place, str]] = {}  # （ファイル、名前）→ 場所、決まり
         self.used: dict[str, set[str]] = defaultdict(set)  # 名前 → 使うファイル
-        self.calls: dict[str, set[str]] = defaultdict(set)  # 関数 → 呼ぶ関数
+        self.calls: dict[str, set[tuple[str, str]]] = defaultdict(set)  # 関数 → 呼ぶ（ファイル、名前）
+        self.tests: dict[str, list[str]] = defaultdict(list)  # 名前 → 本体を書いたテストの C
         self.places: dict[str, Place] = {}
 
     def add(self, source: str, node: Node, promised: set[str]) -> None:
@@ -96,24 +97,32 @@ class Program:
         for name in names:
             self.used[name["name"]].add(source)
         if has_body(node):
+            if is_test(source):
+                self.places[f"{source}:{node['name']}"] = place(node["loc"])
+                self.tests[node["name"]].append(source)
             caller = self.identify(source, node["name"])
             self.places[caller] = place(node["loc"])
-            self.calls[caller] |= {
-                self.identify(source, name["name"]) for name in names if name["kind"] == "FunctionDecl"
-            }
+            self.calls[caller] |= {(source, name["name"]) for name in names if name["kind"] == "FunctionDecl"}
 
     def identify(self, source: str, name: str) -> str:
-        """static の名前は、ファイルごとに別のものとして扱う。"""
-        static = f"{source}:{name}"
-        return static if static in self.places else name
+        """static とテストの C の名前は、ファイルごとに別のものとして扱う。
+
+        テストの代役は、製品の関数と同じ名前なので、混ぜると、呼んでいない関数を呼んだことになる。
+        """
+        others = self.tests.get(name, []) if is_test(source) else []
+        found = [f"{file}:{name}" for file in [source, *others] if f"{file}:{name}" in self.places]
+        return found[0] if found else name
+
+    def called_by(self, caller: str) -> set[str]:
+        return {self.identify(source, name) for source, name in self.calls.get(caller, set())}
 
     def reaches_itself(self, start: str) -> bool:
         seen: set[str] = set()
-        waiting = set(self.calls[start])
+        waiting = self.called_by(start)
         while waiting - seen:
             name = (waiting - seen).pop()
             seen.add(name)
-            waiting |= self.calls.get(name, set())
+            waiting |= self.called_by(name)
         return start in seen
 
     def check(self) -> Iterator[Found]:
