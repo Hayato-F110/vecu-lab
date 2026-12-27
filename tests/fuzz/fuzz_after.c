@@ -174,8 +174,15 @@ static void CompareItem(uint32_t at)
     actual = Fuzz_Actual();
     expected = Fuzz_Expected();
     item = &actual->items[at];
-    same = IsSame(item, &expected->items[at]);
-    same = same || (at >= expected->count); /* 数の違いは、別に見つける */
+    same = true;
+    if (at < expected->count)
+    {
+        same = IsSame(item, &expected->items[at]);
+    }
+    else
+    {
+        /* 数の違いは、別に見つける。使っていない置き場は、文字列が NULL なので読まない */
+    }
     if (same == false)
     {
         Fuzz_Violation("F-7", "起きたことが違う");

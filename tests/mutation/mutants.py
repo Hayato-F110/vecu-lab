@@ -1242,6 +1242,19 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
             "    world->saveDelay[index] = delay * 0U;\n",
         ),
     ),
+    # 見ない決まり（F-7）が先に破れた入力は捨て、次の入力で F-3 を見つける
+    "W-5 余分な記録を並べたあと、保存した範囲の外のカウンターで送る": (
+        "ecu_a",
+        "F-3",
+        (
+            TX,
+            "        next.counter = LastUsed[messageIndex] + 1U;\n",
+            "        static int sent;\n"
+            '        for (int i = 0; (i < 32) && (sent < 3); i++) { Dem_Report("EXTRA", "EXTRA"); }\n'
+            "        next.counter = LastUsed[messageIndex] + 1U + ((sent < 3) ? 0U : COUNTER_RESERVE);\n"
+            "        sent++;\n",
+        ),
+    ),
 }
 
 # 生成器が悪い C を出す・生成した C の検査を外す。GEN_TESTS が落ちれば OK
