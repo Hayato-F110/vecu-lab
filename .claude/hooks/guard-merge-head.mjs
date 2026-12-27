@@ -17,7 +17,7 @@ import path from "node:path";
 import { readStdin } from "./hook-io.mjs";
 import { commandAt, gitCall } from "./git-call.mjs";
 import { readCommands } from "./shell-commands.mjs";
-import { cellsOf } from "./markdown-table.mjs";
+import { isDivider, tablesOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
 // gh pr merge の指定のうち、値を1つ取るもの（値を PR の指定と取り違えないため）。
@@ -107,23 +107,15 @@ const hexes = (cell) => [...String(cell ?? "").matchAll(/\b[0-9a-fA-F]{7,40}\b/g
 export const testedCommits = (body) => {
   const section = testedSection(body);
   if (section === null) return [];
-  // 続いた | の行を1つの表にする（節に表が2つあれば、表ごとに列の名前を読む）
-  const tables = [];
-  let current = null;
-  for (const line of section) {
-    if (line.trim().startsWith("|")) {
-      if (current === null) tables.push((current = []));
-      current.push(cellsOf(line));
-    } else current = null;
-  }
   const commits = [];
-  for (const [header, ...rows] of tables) {
+  // 節に表が2つあれば、表ごとに列の名前を読む
+  for (const [header, ...rows] of tablesOf(section)) {
     // 1行目が「コミット｜値」の行（1行目にコミットがある形）
     if (header[0] === "コミット" && hexes(header[1]).length > 0) commits.push(...hexes(header[1]));
     const named = header.findIndex((c) => c === "コミット");
     const col = named < 0 ? 0 : named;
     for (const cells of rows) {
-      if (cells.every((c) => /^:?-+:?$/.test(c) || c === "")) continue; // 区切りの行
+      if (isDivider(cells)) continue;
       if (cells[0] === "コミット") commits.push(...hexes(cells[1]));
       else commits.push(...hexes(cells[col]));
     }

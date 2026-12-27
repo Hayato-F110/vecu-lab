@@ -2,7 +2,7 @@
 // 含まない（古い版を取り出している）なら、追加の文脈（additionalContext）で Claude に知らせる。止めはしない。
 // 理由：テストのために元の場所で古い版を取り出すと、Hook も古い版に戻り、
 //       main にマージ済みの Hook の直しが効かずに止められることがある。
-//       取り出し自体はテストに要る（作業場所には環境変数のファイルがない）ので、止めずに気づける形にした。
+//       わざと古い版を取り出して試すこともあるので、止めずに気づける形にした。
 // 入力と出力の形は https://code.claude.com/docs/en/hooks で確かめた（exit 0 の標準エラーは Claude に見えない。
 // additionalContext は hookSpecificOutput に入れる）。
 // 見ないもの：作業のブランチ（main 以外）、origin/main がない・Git でない場所（何も出さない）。origin/main は手元の記録で比べる（fetch はしない）。

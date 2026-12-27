@@ -13,7 +13,7 @@ ECU の処理を動かす部分（OS の層）を、自作の版と FreeRTOS の
 
 | したいこと | コマンド |
 | --- | --- |
-| FreeRTOS の版をビルドする | `cmake -S . -B build/cmake-freertos -G Ninja -DVECU_OS=freertos` のあと `cmake --build build/cmake-freertos` |
+| FreeRTOS の版をビルドする（開発用のコンテナの中で） | `cmake -S . -B build/cmake-freertos -G Ninja -DVECU_OS=freertos` のあと `cmake --build build/cmake-freertos` |
 | 両方の版の検査をする | `docker compose run --rm dev sh tools/check.sh` |
 | 違いを測る | `docker compose run --rm dev sh tools/os_compare.sh 10000` |
 

@@ -25,4 +25,4 @@ disable-model-invocation: true
 
 devlog と handoff に書かないものは、CLAUDE.md「安全」のとおり。
 
-devlog と handoff の PR は `[PR #番号](https://github.com/Hayato-F110/vecu-lab/pull/番号)` のリンクで書く（リポジトリのファイルでは `#番号` が自動でリンクにならないため）。前の devlog は直さない。Jira の課題キーは文字のまま書く（ファイルに Jira のサイト名を書かないため）。
+devlog と handoff の PR は `[PR #番号](PR の URL)` のリンク（URL は `gh pr view 番号 --json url`）で書く（リポジトリのファイルでは `#番号` が自動でリンクにならないため）。前の devlog は直さない。Jira の課題キーは文字のまま書く（ファイルに Jira のサイト名を書かないため）。

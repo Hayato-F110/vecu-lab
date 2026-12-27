@@ -7,7 +7,8 @@
 **判断**：CAN FD の 32 バイトに、カウンター 8・暗号文 8・認証タグ（改ざんを見つけるための値）16 を、削らずに入れる。
 
 ```c
-if (frame.length != (SECPDU_OVERHEAD + table.entries[index].payloadLength))
+expected = SECPDU_OVERHEAD + table.entries[index].payloadLength;
+if (frame.length != expected)
 {
     result->status = SECPDU_PARSE_BAD_LENGTH;
 }
@@ -62,7 +63,7 @@ flowchart LR
 KeepReserved(messageIndex);
 /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
 ready = (current < ReservedTo[messageIndex]);
-if (!ready)
+if (ready == false)
 {
     Dem_Report("NVM_WRITE_FAILED", name);
 }
@@ -83,7 +84,7 @@ if (!ready)
 **判断**：認証 → 保存 → RAM のカウンターを進める → SWC に渡す、の順にする。保存できなければ断る。
 
 ```c
-if (!stored)
+if (stored == false)
 {
     Reject(messageIndex);
 }
@@ -189,8 +190,9 @@ flowchart LR
 コードは [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c) と [NvM.c](../../bsw/platform/NvM.c)。
 
 ```c
-sameTick = DataDelivered && (DeliveredTick == Os_GetTick());
-return (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[messageIndex].role != BSW_ROLE_KEY_UPDATE));
+sameTick = DataDelivered && (DeliveredTick == now);
+mustWait = sameTick && (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE);
+ready = (status != NVM_BUSY) && (!mustWait);
 ```
 
 **採らなかったら**：

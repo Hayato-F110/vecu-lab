@@ -114,19 +114,26 @@ const inRepo = (here, root) => {
  */
 const pos = (i, j) => i * 1000 + j;
 
-/** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
-const switchesAt = (entries, place, startCwd) => {
-  const found = [];
+/** 記録の中の道具の呼び出しの一覧。i は記録の中の順、here は呼んだときの場所、call は呼び出し、entry は記録の行 */
+const callsOf = (entries, startCwd) => {
+  const calls = [];
   let here = startCwd;
-  entries.forEach((entry, i) => {
+  entries.forEach((entry, line) => {
     if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (switchPlaces(c.input?.command, here, c.name).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
+    contentOf(entry).forEach((call, j) => {
+      if (call?.type === "tool_use") calls.push({ i: pos(line, j), here, call, entry });
     });
   });
-  return found;
+  return calls;
 };
+const isShellCall = ({ call }) => call.name === "Bash" || call.name === "PowerShell";
+
+/** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
+const switchesAt = (entries, place, startCwd) =>
+  callsOf(entries, startCwd)
+    .filter(isShellCall)
+    .filter(({ call, here }) => switchPlaces(call.input?.command, here, call.name).some((p) => within(p, place)))
+    .map(({ i, entry }) => ({ i, t: Date.parse(entry?.timestamp ?? "") }));
 
 /**
  * PR の場所でのコミットの呼び出しの、記録の中の順の一覧。skipFailed なら、結果がエラーの呼び出し（検査が落ちて && で
@@ -134,17 +141,11 @@ const switchesAt = (entries, place, startCwd) => {
  */
 const commitsAt = (entries, place, startCwd, skipFailed = false) => {
   const failed = failedCalls(entries);
-  const found = [];
-  let here = startCwd;
-  entries.forEach((entry, i) => {
-    if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (skipFailed && failed.has(c.id)) return;
-      if (within(commitPlace(c.input?.command, here, c.name), place)) found.push(pos(i, j));
-    });
-  });
-  return found;
+  return callsOf(entries, startCwd)
+    .filter(isShellCall)
+    .filter(({ call }) => !(skipFailed && failed.has(call.id)))
+    .filter(({ call, here }) => within(commitPlace(call.input?.command, here, call.name), place))
+    .map(({ i }) => i);
 };
 
 /**
@@ -170,20 +171,15 @@ const reviewsAt = (entries, place, startCwd, branch = null, repoRoot = null) => 
   const found = [];
   // PR の場所での最後のブランチの切り替え
   const lastSwitch = Math.max(-1, ...switchesAt(entries, place, startCwd).map((s) => s.i));
-  let here = startCwd;
-  entries.forEach((entry, i) => {
-    if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use") return;
-      if (c.name !== "Skill" || !isReview(c.input) || results.get(c.id)?.failed !== false) return;
-      const target = reviewTarget(c.input?.args);
-      const at = norm(here ?? ".");
-      const named = branch !== null && target === branch && (inRepo(at, repoRoot) || within(at, place));
-      if (target !== null ? named : within(at, place)) {
-        found.push({ i: pos(i, j), entry, target, doneAt: Date.parse(results.get(c.id).at) });
-      }
-    });
-  });
+  for (const { i, here, call, entry } of callsOf(entries, startCwd)) {
+    if (call.name !== "Skill" || !isReview(call.input) || results.get(call.id)?.failed !== false) continue;
+    const target = reviewTarget(call.input?.args);
+    const at = norm(here ?? ".");
+    const named = branch !== null && target === branch && (inRepo(at, repoRoot) || within(at, place));
+    if (target !== null ? named : within(at, place)) {
+      found.push({ i, entry, target, doneAt: Date.parse(results.get(call.id).at) });
+    }
+  }
   return found.filter((r) => r.target !== null || r.i > lastSwitch);
 };
 

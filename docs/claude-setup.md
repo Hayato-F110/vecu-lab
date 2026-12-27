@@ -1,6 +1,6 @@
 # Claude Code の設定（`.claude/`）
 
-Claude Code に決まりを守らせるための、Hook・スキル・サブエージェント・権限の説明。流用するときは、課題キーと欄の ID（`project.json`）、守るフォルダの名前（`protect-secrets.mjs`・`review-before-pr.mjs`）、長い処理の一覧（`guard-long-foreground.mjs`）、検査の命令の一覧（`guard-commit.mjs`。コミットとのつなぎ方を見るので、すぐ終わる検査も入り、長い処理の一覧とは中身が違う）、ブランチの名前の形（`review-before-pr.mjs`）を、自分のプロジェクトに合わせる。
+Claude Code に決まりを守らせるための、Hook・スキル・サブエージェント・権限の説明。流用するときは、課題キーと欄の ID（`project.json`）、守るフォルダの名前（`protect-secrets.mjs`・`review-before-pr.mjs`）、長い処理の一覧（`guard-long-foreground.mjs`）、検査の命令の一覧（`guard-commit.mjs`。コミットとのつなぎ方を見るので、すぐ終わる検査も入り、長い処理の一覧とは中身が違う）、ブランチの名前の形（`review-before-pr.mjs`）、`CLAUDE.md` の見本の PR の URL を、自分のプロジェクトに合わせる。
 
 ## Hook（決まりを機械で守らせる仕組み）
 
@@ -40,10 +40,10 @@ flowchart LR
 | 部品 | すること | 使う所 |
 | --- | --- | --- |
 | `shell-commands.mjs` | コマンドの文を、命令ごとの語に分ける。引用符・`$( )`・`bash -c "…"` の中も読む。Bash と PowerShell で読み方を変える | `guard-` で始まる Hook のうちコマンドを見るもの全部と、`pr-command.mjs` |
-| `git-call.mjs` | 命令の中の git を見つけ、`-C x` のような前の指定を飛ばして、サブコマンドと働く場所を返す | 同上 |
-| `work-place.mjs` | `cd`・`popd` などの移動と、`export` で決めた設定を追い、命令ごとの働く場所を決める | `shell-commands.mjs`・`git-call.mjs` |
+| `git-call.mjs` | 命令の中の git を見つけ、`-C x` のような前の指定を飛ばして、サブコマンドと働く場所を返す | 同上（`guard-inline-backslash` は使わない） |
+| `work-place.mjs` | `cd`・`popd` などの移動と、`export` で決めた設定を追い、命令ごとの働く場所を決める。命令の名前だけを取り出す関数もある | `shell-commands.mjs`・`git-call.mjs`・`pr-command.mjs` と、`guard-commit`・`guard-delete`・`guard-inline-backslash`・`guard-long-foreground` |
 | `inert-text.mjs` | 実行されないと確かに読めた文だけを外す。読めなければ、全部を調べる側に残す | `protect-secrets` だけ。読み違いが秘密情報の見逃しになるので、上の部品と混ぜない |
-| `markdown-table.mjs` | 表の1行を、セルに分ける（セルの中の `\|` も読む） | `guard-done-evidence`・`guard-merge-head` |
+| `markdown-table.mjs` | 文の中の表を見つけ、行をセルに分ける（セルの中の `\|` も読む） | `guard-done-evidence`・`guard-merge-head` |
 
 `settings.json` で `"onFailure": "block"` を付けた Hook は、時間切れや中のエラーのときにも、操作を止める（付けないと通る。[公式の文書](https://code.claude.com/docs/en/hooks)、2026-12-27 に確認）。`review-before-pr` には付けていない。`gh pr create` のほかのコマンドも全部この Hook を通り、時間切れで止めるとふだんの作業も止まるため。残るリスク：git が15秒答えないと、レビューなしの PR を通す。マージの前に、PR の説明のレビューの記録で気づける。
 
