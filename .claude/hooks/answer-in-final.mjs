@@ -15,7 +15,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { newestFirst, readStdin } from "./hook-io.mjs";
+import { contentOf, newestFirst, readStdin, textsOf, withoutCode } from "./hook-io.mjs";
 
 const BLOCK = 2;
 export const HEADING = "## 途中のメッセージへの答え";
@@ -178,18 +178,12 @@ export const findMissingInterimLinks = (jsonl, lastMessage, options = {}) => {
     for (const text of textsOf(entry)) {
       // コードブロックとインラインのコード（`…`）の中は見ない。
       // かっこを1組含むリンク先（…_(Y)）と、題つき（](url "題")）も読む
-      const plain = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+      const plain = withoutCode(text);
       for (const m of plain.matchAll(/\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g)) links.push(m[1]);
     }
   }
   // リンク先の文字が最後の返答のどこかにあればよい（<url> や題つきで書き直しても通す）
   return [...new Set(links)].filter((link) => !last.includes(link));
-};
-
-const textsOf = (entry) => {
-  const content = entry?.message?.content;
-  if (typeof content === "string") return [content];
-  return Array.isArray(content) ? content.filter((c) => c?.type === "text").map((c) => String(c.text)) : [];
 };
 
 /**
@@ -207,8 +201,7 @@ export const visibleReplies = (jsonl, lastMessage, options = {}) => {
     if (entry?.type === "assistant") {
       const texts = textsOf(entry).filter((t) => t.trim() !== "");
       if (texts.length > 0) lastText = texts.join("\n");
-      const content = entry?.message?.content;
-      if (Array.isArray(content) && content.some((c) => c?.type === "tool_use")) {
+      if (contentOf(entry).some((c) => c?.type === "tool_use")) {
         previous = [];
         lastText = null;
       }

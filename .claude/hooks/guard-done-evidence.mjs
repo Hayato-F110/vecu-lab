@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { entriesOf, readStdin } from "./hook-io.mjs";
+import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import { cellsOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
@@ -121,15 +121,10 @@ export const evidenceTableOf = (body) => {
 
 /** 会話の記録（JSONL を読んだもの）から、その課題に書いた、成功したコメントの本文を集める */
 const commentsFor = (entries, key) => {
-  const failed = new Set();
-  for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
-      if (c?.type === "tool_result" && c.is_error === true) failed.add(c.tool_use_id);
-    }
-  }
+  const failed = failedCalls(entries);
   const bodies = [];
   for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
+    for (const c of contentOf(e)) {
       if (c?.type !== "tool_use" || !String(c.name ?? "").endsWith("addOrEditJiraIssueComment")) continue;
       if (failed.has(c.id) || keyOf(c.input?.issueIdOrKey) !== key) continue;
       bodies.push(String(c.input?.commentBody ?? ""));

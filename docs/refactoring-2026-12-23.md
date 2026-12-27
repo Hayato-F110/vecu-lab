@@ -650,31 +650,31 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.claude/hooks/git-call.mjs` | 4・5 | DTE-53 で作った。git の前の指定の読み方を、ここに寄せた |
 | `.claude/hooks/guard-commit.mjs` | 2・6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
 | `.claude/hooks/guard-delete.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
-| `.claude/hooks/guard-done-evidence.mjs` | 2・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |
+| `.claude/hooks/guard-done-evidence.mjs` | 2・5・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |
 | `.claude/hooks/guard-inline-backslash.mjs` | 6・9 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
 | `.claude/hooks/guard-jira-fields.mjs` | 2・6・8・9 | `findSprintMove` と `main` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
-| `.claude/hooks/guard-long-foreground.mjs` | 6・9 | — |
+| `.claude/hooks/guard-long-foreground.mjs` | 6・9 | `bashSleepLoops` は複雑さが10を少し超えるが、文を先頭から1つずつ読む一続きの処理で、分けると流れを追いにくい |
 | `.claude/hooks/guard-merge-head.mjs` | 2・9・16 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
 | `.claude/hooks/guard-no-verify.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
 | `.claude/hooks/guard-settings-stash.mjs` | 2・9・16 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
-| `.claude/hooks/hook-io.mjs` | 5 | ④ で作った。入力と会話の記録の読み取りを、ここに寄せた |
+| `.claude/hooks/hook-io.mjs` | 5 | ④ で作った。入力・会話の記録・返答の文の読み取りを、ここに寄せた。コードを除く読み方は、`link-paths.mjs` だけ別（引用や `~~~` の中も見分ける） |
 | `.claude/hooks/inert-text.mjs` | 9 | DTE-53 で、長い関数を分けた |
-| `.claude/hooks/japanese-reply.mjs` | 2・6・9・16 | `linesAlreadyFlagged` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
+| `.claude/hooks/japanese-reply.mjs` | 2・5・6・9・16 | `linesAlreadyFlagged` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
 | `.claude/hooks/leftover-changes.mjs` | 5・6・11・16 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/link-paths.mjs` | 5 | — |
 | `.claude/hooks/main-checkout-stale.mjs` | 2・5・6・9・16 | — |
 | `.claude/hooks/markdown-table.mjs` | 5 | DTE-53 で作った。表の1行の読み方を、ここに寄せた |
 | `.claude/hooks/no-idle-stop.mjs` | 5 | — |
 | `.claude/hooks/plain-terms.json` | 2 | — |
-| `.claude/hooks/plain-terms.mjs` | 9 | — |
+| `.claude/hooks/plain-terms.mjs` | 5・9 | — |
 | `.claude/hooks/pr-command.mjs` | 4・5 | ④ で `review-before-pr.mjs` から分けた。コマンドの区切り方は DTE-53 で `shell-commands.mjs` にまとめた |
 | `.claude/hooks/project.json` | なし | 線を超えた所がない |
 | `.claude/hooks/protect-secrets.mjs` | 2・6 | DTE-53 で、長い関数を分けた |
-| `.claude/hooks/review-before-pr.mjs` | 2・9・10・16 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/review-before-pr.mjs` | 2・5・9・10・16 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/save-agent-report.mjs` | 2・9 | — |
 | `.claude/hooks/shell-commands.mjs` | 5・7 | DTE-53 で作った。コマンドの読み方を、ここに寄せた |
 | `.claude/hooks/state-file.mjs` | 5 | ④ で作った。前に見たことの記録の読み書きを、ここに寄せた |
-| `.claude/hooks/wait-needs-next.mjs` | 10 | — |
+| `.claude/hooks/wait-needs-next.mjs` | 5・10 | — |
 | `.claude/hooks/work-place.mjs` | 4・5 | DTE-53 で作った。場所の移動と設定の追い方を、ここに寄せた |
 | `.claude/settings.json` | 12 | CLAUDE.md は承認なしで消してよいとするのに、確認を出していた行（リモートの枝を消す push）を外した |
 | `.claude/skills/away/SKILL.md` | 10・12 | — |

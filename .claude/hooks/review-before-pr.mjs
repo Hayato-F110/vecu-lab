@@ -48,7 +48,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { entriesOf, readStdin } from "./hook-io.mjs";
+import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import {
   commitPlace,
   isPrCreate,
@@ -111,10 +111,8 @@ const inRepo = (here, root) => {
 
 /**
  * 記録の中の順：何行目か × 1000 ＋ 行の中の何番目の呼び出しか。1つの行に「レビュー → コミット」が並んでも順を比べられる
- *
  */
 const pos = (i, j) => i * 1000 + j;
-const contentOf = (entry) => (Array.isArray(entry?.message?.content) ? entry.message.content : []);
 
 /** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
 const switchesAt = (entries, place, startCwd) => {
@@ -135,10 +133,7 @@ const switchesAt = (entries, place, startCwd) => {
  * 止まった、Hook に止められた）は数えない。結果のない呼び出しは数える（した側に倒す）
  */
 const commitsAt = (entries, place, startCwd, skipFailed = false) => {
-  const failed = new Set();
-  for (const e of entries) {
-    for (const c of contentOf(e)) if (c?.type === "tool_result" && c.is_error === true) failed.add(c.tool_use_id);
-  }
+  const failed = failedCalls(entries);
   const found = [];
   let here = startCwd;
   entries.forEach((entry, i) => {
@@ -168,7 +163,7 @@ const talkOnly = (entries) => entries.filter((e) => e?.type === undefined || e.t
 const reviewsAt = (entries, place, startCwd, branch = null, repoRoot = null) => {
   const results = new Map(); // tool_use の id → エラーだったかと、結果の時刻（記録のファイルごとに見る）
   for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
+    for (const c of contentOf(e)) {
       if (c?.type === "tool_result") results.set(c.tool_use_id, { failed: c.is_error === true, at: e?.timestamp ?? "" });
     }
   }
