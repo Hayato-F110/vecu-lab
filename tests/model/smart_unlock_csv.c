@@ -1,122 +1,186 @@
 /* SmartUnlock の C に、入力の CSV を1周期ずつ入れ、出力の CSV を書く（モデルとの比較用）。
  * 標準入力：request,door,speed　標準出力：lock,fault,deny,motion,state。値の意味は cases.py */
 #include "Rte.h"
+
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+#include "csv_row.h"
 
 /* 中の状態も比べるため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
 
-#define COUNT_OF(names) ((unsigned int)(sizeof(names) / sizeof((names)[0])))
-#define LINE_LENGTH (64)
-#define FIELDS (3)    /* 入力の列の数 */
-#define BAD_VALUE (2) /* 終わりの番号：決まりにない値 */
-/* CSV のドアの値（意味は cases.py）。0 は、開閉が分からない */
-#define CSV_DOOR_CLOSED (1U)
-#define CSV_DOOR_OPEN (2U)
-#define SPEED_LIMIT (250U) /* config/system.yaml の車速の範囲の上限 */
+#define CSV_DOOR_CLOSED (1U) /* CSV のドアの値。0 は、開閉が分からない */
+#define MAX_NAMES (4U)
+
+/* C の値を CSV の値に置き換える表。CSV の値は、names の何番目か ＋ first */
+typedef struct
+{
+    uint32_t names[MAX_NAMES];
+    uint32_t count;
+    uint32_t first;
+} NameList;
+
+static const NameList Locks = {{LOCKCOMMAND_LOCK, LOCKCOMMAND_UNLOCK}, 2U, 1U};
+static const NameList Faults = {{FAULTSTATE_NONE, FAULTSTATE_ACTIVE}, 2U, 0U};
+static const NameList Denials = {{UNLOCKDENIED_MOVING, UNLOCKDENIED_SPEED_UNKNOWN}, 2U, 1U};
+static const NameList Motions = {
+    {VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING}, 3U, 0U};
+static const NameList States = {{STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD}, 4U, 0U};
 
 static bool RequestPending;
 static DoorState_t Door;
 static VehicleSpeed_t Speed;
 /* 0 は「まだ出していない」。C の名前の値は CSV の値と違うので、書かれたときに置き換える */
-static unsigned int LockOut;
-static unsigned int FaultOut;
-static unsigned int DeniedOut;
-static unsigned int MotionOut;
+static uint32_t LockOut;
+static uint32_t FaultOut;
+static uint32_t DeniedOut;
+static uint32_t MotionOut;
+
+static void Stop(const char *reason);
+static uint32_t ToCsv(uint32_t value, NameList list);
+static DoorState_t ToDoor(uint32_t value);
+static void Step(Csv_Row row);
 
 /* 決まりにない値は、比べる前に止める */
 static void Stop(const char *reason)
 {
-    (void)fprintf(stderr, "smart_unlock_csv: %s\n", reason); /* 終わりの番号でも分かる */
-    exit(BAD_VALUE);
+    if (reason != NULL)
+    {
+        (void)fprintf(stderr, "smart_unlock_csv: %s\n", reason); /* 終わりの番号でも分かる */
+    }
+    else
+    {
+        /* 理由がなくても止める */
+    }
+    exit(CSV_BAD_INPUT);
 }
 
-/* 名前の値を CSV の値（一覧の何番目か ＋ first）に置き換える。一覧にない値は、近い値に読み替えずに止める */
-static unsigned int ToCsv(unsigned int value, const unsigned int *names, unsigned int count,
-                          unsigned int first)
+/* 表にない値は、近い値に読み替えずに止める */
+static uint32_t ToCsv(uint32_t value, NameList list)
 {
-    unsigned int found = count;
+    uint32_t i;
+    uint32_t result;
+    uint32_t found;
 
-    for (unsigned int i = 0U; i < count; i++)
+    found = MAX_NAMES;
+    for (i = 0U; i < list.count; i++)
     {
-        if (names[i] == value)
+        if (list.names[i] == value)
         {
             found = i;
         }
+        else
+        {
+            /* ほかの名前 */
+        }
     }
-    if (found == count)
+    if (found >= list.count)
     {
         Stop("C が、決まりにない値を出した");
     }
-    return found + first;
+    else
+    {
+        /* 表にある */
+    }
+    result = found + list.first;
+    return result;
 }
 
 Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
 {
-    Std_ReturnType result = E_NO_DATA;
+    Std_ReturnType result;
 
-    if (RequestPending)
+    result = E_NO_DATA;
+    if (value == NULL)
+    {
+        result = E_NOT_OK;
+    }
+    else if (RequestPending == true)
     {
         *value = KEYREQUEST_UNLOCK;
         RequestPending = false;
         result = E_OK;
+    }
+    else
+    {
+        /* 要求は届いていない */
     }
     return result;
 }
 
 Std_ReturnType Rte_Read_SmartUnlock_DoorInput(DoorState_t *value)
 {
-    *value = Door;
-    return E_OK;
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    if (value != NULL)
+    {
+        *value = Door;
+        result = E_OK;
+    }
+    else
+    {
+        /* 渡す先がない */
+    }
+    return result;
 }
 
 Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
 {
-    *value = Speed;
-    return E_OK;
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    if (value != NULL)
+    {
+        *value = Speed;
+        result = E_OK;
+    }
+    else
+    {
+        /* 渡す先がない */
+    }
+    return result;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_LockOutput(LockCommand_t value)
 {
-    static const unsigned int names[] = {LOCKCOMMAND_LOCK, LOCKCOMMAND_UNLOCK};
-
-    LockOut = ToCsv((unsigned int)value, names, COUNT_OF(names), 1U);
+    LockOut = ToCsv(value, Locks);
     return E_OK;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
 {
-    static const unsigned int names[] = {FAULTSTATE_NONE, FAULTSTATE_ACTIVE};
-
-    FaultOut = ToCsv((unsigned int)value, names, COUNT_OF(names), 0U);
+    FaultOut = ToCsv(value, Faults);
     return E_OK;
 }
 
 Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
 {
-    static const unsigned int names[] = {UNLOCKDENIED_MOVING, UNLOCKDENIED_SPEED_UNKNOWN};
-
     if (DeniedOut != 0U)
     {
         Stop("1周期に2回、断った理由が出た");
     }
-    DeniedOut = ToCsv((unsigned int)value, names, COUNT_OF(names), 1U);
+    else
+    {
+        /* この周期で初めて */
+    }
+    DeniedOut = ToCsv(value, Denials);
     return E_OK;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_VehicleMotion(VehicleMotion_t value)
 {
-    static const unsigned int names[] = {VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING};
-
-    MotionOut = ToCsv((unsigned int)value, names, COUNT_OF(names), 0U);
+    MotionOut = ToCsv(value, Motions);
     return E_OK;
 }
 
-static DoorState_t ToDoor(unsigned int value)
+static DoorState_t ToDoor(uint32_t value)
 {
-    DoorState_t door = DOORSTATE_UNKNOWN;
+    DoorState_t door;
 
+    door = DOORSTATE_UNKNOWN;
     if (value == CSV_DOOR_CLOSED)
     {
         door = DOORSTATE_CLOSED;
@@ -125,44 +189,48 @@ static DoorState_t ToDoor(unsigned int value)
     {
         door = DOORSTATE_OPEN;
     }
+    else
+    {
+        /* 開閉が分からない */
+    }
     return door;
 }
 
-static unsigned int FromState(State state)
+/* 1周期動かし、出力を1行書く */
+static void Step(Csv_Row row)
 {
-    static const unsigned int names[] = {STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD};
+    uint32_t state;
 
-    return ToCsv((unsigned int)state, names, COUNT_OF(names), 0U);
+    RequestPending = (row.request == 1U);
+    Door = ToDoor(row.door);
+    Speed = VEHICLESPEED_UNKNOWN;
+    if (row.speed != CSV_SPEED_UNKNOWN)
+    {
+        Speed = (VehicleSpeed_t)row.speed;
+    }
+    else
+    {
+        /* 分からない */
+    }
+    DeniedOut = 0U;
+    SmartUnlock_Step();
+    state = ToCsv((uint32_t)Current, States);
+    /* 出なければ、比べる側で落ちる */
+    (void)printf("%u,%u,%u,%u,%u\n", LockOut, FaultOut, DeniedOut, MotionOut, state);
 }
 
 int main(void)
 {
-    char line[LINE_LENGTH];
-    unsigned int request;
-    unsigned int door;
-    unsigned int speed;
+    Csv_Result result;
 
-    if (fgets(line, (int)sizeof(line), stdin) == NULL)
+    result = Csv_Run(Step);
+    if (result != CSV_END)
     {
-        Stop("見出しがない");
+        Stop("入力が、決まりと違う");
     }
-    (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
-    while (fgets(line, (int)sizeof(line), stdin) != NULL)
+    else
     {
-        char rest;
-
-        if ((sscanf(line, "%u,%u,%u %c", &request, &door, &speed, &rest) != FIELDS) || (request > 1U) ||
-            (door > CSV_DOOR_OPEN) ||
-            ((speed > SPEED_LIMIT) && (speed != (unsigned int)VEHICLESPEED_UNKNOWN)))
-        {
-            Stop("入力の行が、決まりと違う");
-        }
-        RequestPending = (request == 1U);
-        Door = ToDoor(door);
-        Speed = (VehicleSpeed_t)speed;
-        DeniedOut = 0U;
-        SmartUnlock_Step();
-        (void)printf("%u,%u,%u,%u,%u\n", LockOut, FaultOut, DeniedOut, MotionOut, FromState(Current));
+        /* 最後まで読めた */
     }
-    return 0;
+    return EXIT_SUCCESS;
 }

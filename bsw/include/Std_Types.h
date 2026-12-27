@@ -1,11 +1,10 @@
 /* 全層で使う型（bool・uint8_t など）と戻り値、1バイトを扱う定数。
- * IWYU pragma: export
- * は、取り込んだ側へ型を渡すという印（エディターの「使っていないヘッダー」の知らせを止める） */
+ * stdbool.h は、取り込んだ側へ bool を渡すために取り込む */
 #ifndef STD_TYPES_H
 #define STD_TYPES_H
 
-#include <stdbool.h> /* IWYU pragma: export */
-#include <stdint.h>  /* IWYU pragma: export */
+#include <stdbool.h>
+#include <stdint.h>
 
 typedef uint8_t Std_ReturnType;
 

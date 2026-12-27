@@ -336,3 +336,10 @@ def test_image_has_what_the_tests_look_for() -> None:
     )
     assert place and f"COPY --from=wolfssl {place[1]} {place[1]}\n" in dockerfile
     assert f" {c_rules.CLANG} " in dockerfile
+
+
+def test_outside_folder_in_own_folder_is_outside(tmp_path: Path) -> None:
+    # Simulink が生成したヘッダーは、自分の C のフォルダの中にある
+    checker = c_rules.Checker([tmp_path / "model"], [tmp_path / "model/generated"])
+    assert checker.is_own(str(tmp_path / "model/part.h"))
+    assert not checker.is_own(str(tmp_path / "model/generated/part.h"))

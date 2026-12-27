@@ -1,12 +1,11 @@
 /* 鍵の更新の単体テスト（SWR-030〜SWR-034・SWR-036）。
  * 1つのプログラムで、解錠の要求の送り手と受け手の両方の設定を持つ。暗号は本物（wolfSSL）、
  * 時計・不揮発メモリー・CAN は差し替える */
+#include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
-#include <stddef.h>
-
 #include "BswM.h"
-#include "Bsw_Cfg.h"
 #include "CanIf.h"
 #include "Csm.h"
 #include "Csm_Types.h"
@@ -17,62 +16,17 @@
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
 #include "Std_Types.h"
-#include "exchange.h"
+#include "count.h"
 #include "frame.h"
+#include "keym_config.h"
 #include "unity.h"
 
-#define UNLOCK_KEY (EXCHANGE_KEY)
-#define UPDATE_KEY (2U)
-#define CMD_ID (0x120U)
-#define START_ID (0x121U)
-#define CHALLENGE_ID (0x122U)
-#define UPDATE_ID (0x130U)
-#define STATUS_ID (0x132U)
-#define LENGTH (EXCHANGE_LENGTH)
-#define SMALL_FRAME (32U)
-#define UPDATE_FRAME (48U)
-
-enum
-{
-    A_CMD,
-    A_START,
-    A_CHALLENGE,
-    B_CMD,
-    B_START,
-    B_CHALLENGE,
-    UPDATE,
-    STATUS,
-    MESSAGES
-};
-
-#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, 20U)
-
-const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = MESSAGES};
-const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U),
-    MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U),
-    MESSAGE("A_CHALLENGE", CHALLENGE_ID, false, BSW_ROLE_CHALLENGE, 0U),
-    MESSAGE("B_CMD", CMD_ID, false, BSW_ROLE_COMMAND, 3U),
-    MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U),
-    MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U),
-    {.name = "UPDATE",
-     .canId = UPDATE_ID,
-     .dataId = UPDATE_ID,
-     .keyId = UPDATE_KEY,
-     .payloadLength = KEYM_UPDATE_LENGTH,
-     .isTx = false,
-     .role = BSW_ROLE_KEY_UPDATE,
-     .targetKeyId = UNLOCK_KEY,
-     .statusIndex = STATUS},
-    {.name = "STATUS",
-     .canId = STATUS_ID,
-     .dataId = STATUS_ID,
-     .keyId = UNLOCK_KEY,
-     .payloadLength = KEYM_STATUS_LENGTH,
-     .isTx = true,
-     .role = BSW_ROLE_PLAIN},
-};
+#define WRONG_IDS (4U) /* 解錠用の鍵でない番号の、見本の数 */
+#define SENT_SIZE (sizeof(Sent))
+#define EVENTS_LENGTH (256U)
+#define FIRST_KEY (0x11)
+#define SECOND_KEY (0x22)
+#define THIRD_KEY (0x33)
 
 static const uint8_t Unlock[LENGTH] = {1U};
 static uint8_t OldKey[CSM_KEY_LENGTH];
@@ -87,22 +41,51 @@ static uint32_t SentId;
 static uint32_t Transmits;
 static Std_ReturnType TransmitResult;
 static uint32_t Deliveries;
-static char Events[256]; /* 起きた順に、空白で区切って並べる */
+static char Events[EVENTS_LENGTH]; /* 起きた順に、空白で区切って並べる */
 static uint64_t NextCounter;
+
+static Frame_Message NextMessage(uint32_t id, const uint8_t *payload, uint32_t length);
+static Std_ReturnType ReadSent(uint32_t id, const uint8_t *key, uint8_t *payload);
+static void MakePayload(uint8_t *payload, uint8_t keyId, const uint8_t *key);
+static void SendUpdate(const uint8_t *payload);
+static void Update(void);
+static void RequestChallenge(const uint8_t *key, uint8_t *challenge);
+static void Command(const uint8_t *key, const uint8_t *challenge);
+static void AssertUnlocksWith(const uint8_t *key);
+static void SWR030_update_replaces_key(void);
+static void SWR033_old_key_is_rejected_at_once(void);
+static void SWR033_update_cancels_challenge_and_request(void);
+static void AssertRejectedPayload(const uint8_t *payload);
+static void SWR030_undefined_payload_changes_nothing(void);
+static void SWR030_almost_equal_to_update_key_is_accepted(void);
+static void SWR031_store_failure_keeps_old_key(void);
+static void SWR034_status_carries_counter_under_new_key(void);
+static void SWR034_status_failure_does_not_undo(void);
+static void AssertDenied(const char *event);
+static void SWR036_updates_only_when_stopped(void);
+static void SWR036_payload_is_checked_first(void);
 
 uint32_t Os_GetTick(void)
 {
-    return 0U;
+    uint32_t tick;
+
+    tick = 0U;
+    return tick;
 }
 
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    TEST_ASSERT_NOT_NULL(data);
     TEST_ASSERT_EQUAL_UINT8(SMALL_FRAME, length);
     if (TransmitResult == E_OK)
     {
-        (void)memcpy(Sent, data, length);
+        (void)memcpy(Sent, data, SMALL_FRAME);
         SentId = canId;
-        Transmits++;
+        Count_Up(&Transmits);
+    }
+    else
+    {
+        /* 送れなかった。最後に送ったフレームは変えない */
     }
     return TransmitResult;
 }
@@ -115,21 +98,30 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     TEST_ASSERT_EQUAL_UINT8(B_CMD, messageIndex); /* 鍵の更新は、RTE に渡さない（SWC は鍵を知らない） */
+    TEST_ASSERT_NOT_NULL(payload);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(Unlock, payload, LENGTH);
-    Deliveries++;
+    Count_Up(&Deliveries);
     return E_OK;
 }
 
 void Dem_Report(const char *event, const char *source)
 {
+    size_t used;
+    size_t room;
+    int written;
+
+    TEST_ASSERT_NOT_NULL(event);
     (void)source;
-    (void)strncat(Events, event, sizeof(Events) - strlen(Events) - 1U);
-    (void)strncat(Events, " ", sizeof(Events) - strlen(Events) - 1U);
+    used = strlen(Events);
+    room = EVENTS_LENGTH - used;
+    written = snprintf(&Events[used], room, "%s ", event);
+    TEST_ASSERT_GREATER_THAN_INT(0, written);
 }
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
     (void)blockId;
+    TEST_ASSERT_NOT_NULL(value);
     *value = 0U;
     return E_NO_DATA;
 }
@@ -143,30 +135,43 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
-    (void)memcpy(key, (keyId == UNLOCK_KEY) ? Stored : UpdateKey, CSM_KEY_LENGTH);
+    TEST_ASSERT_NOT_NULL(key);
+    if (keyId == UNLOCK_KEY)
+    {
+        (void)memcpy(key, Stored, CSM_KEY_LENGTH);
+    }
+    else
+    {
+        (void)memcpy(key, UpdateKey, CSM_KEY_LENGTH);
+    }
     return E_OK;
 }
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
     TEST_ASSERT_EQUAL_UINT8(UNLOCK_KEY, keyId);
-    KeyWrites++;
+    TEST_ASSERT_NOT_NULL(key);
+    Count_Up(&KeyWrites);
     if (KeyWriteResult == E_OK)
     {
         (void)memcpy(Stored, key, CSM_KEY_LENGTH);
+    }
+    else
+    {
+        /* 保存の失敗。前の鍵のまま */
     }
     return KeyWriteResult;
 }
 
 void setUp(void)
 {
-    (void)memset(OldKey, 0x11, sizeof(OldKey));
-    (void)memset(NewKey, 0x22, sizeof(NewKey));
-    (void)memset(UpdateKey, 0x33, sizeof(UpdateKey));
-    (void)memcpy(Stored, OldKey, sizeof(Stored));
+    (void)memset(OldKey, FIRST_KEY, CSM_KEY_LENGTH);
+    (void)memset(NewKey, SECOND_KEY, CSM_KEY_LENGTH);
+    (void)memset(UpdateKey, THIRD_KEY, CSM_KEY_LENGTH);
+    (void)memcpy(Stored, OldKey, CSM_KEY_LENGTH);
     KeyWrites = 0U;
     KeyWriteResult = E_OK;
-    (void)memset(Sent, 0, sizeof(Sent));
+    (void)memset(Sent, 0, SENT_SIZE);
     SentId = 0U;
     Transmits = 0U;
     TransmitResult = E_OK;
@@ -183,21 +188,39 @@ void tearDown(void)
 {
 }
 
-static void Craft(uint8_t *frame, uint32_t id, const uint8_t *key, const uint8_t *payload, uint32_t length,
-                  const uint8_t *challenge)
+/* 次のカウンターで、問いを使わないメッセージを用意する */
+static Frame_Message NextMessage(uint32_t id, const uint8_t *payload, uint32_t length)
 {
-    Frame_Make(frame, id, NextCounter, key, payload, length, challenge);
-    NextCounter++;
+    Frame_Message message;
+
+    TEST_ASSERT_NOT_NULL(payload);
+    message.counter = Count_Take(&NextCounter);
+    message.payload = payload;
+    message.challenge = NULL;
+    message.id = id;
+    message.length = length;
+    return message;
 }
 
 static Std_ReturnType ReadSent(uint32_t id, const uint8_t *key, uint8_t *payload)
 {
+    Std_ReturnType result;
+    Frame_Reading reading;
+
+    TEST_ASSERT_NOT_NULL(key);
+    TEST_ASSERT_NOT_NULL(payload);
     TEST_ASSERT_EQUAL_HEX32(id, SentId);
-    return Frame_Read(Sent, id, key, payload, LENGTH);
+    reading.payload = payload;
+    reading.id = id;
+    reading.length = LENGTH;
+    result = Frame_Read(Sent, key, reading);
+    return result;
 }
 
 static void MakePayload(uint8_t *payload, uint8_t keyId, const uint8_t *key)
 {
+    TEST_ASSERT_NOT_NULL(payload);
+    TEST_ASSERT_NOT_NULL(key);
     (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
     payload[0] = keyId;
     (void)memcpy(&payload[KEYM_KEY_AT], key, CSM_KEY_LENGTH);
@@ -205,15 +228,18 @@ static void MakePayload(uint8_t *payload, uint8_t keyId, const uint8_t *key)
 
 static void SendUpdate(const uint8_t *payload)
 {
-    uint8_t frame[UPDATE_FRAME];
+    static uint8_t frame[UPDATE_FRAME];
+    Frame_Message message;
 
-    Craft(frame, UPDATE_ID, UpdateKey, payload, KEYM_UPDATE_LENGTH, NULL);
+    TEST_ASSERT_NOT_NULL(payload);
+    message = NextMessage(UPDATE_ID, payload, KEYM_UPDATE_LENGTH);
+    Frame_Make(frame, UpdateKey, message);
     SecPdu_RxIndication(UPDATE_ID, frame, UPDATE_FRAME);
 }
 
 static void Update(void)
 {
-    uint8_t payload[KEYM_UPDATE_LENGTH];
+    static uint8_t payload[KEYM_UPDATE_LENGTH];
 
     MakePayload(payload, UNLOCK_KEY, NewKey);
     SendUpdate(payload);
@@ -223,26 +249,37 @@ static void Update(void)
 static void RequestChallenge(const uint8_t *key, uint8_t *challenge)
 {
     static const uint8_t zero[LENGTH] = {0U};
-    uint8_t frame[SMALL_FRAME];
+    static uint8_t frame[SMALL_FRAME];
+    Frame_Message message;
 
-    Craft(frame, START_ID, key, zero, LENGTH, NULL);
+    TEST_ASSERT_NOT_NULL(key);
+    TEST_ASSERT_NOT_NULL(challenge);
+    message = NextMessage(START_ID, zero, LENGTH);
+    Frame_Make(frame, key, message);
     SecPdu_RxIndication(START_ID, frame, SMALL_FRAME);
     TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(CHALLENGE_ID, key, challenge));
 }
 
 static void Command(const uint8_t *key, const uint8_t *challenge)
 {
-    uint8_t frame[SMALL_FRAME];
+    static uint8_t frame[SMALL_FRAME];
+    Frame_Message message;
 
-    Craft(frame, CMD_ID, key, Unlock, LENGTH, challenge);
+    TEST_ASSERT_NOT_NULL(key);
+    TEST_ASSERT_NOT_NULL(challenge);
+    message = NextMessage(CMD_ID, Unlock, LENGTH);
+    message.challenge = challenge;
+    Frame_Make(frame, key, message);
     SecPdu_RxIndication(CMD_ID, frame, SMALL_FRAME);
 }
 
 static void AssertUnlocksWith(const uint8_t *key)
 {
-    uint8_t challenge[LENGTH];
-    const uint32_t before = Deliveries;
+    static uint8_t challenge[LENGTH];
+    uint32_t before;
 
+    TEST_ASSERT_NOT_NULL(key);
+    before = Deliveries;
     RequestChallenge(key, challenge);
     Command(key, challenge);
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
@@ -262,7 +299,7 @@ static void SWR030_update_replaces_key(void)
 /* 新しい鍵で出させた問いを使っても、前の鍵で作った要求は通らない */
 static void SWR033_old_key_is_rejected_at_once(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     Update();
     RequestChallenge(NewKey, challenge);
@@ -276,8 +313,9 @@ static void SWR033_old_key_is_rejected_at_once(void)
 static void SWR033_update_cancels_challenge_and_request(void)
 {
     static const uint8_t value[LENGTH] = {9U};
-    uint8_t challenge[LENGTH];
-    uint8_t frame[SMALL_FRAME];
+    static uint8_t challenge[LENGTH];
+    static uint8_t frame[SMALL_FRAME];
+    Frame_Message message;
     uint32_t transmits;
 
     RequestChallenge(OldKey, challenge);
@@ -285,7 +323,8 @@ static void SWR033_update_cancels_challenge_and_request(void)
     Update();
     transmits = Transmits;
     Command(NewKey, challenge);
-    Craft(frame, CHALLENGE_ID, NewKey, value, LENGTH, NULL);
+    message = NextMessage(CHALLENGE_ID, value, LENGTH);
+    Frame_Make(frame, NewKey, message);
     SecPdu_RxIndication(CHALLENGE_ID, frame, SMALL_FRAME);
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED CHALLENGE_MISSING CHALLENGE_UNEXPECTED ", Events);
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
@@ -295,9 +334,11 @@ static void SWR033_update_cancels_challenge_and_request(void)
 
 static void AssertRejectedPayload(const uint8_t *payload)
 {
-    uint8_t challenge[LENGTH];
-    const uint32_t before = Deliveries;
+    static uint8_t challenge[LENGTH];
+    static uint32_t before;
 
+    TEST_ASSERT_NOT_NULL(payload);
+    before = Deliveries;
     Events[0] = '\0';
     RequestChallenge(OldKey, challenge);
     SendUpdate(payload);
@@ -310,15 +351,16 @@ static void AssertRejectedPayload(const uint8_t *payload)
 
 static void SWR030_undefined_payload_changes_nothing(void)
 {
-    static const uint8_t wrongIds[] = {0U, UPDATE_KEY, 3U, 255U};
-    uint8_t payload[KEYM_UPDATE_LENGTH];
+    static uint32_t i;
+    static const uint8_t wrongIds[WRONG_IDS] = {0U, UPDATE_KEY, 3U, 255U};
+    static uint8_t payload[KEYM_UPDATE_LENGTH];
 
-    for (uint32_t i = 0U; i < sizeof(wrongIds); i++)
+    for (i = 0U; i < WRONG_IDS; i++)
     {
         MakePayload(payload, wrongIds[i], NewKey);
         AssertRejectedPayload(payload);
     }
-    for (uint32_t i = 1U; i < KEYM_KEY_AT; i++)
+    for (i = 1U; i < KEYM_KEY_AT; i++)
     {
         MakePayload(payload, UNLOCK_KEY, NewKey);
         payload[i] = 0x80U;
@@ -333,7 +375,9 @@ static void SWR030_undefined_payload_changes_nothing(void)
 /* 1バイトだけ違う鍵は、同じ値ではない */
 static void SWR030_almost_equal_to_update_key_is_accepted(void)
 {
-    for (uint32_t i = 0U; i < CSM_KEY_LENGTH; i++)
+    uint32_t i;
+
+    for (i = 0U; i < CSM_KEY_LENGTH; i++)
     {
         (void)memcpy(NewKey, UpdateKey, CSM_KEY_LENGTH);
         NewKey[i] ^= 0x01U;
@@ -344,7 +388,7 @@ static void SWR030_almost_equal_to_update_key_is_accepted(void)
 
 static void SWR031_store_failure_keeps_old_key(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     KeyWriteResult = E_NOT_OK;
     RequestChallenge(OldKey, challenge);
@@ -362,8 +406,9 @@ static void SWR031_store_failure_keeps_old_key(void)
 static void SWR034_status_carries_counter_under_new_key(void)
 {
     static const uint8_t expected[LENGTH] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
-    uint8_t payload[LENGTH] = {0};
+    static uint8_t payload[LENGTH];
 
+    (void)memset(payload, 0, LENGTH);
     NextCounter = 0x0102030405060708U;
     Update();
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
@@ -387,10 +432,12 @@ static void SWR034_status_failure_does_not_undo(void)
 
 static void AssertDenied(const char *event)
 {
-    uint8_t challenge[LENGTH];
-    uint8_t payload[KEYM_UPDATE_LENGTH];
-    const uint32_t before = Deliveries;
+    static uint8_t challenge[LENGTH];
+    static uint8_t payload[KEYM_UPDATE_LENGTH];
+    static uint32_t before;
 
+    TEST_ASSERT_NOT_NULL(event);
+    before = Deliveries;
     Events[0] = '\0';
     RequestChallenge(OldKey, challenge);
     Update();
@@ -421,7 +468,7 @@ static void SWR036_updates_only_when_stopped(void)
 /* 中身が決まりと違うときは、走行中でも、中身の誤りとして断る */
 static void SWR036_payload_is_checked_first(void)
 {
-    uint8_t payload[KEYM_UPDATE_LENGTH];
+    static uint8_t payload[KEYM_UPDATE_LENGTH];
 
     BswM_SetVehicleMotion(BSWM_MOTION_MOVING);
     MakePayload(payload, UPDATE_KEY, NewKey);
@@ -430,6 +477,8 @@ static void SWR036_payload_is_checked_first(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR030_update_replaces_key);
     RUN_TEST(SWR033_old_key_is_rejected_at_once);
@@ -441,5 +490,6 @@ int main(void)
     RUN_TEST(SWR034_status_failure_does_not_undo);
     RUN_TEST(SWR036_updates_only_when_stopped);
     RUN_TEST(SWR036_payload_is_checked_first);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

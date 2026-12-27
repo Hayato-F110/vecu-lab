@@ -1294,8 +1294,13 @@ GEN_MUTANTS: dict[str, Change] = {
     "BSW の名前の一覧から1つ落とす": (RESERVED, " Os_RunTick ", " "),
     "C の決まりの検査から、生成した C を外す": (
         CHECK,
-        """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name""",
-        "$(find bsw ecu_a ecu_b -name",
+        """$(find bsw ecu_a ecu_b tests "$CMAKE_DIR/generated" -path""",
+        "$(find bsw ecu_a ecu_b tests -path",
+    ),
+    "C の決まりの検査から、テストの C を外す": (
+        CHECK,
+        """$(find bsw ecu_a ecu_b tests "$CMAKE_DIR/generated" -path""",
+        """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -path""",
     ),
     "整形の検査から、生成した C を外す": (CHECK, "find build/cmake/generated -name", "find bsw -name"),
 }

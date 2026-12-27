@@ -119,9 +119,9 @@ def test_hold_limit_is_200_ms(config: dict[str, Any]) -> None:
 
 
 def test_longest_tick_is_tested_in_c() -> None:
-    """同じ単体テストを、いちばん長い周期でも作る（test_held_66ms）。"""
+    """同じ単体テストを、いちばん長い周期でも作る（test_held_tick_66ms）。"""
     build = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-    assert f"target_compile_definitions(test_held_66ms PRIVATE TICK_MS={MAX_TICK_MS}U)" in build
+    assert f"target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS={MAX_TICK_MS}U " in build
 
 
 def test_io_name_limit_matches_c_code() -> None:

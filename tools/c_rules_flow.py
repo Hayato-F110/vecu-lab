@@ -152,14 +152,15 @@ def returned_variables(function: Node) -> set[str]:
     }
 
 
-def signed_declarations(declaration: Node, allowed: set[str]) -> Iterator[Node]:
-    # main の戻り値と引数の型は、C の標準が決めている。戻り値は、いったん変数に入れる（決まり41）
-    is_main = declaration["kind"] == "FunctionDecl" and declaration["name"] == "main"
-    returned = returned_variables(declaration) if is_main else set()
+def signed_declarations(declaration: Node, allowed: set[str], given: set[str]) -> Iterator[Node]:
+    # 戻り値と引数の型を、main は C の標準が、given の関数は外の部品が決めている。
+    # 戻り値は、いったん変数に入れる（決まり41）
+    is_fixed = declaration["kind"] == "FunctionDecl" and declaration["name"] in {"main", *given}
+    returned = returned_variables(declaration) if is_fixed else set()
     for part in descendants(declaration):
         named = part["kind"] in ("VarDecl", "ParmVarDecl", "FieldDecl", "FunctionDecl")
-        of_main = is_main and (part["kind"] in ("ParmVarDecl", "FunctionDecl") or part["id"] in returned)
-        if named and not of_main and part["id"] not in allowed and is_signed(part):
+        fixed = is_fixed and (part["kind"] in ("ParmVarDecl", "FunctionDecl") or part["id"] in returned)
+        if named and not fixed and part["id"] not in allowed and is_signed(part):
             yield part
 
 
@@ -201,9 +202,12 @@ def unlimited_increments(node: Node, outer: tuple[Node, ...] = ()) -> Iterator[N
         yield from unlimited_increments(child, (node, *outer))
 
 
-def check(declaration: Node, allowed: set[str]) -> Iterator[tuple[str, Node]]:
-    """いちばん外にある宣言1つの、破っている決まりと、その場所。allowed は given_to_outside の結果。"""
-    for part in signed_declarations(declaration, allowed):
+def check(declaration: Node, allowed: set[str], given: set[str]) -> Iterator[tuple[str, Node]]:
+    """いちばん外にある宣言1つの、破っている決まりと、その場所。
+
+    allowed は given_to_outside の結果。given は、形を外の部品が決めている関数。
+    """
+    for part in signed_declarations(declaration, allowed, given):
         yield SIGNED, part["loc"]
     if any(part["kind"] == "CompoundStmt" for part in children(declaration)):
         for rule, parameter in broken_pointers(declaration):

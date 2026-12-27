@@ -16,6 +16,7 @@
 #include "SecPdu_Parse.h"
 #include "Std_Types.h"
 #include "fuzz.h"
+#include "fuzz_swc.h"
 #include "rust_parse.h"
 
 int Fuzz_Socket(int domain, int type, int protocol);

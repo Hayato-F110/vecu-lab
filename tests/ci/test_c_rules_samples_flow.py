@@ -45,6 +45,11 @@ BROKEN = {
         pointer("(void)a;\n(void)b;", "uint8_t a, int b"),
     ),
     "戻り値": (SIGNED, "static int P(void);\nstatic int P(void)\n{\nreturn 1;\n}\n" + body("(void)P();")),
+    "--wrap の本体だけで使う変数": (
+        SIGNED,
+        "int __wrap_atoi(const char *text);\nint __wrap_atoi(const char *text)\n"
+        "{\nint x;\nx = 1;\n(void)x;\n(void)text;\nreturn 0;\n}\n",
+    ),
     "構造体の欄": (SIGNED, "typedef struct\n{\nlong x;\n} Bad;\n" + body("(void)a;")),
     "上限なし": (OVERFLOW, body("static uint8_t n;\nn++;")),
     "上限なしの +=": (OVERFLOW, body("static uint8_t n;\nn += a;")),
@@ -88,6 +93,15 @@ GOOD = {
     "文字": (SIGNED, body('static const char *p;\np = "x";\n(void)p;')),
     "main": (SIGNED, "int main(void)\n{\nreturn 0;\n}\n"),
     "main が返す変数": (SIGNED, "int main(void)\n{\nstatic int code;\ncode = 0;\nreturn code;\n}\n"),
+    "--wrap の戻り値と引数": (
+        SIGNED,
+        "int __wrap_abs(int value);\nint __wrap_abs(int value)\n"
+        "{\nint result;\nresult = 0;\n(void)value;\nreturn result;\n}\n",
+    ),
+    "外のヘッダーが宣言した関数の、代わりの実体": (
+        SIGNED,
+        "int abs(int value)\n{\nint result;\nresult = 0;\n(void)value;\nreturn result;\n}\n",
+    ),
     "main の引数": (SIGNED, "int main(int argc, char **argv)\n{\n(void)argc;\n(void)argv;\nreturn 0;\n}\n"),
     "外の関数の戻り値を受ける": (SIGNED, body("int x;\nx = atoi(NULL);\n(void)x;")),
     "外の関数に渡す": (SIGNED, "void P(int code);\nvoid P(int code)\n{\nexit(code);\n}\n"),

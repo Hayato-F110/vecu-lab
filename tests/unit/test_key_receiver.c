@@ -1,14 +1,19 @@
 /* キー受付の SWC の単体テスト（SWR-001）。RTE の口を差し替える */
 #include "Rte.h"
-#include "Std_Types.h"
+#include "count.h"
 #include "unity.h"
 
 static Std_ReturnType Result;
 static KeyRequest_t Input;
 static uint32_t Sent;
 
+static void SWR001_unlock_operation_is_sent_once(void);
+static void SWR001_other_value_is_not_sent(void);
+static void SWR001_nothing_received_is_not_sent(void);
+
 Std_ReturnType Rte_Receive_KeyReceiver_KeyInput(KeyRequest_t *value)
 {
+    TEST_ASSERT_NOT_NULL(value);
     *value = Input;
     return Result;
 }
@@ -16,7 +21,7 @@ Std_ReturnType Rte_Receive_KeyReceiver_KeyInput(KeyRequest_t *value)
 Std_ReturnType Rte_Send_KeyReceiver_UnlockRequest(KeyRequest_t value)
 {
     TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, value);
-    Sent++;
+    Count_Up(&Sent);
     return E_OK;
 }
 
@@ -57,9 +62,12 @@ static void SWR001_nothing_received_is_not_sent(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR001_unlock_operation_is_sent_once);
     RUN_TEST(SWR001_other_value_is_not_sent);
     RUN_TEST(SWR001_nothing_received_is_not_sent);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

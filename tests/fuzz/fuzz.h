@@ -4,16 +4,13 @@
 
 #include <linux/can.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <sys/types.h>
 
 #include "Bsw_Cfg.h"
 #include "Challenge.h"
 #include "Csm_Types.h"
 #include "NvM.h"
-#include "SecPdu_Parse.h"
 #include "Std_Types.h"
-#include "fuzz_swc.h"
 
 #define MAX_OPS (48U)   /* CanIf が1周期に読む上限（64）より小さくする */
 #define MAX_ITEMS (32U) /* 周期の始めに、待っていた分がまとめて渡ることがある */

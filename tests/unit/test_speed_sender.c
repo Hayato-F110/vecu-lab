@@ -1,9 +1,13 @@
 /* 車速を送る SWC の単体テスト（SWR-036・SWR-040）。RTE を差し替え、1回の Step を 200 ms とみなす */
 #include "Rte.h"
-#include "Std_Types.h"
+#include "count.h"
 #include "unity.h"
 
 #include "SpeedSender.c" /* NOLINT */
+
+#define NOT_WRITTEN (0xFFU) /* まだ書かれていない。どの名前の値とも違う値 */
+#define PERIODS (5U)
+#define SPEEDS (6U)
 
 static VehicleSpeed_t Input;
 static Std_ReturnType InputResult;
@@ -12,8 +16,14 @@ static uint32_t SendCount;
 static VehicleMotion_t Motion;
 static uint32_t MotionWrites;
 
+static void SWR040_sends_every_period(void);
+static void SWR040_invalid_input_is_sent_as_unknown(void);
+static void SWR036_reports_motion_every_period(void);
+static void SWR036_unreadable_speed_is_unknown_motion(void);
+
 Std_ReturnType Rte_Read_SpeedSender_SpeedInput(VehicleSpeed_t *value)
 {
+    TEST_ASSERT_NOT_NULL(value);
     *value = Input;
     return InputResult;
 }
@@ -21,14 +31,14 @@ Std_ReturnType Rte_Read_SpeedSender_SpeedInput(VehicleSpeed_t *value)
 Std_ReturnType Rte_Write_SpeedSender_SpeedOutput(VehicleSpeed_t value)
 {
     Sent = value;
-    SendCount++;
+    Count_Up(&SendCount);
     return E_OK;
 }
 
 Std_ReturnType Rte_Write_SpeedSender_VehicleMotion(VehicleMotion_t value)
 {
     Motion = value;
-    MotionWrites++;
+    Count_Up(&MotionWrites);
     return E_OK;
 }
 
@@ -36,9 +46,9 @@ void setUp(void)
 {
     Input = 0U;
     InputResult = E_OK;
-    Sent = 0xFFU;
+    Sent = NOT_WRITTEN;
     SendCount = 0U;
-    Motion = 0xFFU;
+    Motion = NOT_WRITTEN;
     MotionWrites = 0U;
 }
 
@@ -48,7 +58,9 @@ void tearDown(void)
 
 static void SWR040_sends_every_period(void)
 {
-    for (uint32_t i = 1U; i <= 5U; i++)
+    uint32_t i;
+
+    for (i = 1U; i <= PERIODS; i++)
     {
         SpeedSender_Step(); /* 入力が変わらなくても送る */
         TEST_ASSERT_EQUAL_UINT32(i, SendCount);
@@ -75,11 +87,13 @@ static void SWR040_invalid_input_is_sent_as_unknown(void)
 /* 5 km/h は、設定から読まずに書く */
 static void SWR036_reports_motion_every_period(void)
 {
-    static const uint8_t speeds[] = {0U, 4U, 5U, 250U, VEHICLESPEED_UNKNOWN, 0U};
-    static const uint8_t motions[] = {VEHICLEMOTION_STOPPED, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING,
-                                      VEHICLEMOTION_MOVING,  VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED};
+    uint32_t i;
+    static const uint8_t speeds[SPEEDS] = {0U, 4U, 5U, 250U, VEHICLESPEED_UNKNOWN, 0U};
+    static const uint8_t motions[SPEEDS] = {VEHICLEMOTION_STOPPED, VEHICLEMOTION_STOPPED,
+                                            VEHICLEMOTION_MOVING,  VEHICLEMOTION_MOVING,
+                                            VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED};
 
-    for (uint32_t i = 0U; i < sizeof(speeds); i++)
+    for (i = 0U; i < SPEEDS; i++)
     {
         Input = speeds[i];
         SpeedSender_ReportMotion();
@@ -100,10 +114,13 @@ static void SWR036_unreadable_speed_is_unknown_motion(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR040_sends_every_period);
     RUN_TEST(SWR040_invalid_input_is_sent_as_unknown);
     RUN_TEST(SWR036_reports_motion_every_period);
     RUN_TEST(SWR036_unreadable_speed_is_unknown_motion);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }
