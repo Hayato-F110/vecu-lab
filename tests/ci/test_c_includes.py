@@ -131,6 +131,13 @@ HIDDEN = {
         {"bsw/low/Up.c": '#include "Up.h"\n\nvoid F(void)\n{\n    Up_Do(true);\n}\n'},
         "1 行 " + c_includes.LAYER + "：Up.h（下）",
     ),
+    "ほかの部品と同じ名前のヘッダー": (
+        {
+            "bsw/up/Low.h": '#include "Std_Types.h"\nStd_ReturnType Low_Do(bool isOn);\n',
+            "bsw/up/Low.c": '#include "Low.h"\n\nvoid F(void)\n{\n    (void)Low_Do(true);\n}\n',
+        },
+        c_includes.SAME + "：Low.h（bsw/include/Low.h・bsw/up/Low.h）",
+    ),
     "下の部品の関数を、上のヘッダーで宣言し直す": (
         {"bsw/up/Copy.h": '#include "Std_Types.h"\nStd_ReturnType Low_Do(bool isOn);\n'},
         c_includes.COPIED + "：Low_Do（Low.h）",

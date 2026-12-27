@@ -10,6 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import c_includes
 import c_rules
 import c_rules_files
 import jinja2
@@ -59,6 +60,16 @@ def test_generated_code_follows_c_rules(
     unseen = (c_rules_files.STATIC_FUNCTION, c_rules_files.STATIC_VARIABLE, c_rules_files.LONG_FILE)
     count = sum(line.endswith(unseen) for line in lines)
     assert lines[-1].endswith(f"問題 {count}件"), "\n".join(lines)
+
+
+def test_generated_code_follows_include_rules(
+    config: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """設定を変えただけで、インクルードの検査（層の境界の表を含む）が落ちない。"""
+    out = tmp_path / "generated"
+    write_all(config, out)
+    code = c_includes.main([f"--generated={out}"])
+    assert code == 0, capsys.readouterr().out
 
 
 @pytest.mark.only_in_image

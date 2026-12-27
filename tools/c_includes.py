@@ -27,6 +27,7 @@ INDIRECT = "自分で取り込まずに使っている"
 LAYER = "この部品が使ってよいヘッダーでない"
 UNKNOWN = "表にないヘッダー"
 TWICE = "2回取り込んでいる"
+SAME = "表：同じ名前のヘッダーが2つ以上ある"
 COPIED = "ほかのヘッダーが渡す名前を、宣言し直している"
 UNREADABLE = "読めない書き方の include がある"
 
@@ -227,6 +228,14 @@ class Rules:
             if not found and include.header not in free:
                 yield f"{include.line} 行 {LAYER}：{include.header}（{module['name']}）"
 
+    def places(self) -> dict[str, set[str]]:
+        """ヘッダーの名前 → 場所。同じ名前が2か所にあると見分けられない。ECU ごとの Rte.h は1つに数える"""
+        found: dict[str, set[str]] = {}
+        for path in (Path(source.name) for source in self.sources if source.name.endswith(".h")):
+            is_generated = path.parts[0] == "generated"
+            found.setdefault(path.name, set()).add("generated" if is_generated else path.as_posix())
+        return found
+
     def files_of(self, module: dict[str, Any]) -> list[str]:
         return [source.name for source in self.sources if matches(source.name, module["files"])]
 
@@ -235,9 +244,14 @@ class Rules:
         for module in self.table["modules"]:
             if not self.files_of(module):
                 yield f"表：{module['name']} に当てはまるファイルがない"
+            if module["files"][0].startswith("generated/"):
+                continue  # 生成した C が何を使うかは、設定で変わる
             for permit in [*module.get("may_use", []), *module.get("outside", [])]:
                 if (module["name"], permit) not in self.used_permits:
                     yield f"表：{module['name']} は {permit} を使っていない"
+        for header, places in self.places().items():
+            if len(places) > 1:
+                yield f"{SAME}：{header}（{'・'.join(sorted(places))}）"
         for name in self.table["own"]:
             if name not in {source.name for source in self.sources}:
                 yield f"表：own の {name} がない"

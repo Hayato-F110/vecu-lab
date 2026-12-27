@@ -3,11 +3,15 @@
 /* SWC と BSW の間で、値を受け渡しする */
 #include "Rte.h"
 
+{% if received or inputs %}
 #include <stddef.h>
+{% endif %}
 {% if "send_can" in forms %}
 #include <string.h>
 {% endif %}
+{% if received or inputs or "send_can" in forms %}
 
+{% endif %}
 {% if "tell_mode" in forms %}
 #include "BswM.h"
 {% endif %}
@@ -81,8 +85,10 @@ static {{ p.type }}_t Buffer_{{ p.id }};
 static uint32_t ReceivedTick_{{ p.id }};
 {% endif %}
 {% endif %}
-{% endfor %}
+{% if loop.last %}
 
+{% endif %}
+{% endfor %}
 /* 初めの値を、ここで入れる。まだ届いていない値を、届いた値と取り違えない */
 void Rte_Start(void)
 {

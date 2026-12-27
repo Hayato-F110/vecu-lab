@@ -51,6 +51,16 @@ def _no_can_inputs(c: Config) -> None:
     ports[:] = [p for p in ports if not (p["direction"] == "in" and "signal" in p)]
 
 
+def _no_inputs(c: Config) -> None:
+    """値を出すだけの ECU。受け取る口が1つもない。"""
+    for swc in c["ecus"]["ecu_a"]["swcs"]:
+        swc["ports"] = [entry for entry in swc["ports"] if entry["direction"] == "out"]
+    lock = next(
+        entry for entry in first_swc(c, "ecu_b")["ports"] if entry["direction"] == "out" and "io" in entry
+    )
+    first_swc(c, "ecu_a")["ports"].append(dict(lock))
+
+
 def _most_inputs(c: Config) -> None:
     """io から受ける口の上限。C の決まり（複雑さの上限）に、ちょうど収まる。"""
     door = port(c, "ecu_b", "DoorInput")
@@ -62,6 +72,7 @@ def _most_inputs(c: Config) -> None:
 VARIANTS: dict[str, Callable[[Config], Any]] = {
     "今の設定": lambda c: None,
     "CAN から受け取らない ecu_b": _no_can_inputs,
+    "受け取る口のない ecu_a": _no_inputs,
     "入力（io）のない ecu_b": _only_can_inputs,
     "NONE のない出来事を CAN から受ける": lambda c: _receive_other(c, "UnlockDenied", kind="event"),
     "NONE のない出来事を io から受ける": lambda c: port(c, "ecu_a", "KeyInput").update(type="UnlockDenied"),
