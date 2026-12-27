@@ -1,56 +1,72 @@
 // PreToolUse の Hook：git の確認の仕組みを飛ばす指定（--no-verify・commit の -n・--no-gpg-sign・
-// -c commit.gpgsign=false）を見つけたら、実行の前に止める。
+// -c commit.gpgsign=false・-c core.hooksPath=…）を見つけたら、実行の前に止める。
 // 理由：確認の仕組みを飛ばすと、ほかの守りが全部効かなくなる。飛ばすのはオーナーが頼んだときだけで、
 //       そのときはオーナーが自分で実行する。
-// 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
+// 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。Hook が失敗したときも止める側に倒す。
 import { readStdin } from "./hook-io.mjs";
+import { gitCall, readCommands } from "./shell-commands.mjs";
 
 const BLOCK = 2;
 
-/** ヒアドキュメントの中身と、引用符の中の文を消す（コミットの文の中の言葉では止めない） */
-const stripText = (command) => {
-  const lines = command.split("\n");
-  const kept = [];
-  let end = null;
-  for (const line of lines) {
-    if (end !== null) {
-      if (line.trim() === end) end = null;
-      continue;
-    }
-    kept.push(line);
-    const m = line.match(/<<-?\s*['"]?(\w+)['"]?/);
-    if (m) end = m[1];
+// 次の語を値に取る指定。値の中の「--no-verify」「-n」は文なので、指定とみなさない。
+// commit だけのものは分ける（merge の --squash や pull の -t は、値を取らない）
+const TEXT_OPTIONS = ["-m", "--message", "-F", "--file"];
+const COMMIT_OPTIONS = [
+  ...TEXT_OPTIONS, "-C", "--reuse-message", "-c", "--reedit-message", "-t", "--template",
+  "--author", "--date", "--fixup", "--squash", "--trailer",
+]; // prettier-ignore
+// commit の短い指定をまとめた形（-anm x）で、後ろが全部その指定の値になる文字。前の5つは、次の語を値に取る
+const SHORT_VALUES = "mFCctuS";
+const NEXT_VALUES = "mFCct";
+// 探す言葉を指定の後ろに書くもの。--no-verify という指定がない
+const SEARCHES = new Set(["grep", "log"]);
+
+// 確認の仕組み（Git の hook）が動くサブコマンド。読むだけの git に core.hooksPath を付けるのは通す
+const CHECKED = new Set(["commit", "push", "merge", "pull", "rebase", "am", "cherry-pick", "revert"]);
+
+const skippedByConfig = (config, sub) => {
+  if (/^commit\.gpgsign=(false|no|off|0|)$/i.test(config)) return "-c commit.gpgsign=false（署名を飛ばす）";
+  return CHECKED.has(sub) && /^core\.hookspath=/i.test(config) ? "-c core.hooksPath（確認の仕組みの置き場所を替える）" : null;
+};
+
+/** -an のように、まとめた短い指定の中に -n があるか */
+const hasShortN = (word) => {
+  if (!/^-[A-Za-z]/.test(word)) return false;
+  const at = [...word].findIndex((letter, i) => i > 0 && (letter === "n" || SHORT_VALUES.includes(letter)));
+  return word[at] === "n";
+};
+/** 次の語が、この指定の値か。commit の -am のように、まとめた形の最後が値を取る指定のときも */
+const takesNext = (word, sub) => {
+  if (sub !== "commit") return TEXT_OPTIONS.includes(word);
+  const isBundle = /^-[A-Za-z]+$/.test(word) && NEXT_VALUES.includes(word.at(-1)) && !hasShortN(word);
+  return COMMIT_OPTIONS.includes(word) || isBundle;
+};
+
+const skippedByOption = (word, sub) => {
+  // git は、ほかと区別できる長さまで省いた形も受け付ける（--no-verif）
+  if (word.length >= "--no-veri".length && "--no-verify".startsWith(word)) return "--no-verify（コミット前・push 前の確認を飛ばす）";
+  if (word.length >= "--no-g".length && "--no-gpg-sign".startsWith(word)) return "--no-gpg-sign（署名を飛ばす）";
+  return sub === "commit" && hasShortN(word) ? "commit の -n（--no-verify と同じ）" : null;
+};
+
+/** 1つの git の呼び出しが、確認を飛ばす理由か、null */
+const skippedBy = ({ sub, args, configs }) => {
+  const byConfig = configs.map((c) => skippedByConfig(c, sub)).find((r) => r !== null);
+  if (byConfig !== undefined) return byConfig;
+  if (SEARCHES.has(sub)) return null;
+  for (let i = 0; i < args.length && args[i] !== "--"; i += takesNext(args[i], sub) ? 2 : 1) {
+    const reason = skippedByOption(args[i], sub);
+    if (reason !== null) return reason;
   }
-  return kept
-    .join("\n")
-    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
-    .replace(/'[^']*'/g, "''");
+  return null;
 };
 
 /** 止める理由（文字列）か、止めないなら null */
-export const findSkippedCheck = (command) => {
-  if (typeof command !== "string") return null;
-  const segments = stripText(command).split(/;|&&|\|\||\||\n/);
-  for (const segment of segments) {
-    const tokens = segment.trim().split(/\s+/).filter(Boolean);
-    const at = tokens.findIndex((t) => /^git(?:\.exe)?$/i.test(t));
-    if (at === -1) continue;
-    // git の前の指定（-C 場所・-c 名前=値）と、サブコマンド
-    let i = at + 1;
-    while (i < tokens.length && tokens[i].startsWith("-")) {
-      const opt = tokens[i];
-      if (opt === "-c" && /^commit\.gpgsign=(false|no|off|0)$/i.test(tokens[i + 1] ?? "")) {
-        return "-c commit.gpgsign=false（署名を飛ばす）";
-      }
-      i += opt === "-C" || opt === "-c" ? 2 : 1;
-    }
-    const sub = tokens[i];
-    const rest = tokens.slice(i + 1);
-    if (rest.includes("--no-verify")) return "--no-verify（コミット前・push 前の確認を飛ばす）";
-    if (rest.includes("--no-gpg-sign")) return "--no-gpg-sign（署名を飛ばす）";
-    if (sub === "commit" && rest.some((t) => /^-[A-Za-z]*n[A-Za-z]*$/.test(t))) {
-      return "commit の -n（--no-verify と同じ）";
-    }
+export const findSkippedCheck = (command, tool = "Bash") => {
+  for (const found of readCommands(command, tool)) {
+    const git = gitCall(found);
+    const reason = git === null ? null : skippedBy(git);
+    if (reason !== null) return reason;
   }
   return null;
 };
@@ -58,7 +74,7 @@ export const findSkippedCheck = (command) => {
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   if (!["Bash", "PowerShell"].includes(input.tool_name)) return;
-  const reason = findSkippedCheck(input.tool_input?.command);
+  const reason = findSkippedCheck(input.tool_input?.command, input.tool_name);
   if (reason === null) return;
   process.stderr.write(
     `止めました：${reason} があります。確認の仕組みは飛ばさない決まりです。` +
@@ -70,7 +86,7 @@ const main = async () => {
 // テストから import したときは動かさない（ほかの Hook と同じ書き方）
 if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("guard-no-verify.mjs")) {
   main().catch((error) => {
-    process.stderr.write(`guard-no-verify の Hook でエラー：${error}\n`);
-    process.exit(1);
+    process.stderr.write(`guard-no-verify の Hook でエラー（止めました）：${error}\n`);
+    process.exit(BLOCK);
   });
 }

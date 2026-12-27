@@ -124,7 +124,7 @@ const switchesAt = (entries, place, startCwd) => {
     if (typeof entry?.cwd === "string") here = entry.cwd;
     contentOf(entry).forEach((c, j) => {
       if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (switchPlaces(c.input?.command, here).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
+      if (switchPlaces(c.input?.command, here, c.name).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
     });
   });
   return found;
@@ -146,7 +146,7 @@ const commitsAt = (entries, place, startCwd, skipFailed = false) => {
     contentOf(entry).forEach((c, j) => {
       if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
       if (skipFailed && failed.has(c.id)) return;
-      if (within(commitPlace(c.input?.command, here), place)) found.push(pos(i, j));
+      if (within(commitPlace(c.input?.command, here, c.name), place)) found.push(pos(i, j));
     });
   });
   return found;
@@ -222,6 +222,7 @@ export const reviewDecision = ({
   pastEntries = [], // 前の会話の記録（ファイルごとの行の一覧）
   branch = null, // PR のブランチ
   lastCommit: lastCommitAt = null, // そのブランチの最後のコミットの時刻（git から）
+  tool = "Bash", // コマンドを流す道具（Bash か PowerShell）
   placeDir = null, // PR のリポジトリ（作業場所）のいちばん上（git から）。分からなければシェルのフォルダ
   repoRoot = null, // 元のリポジトリのいちばん上（git の共通の場所から。作業場所でも元の場所を指す）
 }) => {
@@ -230,7 +231,7 @@ export const reviewDecision = ({
   if (!isPrCreate(command)) return { block: false, reason: "" };
   entries = talkOnly(entries);
   // 下のフォルダ（backend/ など）から PR を出しても、作業場所のいちばん上で比べる
-  const place = placeDir === null ? prPlace(command, cwd).dir : norm(placeDir);
+  const place = placeDir === null ? prPlace(command, cwd, tool).dir : norm(placeDir);
   if (diffFiles === null) {
     return {
       block: false,
@@ -278,7 +279,7 @@ export const reviewDecision = ({
     // 対象のブランチを指したレビューは、記録のブランチ名より引数を使う
     .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
   // このコマンドの中でコミットするなら、git から読んだ時刻はまだ古い
-  const commitsNow = within(commitPlace(command, cwd), place);
+  const commitsNow = within(commitPlace(command, cwd, tool), place);
   if (!commitsNow && pastReviews.some((r) => !r.commitAfter && afterGit(r, Date.parse(lastCommitAt ?? "")))) return { block: false, reason: "" };
   // 最後のレビューのあとに直した PR：
   // このブランチの最初のコミット（branchStart）よりあとに、その場所でレビューを1回以上していて、PR の説明に
@@ -395,7 +396,7 @@ const main = async () => {
   if (!isPrCreate(command)) return;
   const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
   // 説明のファイルは、小文字にしていない場所から読む（prPlace の dir は比べるために小文字にしてある）
-  const bodyDir = resolveIn(cwd, leadingDir(stripQuoted(command)) ?? ".");
+  const bodyDir = resolveIn(cwd, leadingDir(command, input.tool_name) ?? ".");
   const prBody = prBodyOf(command, bodyDir);
   // 先に、説明の1行目の Jira の課題を見る。課題キーの頭は project.json から読む
   const jiraKey = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8")).jiraKey;
@@ -404,7 +405,7 @@ const main = async () => {
     process.stderr.write(keyCheck.reason);
     process.exit(BLOCK);
   }
-  const { dir, head } = prPlace(command, cwd);
+  const { dir, head } = prPlace(command, cwd, input.tool_name);
   let diffFiles = null;
   try {
     diffFiles = execFileSync("git", ["-C", dir, "diff", "--name-only", `origin/main...${head ?? "HEAD"}`], {
@@ -444,6 +445,7 @@ const main = async () => {
   const pastEntries = transcript === null ? [] : pastTranscripts(transcript, branchStart).map(readEntries);
   const d = reviewDecision({
     command,
+    tool: input.tool_name,
     cwd,
     entries,
     diffFiles,

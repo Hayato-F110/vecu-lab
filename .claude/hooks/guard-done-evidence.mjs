@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { entriesOf, readStdin } from "./hook-io.mjs";
+import { cellsOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -37,15 +38,6 @@ const isDoneTransition = (input) =>
   // 今の書き方（transition・targetStatus）と前の書き方（transitionId・transitionName）を全部見る
   [input?.transitionId, input?.transition?.id, input?.targetStatus?.id].some((id) => DONE_IDS.has(String(id ?? ""))) ||
   [input?.transitionName, input?.transition?.name, input?.targetStatus?.name].some((n) => DONE_NAME.test(String(n ?? "")));
-
-const cellsOf = (line) =>
-  line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "")
-    // セルの中の「\|」（文字としての縦線）では分けない
-    .split(/(?<!\\)\|/)
-    .map((c) => c.trim());
 
 /**
  * コメントの本文から、証拠の表（見出しに「完了条件」と「証拠」の列があり、中身の行が1つ以上ある表）を探す。

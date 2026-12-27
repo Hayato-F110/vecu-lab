@@ -9,7 +9,7 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 
 | Hook | 見逃す形（代表） | 今の結果 |
 | --- | --- | --- |
-| `guard-no-verify` | `(git commit --no-verify)`、`/usr/bin/git commit --no-verify`、`git --git-dir .git commit -n`、`<<<` のあとの行、`git commit "--no-verify"`、`bash -c "git commit --no-verify"`、省略形の `--no-verif` | 通る |
+| `guard-no-verify` | `(git commit --no-verify)`、`git status & git commit -n`、`/usr/bin/git commit --no-verify`、`git --git-dir .git commit -n`、`<<<` のあとの行、`git commit "--no-verify"`、`bash -c "git commit --no-verify"`、省略形の `--no-verif` | 通る |
 | `guard-no-verify` | `git commit -mn`（文が「n」のコミット） | 誤って止まる |
 | `guard-settings-stash` | `sl x; git stash`、`chdir x; …`、`Push-Location x; …` | 移る前の場所を調べる |
 | `guard-settings-stash` | `cd "a b"; git stash`、`Set-Location -Path x; …`、`cd -- x; …` | 場所の名前を読み違える |
@@ -21,8 +21,6 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 | `guard-no-verify`・`guard-delete` ★ | 指定の前で行を続ける形（Bash の `\`、PowerShell のバッククォートのあとに改行） | 通る |
 | `guard-delete` ★ | 省略形の `git reset --har`、引用符つきの `git push "--force"` | 確認が出ない |
 | 上の4つ | Hook が時間切れになったとき | `guard-settings-stash` のほかは通る |
-
-課題の文の「`&` のあとの `commit -n`」は、今のコードで止まった。テストには足す。
 
 ## 2. 設計
 
@@ -89,34 +87,34 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 
 ## 4. テストの一覧
 
-置き場所は `tests/hooks/`。新しく作るファイルは `shell-commands.test.mjs` だけ。
+置き場所は `tests/hooks/`。同じ書き方をどの Hook でも試すので、B〜E・G は `guard-missed-forms.test.mjs` の1つの表に並べる（E-1 だけ `hooks.test.mjs`）。A と F は `shell-commands.test.mjs`。
 
-| 番号 | 確かめること | 置き場所 |
-| --- | --- | --- |
-| A-1 | 区切り：`;`・`&&`・`\|\|`・`\|`・`&`・改行・`( )`・`{ }`・`$( )`・バッククォート（二重引用符の中も）。`2>&1`・`&>`・`< ファイル` では切らない。行の続きは1つの命令 | `shell-commands.test.mjs` |
-| A-2 | 引用符・heredoc・ヒアストリング・注釈の中の言葉を、命令とみなさない。`<<<` のあとの行と、終わりの行がない heredoc、`(( 1 << 2 ))` のあとは、命令として読む | 同上 |
-| A-3 | 中の命令：`bash -c`・`-lc`・`-ec`、`pwsh -NoProfile -Command`、`cmd /c`、`eval`、`iex`、`bash <<EOF`、`cat <<EOF \| bash`、`bash <<< "…"`、`docker compose run dev sh -c "…"` | 同上 |
-| A-4 | git の前の指定7つと `=` の形。`"git"`・`git.exe`・場所つき（`/` と `\` の両方）も git とみなす | 同上 |
-| A-5 | 移動の6つの命令と、`-Path`・`-LiteralPath`・`--`・`/d`・空白のある場所・`/c/…`・`~`・`C:\…`（PowerShell）。2回続けた移動、戻る命令、かっこの中の移動 | 同上 |
-| B-1 | `guard-no-verify`：1章の形を止める。`commit`・`push`・`merge`・`pull` の `--no-verify`、`-n`・`-an`・`-anm x`、`--no-gpg-sign` | `guard-no-verify.test.mjs` |
-| B-2 | `-c commit.gpgSign=false`（大文字・小文字・引用符つき）と、`-c core.hooksPath=…` を止める | 同上 |
-| B-3 | 通す：`git commit -m "--no-verify"`、`-m "-n"`、`-mn`、`-uno`、`git log --grep "--no-verify"`、`git log -n 3`、`git push -n` | 同上 |
-| C-1 | `guard-settings-stash`：移動の命令と `cd "a b"`・`-Path`・`--` ごとに、移った先の `.claude/` の変更で止める。変更のない場所なら通す（リポジトリを2つ作って、実際に動かす） | `guard-settings-stash.test.mjs` |
-| C-2 | `bash -c "cd x && git stash"`、`(cd きれいな場所); git stash`、`Push-Location きれいな場所; Pop-Location; git stash` を止める | 同上 |
-| D-1 | `guard-delete`：1章の形で確認が出る | `guard-delete.test.mjs` |
-| D-2 | 通す：コミットの文の中の `git reset --hard`・`rm`、`git branch -d`、`git push origin --delete`、`git worktree remove`（`--force` なし） | 同上 |
-| D-3 | `guard-merge-head`：1章の形の push のあとのマージを止める | `guard-merge-head.test.mjs` |
-| D-4 | 表のセルに `\|` があっても、コミットを読む。違うコミットなら、今と同じく止める | 同上 |
-| D-5 | `pr-command.mjs`：`git --git-dir x commit`（場所は今いる所）・`chdir x; git commit` を、コミットとして数える | `review-before-pr.test.mjs` |
-| E-1 | `settings.json` の4つの Hook に `onFailure: "block"` がある | `hooks.test.mjs` |
-| E-2 | 壊れた入力（JSON でない文字）：`guard-no-verify`・`guard-settings-stash` は終了コード 2。`guard-delete` は確認。`guard-merge-head` は、`merge` の文字があれば 2、なければ今と同じく通す（関係のないコマンドまで止めないため） | それぞれのテスト |
-| E-3 | `guard-merge-head`：マージがいくつあっても、Hook の時間の上限より前に終わる。残り時間がなければ止める | `guard-merge-head.test.mjs` |
-| E-4 | **正規の入力が通ること**：普通の `git commit -m`・`git push`・`git stash list` を、直したあとの Hook に渡すと通る。`gh pr merge` は、GitHub の答えを偽物にして確かめる | それぞれのテスト |
-| F-1 | 替える Hook が部品を取り込み、2章の表で「替える」とした読み方を、自分の中に持っていない | `shell-commands.test.mjs` |
-| F-2 | 13個の関数ごとの、分けたあとの名前か、分けない理由 | PR と表に書く |
-| G-1 | **今止まる形を固定する**（実装の前に、今のコードで合格させる）：`timeout 60 git stash`・`nice git stash`・`xargs git stash`・`find -exec git …`・`timeout 60 gh pr merge 5`・`function f { git stash; }`、``x=`git reset --hard` ``、`echo "$(rm x)"` | それぞれのテスト |
-| G-2 | 同じく：`docker compose run --rm dev sh -c "rm -rf build"`・`find . -exec rm {} \;`・`xargs -0 rm`・`cmd /c del x`・`docker compose exec -T dev bash <<EOF` の中の `git stash` | 同上 |
-| G-3 | 同じく、通る形：`python x.py < /c/a.txt`・`docker compose run dev sh -c "cd /work && git status"`・PowerShell の `cd C:\repo; gh pr merge 5` の場所 | 同上 |
+| 番号 | 確かめること |
+| --- | --- |
+| A-1 | 区切り：`;`・`&&`・`\|\|`・`\|`・`&`・改行・`( )`・`{ }`・`$( )`・バッククォート（二重引用符の中も）。`2>&1`・`&>`・`< ファイル` では切らない。行の続きは1つの命令 |
+| A-2 | 引用符・heredoc・ヒアストリング・注釈の中の言葉を、命令とみなさない。`<<<` のあとの行と、終わりの行がない heredoc、`(( 1 << 2 ))` のあとは、命令として読む |
+| A-3 | 中の命令：`bash -c`・`-lc`・`-ec`、`pwsh -NoProfile -Command`、`cmd /c`、`eval`、`iex`、`bash <<EOF`、`cat <<EOF \| bash`、`bash <<< "…"`、`docker compose run dev sh -c "…"` |
+| A-4 | git の前の指定7つと `=` の形。`"git"`・`git.exe`・場所つき（`/` と `\` の両方）も git とみなす |
+| A-5 | 移動の6つの命令と、`-Path`・`-LiteralPath`・`--`・`/d`・空白のある場所・`/c/…`・`~`・`C:\…`（PowerShell）。2回続けた移動、戻る命令、かっこの中の移動 |
+| B-1 | `guard-no-verify`：1章の形を止める。`commit`・`push`・`merge`・`pull` の `--no-verify`、`-n`・`-an`・`-anm x`、`--no-gpg-sign` |
+| B-2 | `-c commit.gpgSign=false`（大文字・小文字・引用符つき）と、`-c core.hooksPath=…` を止める |
+| B-3 | 通す：`git commit -m "--no-verify"`、`-m "-n"`、`-mn`、`-uno`、`git log --grep "--no-verify"`、`git log -n 3`、`git push -n` |
+| C-1 | `guard-settings-stash`：移動の命令と `cd "a b"`・`-Path`・`--` ごとに、移った先の `.claude/` の変更で止める。変更のない場所なら通す（リポジトリを2つ作って、実際に動かす） |
+| C-2 | `bash -c "cd x && git stash"`、`(cd きれいな場所); git stash`、`Push-Location きれいな場所; Pop-Location; git stash` を止める |
+| D-1 | `guard-delete`：1章の形で確認が出る |
+| D-2 | 通す：コミットの文の中の `git reset --hard`・`rm`、`git branch -d`、`git push origin --delete`、`git worktree remove`（`--force` なし） |
+| D-3 | `guard-merge-head`：1章の形の push のあとのマージを止める |
+| D-4 | 表のセルに `\|` があっても、コミットを読む。違うコミットなら、今と同じく止める |
+| D-5 | `pr-command.mjs`：`git --git-dir x commit`（場所は今いる所）・`chdir x; git commit` を、コミットとして数える |
+| E-1 | `settings.json` の4つの Hook に `onFailure: "block"` がある |
+| E-2 | 壊れた入力（JSON でない文字）：`guard-no-verify`・`guard-settings-stash` は終了コード 2。`guard-delete` は確認。`guard-merge-head` は、`merge` の文字があれば 2、なければ今と同じく通す（関係のないコマンドまで止めないため） |
+| E-3 | `guard-merge-head`：マージがいくつあっても、Hook の時間の上限より前に終わる。残り時間がなければ止める |
+| E-4 | **正規の入力が通ること**：普通の `git commit -m`・`git push`・`git stash list` を、直したあとの Hook に渡すと通る。`gh pr merge` は、GitHub の答えを偽物にして確かめる |
+| F-1 | 替える Hook が部品を取り込み、2章の表で「替える」とした読み方を、自分の中に持っていない |
+| F-2 | 13個の関数ごとの、分けたあとの名前か、分けない理由 |
+| G-1 | **今止まる形を固定する**（実装の前に、今のコードで合格させる）：`timeout 60 git stash`・`nice git stash`・`xargs git stash`・`find -exec git …`・`timeout 60 gh pr merge 5`・`function f { git stash; }`、``x=`git reset --hard` ``、`echo "$(rm x)"` |
+| G-2 | 同じく：`docker compose run --rm dev sh -c "rm -rf build"`・`find . -exec rm {} \;`・`xargs -0 rm`・`cmd /c del x`・`docker compose exec -T dev bash <<EOF` の中の `git stash` |
+| G-3 | 同じく、通る形：`python x.py < /c/a.txt`・`docker compose run dev sh -c "cd /work && git status"`・PowerShell の `cd C:\repo; gh pr merge 5` の場所 |
 
 ### 確かめないこと（残るリスク）
 

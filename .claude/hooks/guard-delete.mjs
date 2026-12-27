@@ -6,81 +6,67 @@
 //       git worktree remove（--force なし）。
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
 import { readStdin } from "./hook-io.mjs";
+import { gitCall, nameOf, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
 
-// コマンドの先頭：行頭・; & | ( { ` のあと・シェルに渡す文字列（-c '…'、-Command "…"）の始め・find -exec・xargs のあと
-const AT_COMMAND = String.raw`(?:^|[;&|({\x60\n]\s*|\s(?:-c|-Command)\s+["']\s*|\s-exec\s+|\bxargs(?:\s+-\S+)*\s+)`;
-// 前に付くシェルの語（do・then など）・環境変数（X=1 など）・別のコマンドを動かすだけのもの（sudo など）は飛ばす
-const PREFIX = String.raw`(?:(?:do|then|else|elif|if|while|until|!)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:sudo|env|command|exec|nohup|time)\s+)*`;
-// 1つのコマンドの中（次の区切りまで）
-const ARGS = String.raw`[^\n;&|]*`;
-const CMD_C = String.raw`(?:cmd(?:\.exe)?\s+/[cC]\s+)?`;
-
-// 場所つきの呼び方（/bin/rm など）
-const DIR = String.raw`(?:[\w.:~/-]*/)?`;
-// git と、サブコマンドの前の指定（-C 場所・-c 設定・--no-pager など）
-const GIT =
-  DIR +
-  String.raw`git(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--(?:git-dir|work-tree)\s+\S+|--[a-z][\w-]*(?:=\S+)?|-[pP]))*\s+`;
-
-const at = (body, flags = "") => new RegExp(AT_COMMAND + PREFIX + body, flags);
-
-// Bash と PowerShell の両方で見るもの（git と cmd）
-const COMMON = [
-  [at(CMD_C + String.raw`(?:rmdir|rd)\b${ARGS}\s/[sS]\b`, "i"), "rmdir /s"],
-  [at(String.raw`cmd(?:\.exe)?\s+/[cC]\s+(?:del|erase)\b`, "i"), "del"],
-  [at(GIT + String.raw`rm\b(?!${ARGS}\s--cached\b)`), "git rm"],
-  [
-    at(
-      GIT +
-        String.raw`branch\b(?=${ARGS}\s(?:-[a-zA-Z]*D\b|--force\b|-f\b))(?=${ARGS}\s(?:-[a-zA-Z]*[dD]\b|--delete\b))`,
-    ),
-    "git branch -D",
-  ],
-  [at(GIT + String.raw`push\b${ARGS}\s(?:--force(?:-with-lease)?\b|-[a-zA-Z]*f\b|\+\S)`), "git push --force"],
-  [at(GIT + String.raw`reset\b${ARGS}\s--hard\b`), "git reset --hard"],
-  [at(GIT + String.raw`clean\b(?!${ARGS}\s(?:-[a-zA-Z]*n\b|--dry-run\b))`), "git clean"],
-  [at(GIT + String.raw`worktree\s+remove\b${ARGS}\s(?:--force\b|-f\b)`), "git worktree remove --force"],
-];
-
-const BASH = [
-  [at(DIR + String.raw`rm\b`), "rm"],
-  [at(DIR + String.raw`unlink\b`), "unlink"],
-  [at(DIR + String.raw`find\b${ARGS}\s-delete\b`), "find -delete"],
-];
-
+// xargs の、値を取る指定
+const XARGS_VALUES = ["-I", "-n", "-P", "-d", "-L", "-s", "-a", "-E"];
+// find で、見つけたものごとに命令を動かす指定
+const EXECS = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 // PowerShell では rm・del・rd・rmdir・ri・erase はどれも Remove-Item の別名（中身ごと消せる）
-const POWERSHELL = [[at(String.raw`(?:Remove-Item|rm|del|ri|rd|rmdir|erase)\b`, "i"), "Remove-Item"]];
+const REMOVE_ITEM = new Set(["remove-item", "rm", "del", "ri", "rd", "rmdir", "erase"]);
 
-const SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?\b/;
+/** 実際に動く命令の語の並び。前置き（X=1・sudo・do など）を外し、find -exec と xargs のあとの命令も入れる */
+const headsOf = (words) => {
+  const head = withoutPrefix(words);
+  const name = nameOf(head[0]);
+  if (name === "xargs") return [head, ...headsOf(skipOptions(head.slice(1), XARGS_VALUES))];
+  const at = name === "find" ? head.findIndex((w) => EXECS.has(w)) : -1;
+  return at < 0 ? [head] : [head, ...headsOf(head.slice(at + 1))];
+};
 
-// heredoc（<<'EOF' 〜 EOF）は、コミットの文など文章なら取り除く。シェルに渡すもの（bash <<EOF）は実行されるので残す
-const stripHeredocs = (command) =>
-  command.replace(
-    /([^\n]*?)<<-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\s*\2(?=\n|$)/g,
-    (_all, before, _tag, rest, body) =>
-      SHELL.test(before) ? `${before}${rest}\n${body}` : `${before}<<heredoc${rest}`,
-  );
+/** 短い指定（-Df など、まとめた形も）の中に、letters のどれかがあるか */
+const hasShort = (args, letters) => args.some((a) => /^-[A-Za-z]+$/.test(a) && [...letters].some((l) => a.includes(l)));
+/** 長い指定があるか。git は、ほかと区別できる長さ（shortest）まで省いた形も受け付ける */
+const hasLong = (args, full, shortest) => args.some((a) => a.startsWith(shortest) && full.startsWith(a.split("=")[0]));
+const hasForce = (args) => args.some((a) => a.startsWith("--forc")) || hasShort(args, "f");
 
-// PowerShell の here-string（@' 〜 '@）は文章なので取り除く
-const stripHereStrings = (command) => command.replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "@''@");
+// git のサブコマンドごとの、消す・書き換える形か。args は、サブコマンドの後ろの語
+const GIT_RULES = {
+  rm: ["git rm", (args) => !args.includes("--cached")],
+  branch: [
+    "git branch -D",
+    (args) => hasShort(args, "D") || (hasForce(args) && (hasShort(args, "d") || hasLong(args, "--delete", "--d"))),
+  ],
+  push: ["git push --force", (args) => hasForce(args) || args.some((a) => /^\+\S/.test(a))],
+  reset: ["git reset --hard", (args) => hasLong(args, "--hard", "--h")],
+  clean: ["git clean", (args) => !hasShort(args, "n") && !hasLong(args, "--dry-run", "--d")],
+  worktree: ["git worktree remove --force", (args) => args[0] === "remove" && hasForce(args)],
+};
+const destructiveGit = (head) => {
+  const git = nameOf(head[0]) === "git" ? gitCall({ words: head }) : null;
+  const rule = Object.hasOwn(GIT_RULES, git?.sub ?? "") ? GIT_RULES[git.sub] : null;
+  return rule !== null && rule[1](git.args) ? rule[0] : null;
+};
+
+/** ファイルを消す命令か。同じ名前でも、動かすシェル（tool）で意味が違う */
+const destructiveFile = (head, tool) => {
+  const name = nameOf(head[0]);
+  if (tool === "PowerShell") return REMOVE_ITEM.has(name) ? "Remove-Item" : null;
+  // cmd /c rmdir（/s なし）は、ジャンクションを外すだけなので通す
+  if (name === "rmdir" || name === "rd") return head.some((w) => /^\/{1,2}s$/i.test(w)) ? "rmdir /s" : null;
+  if (tool === "cmd") return name === "del" || name === "erase" ? "del" : null;
+  if (name === "rm" || name === "unlink") return name;
+  return name === "find" && head.includes("-delete") ? "find -delete" : null;
+};
 
 /** 見つけた操作の名前（文字列）か、なければ null */
 export const findDestructive = (command, toolName) => {
-  if (typeof command !== "string") return null;
-  let patterns;
-  let code;
-  if (toolName === "Bash") {
-    patterns = [...COMMON, ...BASH];
-    code = stripHeredocs(command);
-  } else if (toolName === "PowerShell") {
-    // 別名（del など）は Remove-Item として知らせるので、先に見る
-    patterns = [...POWERSHELL, ...COMMON];
-    code = stripHereStrings(command);
-  } else {
-    return null;
-  }
-  for (const [pattern, label] of patterns) {
-    if (pattern.test(code)) return label;
+  if (toolName !== "Bash" && toolName !== "PowerShell") return null;
+  for (const { words, tool } of readCommands(command, toolName)) {
+    for (const head of headsOf(words)) {
+      const found = destructiveFile(head, tool) ?? destructiveGit(head);
+      if (found !== null) return found;
+    }
   }
   return null;
 };
