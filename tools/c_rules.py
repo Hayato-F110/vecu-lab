@@ -108,7 +108,9 @@ class Checker:
     def check_sizes(self, source: Path, tree: Node, options: list[str]) -> str:
         """構造体の大きさを、実際にコンパイルして確かめる。大きさのほかの理由で止まったら、その文を返す。"""
         own = [node for node in children(tree) if "loc" in node and self.is_own(place(node["loc"]).file)]
-        structs = c_rules_forms.structs(own)
+        structs, unmeasured = c_rules_forms.structs(own)
+        for at in map(place, unmeasured):
+            self.found.add(Violation(name_of(at.file), at.line, "構造体", c_rules_forms.UNMEASURED))
         probe = c_rules_forms.size_probe(source.resolve().as_posix(), set(structs))
         command = [*COMPILE, "-ferror-limit=0", "-x", "c", "-", *options]
         result = subprocess.run(  # noqa: S603  流すのは、いつも clang だけ

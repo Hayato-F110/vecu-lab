@@ -3,7 +3,7 @@
 カバレッジ（テストが通った行と分岐の割合）で、どのテストも通っていない所の表（DTE-36）。
 
 - 場所と数は、CI の実行の画面に「通っていない行と分岐」として出る。ここにない所が新しくできると「未仕分け」と出る
-- CI は落とさず、割合の下限も決めない（オーナーの決定、2026-12-23）。割合を線にすると、結果を見ないテストで数だけを上げられるため
+- CI は落とさず、割合の下限も決めない。割合を線にすると、結果を見ないテストで数だけを上げられるため
 - **未仕分けが出たら、テストを足すか、ここに理由を書く**
 - ファジングで通った所は数えない。通っただけで、結果を1つずつ見たテストではないため
 
@@ -38,8 +38,10 @@
 | bsw/csm/Csm.c | Csm_KeyUpdate | `isTarget = (value != NULL) && (Slots[i].id == keyId);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/csm/Csm.c | Csm_IsKeyEqual | `usable = (key != NULL) && (value != NULL);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/keym/KeyM.c | IsPayloadValid | `if (payload != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/keym/KeyM.c | CheckLater | `isFirst = same && (check == E_OK) && (first != NULL) && (second != NULL);` | 分岐 2/8 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/keym/KeyM.c | KeyM_Init | `usable = (first != NULL) && (second != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/keym/KeyM.c | KeyM_Init | `if (usable == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/keym/KeyM.c | KeyM_Init | `if (usable == false)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/keym/KeyM.c | KeyM_Init | `check = E_NOT_OK; /* 番号を書く所がない */` | 行 | 通らなくてよい | 同上 |
 | bsw/keym/KeyM.c | Replace | `if (newKey != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/keym/KeyM.c | KeyM_OnUpdate | `if (payload != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/os/Os.c | Os_AdvanceTick | `if (Tick < UINT32_MAX)` | 分岐 1/2 | 通らなくてよい | 10 ms の周期で約497日動かし続けたときだけ通る。時計が一周したあとの動きは、時計を偽の関数にした単体テストで見る |
@@ -66,7 +68,7 @@
 | bsw/platform/EcuM.c | IsManual | `manual = (argv != NULL) && (argv[0] != NULL) && (argv[OPTION_AT] != NULL);` | 分岐 2/6 | 通らなくてよい | `argv` や、プログラムの名前がないとき。Linux では、どちらも必ずある。二重の守り |
 | bsw/platform/EcuM.c | IsManual | `manual = (difference == 0) && (argv[OPTION_AT + 1U] == NULL);` | 分岐 2/4 | 通らなくてよい | 知らない引数・余分な引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | EcuM_Run | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/EcuM.c | EcuM_Run | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜2個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
+| bsw/platform/EcuM.c | EcuM_Run | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜3個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
 | bsw/platform/EcuM.c | EcuM_Run | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
 | bsw/platform/EcuM_Input.c | ParseNumber | `ok = (text != NULL) && (value != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | ParseNumber | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
@@ -100,7 +102,7 @@
 | bsw/platform/NvM_File.c | NvMFile_MakePath | `ok = (path != NULL) && (suffix != NULL) && (directory != NULL);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_MakePath | `ok = (written > 0) && ((size_t)written < NVM_PATH_LENGTH);` | 分岐 1/4 | 通らなくてよい | `snprintf` が負の数を返すのは、書式の誤りのときだけ。名前が長すぎるとき（通っている）と同じく失敗にする |
 | bsw/platform/NvM_File.c | NvMFile_CheckFolder | `if (variable != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/NvM_File.c | NvMFile_CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
+| bsw/platform/NvM_File.c | NvMFile_CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `NvMFile_MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
 | bsw/platform/NvM_File.c | ReadAll | `if (data != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_ReadExact | `ok = (path != NULL) && (data != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_ReadExact | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |

@@ -482,8 +482,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-030 断る前に、問い・待ちを取り消す": (
         KEYM,
-        "    result = E_OK;\n",
-        "    result = E_OK;\n    Challenge_Init();\n",
+        "        /* 決まりと違う中身。何も変えない */",
+        "        Challenge_Init();",
     ),
     "SWR-030 更新を SWC へ渡す": (
         HELD,
@@ -498,12 +498,18 @@ MUTANTS: dict[str, Change] = {
     "SWR-037 カウンターを読んだあとで比べる": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
-        ("(void)SecPdu_Init();\n        result = KeyM_Init(&first, &second);"),
+        (
+            "result = SecPdu_Init();\n        if (result == E_OK) {\n"
+            "            result = KeyM_Init(&first, &second);\n        }"
+        ),
     ),
     "SWR-037 CAN の口を開いたあとで比べる": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
-        ('(void)CanIf_Init(getenv("VECU_CAN_IF"));\n        result = KeyM_Init(&first, &second);'),
+        (
+            'result = CanIf_Init(getenv("VECU_CAN_IF"));\n        if (result == E_OK) {\n'
+            "            result = KeyM_Init(&first, &second);\n        }"
+        ),
     ),
     "SWR-037 隣どうしのメッセージの鍵だけを比べる": (
         KEYM,

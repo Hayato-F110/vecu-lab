@@ -33,7 +33,7 @@ if(VECU_SANITIZE)
 endif()
 if(VECU_COVERAGE)
   # 最適化で行や分岐がまとめられると数がずれるので、最適化しない
-  target_compile_options(vecu_options INTERFACE --coverage -O0 -g)
+  target_compile_options(vecu_options INTERFACE --coverage -O0 -g -fprofile-update=atomic)
   target_link_options(vecu_options INTERFACE --coverage)
 endif()
 

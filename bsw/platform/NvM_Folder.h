@@ -1,5 +1,5 @@
 /* 保存する値と鍵の、置き場所のフォルダを示す環境変数の名前。
- * 読む NvM.c・NvM_Key.c と、読めなかったことを知らせる EcuM.c が、同じ名前を使う */
+ * 読む NvM_Slot.c・NvM_Key.c と、読めなかったことを知らせる EcuM.c が、同じ名前を使う */
 #ifndef NVM_FOLDER_H
 #define NVM_FOLDER_H
 

@@ -63,6 +63,10 @@ BROKEN = {
         body("uint8_t i;\nfor (i = 0U; (i < LIMIT) || (a != b); i++)\n{\n(void)Get();\n}"),
     ),
     "独自の型を返す関数の中の ++": (OVERFLOW, typed("static uint8_t n;\nn++;")),
+    "main の、返さない変数": (
+        SIGNED,
+        "int main(void)\n{\nstatic int i;\nstatic int code;\ni = 0;\n(void)i;\ncode = 0;\nreturn code;\n}\n",
+    ),
 }
 GOOD = {
     ">= で見る": (EQUAL, body(f"static uint8_t n;\nif (n >= LIMIT)\n{{\nn = 0U;\n}}{ELSE}\nn++;")),
@@ -83,6 +87,7 @@ GOOD = {
     "符号なし": (SIGNED, body("uint32_t x;\nx = a;\n(void)x;")),
     "文字": (SIGNED, body('static const char *p;\np = "x";\n(void)p;')),
     "main": (SIGNED, "int main(void)\n{\nreturn 0;\n}\n"),
+    "main が返す変数": (SIGNED, "int main(void)\n{\nstatic int code;\ncode = 0;\nreturn code;\n}\n"),
     "main の引数": (SIGNED, "int main(int argc, char **argv)\n{\n(void)argc;\n(void)argv;\nreturn 0;\n}\n"),
     "外の関数の戻り値を受ける": (SIGNED, body("int x;\nx = atoi(NULL);\n(void)x;")),
     "外の関数に渡す": (SIGNED, "void P(int code);\nvoid P(int code)\n{\nexit(code);\n}\n"),
