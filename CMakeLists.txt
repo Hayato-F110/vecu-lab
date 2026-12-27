@@ -1,3 +1,4 @@
+# 仮想 ECU（ecu_a・ecu_b）と、C のテストのビルド。C を生成してから作る。流し方は tools/check.sh
 cmake_minimum_required(VERSION 3.28)
 project(vecu_lab C)
 
@@ -19,7 +20,7 @@ if(NOT VECU_OS MATCHES "^(own|freertos)$")
 endif()
 
 # 守られたフレームの部品。受ける側と窓口、送る側、認証へ渡す値、外側の解析
-set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
+set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Held.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -32,7 +33,7 @@ if(VECU_SANITIZE)
 endif()
 if(VECU_COVERAGE)
   # 最適化で行や分岐がまとめられると数がずれるので、最適化しない
-  target_compile_options(vecu_options INTERFACE --coverage -O0 -g)
+  target_compile_options(vecu_options INTERFACE --coverage -O0 -g -fprofile-update=atomic)
   target_link_options(vecu_options INTERFACE --coverage)
 endif()
 
@@ -78,29 +79,35 @@ if(VECU_FUZZ)
   if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "VECU_FUZZ は clang でだけ使える（tools/fuzz.sh で流す）")
   endif()
-  # OS の関数を、fuzz_rx.c の偽物に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
+  # OS の関数を、fuzz_fakes.c の代役に替える。全体で替えると、libFuzzer 自身の読み書きにも効いてしまう
   set_source_files_properties(bsw/platform/CanIf.c PROPERTIES COMPILE_DEFINITIONS
     "socket=Fuzz_Socket;setsockopt=Fuzz_Setsockopt;ioctl=Fuzz_Ioctl;bind=Fuzz_Bind;close=Fuzz_Close;read=Fuzz_Read;write=Fuzz_Write")
   # 乱数だけを偽物に替え、暗号の計算は本物を使う
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
+  # 入口、フレームを作る、共通、代役、模型、照らし合わせ
+  set(FUZZ_SOURCES tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_common.c tests/fuzz/fuzz_fakes.c tests/fuzz/rust_parse.c tests/fuzz/fuzz_model.c
+    tests/fuzz/fuzz_check.c)
+  # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
+  # 深い再帰を見つけるための記録で、ECU のコードは再帰を使わない（docs/standard/03-coding.md）
+  set(FUZZ_COVERAGE -fsanitize=fuzzer-no-link -fno-sanitize-coverage=stack-depth)
   foreach(ecu ecu_a ecu_b)
     # RTE に渡るところを記録してから、本物を呼ぶ
     set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
       "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost")
-    add_executable(fuzz_${ecu} tests/fuzz/fuzz_rx.c tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+    add_executable(fuzz_${ecu} ${FUZZ_SOURCES} tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
       bsw/platform/CanIf.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
     add_dependencies(fuzz_${ecu} generate rust_parse)
     target_include_directories(fuzz_${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include bsw/secpdu tests/fuzz)
-    target_compile_options(fuzz_${ecu} PRIVATE -O1 -fsanitize=fuzzer-no-link)
+    target_compile_options(fuzz_${ecu} PRIVATE -O1 ${FUZZ_COVERAGE})
     target_link_options(fuzz_${ecu} PRIVATE -fsanitize=fuzzer)
     target_link_libraries(fuzz_${ecu} PRIVATE vecu_options wolfssl ${RUST_PARSE})
   endforeach()
   # C と Rust に同じ入力を入れて比べる
-  add_executable(fuzz_parse tests/fuzz/fuzz_parse.c bsw/secpdu/SecPdu_Parse.c)
+  add_executable(fuzz_parse tests/fuzz/fuzz_parse.c tests/fuzz/rust_parse.c bsw/secpdu/SecPdu_Parse.c)
   add_dependencies(fuzz_parse rust_parse)
   target_include_directories(fuzz_parse PRIVATE bsw/include bsw/secpdu)
-  target_compile_options(fuzz_parse PRIVATE -O1 -fsanitize=fuzzer-no-link)
+  target_compile_options(fuzz_parse PRIVATE -O1 ${FUZZ_COVERAGE})
   target_link_options(fuzz_parse PRIVATE -fsanitize=fuzzer)
   target_link_libraries(fuzz_parse PRIVATE vecu_options ${RUST_PARSE})
   return()
@@ -138,7 +145,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/NvM.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
@@ -165,12 +172,18 @@ add_dependencies(smart_unlock_csv generate)
 target_include_directories(smart_unlock_csv PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_link_libraries(smart_unlock_csv PRIVATE vecu_options)
 
+# 同じことを、モデルから自動生成した C で行う。ECU には入れない
+add_executable(codegen_csv tests/model/codegen_csv.c
+  tests/model/generated/smart_unlock_model.c tests/model/generated/smart_unlock_model_data.c)
+target_include_directories(codegen_csv PRIVATE tests/model/generated tests/model/matlab_types)
+target_link_libraries(codegen_csv PRIVATE vecu_options)
+
 add_executable(test_speed_sender tests/unit/test_speed_sender.c)
 add_dependencies(test_speed_sender generate)
 target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)
 
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
-add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c)
+add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
 target_include_directories(test_nvm PRIVATE bsw/include)
 target_link_libraries(test_nvm PRIVATE pthread)
 target_link_options(test_nvm PRIVATE
@@ -183,6 +196,14 @@ foreach(name test_secpdu test_held test_held_66ms test_challenge test_keym test_
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE crypto)
+endforeach()
+# テストの代役（頼まれた保存を、その場で終える）。test_held は、保存が遅れる代役を自分で持つ
+foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
+  target_sources(${name} PRIVATE tests/unit/nvm_inline.c)
+endforeach()
+# テストの側の、フレームの組み立て
+foreach(name test_held test_held_66ms test_challenge test_keym)
+  target_sources(${name} PRIVATE tests/unit/frame.c)
 endforeach()
 target_compile_definitions(test_held_66ms PRIVATE TICK_MS=66U)
 # 乱数の失敗を試すため、テストの中の __wrap_Crypto_Random に差し替える

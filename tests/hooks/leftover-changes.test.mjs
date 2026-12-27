@@ -154,7 +154,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     git(home, "update-ref", "-d", "refs/remotes/origin/main");
     assert.equal(run("SessionStart"), "");
   });
-  test("レビュー1回目の指摘1：その場所のブランチが触ったファイルは、中身が main と同じでも、取り消しの途中なので分ける", () => {
+  test("その場所のブランチが触ったファイルは、中身が main と同じでも、取り消しの途中なので分ける", () => {
     const { home, run } = setup("revert");
     git(home, "switch", "-q", "-c", "feature");
     writeFileSync(`${home}/a.md`, "feat\n");
@@ -165,7 +165,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     rmSync(`${home}/added.md`);
     assert.equal(run(), "");
   });
-  test("レビュー1回目の指摘2：Git が失敗したら、見たことにしない（次のコマンドのあとに、もう一度見る）", () => {
+  test("Git が失敗したら、見たことにしない（次のコマンドのあとに、もう一度見る）", () => {
     const { home, run } = setup("fail", change);
     change(home);
     const index = readFileSync(`${home}/.git/index`);
@@ -174,7 +174,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     writeFileSync(`${home}/.git/index`, index);
     assert.match(run(), /main と同じ中身/);
   });
-  test("レビュー1回目の指摘3：コミットの準備をした変更も、案内した方法で元に戻る", () => {
+  test("コミットの準備をした変更も、案内した方法で元に戻る", () => {
     const { home, run } = setup("staged-same", change);
     writeFileSync(`${home}/a.md`, "new\n");
     git(home, "add", "a.md");
@@ -184,7 +184,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     git(home, ...command, "a.md");
     assert.equal(git(home, "status", "--porcelain"), "");
   });
-  test("レビュー1回目の指摘4：Git の管理から外しただけ（git rm --cached）のファイルは、違う変更。名前は1回だけ出す", () => {
+  test("Git の管理から外しただけ（git rm --cached）のファイルは、違う変更。名前は1回だけ出す", () => {
     const { home, run } = setup("untrack", change);
     change(home);
     git(home, "rm", "-q", "--cached", "b.md");
@@ -192,20 +192,20 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     assert.match(text, /main と同じ中身：a\.md、日本語 の名前\.md（新規）。/);
     assert.match(text, /まだ main にない変更（消さない）：b\.md。/);
   });
-  test("レビュー2回目の指摘1：実行の権限だけの変更は、中身が main と同じでも、違う変更", () => {
+  test("実行の権限だけの変更は、中身が main と同じでも、違う変更", () => {
     const { home, run } = setup("mode", change);
     change(home);
     git(home, "update-index", "--chmod=+x", "b.md");
     assert.match(run(), /まだ main にない変更（消さない）：b\.md。/);
   });
-  test("レビュー2回目の指摘2：main の取り込み（マージ）の途中の場所は、見ない", () => {
+  test("main の取り込み（マージ）の途中の場所は、見ない", () => {
     const { home, run } = setup("merging", change);
     git(home, "commit", "-q", "--allow-empty", "-m", "own");
     git(home, "merge", "-q", "--no-commit", "--no-ff", "refs/remotes/origin/main");
     assert.notEqual(git(home, "status", "--porcelain"), "");
     assert.equal(run("SessionStart"), "");
   });
-  test("レビュー2回目の指摘3：調べられない場所があり続けても、コマンドのあとの知らせは3回まで", () => {
+  test("調べられない場所があり続けても、コマンドのあとの知らせは3回まで", () => {
     const { home, other, run } = setup("lasting", change);
     change(home);
     git(other, "switch", "-q", "--orphan", "alone");
@@ -213,7 +213,7 @@ describe("leftover-changes：マージのあとに残った、main と同じ変�
     assert.deepEqual([1, 2, 3, 4].map(() => run() !== ""), [true, true, true, false]);
     assert.notEqual(run("SessionStart"), "");
   });
-  test("レビュー2回目の指摘3：全体の時間の上限を過ぎたら、知らせずに正常に終わる", () => {
+  test("全体の時間の上限を過ぎたら、知らせずに正常に終わる", () => {
     const { home, run } = setup("limit", change);
     change(home);
     assert.equal(run("SessionStart", home, { LEFTOVER_CHANGES_LIMIT_MS: "1" }), "");

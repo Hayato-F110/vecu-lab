@@ -1,6 +1,11 @@
-/* 生成した RTE（ecu_a）の単体テスト（SWR-015）。決まりにない値を、CAN に送らない・SWC に渡さない */
-#include "Bsw.h"
+/* 生成した RTE（ecu_a）の単体テスト（SWR-015・SWR-036）。決まりにない値を、CAN に送らない・SWC に渡さない */
+#include "BswM.h"
+#include "Bsw_Cfg.h"
+#include "Os.h"
 #include "Rte.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #include <string.h>
@@ -8,7 +13,7 @@
 #define KEY_INPUT (0U) /* config/system.yaml の、io につなぐ口の順 */
 #define SPEED_INPUT (1U)
 #define NO_SUCH_INPUT (200U) /* 設定にない番号 */
-#define UNLOCK_CMD (0U)      /* 同じく、messages の順 */
+#define UNLOCK_CMD (0U)      /* この ECU が送受信するものだけの、messages の順 */
 #define VEHICLE_SPEED (5U)
 
 static uint32_t Transmits;
@@ -40,6 +45,7 @@ void setUp(void)
 {
     Transmits = 0U;
     TransmitResult = E_OK;
+    Rte_Start();
 }
 
 void tearDown(void)

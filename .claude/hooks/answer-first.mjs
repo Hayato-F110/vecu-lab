@@ -11,11 +11,12 @@
 
 import { readFileSync } from "node:fs";
 
-import { queuedMessagesOfThisTurn } from "./answer-in-final.mjs";
+import { HEADING, queuedMessagesOfThisTurn } from "./answer-in-final.mjs";
+import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
-// 答えを求める頼み方（承認した言葉：表・一覧・見せて・教えて・説明・どこまで・残り・状況・正しい・？）。
+// 答えを求める頼み方（表・一覧・見せて・教えて・説明・どこまで・残り・状況・正しい・？）。
 // 言葉だけで見ると「残りも進めて」「一覧を更新して」のような作業の依頼まで止めるので、頼み方の形で見る
 const ASK_PATTERNS = [
   /表で|表に(し|まと|出)|一覧表|表を(見せ|出|作)/,
@@ -50,16 +51,10 @@ const READ_ONLY = new Set(["Read", "Grep", "Glob", "WebFetch", "WebSearch", "Too
 // MCP の道具は名前が get・search・list・read で始まるもの（Jira の取得・検索・一覧、read_artifact など。小文字と _ の
 // 名前も）と、汎用の読み取り（executeRead）
 const READ_ONLY_MCP = /^mcp__.+__(get|search|list|read)[A-Z_]|^mcp__.+__executeRead$/;
-export const isReadOnlyTool = (name) => READ_ONLY.has(String(name ?? "")) || READ_ONLY_MCP.test(String(name ?? ""));
+const isReadOnlyTool = (name) => READ_ONLY.has(String(name ?? "")) || READ_ONLY_MCP.test(String(name ?? ""));
 
 /** この回に届いた、答えを求めるメッセージの一覧 */
 export const findAnswerRequests = (jsonl) => queuedMessagesOfThisTurn(jsonl).filter(asksForAnswer);
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
@@ -74,7 +69,7 @@ const main = async () => {
     `止めました：作業の途中に、答えを求めるオーナーのメッセージが届いています：\n${asks.map(short).join("\n")}\n` +
       "答えに要る読み取り（Read・Grep・Jira の取得など）だけをして、作業を進める道具を呼ばずに、この回の返答を終えて答えてください" +
       "（合間の文はオーナーの画面で折りたたまれて見えないことがある）。" +
-      "裏の処理は、終わると通知で続きを始められます。答えは「## 途中のメッセージへの答え」に、直す行だけを書きます。\n",
+      `裏の処理は、終わると通知で続きを始められます。答えは「${HEADING}」に、直す行だけを書きます。\n`,
   );
   process.exit(BLOCK);
 };

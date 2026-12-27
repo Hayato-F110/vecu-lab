@@ -1,4 +1,4 @@
-"""Simulink のモデルの出力の記録を、要求の表・C の出力と比べる（DTE-21）。
+"""Simulink のモデルの出力の記録を、要求の表・C の出力と比べる。
 
 Simulink は CI で動かせないので、手元で動かした出力を recorded/ に残し、C を毎回動かして比べる。
 """
@@ -29,8 +29,12 @@ def first_difference(given: list[In], want: list[Out], got: list[Out]) -> str | 
 
 
 def run_c(rows: list[In]) -> list[Out]:
+    return run_program(PROGRAM, rows)
+
+
+def run_program(program: Path, rows: list[In]) -> list[Out]:
     text = "\n".join([",".join(In._fields), *(",".join(map(str, r)) for r in rows)]) + "\n"
-    done = subprocess.run([PROGRAM], input=text, capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run([program], input=text, capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0, done.stderr
     return read_outputs(done.stdout)
 
@@ -94,10 +98,10 @@ def test_collect_stops_when_the_model_got_other_inputs(ran: Path, tmp_path: Path
     [
         pytest.param("", "", id="変えない"),
         pytest.param("LockOutput(LOCKCOMMAND_UNLOCK)", "LockOutput((LockCommand_t)9)", id="錠"),
-        pytest.param("? FAULTSTATE_ACTIVE", "? (FaultState_t)9", id="故障"),
+        pytest.param("now = FAULTSTATE_ACTIVE;", "now = (FaultState_t)9;", id="故障"),
         pytest.param("(UNLOCKDENIED_MOVING)", "((UnlockDenied_t)9)", id="断った理由"),
         pytest.param("VehicleMotion(motion)", "VehicleMotion((VehicleMotion_t)9)", id="車の状態"),
-        pytest.param("? STATE_HOLD :", "? (State)9 :", id="中の状態"),
+        pytest.param("{\n        Current = STATE_HOLD;", "{\n        Current = (State)9;", id="中の状態"),
     ],
 )
 def test_undefined_value_is_not_compared(tmp_path: Path, old: str, new: str) -> None:

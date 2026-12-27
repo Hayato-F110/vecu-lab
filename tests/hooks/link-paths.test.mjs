@@ -18,11 +18,11 @@ const FILES = new Set([
   "docs/計画 の写し.md",
 ]);
 const FOLDERS = new Set(["docs", "docs/test-plans"]);
-// リンクを求めるのはファイルだけ（決まりは「開いて確かめるファイル・URL」。DTE-30 の H4）
+// リンクを求めるのはファイルだけ（決まりは「開いて確かめるファイル・URL」）
 const find = (text) => findUnlinkedPaths(text, (p) => FILES.has(p) && !FOLDERS.has(p));
 
 describe("link-paths", () => {
-  test("実例：2026-11-26 の返答の形を止める", () => {
+  test("実例：逆引用符のパスだけを書いた返答の形を止める", () => {
     const text =
       "- DTE-13・34：テストの結果待ち\n" +
       "- DTE-14・15・30・32・35・38・39：設計案は作り済み（`tmp/plan-DTE-14.md`・`tmp/plan-DTE-15.md`・`tmp/plans-sprint3.md`）で、承認待ち";
@@ -61,7 +61,7 @@ describe("link-paths", () => {
     assert.deepEqual(find("~~~\n`docs/spec.md`\n~~~"), []);
     assert.deepEqual(find("docs/spec.md を見る"), []);
   });
-  test("レビュー1回目：絶対パス・GitHub・%の書き方のリンクも、そのパスへのリンクとみなす", () => {
+  test("絶対パス・GitHub・%の書き方のリンクも、そのパスへのリンクとみなす", () => {
     for (const link of [
       "[a](c:/Users/x/repo/docs/spec.md)",
       "[a](https://github.com/o/r/blob/main/docs/spec.md)",
@@ -76,7 +76,7 @@ describe("link-paths", () => {
   test("プロジェクトの外へ出るパスは、実在しても見ない", () => {
     assert.deepEqual(findUnlinkedPaths("`../other/a.md` `docs/../../a.md`", () => true), []);
   });
-  test("レビュー2回目：引用・タブの中のコードブロックと、/c/ の形のリンク", () => {
+  test("引用・タブの中のコードブロックと、/c/ の形のリンク", () => {
     assert.deepEqual(find("> ```\n> `docs/spec.md`\n> ```"), []);
     assert.deepEqual(find("\t```\n\t`docs/spec.md`\n\t```"), []);
     assert.deepEqual(find("[a](/c/x/docs/spec.md) `docs/spec.md`"), []);
@@ -110,16 +110,16 @@ describe("link-paths", () => {
       assert.deepEqual(bad("```\n[a](nai.md)\n```"), []);
       assert.deepEqual(bad("> ```\n> [a](nai.md)\n> ```"), []);
     });
-    test("レビュー1回目：根の直下のファイルの行の指定（README.md:10）は絶対パスとみなさない", () => {
+    test("根の直下のファイルの行の指定（README.md:10）は絶対パスとみなさない", () => {
       const rootFiles = (p) => ["README.md", "CLAUDE.md"].includes(p);
       for (const link of ["README.md:10", "CLAUDE.md:12-20", "README.md#L3"])
         assert.deepEqual(findBrokenLinks(`[a](${link})`, rootFiles), [], link);
     });
-    test("レビュー1回目：逆引用符の中のリンクの書き方は見ない", () => {
+    test("逆引用符の中のリンクの書き方は見ない", () => {
       assert.deepEqual(bad("`[a](docs/nai.md)` の形は止める。`](…)` を取り出す"), []);
       assert.deepEqual(bad("``[a](docs/nai.md)``"), []);
     });
-    test("レビュー1回目：.. があってもプロジェクトの中に留まるなら、あるかだけを見る", () => {
+    test(".. があってもプロジェクトの中に留まるなら、あるかだけを見る", () => {
       assert.deepEqual(bad("[a](docs/../docs/spec.md)"), []);
       assert.deepEqual(bad("[a](docs/../docs/nai.md)"), ["docs/../docs/nai.md"]);
     });

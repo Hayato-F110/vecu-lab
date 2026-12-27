@@ -7,7 +7,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       autoconf automake libtool ca-certificates git \
       gcc libc6-dev make ninja-build cmake cppcheck \
-      iproute2 can-utils python3 \
+      iproute2 python3 \
  && rm -rf /var/lib/apt/lists/*
 
 # wolfSSL：暗号の計算（wolfCrypt）だけを使う。TLS は入れない。コミットの番号で固定する

@@ -3,13 +3,16 @@
 // 書き直しが要るものは止める：検査をパイプにつなぐ、sleep をくり返す待ち、終わらない docker compose up、
 // 状態を変える git・gh（コミットなど）と同じコマンドにあるもの。
 // 裏で動かす指定を初めから付けたものは、わざと選んだとみなして見ない。例外は、パイプの確かめと、上限のない待ち
-// （終わらないと、終わりの通知も来ず、止まったことに気づけない。2026-12-24 に約17分止まった）。
+// （終わらないと、終わりの通知も来ず、止まったことに気づけない）。
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
-import { GIT_VALUES, nameOf, skipOptions, splitCommands } from "./guard-commit.mjs";
+import { readStdin } from "./hook-io.mjs";
+import { commandAt, gitCall } from "./git-call.mjs";
+import { INNER, readCommands, skipOptions } from "./shell-commands.mjs";
+import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
 
@@ -24,7 +27,7 @@ const COMPOSE_UP = new RegExp(
   AT_COMMAND + PREFIX + String.raw`docker\s+compose\b(?![^\n;&|]*\s(?:-d|--detach)\b)[^\n;&|]*\sup\b`,
 );
 
-// このプロジェクトの長い処理：全体の検査（tools/check）、pytest、画面の E2E、docker compose のビルド・前面での起動、
+// このプロジェクトの長い処理：全体の検査（tools/check.sh）、pytest、docker compose のビルド・前面での起動、
 // C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）
 const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
@@ -55,10 +58,10 @@ const normalize = (command) =>
     })
     .replace(/\\\r?\n\s*/g, " ");
 
-// npm run check の出力をパイプ（| 。|| は除く）で別の命令につなぐもの。同じ命令の中（; && || 改行の前）だけを見る。
+// 検査の出力をパイプ（| 。|| は除く）で別の命令につなぐもの。同じ命令の中（; && || 改行の前）だけを見る。
 // 2>&1・&> の & は区切りではないので、命令の続きとして読む
 const REDIRECT_OR_ARG = String.raw`(?:[^\n;&|]|[0-9]?>&[0-9]?|&>)*`;
-// 検査の命令（このプロジェクトでは tools/check・pytest・ctest・守りを外す確かめ・npm run check）。
+// 検査の命令（このプロジェクトでは tools/check.sh・pytest・ctest・守りを外す確かめ）。npm の検査は、流用したときのために残す。
 // コンテナの中で流す形（docker compose run … dev sh tools/check.sh）も見る
 const CHECK = String.raw`(?:docker\s+compose\b[^\n;&|]*\srun\b[^\n;&|]*\s["']?)?(?:npm\s+run\s+check|(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?|ctest|cmake\s+--build|(?:uv\s+run\s+)?python\s+\S*mutate\.py|(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest)\b`;
 const CHECK_PIPES = [
@@ -78,7 +81,7 @@ const CHECK_PIPES = [
 const PIPEFAIL = new RegExp(AT_COMMAND + String.raw`set\s+((?:[^\n;&|])*?)\bpipefail\b`, "g");
 // 限界：bash -c "npm run check | tail" のように引用の中で別のシェルに渡すものは見ない（引用の中は文章と区別できないため）
 
-/** npm run check をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
+/** 検査をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
 export const findCheckPipe = (command) => {
   if (typeof command !== "string") return null;
   const code = normalize(command);
@@ -92,7 +95,7 @@ export const findCheckPipe = (command) => {
 
 // sleep をくり返す待ち（Bash の for・while・until 〜 done、PowerShell の for・foreach・while・do・ForEach-Object の { }）。
 // 短い sleep でも、くり返せば前で待つことになり、オーナーのメッセージに答えるのが遅れる。
-// 文字列の中は文章と区別できないので見ない。限界：bash -c "…" の中・スクリプトのファイルの中のくり返し、
+// 文字列の中は文章と区別できないので見ない。限界：bash -c "…" の中の上限のあるくり返し（上限のないものは findEndlessWait が見る）・スクリプトのファイルの中のくり返し、
 // sleep を使わずに同じ確かめを何度も呼ぶことは見つけられない
 // 文字列とコメントを取り除く形。引用符の書き方が、Bash（\"・引用の外の \'）と PowerShell（`"・""・''・@' 〜 '@）で違う
 const STRINGS = {
@@ -201,22 +204,14 @@ const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-file
 const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "pwsh", "powershell", "eval"]);
 
-/** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても見つけるよう、命令の中のどの語でも見る */
-const changesState = (command, tool) => {
-  const { list, nested } = splitCommands(command, tool);
-  return [...list, ...nested].some(({ words }) => {
-    const names = words.map(nameOf);
-    // sh -c "…" に渡す文は、中の命令も見る
-    if (names.some((n) => SHELLS.has(n)) && words.some((w) => /\s/.test(w) && changesState(w, tool))) return true;
-    return names.some((n, i) => {
-      if (n === "git") {
-        const sub = skipOptions(words.slice(i + 1), GIT_VALUES)[0];
-        return sub !== undefined && !READ_GIT.has(sub);
-      }
-      return n === "gh" && words[i + 1] !== undefined && !READ_GH.test(words.slice(i + 1, i + 3).join(" "));
-    });
+/** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても、sh -c "…" の中でも見つける */
+const changesState = (command, tool) =>
+  readCommands(command, tool).some((found) => {
+    const git = gitCall(found);
+    if (git !== null && git.sub !== undefined && !READ_GIT.has(git.sub)) return true;
+    const gh = commandAt(found.words, "gh");
+    return gh >= 0 && found.words[gh + 1] !== undefined && !READ_GH.test(found.words.slice(gh + 1, gh + 3).join(" "));
   });
-};
 
 /** 語の並びの中に、上限のある timeout があるか（0 は上限なしの意味） */
 const hasTimeout = (words) => {
@@ -233,14 +228,19 @@ const unlimitedShellAt = (words) => {
 };
 const languageOf = (shell) => (/^(?:pwsh|powershell)$/.test(nameOf(shell)) ? "PowerShell" : "Bash");
 
+/** ほかのシェルに渡す文の中を除いた命令。中は、上限（timeout）があるかを見てから、別に読む */
+const outerCommands = (command, tool) => readCommands(command, tool).filter((c) => c.kind !== INNER);
+
 /** Bash の heredoc を取り除いた文と、上限のないシェルに渡している中身。cat <<EOF | bash の形も見る */
 const takeHeredocs = (command) => {
   const scripts = [];
   const code = command.replace(
     /(?<!<)<<(?!<)-?[ \t]*(['"]?)\\?([\w.-]+)\1([^\n]*)\n((?:[^\n]*\n)*?)[ \t]*\2[ \t]*(?=\n|$)/g,
     (_match, _quote, _tag, rest, body, offset) => {
-      const receiver = splitCommands(command.slice(0, offset), "Bash").list.slice(-1);
-      const after = splitCommands(`x ${rest}`, "Bash").list.slice(1);
+      const before = outerCommands(command.slice(0, offset), "Bash");
+      // $( ) の途中なら、いちばん内側の命令が受け取る（内側から順に読み終わる）
+      const receiver = [before.find((c) => c.open) ?? before.at(-1)].filter((c) => c !== undefined);
+      const after = outerCommands(`x ${rest}`, "Bash").slice(1);
       const end = after.findIndex(({ ops }) => ops.join() !== "|");
       const piped = end < 0 ? after : after.slice(0, end);
       for (const { words } of [...receiver, ...piped]) {
@@ -254,15 +254,15 @@ const takeHeredocs = (command) => {
 };
 
 /** 終わりが決まっていない待ちか。sh -c "…" や heredoc のように、別のシェルに渡す文の中も見る */
-export const findEndlessWait = (command, tool) => {
+const findEndlessWait = (command, tool) => {
   if (typeof command !== "string") return false;
   const { code, scripts } = tool === "PowerShell" ? { code: command, scripts: [] } : takeHeredocs(command);
   if (sleepLoops(code, tool).includes(ENDLESS)) return true;
   if (scripts.some(([body, language]) => findEndlessWait(body, language))) return true;
-  const { list, nested } = splitCommands(code, tool);
-  return [...list, ...nested].some(({ words }) => {
+  return outerCommands(code, tool).some(({ words, given }) => {
     const at = unlimitedShellAt(words);
-    return at >= 0 && words.slice(at + 1).some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
+    // given は、<<< で渡す文
+    return at >= 0 && [...words.slice(at + 1), ...given].some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
   });
 };
 
@@ -298,12 +298,6 @@ export const findLongForeground = (command, background, tool = "Bash") => {
     if (pattern.test(code)) return label;
   }
   return null;
-};
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
 };
 
 const main = async () => {

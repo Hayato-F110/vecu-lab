@@ -6,33 +6,34 @@
 """
 
 import secrets
-from pathlib import Path
 
 import pytest
-from conftest import SPEED_PERIOD_TICKS, START_PAYLOAD, Bench, Ecu, press_and_unlock, protect, unprotect
+from conftest import (
+    LOCKED,
+    SPEED_PERIOD_TICKS,
+    START_PAYLOAD,
+    UNLOCKED,
+    Bench,
+    Ecu,
+    door_closed,
+    next_period,
+    press_and_unlock,
+    protect,
+    unprotect,
+)
 from key_tool import KeyTool, exchange, update, update_payload
 from maintenance import renew_keys
 from test_key_update import (
     assert_unlocks_and_relocks,
     assert_update_and_unlock,
     bad_updates,
-    door_closed,
     undefined_payloads,
 )
 
-LOCKED, UNLOCKED = 0, 1
 ECUS = ["ecu_a", "ecu_b"]
 MOVING = "KEY_UPDATE_DENIED_MOVING"
 SPEED_UNKNOWN = "KEY_UPDATE_DENIED_SPEED_UNKNOWN"
 UNLOCK_SPEED_UNKNOWN = 2  # 解錠を断った理由
-
-
-@pytest.fixture
-def tool(bench: Bench, tmp_path: Path) -> KeyTool:
-    folder = tmp_path / "tool"
-    folder.mkdir()
-    KeyTool.initialize(folder)
-    return KeyTool(folder, bench.update_keys, bench.speed_key)
 
 
 @pytest.fixture
@@ -72,10 +73,6 @@ def run(ecus: dict[str, Ecu], ticks: int) -> None:
     for _ in range(ticks):
         ecus["ecu_a"].tick()
         ecus["ecu_b"].tick()
-
-
-def next_period(ecu_a: Ecu) -> None:
-    ecu_a.tick(SPEED_PERIOD_TICKS - ecu_a.now % SPEED_PERIOD_TICKS)
 
 
 # ---- 停車中だけ、鍵を替える ----

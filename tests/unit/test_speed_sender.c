@@ -1,5 +1,6 @@
-/* 車速を送る SWC の単体テスト（SWR-040）。RTE を差し替え、1回の Step を 200 ms とみなす */
+/* 車速を送る SWC の単体テスト（SWR-036・SWR-040）。RTE を差し替え、1回の Step を 200 ms とみなす */
 #include "Rte.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #include "SpeedSender.c" /* NOLINT */

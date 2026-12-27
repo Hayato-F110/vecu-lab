@@ -1,4 +1,4 @@
-# 検査：docker compose run --rm dev tools/check.sh
+# 検査：docker compose run --rm dev sh tools/check.sh
 services:
   dev:
     image: vecu-lab-dev

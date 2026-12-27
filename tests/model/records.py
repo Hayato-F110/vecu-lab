@@ -1,4 +1,4 @@
-"""入力の列の CSV と、モデルの出力の記録を読み書きする（DTE-21）。
+"""入力の列の CSV と、モデルの出力の記録を読み書きする。
 
 使い方（Simulink を動かす前と後に、手元で流す）：
   python tests/model/records.py inputs  <フォルダ>  入力の CSV を書く
@@ -75,7 +75,9 @@ def read_record(name: str) -> tuple[list[In], list[Out]]:
     return given, got
 
 
-def main(command: str, folder: Path) -> None:
+def main(command: str = "", folder: Path | None = None) -> None:
+    if folder is None:
+        raise SystemExit(__doc__)
     if command == "inputs":
         folder.mkdir(parents=True)  # 前の結果と混ざらないよう、あるフォルダには書かない
         for name, rows in ALL_INPUTS.items():
@@ -95,4 +97,4 @@ def main(command: str, folder: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]))
+    main(*sys.argv[1:2], *map(Path, sys.argv[2:]))

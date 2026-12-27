@@ -20,6 +20,10 @@
 #define LONG_EVERY (20)
 #define LONG_US (50000)
 #define ADDITIONS (100)
+#define SLOW_ADD_US (3000) /* 「読む・待つ・書く」の待つ時間 */
+#define US_PER_S (1000000)
+#define US_PER_MS (1000)
+#define NS_PER_US (1000)
 
 static int64_t Start[MAX_RUNS + 1];
 static int Runs;
@@ -30,8 +34,8 @@ static int64_t NowUs(void)
 {
     struct timespec now;
 
-    (void)clock_gettime(CLOCK_MONOTONIC, &now);
-    return ((int64_t)now.tv_sec * 1000000) + (now.tv_nsec / 1000);
+    (void)clock_gettime(CLOCK_MONOTONIC, &now); /* 失敗しない（時計の種類は固定） */
+    return ((int64_t)now.tv_sec * US_PER_S) + (now.tv_nsec / NS_PER_US);
 }
 
 /* CPU を使い続ける。眠ると、ほかの処理に譲ってしまう */
@@ -79,7 +83,7 @@ static void Report(const char *name)
         name, Wanted, (long long)gap[0], (long long)gap[Wanted / 2], (long long)gap[(Wanted * 99) / 100],
         (long long)gap[Wanted - 1], (long long)worst,
         (long long)(Start[Wanted] - Start[0] - ((int64_t)Wanted * PERIOD_US)));
-    (void)fflush(stdout);
+    (void)fflush(stdout); /* 出なければ、結果の行がないので分かる */
 }
 
 #ifdef OS_FREERTOS
@@ -96,9 +100,9 @@ static void ShortTask(void *unused)
     while (Runs <= Wanted)
     {
         Short();
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(PERIOD_US / 1000));
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(PERIOD_US / US_PER_MS));
     }
-    (void)xTaskNotifyGive(Main);
+    (void)xTaskNotifyGive(Main); /* いつも成功を返す */
     vTaskSuspend(NULL);
 }
 
@@ -110,7 +114,7 @@ static void LongTask(void *unused)
     while (WithLong)
     {
         Work(LONG_US);
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS((LONG_EVERY * PERIOD_US) / 1000));
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS((LONG_EVERY * PERIOD_US) / US_PER_MS));
     }
     vTaskSuspend(NULL);
 }
@@ -124,18 +128,18 @@ static void SlowAdd(void *unused)
 
         if (WithMutex)
         {
-            (void)xSemaphoreTake(Mutex, portMAX_DELAY);
+            (void)xSemaphoreTake(Mutex, portMAX_DELAY); /* 取れるまで待つ */
         }
         value = Shared;
-        Work(3000);
+        Work(SLOW_ADD_US);
         Shared = value + 1;
         if (WithMutex)
         {
-            (void)xSemaphoreGive(Mutex);
+            (void)xSemaphoreGive(Mutex); /* 自分が取ったものを返す */
         }
         vTaskDelay(1);
     }
-    (void)xTaskNotifyGive(Main);
+    (void)xTaskNotifyGive(Main); /* いつも成功を返す */
     vTaskSuspend(NULL);
 }
 
@@ -146,18 +150,23 @@ static void FastAdd(void *unused)
     {
         if (WithMutex)
         {
-            (void)xSemaphoreTake(Mutex, portMAX_DELAY);
+            (void)xSemaphoreTake(Mutex, portMAX_DELAY); /* 取れるまで待つ */
         }
         Shared = Shared + 1;
         if (WithMutex)
         {
-            (void)xSemaphoreGive(Mutex);
+            (void)xSemaphoreGive(Mutex); /* 自分が取ったものを返す */
         }
         vTaskDelay(2);
     }
-    (void)xTaskNotifyGive(Main);
+    (void)xTaskNotifyGive(Main); /* いつも成功を返す */
     vTaskSuspend(NULL);
 }
+
+/* 優先度。大きいほうが先に動く */
+#define SLOW_PRIORITY (1)
+#define FAST_PRIORITY (2)
+#define MAIN_PRIORITY (3)
 
 static TaskHandle_t Create(TaskFunction_t run, UBaseType_t priority)
 {
@@ -182,10 +191,10 @@ static void MeasurePeriod(const char *name, bool withLong)
     WithLong = withLong;
     if (withLong)
     {
-        (void)Create(LongTask, 1);
+        (void)Create(LongTask, SLOW_PRIORITY); /* 作れないときは、中で止まる */
     }
-    (void)Create(ShortTask, 2);
-    (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY);
+    (void)Create(ShortTask, FAST_PRIORITY);         /* 同上 */
+    (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     WithLong = false;
     Report(name);
 }
@@ -194,12 +203,12 @@ static void MeasureSharing(const char *name, bool withMutex)
 {
     Shared = 0;
     WithMutex = withMutex;
-    (void)Create(SlowAdd, 1);
-    (void)Create(FastAdd, 2);
-    (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY);
-    (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY);
+    (void)Create(SlowAdd, SLOW_PRIORITY);           /* 作れないときは、中で止まる */
+    (void)Create(FastAdd, FAST_PRIORITY);           /* 同上 */
+    (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
+    (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     (void)printf("%s 期待=%d 結果=%d\n", name, 2 * ADDITIONS, Shared);
-    (void)fflush(stdout);
+    (void)fflush(stdout); /* 出なければ、結果の行がないので分かる */
 }
 
 static void MainTask(void *unused)
@@ -218,7 +227,7 @@ static void RunAll(void)
     static StaticSemaphore_t memory;
 
     Mutex = xSemaphoreCreateMutexStatic(&memory);
-    Main = Create(MainTask, 3);
+    Main = Create(MainTask, MAIN_PRIORITY);
     vTaskStartScheduler();
 }
 #else
@@ -234,8 +243,8 @@ static void MeasurePeriod(const char *name, bool withLong)
 
         if (wait > 0)
         {
-            const struct timespec rest = {.tv_sec = 0, .tv_nsec = (long)wait * 1000L};
-            (void)nanosleep(&rest, NULL);
+            const struct timespec rest = {.tv_sec = 0, .tv_nsec = (long)wait * NS_PER_US};
+            (void)nanosleep(&rest, NULL); /* 早く起きても、間隔の記録に出る */
         }
         Short();
         if (withLong && ((tick % LONG_EVERY) == 0))
@@ -256,7 +265,7 @@ static void RunAll(void)
     {
         const int value = Shared;
 
-        Work(3000);
+        Work(SLOW_ADD_US);
         Shared = value + 1;
         Shared = Shared + 1; /* 速い処理は、遅い処理が終わってから動く */
     }
@@ -269,7 +278,7 @@ int main(int argc, char *argv[])
     Wanted = (argc > 1) ? atoi(argv[1]) : 1000;
     if ((Wanted < 1) || (Wanted > MAX_RUNS))
     {
-        (void)fprintf(stderr, "回数は 1〜%d\n", MAX_RUNS);
+        (void)fprintf(stderr, "回数は 1〜%d\n", MAX_RUNS); /* 終わりの番号でも分かる */
         return 2;
     }
     RunAll();

@@ -8,7 +8,7 @@
 const blank = (text) => text.replace(/[^\n]/g, " ");
 
 /** Python のコードの、文字列とコメントの外を空白に変える */
-export const keepPythonStrings = (code) => {
+const keepPythonStrings = (code) => {
   let out = "";
   let i = 0;
   while (i < code.length) {
@@ -50,95 +50,120 @@ const isUnreadable = (text, at) =>
   /^\$[([']/.test(text.slice(at, at + 2)) ||
   (text.startsWith("${", at) && !/^\$\{\w+\}/.test(text.slice(at)));
 
-// コマンドを、区切り（; | & 改行）ごとの語に分ける。語は元の文での位置を持つ。end は、すぐあとの区切り
-const readShell = (text) => {
-  const segments = [];
-  const heredocs = [];
-  const done = { segments, heredocs };
-  let segment = { words: [], redirects: [], end: "" };
-  let pending = [];
-  let redirect = null;
-  let i = 0;
-  // 区切りまで読めたものだけを残す。続けてよければ true
-  const endSegment = (end) => {
-    if (segment.words.length > 0 && !KNOWN_COMMAND.test(segment.words[0].raw)) return false;
-    segments.push({ ...segment, end });
-    segment = { words: [], redirects: [], end: "" };
-    redirect = null;
-    return true;
-  };
+// 名前を引用符でくくった heredoc だけ。くくらないと、シェルが中身を展開し、行末の \ で行をつなぐ
+const HEREDOC = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n\\$`]+)")(?=[ \t\n;|&<>]|$)/;
+const REDIRECT = /^(?:<<<|>>|>&|<&|>\||<>|<|>)/;
+const newSegment = () => ({ words: [], redirects: [], end: "" });
 
-  while (i < text.length) {
-    const c = text[i];
-    if (c === "\n") {
-      if (!endSegment(c)) return done;
-      i++;
-      for (const doc of pending) {
-        const start = i;
-        let end = -1;
-        while (i < text.length && end === -1) {
-          const next = text.indexOf("\n", i);
-          const stop = next === -1 ? text.length : next;
-          const line = text.slice(i, stop);
-          if ((doc.tabs ? line.replace(/^\t+/, "") : line) === doc.name) end = i;
-          i = next === -1 ? text.length : next + 1;
-        }
-        if (end === -1) return done;
-        heredocs.push({ words: doc.words, start, end });
-      }
-      pending = [];
-      continue;
-    }
-    if (c === " " || c === "\t") {
-      i++;
-      continue;
-    }
-    if (c === "#") {
-      const end = text.indexOf("\n", i);
-      i = end === -1 ? text.length : end;
-      continue;
-    }
-    if (c === "(" || c === ")") return done;
-    if (text.startsWith("<<", i) && text[i + 2] !== "<") {
-      // 名前を引用符でくくった形だけ。くくらないと、シェルが中身を展開し、行末の \ で行をつなぐ
-      const found = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n\\$`]+)")(?=[ \t\n;|&<>]|$)/.exec(text.slice(i));
-      if (found === null) return done;
-      pending.push({ words: segment.words, tabs: found[1] === "-", name: found[2] ?? found[3] });
-      i += found[0].length;
-      continue;
-    }
-    if (c === "<" || c === ">") {
-      redirect = /^(?:<<<|>>|>&|<&|>\||<>|<|>)/.exec(text.slice(i))[0];
-      i += redirect.length;
-      continue;
-    }
-    if (text.startsWith("&>", i)) return done;
-    if (/[;|&]/.test(c)) {
-      const end = text.startsWith("||", i) || text.startsWith("&&", i) ? text.slice(i, i + 2) : c;
-      if (!endSegment(end)) return done;
-      i += end.length;
-      continue;
-    }
-    // 1つの語
-    const start = i;
-    let quote = null;
-    while (i < text.length && (quote !== null || !/[ \t\n;|&()<>]/.test(text[i]))) {
-      const d = text[i];
-      if (quote !== "'" && isUnreadable(text, i)) return done;
-      if (quote === null && (d === "'" || d === '"')) quote = d;
-      else if (d === quote) quote = null;
-      else if (d === "\\" && quote !== "'") i++;
-      i++;
-    }
-    const word = { raw: text.slice(start, i), start, end: i };
-    if (quote !== null) return done;
-    if (redirect !== null) segment.redirects.push({ op: redirect, raw: word.raw });
-    else segment.words.push(word);
-    redirect = null;
+/** i から始まる heredoc の中身を読む。{ start, end, next }。終わりの行がなければ null */
+const readHeredoc = (text, i, { tabs, name }) => {
+  for (let at = i; at < text.length; ) {
+    const next = text.indexOf("\n", at);
+    const stop = next === -1 ? text.length : next;
+    const line = text.slice(at, stop);
+    const after = next === -1 ? text.length : next + 1;
+    if ((tabs ? line.replace(/^\t+/, "") : line) === name) return { start: i, end: at, next: after };
+    at = after;
   }
-  endSegment("");
-  return done;
+  return null;
 };
+
+/** i から始まる1つの語の終わりの位置。読めない書き方なら -1 */
+const wordEnd = (text, from) => {
+  let quote = null;
+  let i = from;
+  while (i < text.length && (quote !== null || !/[ \t\n;|&()<>]/.test(text[i]))) {
+    const c = text[i];
+    if (quote !== "'" && isUnreadable(text, i)) return -1;
+    if (quote === null && (c === "'" || c === '"')) quote = c;
+    else if (c === quote) quote = null;
+    else if (c === "\\" && quote !== "'") i++;
+    i++;
+  }
+  return quote === null ? i : -1;
+};
+
+/** コマンドを、区切り（; | & 改行）ごとの語に分ける。語は元の文での位置を持つ。end は、すぐあとの区切り */
+class ShellReader {
+  constructor(text) {
+    this.text = text;
+    this.i = 0;
+    this.segments = [];
+    this.heredocs = [];
+    this.segment = newSegment();
+    this.pending = []; // 次の改行のあとに始まる heredoc
+    this.redirect = null;
+  }
+
+  /** 区切りまで読めたものだけを残す。続けてよければ true */
+  endSegment(end) {
+    const { words } = this.segment;
+    if (words.length > 0 && !KNOWN_COMMAND.test(words[0].raw)) return false;
+    this.segments.push({ ...this.segment, end });
+    this.segment = newSegment();
+    this.redirect = null;
+    this.i += end.length;
+    return true;
+  }
+  readHeredocs() {
+    for (const doc of this.pending.splice(0)) {
+      const found = readHeredoc(this.text, this.i, doc);
+      if (found === null) return false;
+      this.heredocs.push({ words: doc.words, start: found.start, end: found.end });
+      this.i = found.next;
+    }
+    return true;
+  }
+  /** << と、> < などのつなぎ先 */
+  readRedirect() {
+    const rest = this.text.slice(this.i);
+    if (rest.startsWith("<<") && rest[2] !== "<") {
+      const found = HEREDOC.exec(rest);
+      if (found === null) return false;
+      this.pending.push({ words: this.segment.words, tabs: found[1] === "-", name: found[2] ?? found[3] });
+      this.i += found[0].length;
+      return true;
+    }
+    this.redirect = REDIRECT.exec(rest)[0];
+    this.i += this.redirect.length;
+    return true;
+  }
+  readWord() {
+    const start = this.i;
+    const end = wordEnd(this.text, start);
+    if (end < 0) return false;
+    const raw = this.text.slice(start, end);
+    if (this.redirect !== null) this.segment.redirects.push({ op: this.redirect, raw });
+    else this.segment.words.push({ raw, start, end });
+    this.redirect = null;
+    this.i = end;
+    return true;
+  }
+  skipComment() {
+    const end = this.text.indexOf("\n", this.i);
+    this.i = end === -1 ? this.text.length : end;
+    return true;
+  }
+  /** 1つ分を読む。読めない書き方なら false */
+  step() {
+    const { text, i } = this;
+    const c = text[i];
+    if (c === "\n") return this.endSegment(c) && this.readHeredocs();
+    if (c === " " || c === "\t") return (this.i += 1) > 0;
+    if (c === "#") return this.skipComment();
+    if (c === "(" || c === ")" || text.startsWith("&>", i)) return false;
+    if (c === "<" || c === ">") return this.readRedirect();
+    const mark = /^(?:\|\||&&|[;|&])/.exec(text.slice(i, i + 2));
+    return mark === null ? this.readWord() : this.endSegment(mark[0]);
+  }
+  /** 読めた所までを返す。読めない書き方に当たったら、そこでやめる（そこから先は何も外さない） */
+  read() {
+    while (this.i < this.text.length) if (!this.step()) return this;
+    this.endSegment("");
+    return this;
+  }
+}
+const readShell = (text) => new ShellReader(text).read();
 
 const joinRaw = (words) => words.map((w) => w.raw).join(" ");
 

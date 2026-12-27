@@ -1,10 +1,10 @@
-# MATLAB・Simulink の体験版の申し込み（DTE-21）
+# MATLAB・Simulink の体験版の申し込み
 
-状態遷移を Simulink・Stateflow で書き、手書きの C と突き合わせる課題（DTE-21）で使う、30日の無料体験版の申し込み方。
+状態遷移を Simulink・Stateflow で書き、手書きの C と突き合わせるために使う、30日の無料体験版の申し込み方。比べた結果は [model-comparison.md](model-comparison.md)。
 
 - 調べた日：2026-12-23。画面や条件は変わることがある
 - 申し込みは、オーナーが行う（外部サービスへの登録のため）
-- **サインインしたあとの画面は、確かめていない**。この文書と違うときは、画面の表示に従い、違ったところを Claude に伝える
+- **量産向けの Embedded Coder は、個人の体験版では使えなかった**（MathWorks の返事、2026-12-25）。C の自動生成は、体験版に含まれる Simulink Coder で行う
 
 ## 始める前の決まり
 
@@ -22,14 +22,14 @@
 | --- | --- | --- | --- |
 | 必須 | MATLAB、Simulink | すべての土台 | ある |
 | 必須 | Stateflow | 状態遷移を設計する | ある |
-| 必須 | MATLAB Coder、Simulink Coder | Embedded Coder で、モデルから C を作るのに要る | ある |
+| 必須 | MATLAB Coder、Simulink Coder | モデルから、試作向けの C を作る | ある |
 | 必須 | Simulink Copilot | AI にモデルの説明や提案をさせる | ある |
 | 必須 | MATLAB Copilot | Simulink Copilot を使うのに要る | 確かめていない |
-| 別に申し込む | Embedded Coder | 量産向けの C を作る | **見当たらない**（下の手順2） |
+| 選べない | Embedded Coder | 量産向けの C を作る | ない（個人では使えなかった） |
 | あると良い | Simulink Test | モデルと C に同じ入力を入れて比べる | ある |
 | あると良い | Simulink Coverage | 試験が、モデルのどこを通ったかを見る | 確かめていない |
 
-AUTOSAR 向けの製品（AUTOSAR Blockset など）は選ばなくてよい。DTE-21 の完了条件に要らない。
+AUTOSAR 向けの製品（AUTOSAR Blockset など）は選ばなくてよい。状態遷移の比較には要らない。
 
 ## 手順
 
@@ -40,19 +40,7 @@ AUTOSAR 向けの製品（AUTOSAR Blockset など）は選ばなくてよい。D
 3. 連絡先を入れる。立場を選ぶ欄があれば、個人の学習に合うもの（Hobbyist など）を選ぶ
 4. 製品を選ぶ画面が出たら、上の表の製品を選ぶ。選べない製品があれば、名前を書き留める
 
-### 2. Embedded Coder を申し込む
-
-1. [Embedded Coder の申し込みページ](https://www.mathworks.com/campaigns/products/trials.html?prodcode=EC)を開く
-2. 欄を埋めて「Submit」を押す。立場は「Hobbyist」、目的は「個人の学習」とする
-3. 担当者から連絡が来る（通常1営業日以内）
-
-注意：
-
-- 「Work or university email」（仕事か大学のメール）が必須の欄になっている。個人のメールで断られたら、**申し込まずに進める**。会社のメールは使わない
-- 会社名の欄もある。空にできないときは「個人」と書き、会社名は書かない
-- 調べたとき、ページに「今は受け付けられない」という意味の文が見えた。同じ表示が出たら、時間をおいて試す
-
-### 3. 使う場所を決める
+### 2. 使う場所を決める
 
 | 場所 | 良い点 | 注意 |
 | --- | --- | --- |
@@ -61,13 +49,13 @@ AUTOSAR 向けの製品（AUTOSAR Blockset など）は選ばなくてよい。D
 
 容量が足りなければ、MATLAB Online で始める。モデルと C の比較は、入力と出力のファイルを突き合わせて行う。
 
-### 4. 使えることを確かめる
+### 3. 使えることを確かめる
 
 - [ ] MATLAB で `ver` と打つと、選んだ製品の名前が一覧に出る
 - [ ] Simulink で、新しいモデルを作って保存できる
 - [ ] Stateflow の Chart（状態遷移を描くブロック）を置ける
 - [ ] Simulink Copilot を開ける
-- [ ] Embedded Coder が使えるか（使えなくても進められる）
+- [ ] Simulink Coder で、モデルから C を作れる
 
 結果を Claude に伝える。例：「Copilot だけ使えない。ほかは OK。PC に入れた」
 
@@ -79,9 +67,9 @@ AUTOSAR 向けの製品（AUTOSAR Blockset など）は選ばなくてよい。D
 
 ## 使えない製品があったとき
 
-| 使えないもの | DTE-21 の進め方 |
+| 使えないもの | 進め方 |
 | --- | --- |
-| Embedded Coder | Stateflow のモデルと、今の手書きの C を比べる。完了条件は満たせる |
+| Simulink Coder | Stateflow のモデルと、手書きの C だけを比べる |
 | Simulink Copilot | 使わずにモデルを作る。使えなかった理由を記録する |
 | Simulink Test | 入力と出力をファイルに書き出し、突き合わせる |
 | Stateflow | 作業を止め、進め方をオーナーと決め直す |

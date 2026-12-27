@@ -6,9 +6,7 @@
 import secrets
 
 import pytest
-from conftest import UNLOCK_CMD, UNLOCK_PAYLOAD, Bench, Ecu, protect
-
-LOCKED, UNLOCKED = 0, 1
+from conftest import LOCKED, UNLOCK_CMD, UNLOCK_PAYLOAD, UNLOCKED, Bench, Ecu, protect
 
 
 def assert_rejected(door: Ecu, event: str | None) -> None:
@@ -65,13 +63,13 @@ def test_replay_does_not_extend_timer(bench: Bench, door: Ecu) -> None:
     assert_still_accepts_valid(bench, door)
 
 
-@pytest.mark.parametrize(("position", "event"), [(0, "AUTH_FAILED"), (8, "AUTH_FAILED"), (31, "AUTH_FAILED")])
-def test_tampering(bench: Bench, door: Ecu, position: int, event: str) -> None:
+@pytest.mark.parametrize("position", [0, 8, 31])
+def test_tampering(bench: Bench, door: Ecu, position: int) -> None:
     """TS-002：カウンター・暗号文・認証タグのどれを変えても通らない。"""
     frame = bytearray(protect(bench.key, 1, challenge=bench.request_challenge(door)))
     frame[position] ^= 0x01
     bench.inject(bytes(frame))
-    assert_rejected(door, event)
+    assert_rejected(door, "AUTH_FAILED")
     assert_still_accepts_valid(bench, door)
 
 
@@ -111,13 +109,14 @@ def test_fake_large_counter_does_not_lock_out(bench: Bench, door: Ecu) -> None:
 
 def test_flood_of_garbage(bench: Bench, door: Ecu) -> None:
     """TS-004：でたらめなフレームを続けて流しても、止まらず、あとの正規の要求が通る。"""
+    garbage = 200
     bench.request_challenge(door)
-    for _ in range(200):
+    for _ in range(garbage):
         bench.inject(secrets.token_bytes(32))
     door.tick(5)  # 1周期に読むのは64個まで
     assert door.io["lock_command"] == LOCKED
     # でたらめな値のカウンターは大きいので、ほとんどが認証で落ちる
-    assert len(door.events) == 200
+    assert len(door.events) == garbage
     assert "CHALLENGE_MISSING" not in door.events  # 問いが有効な間に、認証まで進めて断っている
     assert_still_accepts_valid(bench, door)
 

@@ -18,7 +18,7 @@ const ADD = /git add/;
 const CD = /cd/;
 
 describe("guard-commit：検査とコミットのつなぎ方", () => {
-  test("実例：検査を「;」でつないで落ちたままコミットした形（789c22d、2026-11-29）を止める", () => {
+  test("実例：検査を「;」でつないで落ちたままコミットした形を止める", () => {
     stops(
       "npx prettier --write src/AssessmentForm.test.tsx > /dev/null; npm run lint; npm test; npm run build; git add src/a.tsx && git commit -q -F msg.txt",
       CHAIN,
@@ -102,7 +102,7 @@ describe("guard-commit：検査とコミットのつなぎ方", () => {
 });
 
 describe("guard-commit：git add は名前で指定する", () => {
-  test("実例：git add -A でコミットした形（7071d09、2026-11-30）を止める", () => {
+  test("実例：git add -A でコミットした形を止める", () => {
     stops('git add -A && git commit -q -m "DTE-30 レビュー1回目の指摘を直す" && git status -sb', ADD);
   });
   test("-A・--all・. と、その組み合わせを止める", () => {
@@ -154,7 +154,7 @@ describe("guard-commit：cd と git を同じコマンドに書かない", () =>
   });
 });
 
-describe("guard-commit：レビュー1回目と、壊しても落ちなかったところ", () => {
+describe("guard-commit：引用符・かっこ・改行を含む形", () => {
   test("コミットの文を $(cat <<'EOF' …) で渡す形：文の中の語では止めず、あとの命令は見る", () => {
     const msg = (body) => 'git commit -m "$(cat <<\'EOF\'\n' + body + '\nEOF\n)"';
     passes(msg('DTE-1 "a; git add -A と書く" を止める'));
@@ -224,7 +224,7 @@ describe("guard-commit：レビュー1回目と、壊しても落ちなかった
   });
 });
 
-describe("guard-commit：レビュー2回目", () => {
+describe("guard-commit：$(( の形・引用の中の検査・検査の書き方の違い", () => {
   test("$(( の形でも、そのあとの命令を見る", () => {
     stops('$t = "$((Get-Date).Year)"; npm test; git add -A; git commit -m x', ADD, "PowerShell");
     stops("$n = $((Get-Item a).Length); npm test; git commit -m x", CHAIN, "PowerShell");

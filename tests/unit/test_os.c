@@ -1,7 +1,9 @@
 /* OS の層：周期・順番・時計（自作の版と FreeRTOS の版の、両方で流す）。
  * 失敗を知らせる Unity の仕組みは、別のスレッドからは使えない。本体の中では記録だけして、終わってから確かめる
  */
-#include "Bsw.h"
+#include "Bsw_Cfg.h"
+#include "Os.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #define TICKS (40U)
@@ -41,7 +43,7 @@ static void EveryTwentieth(void)
 const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
                                   {.entry = EverySecond, .periodTicks = 2U},
                                   {.entry = EveryTwentieth, .periodTicks = 20U}};
-const uint8_t Os_TaskCount = 3U;
+const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Body(void)
 {

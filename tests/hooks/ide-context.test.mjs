@@ -1,6 +1,6 @@
 // VS Code が、オーナーのメッセージの前に付ける文（開いているファイル・選んだ行）を、オーナーの言葉と
-// 取り違えないことのテスト（DTE-27）。
-// 記録の形は、実際の会話の記録（2026-12-23）で確かめた：prompt の配列に、VS Code の文が別の要素として先に入る
+// 取り違えないことのテスト。
+// 記録の形は、実際の会話の記録で確かめた：prompt の配列に、VS Code の文が別の要素として先に入る
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

@@ -1,4 +1,4 @@
-// このプロジェクトの鍵の置き場所・検査の呼び方に、Hook が合っているかを確かめる（レビュー2回目の指摘5件）。
+// このプロジェクトの鍵の置き場所・検査の呼び方に、Hook が合っているかを確かめる。
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 

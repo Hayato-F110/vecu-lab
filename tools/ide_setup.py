@@ -4,7 +4,7 @@
 
 wolfSSL・Unity・Linux のヘッダーは、開発用のイメージの中だけにある。使うものだけを .vscode/ide/ に写し、
 本物のビルドの指定（compile_commands.json）を、Windows 側の場所に書きかえて VS Code に渡す。
-.vscode/ は Git の対象外。wolfSSL は GPLv3 なので、写したヘッダーをリポジトリに入れない・配らない。
+.vscode/ide/ は Git の対象外。wolfSSL は GPLv3 なので、写したヘッダーをリポジトリに入れない・配らない。
 
 同じファイルが、イメージの中でも動く（--export）。集めたものを、tar にして標準出力へ出す。
 """

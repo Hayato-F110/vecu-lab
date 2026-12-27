@@ -1,5 +1,5 @@
 flowchart LR
-    y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_RELOCK_TIMEOUT_MS"]:::ok -->|使う| c["SmartUnlock.c<br/>周期の数に<br/>直して数える"]:::main
+    y["system.yaml<br/>RELOCK_TIMEOUT_MS: 10000"]:::warn -->|生成| r["Rte.h<br/>SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT<br/>1000（10 ms ごとに呼ぶ回数）"]:::ok -->|使う| c["SmartUnlock.c<br/>呼ばれた回数を<br/>数える"]:::main
     c -->|動きを見る| t["テスト<br/>要求の10秒を別に書き、<br/>設定の写し間違いも見つける"]:::warn
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a

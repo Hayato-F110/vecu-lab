@@ -1,6 +1,8 @@
 function mutate_smart_unlock_model()
 % モデルを1か所ずつわざと壊し、test_smart_unlock_model が落ちるかを見る（テストの弱さの確かめ）。
-% メモリの上だけで壊し、ファイルには保存しない。
+% メモリの上だけで壊し、ファイルには保存しない。先に build_smart_unlock_model でモデルを作っておく。
+% 「ドアが開を10秒のあとに見る」だけは落ちない。10秒でドアが開なら、先に見る矢印も同じ状態へ同じ出力で移り、
+% 動きが変わらないため（テストの抜けではない）。ほかの壊し方は、すべて落ちるのが正しい。
 model = 'smart_unlock_model';
 m = { ...
  '10秒を1周期長くする',       @() set_param([model '/TimeoutCycles'],'Value','uint32(round(10/Ts))+uint32(1)')

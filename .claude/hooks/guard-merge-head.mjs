@@ -1,7 +1,6 @@
 // PreToolUse の Hook：gh pr merge のとき、PR の最後のコミットが、PR の説明の「### 実施したテスト」の表の
 // コミットのどれとも違えば、マージの前に止める。
-// 起きたこと：実装のコミットを push せず、設計案の文書だけの PR（最後のコミット 59bcfd1）を
-// マージした。説明の表には 2d985d6 と書いてあったが、マージの前に比べていなかった（実装は main に入らなかった）。
+// 理由：テストした版を push し忘れたままマージすると、テストしていない版が main に入り、テストした版は入らない。
 // 決めたこと：
 // D1 gh pr merge の前に動く（番号がなければ、今のブランチの PR）
 // D2 表のコミットのどれか1つが、PR の最後のコミットと一致すれば通す（短い形は前方一致）
@@ -9,236 +8,67 @@
 // D4 PR の情報を読めなければ止める（マージは待てる。見られないまま通すと守りにならない）
 // 見出しの続き・「コミット｜値」の表も読み、節があるのにコミットがなければ止める。
 // 同じ呼び出しで push のあとにマージする・--auto は止める（確かめたあとに最後のコミットが変わるため）。
-// 1つのコマンドのマージをすべて見る。引用符を考えて語に分ける（引用符の中の文字はコマンドとみなさない）。
-// PowerShell の {}・gh.exe・大文字・gh の前置きの指定・bash -c などに渡す文字も見る。--repo・GH_REPO・先頭の cd を渡す。
+// 1つのコマンドのマージをすべて見る（語の分け方・bash -c などの中・場所の移動は shell-commands.mjs が読む）。
+// 大文字・gh の前置きの指定も見る。--repo・GH_REPO・移動した先の場所を gh に渡す。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 import { execFileSync } from "node:child_process";
-import os from "node:os";
 import path from "node:path";
+
+import { readStdin } from "./hook-io.mjs";
+import { commandAt, gitCall } from "./git-call.mjs";
+import { readCommands } from "./shell-commands.mjs";
+import { cellsOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
 // gh pr merge の指定のうち、値を1つ取るもの（値を PR の指定と取り違えないため）。
 // gh 2.106.1 の `gh pr merge --help` で確かめた（-R・--repo は gh の共通の指定）
 const VALUE_FLAGS = new Set(["-A", "--author-email", "-b", "--body", "-F", "--body-file", "--match-head-commit", "-t", "--subject"]);
 const REPO_FLAGS = new Set(["-R", "--repo"]);
-// 文字をコマンドとして動かすシェルと、その指定。-c をまとめた短い指定（-ec・-lc・-xec）も含める
-// （長い指定 -NonInteractive などを取り違えないよう、短いものだけ）
-const SHELLS = /^(bash|sh|zsh|pwsh|powershell)(\.exe)?$/i;
-const SHELL_RUN = /^(-[a-z]{0,3}c[a-z]{0,3}|-command)$/i;
-const EVALS = /^(invoke-expression|iex)$/i;
-// heredoc。前の行の文字（2）と中身（5）も取る
-const HEREDOC = /(^|\n)([^\n]*?)<<-?\s*(['"]?)(\w+)\3[^\n]*\r?\n([\s\S]*?)\r?\n\s*\4[ \t]*(?=\r?\n|$)/g;
 
-/** heredoc（<<'EOF' … EOF）と PowerShell のヒアストリング（@' … '@）の中身を取り除く。改行は LF・CRLF のどちらも */
-const stripHeredocs = (command) =>
-  String(command ?? "")
-    .replace(HEREDOC, (_m, start, before) => `${start}${before}`)
-    .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "");
-
-/** シェルに渡す heredoc の中身（bash <<'EOF' … EOF）。シェルでないコマンド（cat など）の heredoc は入れない */
-const shellHeredocs = (command) =>
-  [...String(command ?? "").matchAll(HEREDOC)]
-    .filter((m) => /(^|[\s;&|(])(bash|sh|zsh)(\.exe)?(\s|$)/i.test(m[2]))
-    .map((m) => m[5]);
-
-/**
- * コマンドを、区切り（; & | 改行。引用符の外だけ）ごとの語の並びにする。
- * 語は { text, quoted }。引用符の中の ; や ( は区切りにしない
- */
-export const segments = (command) => {
-  const s = stripHeredocs(command);
-  const out = [];
-  let words = [];
-  let word = "";
-  let quoted = false;
-  let inWord = false;
-  const endWord = () => {
-    if (inWord) words.push({ text: word, quoted });
-    word = "";
-    quoted = false;
-    inWord = false;
-  };
-  const endSegment = () => {
-    endWord();
-    if (words.length > 0) out.push(words);
-    words = [];
-  };
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === '"') {
-      // 二重引用符の中の \" ・ `"（PowerShell）・\\ は、引用符の終わりとみなさない
-      let j = i + 1;
-      while (j < s.length && s[j] !== '"') {
-        if ((s[j] === "\\" || s[j] === "`") && (s[j + 1] === '"' || s[j + 1] === "\\")) {
-          word += s[j + 1];
-          j += 2;
-        } else {
-          word += s[j];
-          j += 1;
-        }
-      }
-      quoted = true;
-      inWord = true;
-      i = j;
-    } else if (c === "'") {
-      const close = s.indexOf(c, i + 1);
-      const end = close < 0 ? s.length : close;
-      word += s.slice(i + 1, end);
-      quoted = true;
-      inWord = true;
-      i = end;
-    } else if ((c === "\\" || c === "`") && (s[i + 1] === "\n" || (s[i + 1] === "\r" && s[i + 2] === "\n"))) {
-      // 行の続き（bash の \＋改行、PowerShell の `＋改行）は、区切りでなく空白
-      endWord();
-      i += s[i + 1] === "\r" ? 2 : 1;
-    } else if (c === ";" || c === "&" || c === "|" || c === "\n" || c === "\r") {
-      endSegment();
-    } else if (/\s/.test(c)) {
-      endWord();
-    } else {
-      word += c;
-      inWord = true;
-    }
+/** 指定の並びから、値つきの指定を飛ばして { target, repo, auto } を読む */
+const readMergeArgs = (args) => {
+  const found = { target: null, repo: null, auto: false };
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (REPO_FLAGS.has(a)) found.repo = args[(i += 1)] ?? null;
+    else if (a.startsWith("--repo=")) found.repo = a.slice("--repo=".length);
+    else if (a === "--auto" || (a.startsWith("--auto=") && a !== "--auto=false")) found.auto = true;
+    else if (VALUE_FLAGS.has(a)) i += 1;
+    else if (!a.startsWith("-") && a !== "" && found.target === null) found.target = a;
   }
-  endSegment();
-  return out;
+  return found;
 };
 
-// 語の前後の囲み（( { $( @( `）を外す。引用符で囲んだ語はそのまま
-const bare = (w) =>
-  w.quoted ? w.text : w.text.replace(/^(?:\$\(|@\(|[`({])+/, "").replace(/[`)}]+$/, "");
-// 住所つき（C:/…/gh.exe・/usr/bin/gh）や、引用符で囲んだ名前（"gh"）も gh とみなす
-const commandName = (w) => bare(w).replace(/\\/g, "/").split("/").pop();
-const isGh = (w) => /^gh(\.exe)?$/i.test(commandName(w));
+/** 前に付けた環境の指定（GH_REPO=o/r gh pr merge） */
+const repoPrefix = (words) => words.map((w) => w.match(/^GH_REPO=(.+)$/)?.[1]).find((r) => r !== undefined) ?? null;
 
-/** 1つの区切りの中の gh pr merge（なければ null）。{ target, repo, auto } */
+/** 1つの命令の中の gh pr merge（なければ null）。{ target, repo, auto } */
 const mergeIn = (words) => {
-  for (let i = 0; i < words.length; i++) {
-    if (!isGh(words[i])) continue;
-    let j = i + 1;
-    let repo = null;
-    // gh と pr の間の指定（-R o/r・--repo=o/r）
-    while (j < words.length && bare(words[j]).startsWith("-")) {
-      const a = bare(words[j]);
-      if (REPO_FLAGS.has(a)) {
-        repo = bare(words[j + 1] ?? { text: "" }) || null;
-        j += 2;
-      } else if (a.startsWith("--repo=")) {
-        repo = a.slice("--repo=".length);
-        j += 1;
-      } else j += 1;
-    }
-    if (bare(words[j] ?? { text: "" }).toLowerCase() !== "pr") continue;
-    if (bare(words[j + 1] ?? { text: "" }).toLowerCase() !== "merge") continue;
-    let target = null;
-    let auto = false;
-    const args = words.slice(j + 2).map(bare).filter((a) => a !== "");
-    for (let k = 0; k < args.length; k++) {
-      const a = args[k];
-      if (REPO_FLAGS.has(a)) {
-        repo = args[k + 1] ?? null;
-        k++;
-      } else if (a.startsWith("--repo=")) repo = a.slice("--repo=".length);
-      else if (a === "--auto" || (a.startsWith("--auto=") && a !== "--auto=false")) auto = true;
-      else if (VALUE_FLAGS.has(a)) k++;
-      else if (!a.startsWith("-") && target === null) target = a;
-    }
-    // 前に付けた環境の指定（GH_REPO=o/r gh pr merge）
-    for (const w of words.slice(0, i)) {
-      const m = bare(w).match(/^GH_REPO=(.+)$/);
-      if (m && repo === null) repo = m[1];
-    }
-    return { target, repo, auto };
-  }
-  return null;
-};
-
-const isPush = (words) => {
-  const i = words.findIndex((w) => !w.quoted && /^git(\.exe)?$/i.test(bare(w)));
-  if (i < 0) return false;
-  // git と push の間の指定（-C 場所 など）を飛ばす
-  for (let j = i + 1; j < words.length; j++) {
-    const a = bare(words[j]);
-    if (a === "-C" || a === "-c") {
-      j++;
-      continue;
-    }
-    if (a.startsWith("-")) continue;
-    return a === "push";
-  }
-  return false;
+  const at = commandAt(words, "gh");
+  if (at < 0) return null;
+  // gh と pr の間の指定（-R o/r・--repo=o/r）
+  let i = at + 1;
+  while ((words[i] ?? "").startsWith("-")) i += REPO_FLAGS.has(words[i]) ? 2 : 1;
+  if (words[i]?.toLowerCase() !== "pr" || words[i + 1]?.toLowerCase() !== "merge") return null;
+  const found = readMergeArgs(words.slice(i + 2));
+  const before = readMergeArgs(words.slice(at + 1, i)).repo;
+  return { ...found, repo: found.repo ?? before ?? repoPrefix(words.slice(0, at)) };
 };
 
 /**
- * cd などの行き先。指定の語（-Path・-LiteralPath・/d）は飛ばす。Git Bash の /c/… は c:/…、~ は自分のフォルダにする
- * （そのまま渡すと gh を動かす場所が見つからず、正しいマージまで止めるため）
+ * コマンドの中のすべての gh pr merge。{ target, repo, auto, dir, lost, pushBefore }。
+ * pushBefore：前に push がある。lost：戻り先の分からない popd で、場所を決められない
  */
-const cdTarget = (words) => {
-  if (!/^(cd|set-location|sl|chdir|pushd|push-location)$/i.test(bare(words[0] ?? { text: "" }))) return null;
-  const arg = words.slice(1).map(bare).find((a) => !a.startsWith("-") && a.toLowerCase() !== "/d");
-  if (!arg) return null;
-  const drive = arg.match(/^\/([a-zA-Z])(\/.*)?$/);
-  if (drive) return `${drive[1]}:${drive[2] ?? "/"}`;
-  if (arg === "~" || arg.startsWith("~/") || arg.startsWith("~\\")) return path.join(os.homedir(), arg.slice(1));
-  return arg;
-};
-
-/** 前の区切りで設定した GH_REPO（export GH_REPO=…・$env:GH_REPO=…） */
-const repoSetting = (words) => {
-  const texts = words.map(bare);
-  const at = /^export$/i.test(texts[0] ?? "") ? 1 : 0;
-  const m = String(texts[at] ?? "").match(/^(?:\$env:)?GH_REPO=(.+)$/i);
-  return m && (at === 1 || /^\$env:/i.test(texts[at])) ? m[1] : null;
-};
-
-/** コマンドを読み、マージの一覧と、push があったかを返す（シェルに渡す文字の中は、同じ形で読む） */
-const scan = (command, state = { dir: null, pushed: false, repo: null }) => {
+export const findMerges = (command, tool = "Bash") => {
   const found = [];
-  const add = (inner) => {
-    for (const m of inner.found) found.push({ ...m, dir: m.dir ?? state.dir, pushBefore: m.pushBefore || state.pushed });
-    if (inner.pushed) state.pushed = true;
-  };
-  // シェルに渡す heredoc（bash <<'EOF' … EOF）の中
-  for (const text of shellHeredocs(command)) add(scan(text, { ...state }));
-  for (const words of segments(command)) {
-    const cd = cdTarget(words);
-    if (cd !== null) state.dir = cd;
-    const repo = repoSetting(words);
-    if (repo !== null) state.repo = repo;
-    // シェルや iex に渡す文字（bash -ec "…"・pwsh -NoProfile -Command "…"・iex "…"）
-    for (let i = 0; i < words.length; i++) {
-      const name = commandName(words[i]);
-      let k = -1;
-      if (SHELLS.test(name)) {
-        for (let j = i + 1; j < words.length && bare(words[j]).startsWith("-"); j++) {
-          if (SHELL_RUN.test(bare(words[j]))) {
-            k = j + 1;
-            break;
-          }
-        }
-      } else if (EVALS.test(name)) {
-        k = i + 1;
-        if (/^-command$/i.test(bare(words[k] ?? { text: "" }))) k += 1;
-      }
-      if (k > 0 && words[k]) add(scan(words[k].text, { ...state }));
-    }
-    if (isPush(words)) state.pushed = true;
-    const m = mergeIn(words);
-    if (m) found.push({ ...m, repo: m.repo ?? state.repo, dir: state.dir, pushBefore: state.pushed });
+  let pushBefore = false;
+  for (const { words, dir, lost, env } of readCommands(command, tool)) {
+    if (gitCall({ words })?.sub === "push") pushBefore = true;
+    const merge = mergeIn(words);
+    if (merge !== null) found.push({ ...merge, repo: merge.repo ?? env.GH_REPO ?? null, dir, lost, pushBefore });
   }
-  return { found, pushed: state.pushed };
+  return found;
 };
-
-/**
- * コマンドの中のすべての gh pr merge。{ target, repo, auto, dir, pushBefore }。
- * bash -c "…" などに渡す文字の中も見る
- */
-export const findMerges = (command) => scan(command).found;
-
-export const isPrMerge = (command) => findMerges(command).length > 0;
-
-/** 最初のマージの PR の指定（番号・URL・ブランチ）。なければ null（今のブランチの PR） */
-export const mergeTarget = (command) => findMerges(command)[0]?.target ?? null;
 
 /** 「実施したテスト」の節の行（なければ null） */
 const testedSection = (body) => {
@@ -264,7 +94,10 @@ const testedSection = (body) => {
   return section;
 };
 
-const cellsOf = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+// gh の1回と、全部の時間の上限。settings.json の、この Hook の時間の制限（15秒）より短くする
+const GH_LIMIT_MS = 10_000;
+const TOTAL_LIMIT_MS = 12_000;
+
 const hexes = (cell) => [...String(cell ?? "").matchAll(/\b[0-9a-fA-F]{7,40}\b/g)].map((m) => m[0].toLowerCase());
 
 /**
@@ -324,8 +157,14 @@ export const mergeDecision = ({ head, body }) => {
 
 /** 入力（Hook の JSON）と、PR を読む関数から、止めるかを決める（テストでは読む関数を差し替える） */
 export const run = (input, viewPr) => {
-  const merges = findMerges(input?.tool_input?.command);
+  const merges = findMerges(input?.tool_input?.command, input?.tool_name);
   for (const m of merges) {
+    if (m.lost) {
+      return {
+        block: true,
+        message: "止めました：popd などの戻り先が分からず、どこのリポジトリの PR かを決められません。移動とマージを、別の呼び出しに分けてください。",
+      };
+    }
     if (m.pushBefore) {
       return {
         block: true,
@@ -364,10 +203,20 @@ export const run = (input, viewPr) => {
   return { block: false, message: "" };
 };
 
+/** PR を読む関数に、全部の時間の上限を付ける。残り時間がなければ、読まずに失敗にする（run が止める） */
+export const withinLimit = (viewPr, limit, now = Date.now) => {
+  const deadline = now() + limit;
+  return (place) => {
+    const left = deadline - now();
+    if (left <= 0) throw new Error("時間が足りない。マージを1つずつ、別の呼び出しに分ける");
+    return viewPr({ ...place, timeout: Math.min(GH_LIMIT_MS, left) });
+  };
+};
+
 // gh pr view で、最後のコミット（headRefOid）と説明を読む。テストでは、この関数を差し替える
 const ghView =
   (cwd) =>
-  ({ target, repo, dir }) =>
+  ({ target, repo, dir, timeout }) =>
     JSON.parse(
       execFileSync(
         "gh",
@@ -376,16 +225,10 @@ const ghView =
           cwd: dir ? path.resolve(cwd, dir) : cwd,
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
-          timeout: 10_000,
+          timeout,
         },
       ),
     );
-
-const readStdin = async () => {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString("utf8");
-};
 
 const main = async () => {
   const raw = await readStdin();
@@ -399,7 +242,7 @@ const main = async () => {
   }
   // マージでないコマンドは早く通す（大文字・小文字を区別しない）
   if (!/merge/i.test(String(input?.tool_input?.command ?? ""))) return;
-  const result = run(input, ghView(input.cwd || process.cwd()));
+  const result = run(input, withinLimit(ghView(input.cwd || process.cwd()), TOTAL_LIMIT_MS));
   if (!result.block) return;
   process.stderr.write(`${result.message}\n`);
   process.exit(BLOCK);

@@ -6,7 +6,7 @@
 #   止まった入力を流し直す      ：docker compose run --rm dev sh tools/fuzz.sh replay ecu_b ファイル…
 #   Base64 の文字から流し直す   ：docker compose run --rm dev sh tools/fuzz.sh base64 ecu_b 文字
 # 環境変数で変えられるもの：FUZZ_SEED（種）・FUZZ_RUNS（短い版の件数）・FUZZ_SECONDS（長い版の秒数）・
-#   FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
+#   FUZZ_PARSE_RUNS（C と Rust の比較の件数）・FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
 set -u
 cd "$(dirname "$0")/.." || exit 1
 export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
@@ -27,10 +27,11 @@ cmake -S . -B "$BUILD" -G Ninja -DCMAKE_C_COMPILER=clang-19 -DVECU_FUZZ=ON \
 # 1件が10秒を超えたら「終わらない処理」とみなして止める。入力は256バイトまで（len_control=0：最初から長い入力も作る）
 OPTIONS="-max_len=256 -len_control=0 -timeout=10 -print_final_stats=1"
 
-# 短い版だけの指定。どちらも、入れたままだと同じ種でも結果が変わる（2026-12-23 に実測）
+# 短い版だけの指定。どちらも、入れたままだと同じ種でも結果が変わる（実測）
 #   use_cmp：比べた値をまねる機能。毎回変わる
 #   detect_leaks：メモリーの漏れを見る機能。たまに同じ入力をもう一度動かし、件数を1つ使う（600回中17回ずれた）
 # 長い版では、どちらも使う
+# スタックの深さの記録も同じ理由で外す。こちらはビルドのときに決まるので、CMakeLists.txt の FUZZ_COVERAGE で外し、長い版でも使わない
 SAME="-use_cmp=0 -detect_leaks=0"
 
 fuzz() { # fuzz ECU 結果のファイル 追加の指定…：流して、異常終了と、奥まで届いたかを見る
@@ -64,8 +65,9 @@ short() {
   # 前に見つかった入力を、先に流す
   for file in tests/fuzz/regressions/"$1"-*; do
     [ -e "$file" ] || continue
-    "$BUILD/fuzz_$1" -timeout=10 "$file" > "$BUILD/$1-regression.txt" 2>&1 \
-      || { cat "$BUILD/$1-regression.txt"; echo "NG $1：前に見つかった入力 $file で止まった"; return 1; }
+    log="$BUILD/regression-$(basename "$file").txt"
+    "$BUILD/fuzz_$1" -timeout=10 "$file" > "$log" 2>&1 \
+      || { cat "$log"; echo "NG $1：前に見つかった入力 $file で止まった"; return 1; }
   done
   # 同じ種・同じ件数なら、必ず同じ結果になること。少ない件数で2回流し、結果の要約（digest）を比べる
   for n in 1 2; do
@@ -78,8 +80,23 @@ short() {
     echo "NG $1：同じ種・同じ件数で2回流したら、結果が違った"
     return 1
   fi
+  # 前に見つかった入力は、本番の入力の始まりにもする。まれにしか起きない場面にも、種やコードの形によらず届く
+  seeds=$(mktemp -d) || return 1
+  for file in tests/fuzz/regressions/"$1"-*; do
+    [ ! -e "$file" ] || cp "$file" "$seeds/" || return 1
+  done
   # shellcheck disable=SC2086
-  fuzz "$1" "$BUILD/$1-short.txt" $SAME -runs="$RUNS"
+  fuzz "$1" "$BUILD/$1-short.txt" $SAME -runs="$RUNS" "$seeds" || return 1
+  # 名前が場面の名前と同じ入力（ecu_b-stashed-unlock-rejected など）は、それ1つで、その場面に届くこと。
+  # 本番のあとに見る。守りを外す確かめ（tests/mutation）が、本番で起きなかった出来事の名前を読むため
+  for file in tests/fuzz/regressions/"$1"-*; do
+    [ -e "$file" ] || continue
+    sight=$(basename "$file" | sed "s/^$1-//" | tr 'a-z-' 'A-Z_')
+    if grep -q "^MISSING $sight " "$BUILD/regression-$(basename "$file").txt"; then
+      echo "NG $1：入力 $file が、名前の場面 $sight に届かない（コードか模型が変わったら、入力を作り直す）"
+      return 1
+    fi
+  done
 }
 
 long() {

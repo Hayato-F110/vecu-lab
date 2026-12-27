@@ -1,6 +1,10 @@
 /* Runnable の数が上限（OS_MAX_TASKS）を超えた設定では、何も動かさない。
  * 超えたまま動くと、タスクの表の外を書く */
-#include "Bsw.h"
+#include <stddef.h>
+
+#include "Bsw_Cfg.h"
+#include "Os.h"
+#include "Std_Types.h"
 #include "unity.h"
 
 #define TOO_MANY (OS_MAX_TASKS + 1U)
@@ -8,7 +12,7 @@
 static uint32_t Runs;
 
 const Os_TaskConfig Os_Tasks[TOO_MANY] = {{.entry = NULL, .periodTicks = 1U}};
-const uint8_t Os_TaskCount = TOO_MANY;
+const Bsw_EcuConfig Bsw_Ecu = {.taskCount = TOO_MANY};
 
 static void Body(void)
 {

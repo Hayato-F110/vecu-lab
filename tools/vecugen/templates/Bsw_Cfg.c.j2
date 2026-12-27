@@ -1,11 +1,19 @@
 {# Bsw_Cfg.c のひな形。BSW が読む、メッセージ・io・周期の表を作る。形を直すのはここ。値は generate.py が渡す #}
 /* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
 /* BSW が読む、メッセージ・io・周期の表 */
-#include "Bsw.h"
+#include "Bsw_Cfg.h"
+
+#include "Os.h"
 #include "Rte.h"
 
-const char *const Bsw_EcuName = "{{ ecu_name }}";
-const uint32_t Bsw_TickMs = RTE_TICK_MS;
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "{{ ecu_name }}",
+    .tickMs = RTE_TICK_MS,
+    .holdLimitTicks = {{ hold_limit_ticks }}U,
+    .messageCount = {{ messages | length }}U,
+    .ioCount = {{ io_names | length }}U,
+    .taskCount = {{ tasks | length }}U,
+};
 
 /* この ECU が送る・受け取るメッセージ。並びの番号で呼ぶ */
 const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
@@ -31,7 +39,6 @@ const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
 {% endif %}
 {% endfor %}
 };
-const uint8_t Bsw_MessageCount = {{ messages | length }}U;
 
 /* io の名前。並びの番号で呼ぶ */
 const char *const Bsw_IoNames[{{ io_names | length }}] = {
@@ -39,7 +46,6 @@ const char *const Bsw_IoNames[{{ io_names | length }}] = {
     "{{ name }}",
 {% endfor %}
 };
-const uint8_t Bsw_IoCount = {{ io_names | length }}U;
 
 /* 周期ごとに呼ぶ関数。上から順に呼ぶ */
 const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
@@ -47,4 +53,3 @@ const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
     {.entry = {{ t.name }}, .periodTicks = {{ t.period_ticks }}U},
 {% endfor %}
 };
-const uint8_t Os_TaskCount = {{ tasks | length }}U;

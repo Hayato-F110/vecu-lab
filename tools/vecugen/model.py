@@ -12,23 +12,25 @@ from vecugen import names
 from vecugen.names import Config
 from vecugen.reserved import BSW_NAMES, C_WORDS
 
-# bsw/include/Bsw.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
+# bsw/include/Bsw_Cfg.h の BSW_MAX_MESSAGES と同じ値（tests/gen で突き合わせる）
 BSW_MAX_MESSAGES = 8
-# bsw/include/Bsw.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
+# bsw/include/Os.h の OS_MAX_TASKS と同じ値（1つの ECU の Runnable の合計の上限）
 OS_MAX_TASKS = 8
 # io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの上限を超えないようにする
 MAX_INPUTS = 9
 # io につなぐ口の上限。番号と数が uint8_t に収まる
 MAX_IO = 255
-# OS の基本の周期の上限。bsw/secpdu/SecPdu.c の HOLD_LIMIT_MS（カウンターの保存を待つ上限）の3分の1。
+# カウンターの保存を待つ上限。これより長くかかったフレームは渡さない（SWR-024）
+HOLD_LIMIT_MS = 200
+# OS の基本の周期の上限。上の3分の1。
 # 車速と同じ周期に届いた鍵の更新は、2周期待つ。待つ上限の中に周期が3つ入らないと、正しい更新を捨ててしまう
-MAX_TICK_MS = 66
-# bsw/include/Bsw.h の CHALLENGE_LENGTH と同じ値
+MAX_TICK_MS = HOLD_LIMIT_MS // 3
+# bsw/include/Challenge.h の CHALLENGE_LENGTH と同じ値
 CHALLENGE_LENGTH = 8
-# bsw/include/Bsw.h の KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
+# bsw/include/KeyM.h の KEYM_UPDATE_LENGTH・KEYM_STATUS_LENGTH と同じ値
 KEYM_UPDATE_LENGTH = 24
 KEYM_STATUS_LENGTH = 8
-# bsw/include/Bsw.h の BSWM_MOTION_* と同じ値。0 が「分からない」なのは、初期化を忘れても断る側に倒れるため
+# bsw/include/BswM.h の BSWM_MOTION_* と同じ値。0 が「分からない」なのは、初期化を忘れても断る側に倒れるため
 BSWM_MOTION = {"UNKNOWN": 0, "MOVING": 1, "STOPPED": 2}
 
 

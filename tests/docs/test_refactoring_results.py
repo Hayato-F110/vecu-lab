@@ -53,11 +53,13 @@ def test_checklist_has_every_combination() -> None:
 
 
 def test_checked_rows_have_nothing_left() -> None:
-    """☑ は、残りが 0 か、残す理由がある行だけ。書いた人の感想では付けられない。"""
+    """☑ は、残りが 0 か、残す理由があり、書いた数が今の残りと同じ行だけ。あとから増えたら落ちる。"""
     hits = judge.collect()
     for key, row in checklist().items():
         if row[0] == "☑":
-            assert not hits.get(key) or "残すもの：" in row[3], f"{key} は、まだ {len(hits[key])} 残っている"
+            left = len(hits.get(key, []))
+            written = re.search(r"残すもの：(\d+)", row[3])
+            assert left == (int(written[1]) if written else 0), f"{key} の今の残りは {left}"
             assert "判定待ち" not in row[3], f"{key} は、まだ読まれていない"
 
 

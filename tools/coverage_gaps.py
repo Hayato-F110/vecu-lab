@@ -1,4 +1,4 @@
-"""テストが通っていない行と分岐を、仕分けの表と突き合わせて Markdown で出す（DTE-36）。
+"""テストが通っていない行と分岐を、仕分けの表と突き合わせて Markdown で出す。
 
 使い方：python tools/coverage_gaps.py <gcovr の JSON> <仕分けの表（docs/coverage-gaps.md）>
 割合や未仕分けの数では落とさない。落とすのは、結果を読めないときだけ。
