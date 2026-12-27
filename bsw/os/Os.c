@@ -33,9 +33,12 @@ void Os_RunTick(void)
 
     for (i = 0U; i < Bsw_Ecu.taskCount; i++)
     {
-        if ((elapsed[i] + 1U) < Os_Tasks[i].periodTicks)
+        uint32_t next;
+
+        next = elapsed[i] + 1U;
+        if (next < Os_Tasks[i].periodTicks)
         {
-            elapsed[i] = elapsed[i] + 1U; /* この Runnable の周期ではない */
+            elapsed[i] = next; /* この Runnable の周期ではない */
         }
         else
         {

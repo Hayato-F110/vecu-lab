@@ -5,6 +5,8 @@ from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
+from c_rules_forms import DEFINE, bare_defines
+from c_rules_syntax import table_kind
 from c_tree import Node, Place, children, descendants, place
 
 MAX_FUNCTION_LINES = 40
@@ -35,6 +37,10 @@ def check_text(file: str) -> Iterator[Found]:
     if len(text.splitlines()) > MAX_FILE_LINES:
         yield file, 1, "", LONG_FILE
     code = TOKEN.sub(lambda m: m[0] if m[0].startswith('"') else "", text)
+    # 行の番号が変わらないように、コメントの中の改行は残す
+    lines = TOKEN.sub(lambda m: "\n" * m[0].count("\n") if m[0].startswith("/") else m[0], text)
+    for line in bare_defines(lines):
+        yield file, line, "", DEFINE
     if file.endswith(".h") and not HEADER_GUARD.fullmatch(code):
         yield file, 1, "", GUARD
 
@@ -53,10 +59,10 @@ def check_declaration(node: Node) -> Iterator[tuple[str, Place]]:
         lines = end.line - begin.line + 1
         if lines > MAX_FUNCTION_LINES:
             yield LONG_FUNCTION, at
-    # 定数は、ヘッダーに置いてよい
-    is_variable = node["kind"] == "VarDecl" and node.get("storageClass") != "extern"
-    is_constant = "const" in str(node.get("type", {}).get("qualType", ""))
-    if at.file.endswith(".h") and (has_body(node) or (is_variable and not is_constant)):
+    # ヘッダーに置ける変数は、extern const の宣言だけ（表と構造体）。値は .c に書く
+    is_variable = node["kind"] == "VarDecl"
+    is_shared_constant = is_variable and node.get("storageClass") == "extern" and table_kind(node)[1]
+    if at.file.endswith(".h") and (has_body(node) or (is_variable and not is_shared_constant)):
         yield IN_HEADER, at
 
 

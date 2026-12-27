@@ -168,6 +168,7 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *out
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length);
 
 /* ---- NvM：電源を切っても残す値。ファイルで真似る ---- */
+/* NvM_ReadCounter は、NvM_Start の前だけに呼ぶ。保存のスレッドと、置き場所の名前を共用しているため */
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value); /* 工場出荷の状態（なし）は E_NO_DATA */
 /* 終わるまで待つ保存。起動のときに使う。ファイルがなければ作る */
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value);
