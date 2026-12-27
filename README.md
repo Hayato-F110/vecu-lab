@@ -2,7 +2,7 @@
 
 PC の上のデジタルツインで、2つの仮想 ECU を仮想 CAN につなぎ、車載の組み込みソフトウェア開発の流れ（設定からのコード生成、層の分離、機能安全とサイバーセキュリティ、自動テスト）を体験する個人の学習プロジェクトです。データはすべて架空で、実在の会社・製品の情報は含みません。
 
-> 状態は、下の「進み具合」。全体の期間と完了条件は、3スプリントの実績を見て決めます。
+> 状態は、下の「進み具合」。全体の期限は 2026-12-29、完了条件は、未完了の課題がゼロになることです。
 
 題材は**スマートアンロック**：暗号化した CAN FD のフレームで解錠し、10秒以内にドアが開かなければ、自動で施錠します。走行中（5 km/h 以上）と、車速が分からないときは、解錠しません。
 
@@ -45,13 +45,13 @@ flowchart LR
 
 ## 進み具合
 
-2026-12-26 の時点。1スプリントは2日です（スプリント2は、1日早く始めたので3日）。課題の一覧は [docs/backlog.md](docs/backlog.md)。
+2026-12-27 の時点。1スプリントは2日です（スプリント2・3は、前のスプリントが早く終わったので、早く始めました）。課題の一覧は [docs/backlog.md](docs/backlog.md)。
 
 | スプリント | 期間 | ゴール | 状態 |
 | --- | --- | --- | --- |
 | 1 | 12/22〜12/23 | 暗号化した1フレームで解錠し、10秒で再ロックする。それを CI でも確かめられる | 完了 |
 | 2 | 12/23〜12/25 | 止めておいたフレームの悪用や、でたらめな入力に耐え、鍵も更新できる | 完了 |
-| 3 | 12/26〜12/27 | 標準の手順だけで新しい信号を足せる。別の OS・言語・モデルとの違いを説明できる | 進行中 |
+| 3 | 12/23〜12/27 | 標準の手順だけで新しい信号を足せる。別の OS・言語・モデルとの違いを説明できる | 進行中 |
 
 ### スプリント1の完了条件
 
@@ -81,7 +81,7 @@ docker compose run --rm dev sh tools/coverage.sh      # テストが通った行
 
 ### 部品の脆弱性を調べる
 
-使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週水曜 17:47 と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・FreeRTOS・uv だけを調べるときは、次を流します。
+使っている部品（wolfSSL・Unity・FreeRTOS・Python・uv・イメージの中の道具）に、あとから公開された脆弱性がないかを、[audit.yml](.github/workflows/audit.yml) が毎週1回と PR のたびに調べます。マージの条件にはしていません。手元で wolfSSL・Unity・FreeRTOS・uv だけを調べるときは、次を流します。
 
 ```sh
 uv run python tools/audit_native.py
@@ -94,7 +94,7 @@ uv run python tools/audit_native.py
 3. 当たらないなら、[tools/audit_ignore.toml](tools/audit_ignore.toml) に、番号・理由・見直す期限を書く（wolfSSL・Unity・FreeRTOS・uv だけ）
 4. 「調べられない」と出たら、脆弱性の有無は分かっていない。通信の失敗なら流し直す
 
-wolfSSL・Unity・FreeRTOS に**新しい版**が出ると、[versions.yml](.github/workflows/versions.yml) が毎週木曜 13:23（日本時間）に赤になって知らせます。版の上げ方は[コードの出どころ](docs/standard/07-code-origin.md#版の上げ方)にあります。
+wolfSSL・Unity・FreeRTOS に**新しい版**が出ると、[versions.yml](.github/workflows/versions.yml) が毎週1回の検査で赤になって知らせます。版の上げ方は[コードの出どころ](docs/standard/07-code-origin.md#版の上げ方)にあります。
 
 ### VS Code で C のコードを読む
 
@@ -161,7 +161,7 @@ flowchart LR
 
 ## セキュリティ
 
-要点だけを書きます（正本は [02 要求](docs/standard/02-requirements.md) と [06 安全とセキュリティ](docs/standard/06-safety-and-security.md)）。
+要点だけを書きます（正本は [02 要求](docs/standard/02-requirements.md) と [06 安全とセキュリティ](docs/standard/06-safety-and-security.md)。下の一覧の最後の2つは [CLAUDE.md](CLAUDE.md)）。
 
 この題材でいちばん大事なのは、**だれでも読み書きできる CAN の上で、正規の要求だけを錠に届けること**です。
 
@@ -178,7 +178,7 @@ flowchart LR
 
 ## 費用
 
-Claude のサブスクリプションのほかは、0円で行います。PC と、公開リポジトリで無料の GitHub の機能だけを使い、有料のサービスには切り替えません。
+Claude のサブスクリプションのほかは、0円で行います。PC と、公開リポジトリで無料の GitHub の機能だけを使い、有料のサービスには切り替えません（この決まりの正本は [CLAUDE.md](CLAUDE.md)）。
 
 ## Claude Code の使い方
 

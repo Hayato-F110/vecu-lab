@@ -39,7 +39,7 @@
 
 ## 2. チェックリスト（58個）
 
-**済 45／58**
+**済 52／58**
 
 - **☑ を付ける条件**：[3. 観点と達成の線](#3-観点と達成の線) の線を満たしたとき。理由があって残すものは、その行の「結果」に、残すものと理由を書く。残りが 0 でも、その PR の直しが終わるまでは ☐ のまま
 - **数える**：`uv run python tools/judge.py` で、58個の残りの数が出る。`uv run python tools/judge.py ② 4` のように PR と観点を渡すと、残っている所がファイルと行で出る（7 と 14 は、ファイルまで）
@@ -57,13 +57,13 @@
 | ☑ | 1 先頭の説明 | `config/schema/system.schema.json` の題名を、何の形かが分かる文に直した。ひな形3つ（`*.j2`）に、何を作るひな形かの説明と、生成したファイルの役割を足した | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。残り 0。ほかは、すでに説明がある。`tests/docs/test_readable_source.py` が戻りを防ぐ |
 | ☑ | 2 流用の妨げ | `tests/gen/test_vecugen.py` の課題番号5か所を消した | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。残り 0。同じ検査が戻りを防ぐ |
 | ☑ | 3 理解を助けるコメント | `Rte.c.j2`（else の理由）、`generate.py`・`model.py`・`c_rules.py`（なぜそうするか。更新専用の鍵を替えさせない理由、形の誤りで先に止まる理由も）、`Bsw_Cfg.c.j2`（配列ごとの説明）、`test_vecugen.py` の断る設定の表（まとまりごとに、何を防ぐか） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。残り 0。40行以上コメントなしの所は、テストも入れて 0 |
-| ☑ | 4 長さ | `generate.py` の `build_context`（76行）と `model.py` の `check`（81行）・`_check_key_updates`（59行）を、役割ごとに分けた。500行を超えそうになった `test_vecugen.py` から、断る設定の表を `broken.py` に分けた | 残り 0。この PR が見る19ファイルでは、関数は40行以内、ファイルは500行以内。ほかの PR が見るファイルには、500行を超えるものが6つ残っている |
-| ☑ | 5 重なり | 「ECU が扱うメッセージか」（4か所）と「時間の値か」（2か所）を、`nodes`・`is_time` にまとめた。`variants.py` の部品3つと、設定を読み直す・SWC を取り出す・型を取り出す部品を、`broken.py` の1つに寄せた。口ごとの C の名前の組み立て（`generate.py`・`model.py`）を、`names.py` の `port_id` にまとめた。BSW だけが扱うメッセージの確かめ2つを `_check_bsw_part` に、イメージの中だけで流すテストの見分け方3つを `tests/conftest.py` にまとめた。先頭の説明と番号・日付の見分け方は、`tests/docs/test_readable_source.py` にもあったので、`judge.py` の1つにした。`judge.py` と `c_rules.py` を使うテスト5つは、道具を `import` の1行で読む（`pyproject.toml` の `pythonpath`） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、8回目の判定）。残り 0。`model.py` と `Bsw.h` の上限は、Python と C の両方に要るので残す。`tests/gen` が突き合わせる（中身の長さの上限には突き合わせがなかったので足した）。`names.py` とひな形の、定数の名前の組み立ても残す。名前の重なりは、C を作る前に断る必要があり、食い違えば `test_macro_list_matches_generated_code` が落ちる。鍵の更新のメッセージ自身の確かめ（`_check_update_message`）は、`_check_bsw_part` と似ているが残す。送り手が ECU ではなく外の道具で、`key_update` を持つのが正しいので、条件が逆になる |
+| ☑ | 4 長さ | `generate.py` の `build_context`（76行）と `model.py` の `check`（81行）・`_check_key_updates`（59行）を、役割ごとに分けた。500行を超えそうになった `test_vecugen.py` から、断る設定の表を `broken.py` に分けた | 残り 0。この PR が見る19ファイルでは、関数は40行以内、ファイルは500行以内。ほかの PR が見るファイルの分は、それぞれの PR の表に書く |
+| ☑ | 5 重なり | 「ECU が扱うメッセージか」（4か所）と「時間の値か」（2か所）を、`nodes`・`is_time` にまとめた。`variants.py` の部品3つと、設定を読み直す・SWC を取り出す・型を取り出す部品を、`broken.py` の1つに寄せた。口ごとの C の名前の組み立て（`generate.py`・`model.py`）を、`names.py` の `port_id` にまとめた。BSW だけが扱うメッセージの確かめ2つを `_check_bsw_part` に、イメージの中だけで流すテストの見分け方3つを `tests/conftest.py` にまとめた。先頭の説明と番号・日付の見分け方は、`tests/docs/test_readable_source.py` にもあったので、`judge.py` の1つにした。`judge.py` と `c_rules.py` を使うテスト5つは、道具を `import` の1行で読む（`pyproject.toml` の `pythonpath`） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、8回目の判定）。残り 0。`model.py` と `Bsw_Cfg.h` の上限は、Python と C の両方に要るので残す。`tests/gen` が突き合わせる（中身の長さの上限には突き合わせがなかったので足した）。`names.py` とひな形の、定数の名前の組み立ても残す。名前の重なりは、C を作る前に断る必要があり、食い違えば `test_macro_list_matches_generated_code` が落ちる。鍵の更新のメッセージ自身の確かめ（`_check_update_message`）は、`_check_bsw_part` と似ているが残す。送り手が ECU ではなく外の道具で、`key_update` を持つのが正しいので、条件が逆になる |
 | ☑ | 6 古い記述 | `04-config-and-generator.md`：断る設定と、欄の説明。`03-coding.md`：複雑さの数え方と、ファジングの前提。`pyproject.toml`・`c_rules.py`：複雑さの言い方。2回目：消えた出来事を読んだときの返り値（文書と図）、テストに cppcheck をかけないこと、誤りを全部出す決まりの例外、`names.py`・`model.py` の説明。3回目：`broken.py` の使い手の説明。4回目：`judge.py` の関数の見分け方の説明と、`variants.py` の設定の名前。5回目：`03-coding.md` の MISRA の図に、足りない部品4つを足した。`generate.py` とテスト2つの説明。6回目：`test_c_rules.py` の説明、`mutate.py` が流れる時、ECU の入口が MISRA の範囲の外であること、`Dockerfile` の clang の使い道、`system.yaml` の鍵の説明。7回目：`04-config-and-generator.md` の図と文（テストは、確かめる値を設定から読まない）と、`payload_bytes` の説明。`03-coding.md` のはじめの文。8回目：テストが設定から取る値の説明 | 別の Claude が、19ファイルと標準の文書2つを読んで「達成」と判定（2026-12-24、9回目の判定）。残り 0。突き合わせた記録（2026-12-24）：`04-config-and-generator.md` は、項目の表・手順・図をスキーマと生成器と比べ、書いてあるコマンド2つ（`uv run vecugen check`・`generate`）を流して、どちらも正常に終わった。`03-coding.md` は、決まり・検査の表・逸脱5つ・図を、`tools/check.sh`・`config/c_rules.yaml`・コードと比べた（コマンドは書いていない）。上限の数は、テストが毎回突き合わせる |
 | ☑ | 7 複雑さ | `pyproject.toml` に ruff C901（上限10）を足し、超えていた3つの関数を分けた | 残り 0。`uv run ruff check`（C901）の指摘 0。生成した C は、`tests/gen/test_generated_code.py` が16通りの設定で確かめる |
 | ☑ | 8 名前 | 定数の名前の書き方を、`Rte.h` の形（`SMARTUNLOCK_…`・`VEHICLESPEED_…`）に1つにした。生成器が使う定数の名前の一覧を `names.py` に作り、重なりを断る。C にもある上限と長さは、Python でも C と同じ名前にした（`OS_MAX_TASKS` など6つ） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。1回目に未達だった、2通りの書き方を直した。`SecPdu`・`Csm` などは、AUTOSAR の呼び方なので変えない。設定の欄 `payload_bytes` と C の `payloadLength` は、設定の書き方と C の書き方が違うので、そのまま残す |
 | ☑ | 9 使っていないもの | 設定の `ecus.*.role`（どこも読んでいなかった）を、コメントに変えた | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。1回目に未達だった1つを直した。残すもの：`base` と `schema_version`。スキーマが1つの値だけを許し、型の大きさと、設定の形の版を示すため |
-| ☑ | 10 環境や流用で変わる値 | 生成した C の先頭から、決めつけていた設定ファイルの場所を消した。1行の長さは `.clang-format` から読む。C の決まりの上限と標準の表、io の入力の上限と複雑さの上限を、テストで突き合わせた。Python の複雑さの上限（`pyproject.toml`）と、`judge.py` が使う決まりの名前も突き合わせた。生成器の上限と `04-config-and-generator.md` の数、clang の名前と wolfSSL の場所（`docker/Dockerfile`）、3章の線と `judge.py` の数、名前の長さの上限とスキーマ、型の値の上限（254）・中身の長さと標準の表も、テストで突き合わせた。`judge.py` から課題のキーをなくした。説明の文に書いていた上限の数と clang の版も、数を書かない文か、定数に替えた | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、9回目の判定）。残り 0。clang の名前と wolfSSL の場所は、イメージを作る Dockerfile と、使う側の両方に要るので残す（食い違うと `test_image_has_what_the_tests_look_for` が落ちる）。設定とスキーマの場所は、生成器の入口（`cli.py`）とテスト（`broken.py`）に、`c_rules.yaml` の場所は、それを使う道具2つに残す（食い違うと、ビルドかテストがすぐ止まる）。`judge.py` は、開く場所と担当の PR を1つの表にし、`c_rules.py` から ECU の名前をなくした。残すもの：`vehicle_motion`（車の状態）。生成器と BSW の約束の名前で、テストが `Bsw.h` と突き合わせている。ECU・SWC の名前は、生成器に入っていない |
+| ☑ | 10 環境や流用で変わる値 | 生成した C の先頭から、決めつけていた設定ファイルの場所を消した。1行の長さは `.clang-format` から読む。C の決まりの上限と標準の表、io の入力の上限と複雑さの上限を、テストで突き合わせた。Python の複雑さの上限（`pyproject.toml`）と、`judge.py` が使う決まりの名前も突き合わせた。生成器の上限と `04-config-and-generator.md` の数、clang の名前と wolfSSL の場所（`docker/Dockerfile`）、3章の線と `judge.py` の数、名前の長さの上限とスキーマ、型の値の上限（254）・中身の長さと標準の表も、テストで突き合わせた。`judge.py` から課題のキーをなくした。説明の文に書いていた上限の数と clang の版も、数を書かない文か、定数に替えた | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、9回目の判定）。残り 0。clang の名前と wolfSSL の場所は、イメージを作る Dockerfile と、使う側の両方に要るので残す（食い違うと `test_image_has_what_the_tests_look_for` が落ちる）。設定とスキーマの場所は、生成器の入口（`cli.py`）とテスト（`broken.py`）に、`c_rules.yaml` の場所は、それを使う道具2つに残す（食い違うと、ビルドかテストがすぐ止まる）。`judge.py` は、開く場所と担当の PR を1つの表にし、`c_rules.py` から ECU の名前をなくした。残すもの：`vehicle_motion`（車の状態）。生成器と BSW の約束の名前で、テストが `BswM.h` と突き合わせている。ECU・SWC の名前は、生成器に入っていない |
 | ☑ | 11 エラーの扱い | `model.py`：悪い C になる設定（メッセージなし・io なし・名前の重なり・io の入力が10個以上）を、理由を付けて断る。小数・並びのキー・UTF-8 でない設定も、理由を付けて断る（小数は、前は通ってしまい、コンパイルできない C になった） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。小数などを断る直しは、そのあとに足した。残り 0。設定の誤りは、形の誤りか、つじつまの誤りを、まとめて出し、終了コード 1 で終わる（形の誤りがあると、つじつまは見ない。同じキーの2回書きは、最初の1つで止まる） |
 | ☑ | 14 C の決まり4つ | `Rte.c.j2`：else の理由と、信号ごとの関数 | 残り 0。`tests/gen/test_generated_code.py` が、16通りの設定で作った C を、例外なしで確かめる。`tools/judge.py` の 0 は、手書きの C の数だけを見ている |
 | ☑ | 15 MISRA C・CERT C | `system.schema.json`：周期の上限（60000 ミリ秒）。`model.py`：io の数の上限（255） | 別の Claude が、CERT C の表と逸脱の理由を読んで「達成」と判定（2026-12-24、6回目の判定。1回目に未達だった INT31-C を直した）。MISRA C の指摘 0（`tools/check.sh` の `misra-*` の3つ。[CI の実行](https://github.com/Hayato-F110/vecu-lab/actions/runs/51567645618)）。CERT C の結果は、5章の表 |
@@ -85,7 +85,7 @@
 | ☑ | 9 使っていないもの | 直す所はなかった | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☑ | 10 環境や流用で変わる値 | 環境変数の名前2つを、`bsw/platform/NvM_Folder.h` の `NVM_FOLDER`・`NVM_KEY_FOLDER` にまとめた（前は、読む所とエラーの文に別々に書いてあった）。2回目：保存するファイルの名前の部品を、`NvM.c` の `CounterFile`・`KeyFile`・`STORED` にまとめた。io の名前の長さの上限は、スキーマと `EcuM.c` の両方に要るので残し、`tests/gen` の `test_io_name_limit_matches_c_code` で突き合わせた | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、3回目の判定）。残り 0 |
 | ☑ | 11 エラーの扱い | 戻り値を捨てる所に、捨ててよい理由を書いた。失敗を返さない関数（`memcpy` など。CERT C の ERR33-C の例外 EX1）は、数えないことにした | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
-| ☑ | 14 C の決まり4つ | すべての `if` に `else` を付け、何もしない理由を書いた。引数を3つまでにした。C の決まりを33個に増やし（[03-coding.md](standard/03-coding.md)）、違反を全部直した | 残り 0。33個のうち27個は `tools/c_rules.py` が確かめ、`config/c_rules.yaml` の「まだ直していない数」は空。残りの6個は、`tools/judge.py`・ビルド・ASan・cppcheck が見る |
+| ☑ | 14 C の決まり4つ | すべての `if` に `else` を付け、何もしない理由を書いた。引数を3つまでにした。C の決まりを41個に増やし（[03-coding.md](standard/03-coding.md)）、違反を全部直した | 残り 0。41個のうち35個は `tools/c_rules.py` が確かめ、`config/c_rules.yaml` の「まだ直していない数」は空。残りの6個は、`tools/judge.py`・ビルド・ASan・cppcheck が見る |
 | ☑ | 15 MISRA C・CERT C | 試験用の命令 `tick` の数の読み取りで、変換の失敗を見つけるようにした（ERR34-C）。時計の一周の扱いを、表に書いた（INT30-C）。2回目：INT30-C の SWC の根拠を、許される設定の全部で成り立つ文に直した | 別の Claude が、28ファイルを読んで「達成」と判定（2026-12-25、3回目の判定）。残り 0。CERT C の結果は、5章の表 |
 | ☑ | 16 数字に名前がある | 1バイトのビット数・CAN ID の長さなどに、名前を付けた | 別の Claude が、27ファイルを読んで「達成」と判定（2026-12-25、1回目の判定）。残り 0 |
 | ☑ | 17 層の境界 | 直す所はなかった | 残り 0。SWC の3ファイルが読むのは `Rte.h` だけ |
@@ -113,20 +113,20 @@
 | 済 | 観点 | 直したもの | 結果 |
 | --- | --- | --- | --- |
 | ☑ | 1 先頭の説明 | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
-| ☐ | 2 流用の妨げ | Hook・スキル・文書から、課題の番号・コミットの番号・経緯・前のプロジェクトの名前を消した。README の経緯を、進み具合の表に寄せた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。残すのは、測った日、期限の日付、書き方の見本（「DTE-12」など）、記録の文書の番号 |
+| ☑ | 2 流用の妨げ | Hook・スキル・文書から、課題の番号・コミットの番号・経緯・前のプロジェクトの名前を消した。README の経緯を、進み具合の表に寄せた | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定）。残すもの：163。3章の線の「直さないもの」（測った日と版・書き方の見本・記録の中の番号） |
 | ☑ | 3 理解を助けるコメント | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
-| ☐ | 4 長さ | まだ | 残るのは `review-before-pr.mjs`（1つの判定の処理）と、この記録 |
-| ☐ | 5 重なり | `answer-in-final.mjs` の2重の数え方と、`no-idle-stop.mjs`・`answer-first.mjs` の同じ文を、1つにした | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。コマンドの区切り方の重なりは、DTE-53 で `shell-commands.mjs` の1つにした |
-| ☐ | 6 古い記述 | Hook の先頭の説明（見る道具・止める条件）、文書の抜粋と数、要求の番号の範囲、図2枚の文、表の抜けた行を、今のコードに合わせた。測った数には、測った版を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 7 複雑さ | 追いにくい関数13個を、DTE-53 で役割ごとに分けた（下の「長い関数の分け方」） | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 8 名前 | SWC の呼び方を「機能の部品」にそろえた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。Hook の `splitCommands`・`stripQuoted` は、DTE-53 でなくなったか、する事に合う名前にした |
-| ☐ | 9 使っていないもの | Hook の、テストだけが使う関数4つと、外で使わない公開の印15個を消した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 10 環境や流用で変わる値 | 課題キー・欄の番号・見出しの文字を1か所から読むようにした。外の部品の版は、`tests/docs/test_code_origin.py` が Dockerfile と突き合わせる | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 11 エラーの扱い | 失敗を無視する所2つに、理由を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。`guard-no-verify` と時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
-| ☐ | 12 文書の分け方 | スキルと 05 の重なりを、CLAUDE.md を指す形にした。README と SECURITY に、正とする文書を書いた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む。CLAUDE.md の中の重なりは、オーナーの承認を待つ |
-| ☐ | 13 流用の条件 | 外の部品の一覧に、hatchling・Node.js・Simulink が生成した C を足し、Python の部品の例外を2つ足した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 16 数字に名前がある | Hook の時間の上限・欄の位置・出す行の数に、名前を付けた | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
-| ☐ | 18 リンク・図と文の食い違い | 図2枚の古い文（SWC の数、鍵を持つ相手）と、日程の図を直した | 1回目の判定（2026-12-27）で未達。直したので、もう一度読む |
+| ☐ | 4 長さ | `review-before-pr.mjs`・`protect-secrets.mjs` などの長い関数を、DTE-53 で分けた | 残すもの：1（この記録。線・結果・ファイルごとの記録を、1か所で突き合わせるため）。3回目の判定（2026-12-27）で、40行を超える関数2つに理由がないとされ、下の表に書いた |
+| ☐ | 5 重なり | `answer-in-final.mjs` の2重の数え方と、`no-idle-stop.mjs`・`answer-first.mjs` の同じ文を、1つにした | 3回目の判定（2026-12-27）で挙がった5件のうち、表の読み方と記録のたどり方の2件を寄せた。動きが変わる3件は、残るリスクを Hook の説明に書き、DTE-55 で直す |
+| ☐ | 6 古い記述 | Hook の先頭の説明（見る道具・止める条件）、文書の抜粋と数、要求の番号の範囲、図2枚の文、表の抜けた行を、今のコードに合わせた。測った数には、測った版を書いた | 3回目の判定（2026-12-27）で挙がった抜粋8か所と、数・名前・説明を直した。抜粋は `tests/docs/test_code_excerpts.py` が見張る。`CLAUDE.md` の1か所（固定する部品に FreeRTOS がない）は、オーナーの承認を待つ |
+| ☐ | 7 複雑さ | 追いにくい関数13個を、DTE-53 で役割ごとに分けた（下の「長い関数の分け方」） | 3回目の判定（2026-12-27）で、理由のない関数が18個あるとされ、3章の「複雑さが10を超えたまま残す関数」に書いた |
+| ☑ | 8 名前 | SWC の呼び方を「機能の部品」にそろえた | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定）。Hook の `splitCommands`・`stripQuoted` は、DTE-53 でなくなったか、する事に合う名前にした |
+| ☑ | 9 使っていないもの | Hook の、テストだけが使う関数4つと、外で使わない公開の印15個を消した | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定） |
+| ☐ | 10 環境や流用で変わる値 | 課題キー・欄の番号・見出しの文字を1か所から読むようにした。外の部品の版は、`tests/docs/test_code_origin.py` が Dockerfile と突き合わせる | 3回目の判定（2026-12-27）で挙がった3件（遷移の番号、リポジトリの URL、シェルの名前の一覧）のうち、2件を直した。シェルの一覧は DTE-55 で直す |
+| ☑ | 11 エラーの扱い | 失敗を無視する所2つに、理由を書いた | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定）。`guard-no-verify` と時間切れの扱いは、守りの動きが変わるので DTE-53 で直す |
+| ☐ | 12 文書の分け方 | スキルと 05 の重なりを、CLAUDE.md を指す形にした。README と SECURITY に、正とする文書を書いた | 3回目の判定（2026-12-27）で挙がった2件のうち、`test-plan-reviewer` を使う条件を `/story` の1か所にした。`CLAUDE.md` の中の重なり1件は、オーナーの承認を待つ |
+| ☑ | 13 流用の条件 | 外の部品の一覧に、hatchling・Node.js・Simulink が生成した C を足し、Python の部品の例外を2つ足した | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定） |
+| ☑ | 16 数字に名前がある | Hook の時間の上限・欄の位置・出す行の数に、名前を付けた | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定） |
+| ☑ | 18 リンク・図と文の食い違い | 図2枚の古い文（SWC の数、鍵を持つ相手）と、日程の図を直した | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定） |
 
 ### 表にない組み合わせ
 
@@ -136,7 +136,7 @@
 | --- | --- | --- |
 | 12 文書の分け方 | ①・②・③ | 文書だけの観点 |
 | 13 流用の条件 | ①・② | 外の部品を取り入れる所がない |
-| 14 C の決まり4つ | ③・④ | テストの C には当てない（決定）。④に C はない |
+| 14 C の決まり4つ | ③・④ | 表を作ったときは、テストの C に当てない決定だった。2026-12-27 から当てる（3章の「観点14」）。④に C はない |
 | 15 MISRA C・CERT C | ③・④ | テストの C は範囲の外（標準の決まり）。④に C はない |
 | 17 層の境界 | ③・④ | SWC・BSW の層がない |
 | 18 リンク・図と文の食い違い | ①・②・③ | 図とリンクがない。コメントの中の食い違いは、観点6で見る |
@@ -152,7 +152,7 @@
 | # | 観点 | 直すもの | 直さないもの | 達成の線 | 確かめ方 | 出典 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 先頭の説明 | 説明がない、または役割・使い方・ほかとの関係が分からない | 設定だけの短いファイルは1行でよい | 説明がないか、役割・使い方・ほかとの関係が分からないコードが 0 | 数える・読む | [1] |
-| 2 | 流用の妨げ | 流用した先で意味が通じない番号・経緯 | 要求の ID、期限・出典の日付、テストの一覧へのリンク | 課題・PR・指摘の番号、日付、経緯が 0（左の「直さないもの」は数えない） | 数える・読む | [2][3] |
+| 2 | 流用の妨げ | 流用した先で意味が通じない番号・経緯 | 要求の ID、期限・出典の日付、テストの一覧へのリンク、測った日と測った版のコミットの番号、書き方の見本の番号（「DTE-12」など）、この記録の中の番号 | 課題・PR・指摘の番号、日付、経緯が 0（左の「直さないもの」は数えない） | 数える・読む | [2][3] |
 | 3 | 理解を助けるコメント | コメントなしで40行以上続く。守り・順番の理由がない | 1行ごとの言いかえは足さない | テストのほかで、コメントなしで40行以上続く所が 0。守り・順番の理由がない所が 0。並べただけの表は、理由を書いて残してよい | 数える・読む | [2][3] |
 | 4 | 長さ | 関数 約40行、ファイル 約500行を超え、**役割が2つ以上ある** | 役割が1つなら、長くても分けない | 500行を超えるファイルと、40行を超える関数が 0。役割が1つで分けないものは、理由を書いて残してよい | 数える | [4] |
 | 5 | 重なり | 片方だけ直すと不具合になるもの | たまたま似ているもの。別の実装で突き合わせるための重なり（C と Python の暗号、ファジングの模型） | 同じ種類のファイルの中で、8行以上同じ並びが 0。書き方だけが違う似た処理は、読んで探す。残すときは、見つけた組ごとに理由を書く | 数える・読む | [5] |
@@ -164,7 +164,7 @@
 | 11 | エラーの扱い | 戻り値を理由なく捨てる（`(void)`）。断った理由が、記録や終了コードに出ない | 動きを変える直しは、別の課題にする | 理由を書かずに、戻り値か例外を捨てる所が 0。断った理由が、記録か終了コードに出る | 数える・読む | [8][11] |
 | 12 | 文書の分け方 | 同じ決まりが2か所以上。使い方・仕様・理由が混ざる | 守りの決まりは、Hook の文と重なってもよい | 同じ決まりを書いた所が、正とする1か所のほかに 0。使い方・仕様・理由が混ざる所が 0（守りの決まりと Hook の文の重なりは数えない） | 読む | [9] |
 | 13 | 流用の条件 | 外の部品の条件（wolfSSL の GPLv3、FreeRTOS の MIT など）が、書かれていないか、今と違う | — | 使っている外の部品のうち、条件が書かれていないか、今と違うものが 0 | 読む | [10] |
-| 14 | C の決まり4つ | 1つでも破っている | テストの C には当てない（決定） | 違反が 0。生成した C は、生成器のテストの設定の全部で 0 | 検査（手書きは `tools/c_rules.py`、生成した C は `tests/gen/test_generated_code.py`。どちらも開発用のイメージの中で流す） | — |
+| 14 | C の決まり4つ | 1つでも破っている | — （テストの C にも、2026-12-27 から当てる） | 違反が 0。生成した C は、生成器のテストの設定の全部で 0 | 検査（手書きは `tools/c_rules.py`、生成した C は `tests/gen/test_generated_code.py`。どちらも開発用のイメージの中で流す） | — |
 | 15 | MISRA C・CERT C | 今の検査の指摘。外した理由が、今は正しくない | 理由のある逸脱 | MISRA C の検査の指摘が 0。逸脱の理由が、全部、今も正しい。CERT C の16個の表に、空の欄と「守らない」が 0 で、書いた根拠が、許される設定の全部で正しい | 検査（cppcheck）・読む | [11] |
 | 16 | 数字に名前がある | 意味の読めない数字 | 0・1 など、見て分かるもの | 意味の読めない数字が 0。見て分かるものは、理由を書いて残してよい | 数える・読む | [5] |
 | 17 | 層の境界 | SWC が `Rte.h` 以外を読む。wolfSSL を `bsw/crypto/` 以外で呼ぶ | — | SWC が `Rte.h` のほかを読む所と、`bsw/crypto/` の外で wolfSSL を読む所が 0 | 数える | — |
@@ -174,6 +174,7 @@
 
 - 行数は、空の行を除く。複雑さ（McCabe）は「分かれ道の数＋1」のこと。C では、`if`・`for`・`while`・`case`・`&&`・`||`・`?` の数に1を足す。中身が同じ `case` の並びは、1つと数える
 - 数える観点でも、機械では分からないことがある。コメントが分かりやすいか、書き方だけが違う似た処理、テンプレート（`.j2`）の関数の長さと数字、JavaScript・シェルの名前のない数字、画像の中身は、数に入らない。だから「読む」を合わせる
+- JavaScript の長さは、`function` で始まる関数だけを `tools/judge.py` が数える。`const x = () => …` の形は読んで確かめ、40行を超えるものは下の表に理由を書く
 
 ### 長い関数の分け方
 
@@ -189,6 +190,8 @@
 | `leftover-changes.mjs` | `sortChanges` | 中身を読む `hashesOf`、比べる `isSameAsMain`、名前を並べる `labelsOf` |
 | `review-before-pr.mjs` | `reviewDecision` | 前の会話のレビューを集める `pastReviewsAt` と、文 `blockReason` を外へ出した |
 | `review-before-pr.mjs` | `main` | 分けない。入力を読み、git に聞き、判断の関数に渡すだけで、上から順に読める。分けると、受け渡す値が増える |
+| `review-before-pr.mjs` | `switchesAt`・`commitsAt`・`reviewsAt` | ④ で、呼び出しと場所を順にたどる処理を `callsOf` に寄せた |
+| `guard-merge-head.mjs` | `run`（46行） | 分けない。止める条件を1つずつ順に確かめ、理由の文を返すだけ。行の多くは、オーナーと Claude が読む理由の文 |
 | `inert-text.mjs` | `readShell` | `ShellReader` の小さな関数（区切り・つなぎ先・1語・heredoc） |
 | `protect-secrets.mjs` | `copySources` | 引数の役割を決める `flagRole` と、写す元を集める `readCopyArgs` |
 | `protect-secrets.mjs` | `listedRiskySource` | 一覧にする場所を取り出す `listedPaths` |
@@ -208,6 +211,24 @@
 11. SEI CERT C Coding Standard：<https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/>（前の wiki から移った）
 
 出典 1〜10 は、SC3-47 で確かめたもの。11 は、2026-12-23 に一覧を開いて、使う番号と題名を確かめた。
+
+### 複雑さが10を超えたまま残す関数（Hook）
+
+3回目の判定で測った、Hook の関数。複雑さは「分かれ道の数＋1」で、`??` と `?.` は数えない。5章に理由を書いた7つのほかは、次の18個。
+
+| ファイル | 関数（複雑さ） | 分けない理由 |
+| --- | --- | --- |
+| `guard-commit.mjs` | `findCommitRisk`（12） | 止める決まり3つを順に調べ、理由を集めるだけ |
+| `guard-delete.mjs` | `destructiveFile`（13） | 消す命令の名前を1つずつ比べる一覧。1行が1つの命令 |
+| `guard-inline-backslash.mjs` | `findDrivePathRisk`（15） | 前に付く語を飛ばしてから引数を見る、一続きの処理 |
+| `guard-merge-head.mjs` | `readMergeArgs`（11）・`testedCommits`（12） | 指定の種類・表の行の種類を、1行ずつ見分ける |
+| `inert-text.mjs` | `keepPythonStrings`（14）・`wordEnd`（13）・`step`（12）・`withoutInertText`（11） | 文字を先頭から1つずつ読む処理。読む位置を次々に進めるので、分けると位置の受け渡しが増え、読み違いが秘密情報の見逃しになる |
+| `japanese-reply.mjs` | `main`（11） | 入力を読み、2つの呼ばれ方を分け、判断の関数に渡すだけ |
+| `leftover-changes.mjs` | `isSameAsMain`（11）・`main`（12） | 「消してよい」と言えない場合を1つずつ除く。条件ごとに理由のコメントがある |
+| `protect-secrets.mjs` | `findPathReason`（17）・`listedPaths`（14）・`flagRole`（14） | 守るファイルの名前・指定の役割の一覧。1行が1つの決まりなので、分けると一覧で見えない |
+| `review-before-pr.mjs` | `reviewDecision`（13。50行） | 通す条件を順に確かめる一続きの判断。順番に意味があり、行の多くは引数の説明と理由の文 |
+| `shell-commands.mjs` | `scriptsIn` の中の関数（14） | シェルに文を渡す命令ごとに、文の取り出し方を並べた一覧 |
+| `work-place.mjs` | `remember`（12） | Bash と PowerShell の、変数の決め方を1つずつ読む |
 
 ### 観点14：C の決まり4つ
 
@@ -343,8 +364,8 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：モデルから生成した C | 7 | — | `tests/model/generated/` | Simulink Coder が作る。手で直すと、モデルと合わなくなる。あとで足したので、上の302ファイルに入っていない |
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
-- ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
-- ② の 23 も、直す前の数。`SecPdu.c` から6つ、`NvM.c` から2つのファイルを分け、`NvM_Folder.h` を足したので、記録には32ファイルある
+- ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) の数は、これより多い
+- ② の 23 も、直す前の数。`SecPdu.c` から6つ、`NvM.c` から2つのファイルを分け、`NvM_Folder.h` を足した。C の決まり41個に合わせて `EcuM.c`・`NvM.c` を、インクルードの決まりに合わせて `Bsw.h` を、さらに分けたので、記録には51ファイルある
 - 標準の文書は ④ に数えるが、[03-coding.md](standard/03-coding.md) と [04-config-and-generator.md](standard/04-config-and-generator.md) は、① の説明が今の動きと合うかを ① の観点6でも見る
 - 生成した C（`build/`）は、検査するが、手では直さない。ビルドのたびに作り直されるため。悪い所があれば、生成器を直す
 - 自分で書いたコードと、外の部品の見分け方は、[07 コードの出どころ](standard/07-code-origin.md) に従う
@@ -364,7 +385,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/vecugen/__main__.py` | なし | 入口を呼ぶだけ |
 | `tools/vecugen/cli.py` | なし | 線を超えた所がない |
 | `tools/vecugen/generate.py` | 3・4・5・6・7・16 | — |
-| `tools/vecugen/model.py` | 3・4・5・6・7・8・10・11・15 | `BSWM_MOTION` は BSW との約束の値。`Bsw.h` と突き合わせるので残す |
+| `tools/vecugen/model.py` | 3・4・5・6・7・8・10・11・15 | `BSWM_MOTION` は BSW との約束の値。`BswM.h` と突き合わせるので残す |
 | `tools/vecugen/names.py` | 5・6・8・10・11 | この PR で新しく作った |
 | `tools/vecugen/reserved.py` | — | DTE-50 で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/vecugen/templates/Bsw_Cfg.c.j2` | 1・3・10 | 数字は、欄の名前が意味を示すので残す |
@@ -497,6 +518,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/ci/test_mutation_texts.py` | 4・9 | `mutate.py` を分けたので、読む先を合わせた |
 | `tests/ci/test_new_versions.py` | 2・16 | — |
 | `tests/conftest.py` | なし | 線を超えた所がない |
+| `tests/docs/test_code_excerpts.py` | なし | ④ で作った。設計判断の文書の C の抜粋が、今のコードにあることを確かめる |
 | `tests/docs/test_code_origin.py` | 10 | ④ で足した。外の部品の版を Dockerfile と突き合わせる |
 | `tests/docs/test_diagrams.py` | 2 | — |
 | `tests/docs/test_no_keys.py` | なし | 線を超えた所がない |
@@ -541,7 +563,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/guard-missed-forms.test.mjs` | なし | DTE-53 で足した。書き方を変えた形の見逃しのテスト |
 | `tests/hooks/guard-no-verify.test.mjs` | 4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-project-checks.test.mjs` | 2 | — |
-| `tests/hooks/guard-settings-stash.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
+| `tests/hooks/guard-settings-stash.test.mjs` | 2・4・9 | `hooks.test.mjs` から分けた |
 | `tests/hooks/hook-io.test.mjs` | 5 | Hook の共通の部品（`hook-io.mjs`）のテスト |
 | `tests/hooks/hooks.test.mjs` | 1・2・4・9 | — |
 | `tests/hooks/ide-context.test.mjs` | 2 | — |
@@ -556,6 +578,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/review-before-pr-jira-key.test.mjs` | 4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1 |
 | `tests/hooks/review-before-pr.test.mjs` | 2・4 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 1・長さ（一続きの処理・1つの対象） 1・似た並び（代役・準備） 2 |
 | `tests/hooks/shell-commands.test.mjs` | なし | DTE-53 で足した。コマンドを読む部品のテスト |
+| `tests/hooks/state-file.test.mjs` | 5 | ④ で足した。前に見たことの記録（`state-file.mjs`）のテスト |
 | `tests/integration/conftest.py` | 2・5 | — |
 | `tests/integration/key_tool.py` | なし | 線を超えた所がない |
 | `tests/integration/maintenance.py` | なし | 線を超えた所がない |
@@ -668,53 +691,54 @@ PR が終わるたびに、見たファイルを全部書く。
 | --- | --- | --- |
 | `.claude/agents/security-reviewer.md` | なし | 線を超えた所がない |
 | `.claude/agents/test-plan-reviewer.md` | なし | 線を超えた所がない |
-| `.claude/hooks/answer-first.mjs` | 2・9・10 | — |
-| `.claude/hooks/answer-in-final.mjs` | 2・5・6・10 | — |
-| `.claude/hooks/format-and-lint.mjs` | 6 | — |
+| `.claude/hooks/answer-first.mjs` | 2・5・9・10 | — |
+| `.claude/hooks/answer-in-final.mjs` | 2・5・6・10・16 | `visibleReplies` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
+| `.claude/hooks/format-and-lint.mjs` | 6 | `main` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
 | `.claude/hooks/git-call.mjs` | 4・5 | DTE-53 で作った。git の前の指定の読み方を、ここに寄せた |
-| `.claude/hooks/guard-commit.mjs` | 2 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
+| `.claude/hooks/guard-commit.mjs` | 2・6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
 | `.claude/hooks/guard-delete.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
-| `.claude/hooks/guard-done-evidence.mjs` | 2・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |
-| `.claude/hooks/guard-inline-backslash.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
-| `.claude/hooks/guard-jira-fields.mjs` | 2・6・9 | — |
-| `.claude/hooks/guard-long-foreground.mjs` | 6・9 | — |
+| `.claude/hooks/guard-done-evidence.mjs` | 2・5・6・9 | DTE-53 で、表の読み方を `markdown-table.mjs` にし、長い関数を分けた |
+| `.claude/hooks/guard-inline-backslash.mjs` | 6・9 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
+| `.claude/hooks/guard-jira-fields.mjs` | 2・6・8・9 | `findSprintMove` と `main` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
+| `.claude/hooks/guard-long-foreground.mjs` | 6・9 | `bashSleepLoops` は複雑さが10を少し超えるが、文を先頭から1つずつ読む一続きの処理で、分けると流れを追いにくい |
 | `.claude/hooks/guard-merge-head.mjs` | 2・9・16 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
 | `.claude/hooks/guard-no-verify.mjs` | 6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、時間切れのときに止める |
-| `.claude/hooks/guard-settings-stash.mjs` | 2・9 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
-| `.claude/hooks/hook-io.mjs` | 5 | ④ で作った。入力と会話の記録の読み取りを、ここに寄せた |
+| `.claude/hooks/guard-settings-stash.mjs` | 2・9・16 | DTE-53 で、区切り方を `shell-commands.mjs` に替えた |
+| `.claude/hooks/hook-io.mjs` | 5 | ④ で作った。入力・会話の記録・返答の文の読み取りを、ここに寄せた。コードを除く読み方は、`link-paths.mjs`（引用や `~~~` の中も見分ける）と、`answer-first`・`answer-in-final`・`no-idle-stop`・`review-before-pr`（行の中のコードは文として残す）が別 |
 | `.claude/hooks/inert-text.mjs` | 9 | DTE-53 で、長い関数を分けた |
-| `.claude/hooks/japanese-reply.mjs` | 2・6・9・16 | — |
-| `.claude/hooks/leftover-changes.mjs` | 6・11・16 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/japanese-reply.mjs` | 2・5・6・9・16 | `linesAlreadyFlagged` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
+| `.claude/hooks/leftover-changes.mjs` | 5・6・11・16 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/link-paths.mjs` | 5 | — |
-| `.claude/hooks/main-checkout-stale.mjs` | 2・6・9・16 | — |
-| `.claude/hooks/markdown-table.mjs` | 5 | DTE-53 で作った。表の1行の読み方を、ここに寄せた |
+| `.claude/hooks/main-checkout-stale.mjs` | 2・5・6・9・16 | — |
+| `.claude/hooks/markdown-table.mjs` | 5 | DTE-53 で作った。表の1行の読み方を、ここに寄せた。④ で、表の見つけ方と区切りの行の見分けも寄せた |
 | `.claude/hooks/no-idle-stop.mjs` | 5 | — |
 | `.claude/hooks/plain-terms.json` | 2 | — |
-| `.claude/hooks/plain-terms.mjs` | 9 | — |
+| `.claude/hooks/plain-terms.mjs` | 5・9 | — |
 | `.claude/hooks/pr-command.mjs` | 4・5 | ④ で `review-before-pr.mjs` から分けた。コマンドの区切り方は DTE-53 で `shell-commands.mjs` にまとめた |
 | `.claude/hooks/project.json` | なし | 線を超えた所がない |
-| `.claude/hooks/protect-secrets.mjs` | 6 | DTE-53 で、長い関数を分けた |
-| `.claude/hooks/review-before-pr.mjs` | 2・9 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/protect-secrets.mjs` | 2・6 | DTE-53 で、長い関数を分けた |
+| `.claude/hooks/review-before-pr.mjs` | 2・5・9・10・16 | DTE-53 で、長い関数を分けた |
 | `.claude/hooks/save-agent-report.mjs` | 2・9 | — |
 | `.claude/hooks/shell-commands.mjs` | 5・7 | DTE-53 で作った。コマンドの読み方を、ここに寄せた |
-| `.claude/hooks/wait-needs-next.mjs` | 10 | — |
+| `.claude/hooks/state-file.mjs` | 5 | ④ で作った。前に見たことの記録の読み書きを、ここに寄せた |
+| `.claude/hooks/wait-needs-next.mjs` | 5・10 | — |
 | `.claude/hooks/work-place.mjs` | 4・5 | DTE-53 で作った。場所の移動と設定の追い方を、ここに寄せた |
-| `.claude/settings.json` | なし | 線を超えた所がない |
-| `.claude/skills/away/SKILL.md` | 10 | — |
-| `.claude/skills/design-decisions/SKILL.md` | なし | 線を超えた所がない |
-| `.claude/skills/end-day/SKILL.md` | なし | 線を超えた所がない |
-| `.claude/skills/retro/SKILL.md` | 6 | — |
+| `.claude/settings.json` | 12 | CLAUDE.md は承認なしで消してよいとするのに、確認を出していた行（リモートの枝を消す push）を外した |
+| `.claude/skills/away/SKILL.md` | 10・12 | — |
+| `.claude/skills/design-decisions/SKILL.md` | 10 | — |
+| `.claude/skills/end-day/SKILL.md` | 12 | — |
+| `.claude/skills/retro/SKILL.md` | 6・12 | — |
 | `.claude/skills/sec-check/SKILL.md` | なし | 線を超えた所がない |
 | `.claude/skills/start-day/SKILL.md` | 10・12 | — |
 | `.claude/skills/story/SKILL.md` | 12 | — |
 | `.claude/skills/whats-new/SKILL.md` | なし | 線を超えた所がない |
-| `CLAUDE.md` | なし | 線を超えた所がない |
+| `CLAUDE.md` | 6・12 | Rust と置き場所の説明を今に合わせ、2か所にあったマージの決まりを1か所にした（オーナーの承認） |
 | `LICENSE` | なし | 線を超えた所がない |
 | `README.md` | 2・6・8・12・18 | — |
 | `SECURITY.md` | 8・12 | — |
 | `docs/c-and-rust.md` | 2・6 | — |
 | `docs/c-rust-qcd.md` | 6 | — |
-| `docs/claude-setup.md` | 2・6・12 | — |
+| `docs/claude-setup.md` | 2・6・10・12 | — |
 | `docs/coverage-gaps.md` | 2 | — |
 | `docs/design-decisions.md` | なし | 線を超えた所がない |
 | `docs/design/build-and-test.md` | 6 | — |
@@ -739,7 +763,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/lock-states.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/manual-tick.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/misra-scope.mmd` | なし | 線を超えた所がない |
-| `docs/diagrams/one-value-flow.mmd` | 6 | 同上 |
+| `docs/diagrams/one-value-flow.mmd` | 6 | 古い記述を、今のコードに合わせた |
 | `docs/diagrams/os-selection.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/regulation-to-evidence.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/relock-guard.mmd` | なし | 線を超えた所がない |
@@ -1011,6 +1035,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | 2026-12-24 | 見積もりを13ポイントにする。③④ は別の課題に分けず、58個すべてをこの課題で終わらせる。管理は、チェックリスト1枚にする |
 | 2026-12-24 | 達成の線を承認。完了条件5を「58個すべてが済」、6を「18の観点のすべてを、達成の線だけで判定する」に書き直す |
 | 2026-12-25 | 別の Claude が読む回数の上限を、PR ごとに3回にする（② から）。残った軽い指摘は、直しの表を見てオーナーが「済」かを決める。理由は、費用対効果 |
+| 2026-12-27 | 観点2の線の「直さないもの」に、測った日と版・書き方の見本の番号・この記録の中の番号を足す。測った値は、いつ・どの版かがないと確かめ直せないため。CLAUDE.md のテストの記録の見本は、このリポジトリの PR #73 に替える |
 
 ### 判定の回数を3回までにした根拠
 

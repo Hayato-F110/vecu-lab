@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readStdin } from "./hook-io.mjs";
+import { readStdin, withoutCode } from "./hook-io.mjs";
 import { textsOfThisTurn } from "./japanese-reply.mjs";
 
 const BLOCK = 2;
@@ -16,8 +16,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** 一覧（plain-terms.json）の用語 */
 const loadTerms = () =>
   JSON.parse(readFileSync(path.join(here, "plain-terms.json"), "utf8")).terms.map((t) => t.term);
-
-const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
 
 /** 説明なしで使った用語（text はこの回の文章をつないだもの） */
 export const findUndefinedTerms = (text, terms) => {

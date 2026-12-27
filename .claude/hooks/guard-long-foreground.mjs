@@ -18,7 +18,8 @@ const BLOCK = 2;
 
 // コマンドの先頭（行頭・; && || | ( { のあと）にある呼び出しだけを見る。コミットの文などの説明の中の言葉では止めない
 const AT_COMMAND = String.raw`(?:^|[;&|({]\s*|\n\s*)`;
-// 前に付く環境変数（CI=1 など）と、命令を包むだけの time・env・command は飛ばす
+// 前に付く環境変数（CI=1 など）と、命令を包むだけの time・env・command は飛ばす。timeout・nohup・sudo を付けた長い処理は
+// 見つけられない（残るリスク）
 const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|time|env|command)\s+)*`;
 
 // up は -d（裏で起動）がなければ、止めるまで終わらない
@@ -28,7 +29,8 @@ const COMPOSE_UP = new RegExp(
 );
 
 // このプロジェクトの長い処理：全体の検査（tools/check.sh）、pytest、docker compose のビルド・前面での起動、
-// C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）
+// C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）。
+// npm run と playwright は、流用したときのために残す
 const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npx\s+playwright\s+test\b`), "playwright test"],
@@ -202,6 +204,7 @@ const SLEEP_LOOP = "sleep をくり返す待ち";
 // 読むだけと分かるもののほかは、変えるものとみなす（止める側に倒す）
 const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "merge-base", "describe"]);
 const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
+// ksh・fish・csh などに渡した終わらない待ちは、見つけられない（残るリスク）
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "pwsh", "powershell", "eval"]);
 
 /** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても、sh -c "…" の中でも見つける */

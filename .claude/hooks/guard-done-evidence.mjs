@@ -12,8 +12,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { entriesOf, readStdin } from "./hook-io.mjs";
-import { cellsOf } from "./markdown-table.mjs";
+import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
+import { isDivider, tablesOf } from "./markdown-table.mjs";
 
 const BLOCK = 2;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,10 +29,9 @@ export const keyOf = (value) => {
 
 /**
  * 「完了」へ移す遷移か。ID は project.json の doneTransitionIds。名前は遷移そのものの名前で、行き先の状態の名前と
- * 違うことがある（例：「Review->Done」）ので、「完了」か done を含めば完了とみなす
+ * 違うことがある（例：「Review->Done」）ので、「完了」か done を含めば完了とみなす。
+ * 「未完了」「完了に戻す」と、undone・not done は除く。遷移の一覧は project.json に確かめた記録がある
  */
-// Jira の遷移は 11 未着手・21 進行中・31 完了だけ（project.json に確かめた記録）。
-// 名前は「完了」で終わるもの（「未完了に戻す」は除く）と、単語の done（undone・not done は除く）を見る
 const DONE_NAME = /(?<!未)完了(?!に戻)|(?<!un|not\s)\bdone\b/i;
 const isDoneTransition = (input) =>
   // 今の書き方（transition・targetStatus）と前の書き方（transitionId・transitionName）を全部見る
@@ -59,7 +58,6 @@ const unlinkedPrsOf = (raw) => {
 };
 
 const isEvidenceHeader = (cells) => cells.some((c) => c.includes("完了条件")) && cells.some((c) => c.includes("証拠"));
-const isDivider = (cells) => cells.every((c) => /^:?-+:?$/.test(c));
 
 /**
  * 「未達」の行か。見出しが「結果」か「判定」ちょうどの列があればその列だけ、
@@ -82,20 +80,6 @@ const evidenceColsOf = (header) => {
   return cols.length > 0 ? cols : header.flatMap((h, i) => (h.includes("完了条件") ? [] : [i]));
 };
 
-/** 続いた | の行を1つの表にする（表ごとに、行のセルの並び） */
-const tablesOf = (body) => {
-  const tables = [];
-  let current = null;
-  for (const line of String(body ?? "").split(/\r?\n/)) {
-    if (!line.trim().startsWith("|")) current = null;
-    else {
-      if (current === null) tables.push((current = []));
-      current.push(cellsOf(line));
-    }
-  }
-  return tables;
-};
-
 /**
  * コメントの本文から、証拠の表（見出しに「完了条件」と「証拠」の列があり、中身の行が1つ以上ある表）を探す。
  * 証拠の列に「PR #番号」があれば、同じセルにその番号の PR の URL（github.com/…/pull/番号）が要る
@@ -104,7 +88,7 @@ const tablesOf = (body) => {
  */
 export const evidenceTableOf = (body) => {
   const found = { table: false, unmet: 0, unlinked: [] };
-  for (const table of tablesOf(body)) {
+  for (const table of tablesOf(String(body ?? "").split(/\r?\n/))) {
     const at = table.findIndex(isEvidenceHeader);
     if (at < 0) continue;
     const header = table[at];
@@ -121,15 +105,10 @@ export const evidenceTableOf = (body) => {
 
 /** 会話の記録（JSONL を読んだもの）から、その課題に書いた、成功したコメントの本文を集める */
 const commentsFor = (entries, key) => {
-  const failed = new Set();
-  for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
-      if (c?.type === "tool_result" && c.is_error === true) failed.add(c.tool_use_id);
-    }
-  }
+  const failed = failedCalls(entries);
   const bodies = [];
   for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
+    for (const c of contentOf(e)) {
       if (c?.type !== "tool_use" || !String(c.name ?? "").endsWith("addOrEditJiraIssueComment")) continue;
       if (failed.has(c.id) || keyOf(c.input?.issueIdOrKey) !== key) continue;
       bodies.push(String(c.input?.commentBody ?? ""));
@@ -226,7 +205,7 @@ const main = async () => {
 // テストから import したときは動かさない（ほかの Hook と同じ書き方）
 if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("guard-done-evidence.mjs")) {
   main().catch((error) => {
-    // 読めないときは通す（Hook の故障で Jira の操作を止め続けないため。通したことは知らせる）
+    // 読めないときは通す（Hook の故障で Jira の操作を止め続けないため。標準エラーの文は、Claude には見えず、Claude Code の記録にだけ残る）
     console.error(`guard-done-evidence を実行できませんでした（通します）：${error.message}`);
   });
 }
