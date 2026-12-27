@@ -57,7 +57,7 @@
 | ☑ | 1 先頭の説明 | `config/schema/system.schema.json` の題名を、何の形かが分かる文に直した。ひな形3つ（`*.j2`）に、何を作るひな形かの説明と、生成したファイルの役割を足した | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。残り 0。ほかは、すでに説明がある。`tests/docs/test_readable_source.py` が戻りを防ぐ |
 | ☑ | 2 流用の妨げ | `tests/gen/test_vecugen.py` の課題番号5か所を消した | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、2回目の判定）。残り 0。同じ検査が戻りを防ぐ |
 | ☑ | 3 理解を助けるコメント | `Rte.c.j2`（else の理由）、`generate.py`・`model.py`・`c_rules.py`（なぜそうするか。更新専用の鍵を替えさせない理由、形の誤りで先に止まる理由も）、`Bsw_Cfg.c.j2`（配列ごとの説明）、`test_vecugen.py` の断る設定の表（まとまりごとに、何を防ぐか） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、3回目の判定）。残り 0。40行以上コメントなしの所は、テストも入れて 0 |
-| ☑ | 4 長さ | `generate.py` の `build_context`（76行）と `model.py` の `check`（81行）・`_check_key_updates`（59行）を、役割ごとに分けた。500行を超えそうになった `test_vecugen.py` から、断る設定の表を `broken.py` に分けた | 残り 0。この PR が見る19ファイルでは、関数は40行以内、ファイルは500行以内。ほかの PR が見るファイルには、500行を超えるものが6つ残っている |
+| ☑ | 4 長さ | `generate.py` の `build_context`（76行）と `model.py` の `check`（81行）・`_check_key_updates`（59行）を、役割ごとに分けた。500行を超えそうになった `test_vecugen.py` から、断る設定の表を `broken.py` に分けた | 残り 0。この PR が見る19ファイルでは、関数は40行以内、ファイルは500行以内。ほかの PR が見るファイルの分は、それぞれの PR の表に書く |
 | ☑ | 5 重なり | 「ECU が扱うメッセージか」（4か所）と「時間の値か」（2か所）を、`nodes`・`is_time` にまとめた。`variants.py` の部品3つと、設定を読み直す・SWC を取り出す・型を取り出す部品を、`broken.py` の1つに寄せた。口ごとの C の名前の組み立て（`generate.py`・`model.py`）を、`names.py` の `port_id` にまとめた。BSW だけが扱うメッセージの確かめ2つを `_check_bsw_part` に、イメージの中だけで流すテストの見分け方3つを `tests/conftest.py` にまとめた。先頭の説明と番号・日付の見分け方は、`tests/docs/test_readable_source.py` にもあったので、`judge.py` の1つにした。`judge.py` と `c_rules.py` を使うテスト5つは、道具を `import` の1行で読む（`pyproject.toml` の `pythonpath`） | 別の Claude が、19ファイルを読んで「達成」と判定（2026-12-24、8回目の判定）。残り 0。`model.py` と `Bsw.h` の上限は、Python と C の両方に要るので残す。`tests/gen` が突き合わせる（中身の長さの上限には突き合わせがなかったので足した）。`names.py` とひな形の、定数の名前の組み立ても残す。名前の重なりは、C を作る前に断る必要があり、食い違えば `test_macro_list_matches_generated_code` が落ちる。鍵の更新のメッセージ自身の確かめ（`_check_update_message`）は、`_check_bsw_part` と似ているが残す。送り手が ECU ではなく外の道具で、`key_update` を持つのが正しいので、条件が逆になる |
 | ☑ | 6 古い記述 | `04-config-and-generator.md`：断る設定と、欄の説明。`03-coding.md`：複雑さの数え方と、ファジングの前提。`pyproject.toml`・`c_rules.py`：複雑さの言い方。2回目：消えた出来事を読んだときの返り値（文書と図）、テストに cppcheck をかけないこと、誤りを全部出す決まりの例外、`names.py`・`model.py` の説明。3回目：`broken.py` の使い手の説明。4回目：`judge.py` の関数の見分け方の説明と、`variants.py` の設定の名前。5回目：`03-coding.md` の MISRA の図に、足りない部品4つを足した。`generate.py` とテスト2つの説明。6回目：`test_c_rules.py` の説明、`mutate.py` が流れる時、ECU の入口が MISRA の範囲の外であること、`Dockerfile` の clang の使い道、`system.yaml` の鍵の説明。7回目：`04-config-and-generator.md` の図と文（テストは、確かめる値を設定から読まない）と、`payload_bytes` の説明。`03-coding.md` のはじめの文。8回目：テストが設定から取る値の説明 | 別の Claude が、19ファイルと標準の文書2つを読んで「達成」と判定（2026-12-24、9回目の判定）。残り 0。突き合わせた記録（2026-12-24）：`04-config-and-generator.md` は、項目の表・手順・図をスキーマと生成器と比べ、書いてあるコマンド2つ（`uv run vecugen check`・`generate`）を流して、どちらも正常に終わった。`03-coding.md` は、決まり・検査の表・逸脱5つ・図を、`tools/check.sh`・`config/c_rules.yaml`・コードと比べた（コマンドは書いていない）。上限の数は、テストが毎回突き合わせる |
 | ☑ | 7 複雑さ | `pyproject.toml` に ruff C901（上限10）を足し、超えていた3つの関数を分けた | 残り 0。`uv run ruff check`（C901）の指摘 0。生成した C は、`tests/gen/test_generated_code.py` が16通りの設定で確かめる |
@@ -267,7 +267,7 @@ GitHub に公開されていて、参照・流用される可能性があるも�
 | 対象外：モデルから生成した C | 7 | — | `tests/model/generated/` | Simulink Coder が作る。手で直すと、モデルと合わなくなる。あとで足したので、上の302ファイルに入っていない |
 | 対象外：自分で書いていないもの | 6 | — | `docs/reference/`（外の資料の写し）、`uv.lock`（道具が作る） | 直すと、元と違うものになる |
 
-- ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) には19ファイルある
+- ① の 8 は、直す前からある生成器のファイルの数。① では、生成器のテストと、新しく作った検査の道具も見るので、[5. ファイルごとの記録](#5-ファイルごとの記録) の数は、これより多い
 - ② の 23 も、直す前の数。`SecPdu.c` から6つ、`NvM.c` から2つのファイルを分け、`NvM_Folder.h` を足したので、記録には32ファイルある
 - 標準の文書は ④ に数えるが、[03-coding.md](standard/03-coding.md) と [04-config-and-generator.md](standard/04-config-and-generator.md) は、① の説明が今の動きと合うかを ① の観点6でも見る
 - 生成した C（`build/`）は、検査するが、手では直さない。ビルドのたびに作り直されるため。悪い所があれば、生成器を直す
@@ -574,7 +574,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.claude/skills/start-day/SKILL.md` | 10・12 | — |
 | `.claude/skills/story/SKILL.md` | 12 | — |
 | `.claude/skills/whats-new/SKILL.md` | なし | 線を超えた所がない |
-| `CLAUDE.md` | なし | 線を超えた所がない |
+| `CLAUDE.md` | なし | 12（文書の分け方）と 6（古い記述）が残る。直すには、オーナーの承認が要る |
 | `LICENSE` | なし | 線を超えた所がない |
 | `README.md` | 2・6・8・12・18 | — |
 | `SECURITY.md` | 8・12 | — |
@@ -605,7 +605,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/lock-states.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/manual-tick.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/misra-scope.mmd` | なし | 線を超えた所がない |
-| `docs/diagrams/one-value-flow.mmd` | 6 | 同上 |
+| `docs/diagrams/one-value-flow.mmd` | 6 | 古い記述を、今のコードに合わせた |
 | `docs/diagrams/os-selection.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/regulation-to-evidence.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/relock-guard.mmd` | なし | 線を超えた所がない |

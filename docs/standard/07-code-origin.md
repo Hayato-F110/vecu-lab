@@ -15,7 +15,7 @@
 | --- | --- | --- | --- |
 | A 自分で書いたコード | `bsw/`・`ecu_a/`・`ecu_b/`・`tools/`・`tests/` | リポジトリ | 入れる |
 | A のうち、つなぐ層 | `bsw/os_freertos/`（FreeRTOS）、`bsw/crypto/`（wolfSSL） | リポジトリ | 入れる |
-| B 生成したコード | `Rte.c`・`Rte.h`・`Bsw_Cfg.c` | `build/` | 入れない。設定と生成器から、いつでも同じものを作れる |
+| B 生成したコード | `Rte.c`・`Rte.h`・`Bsw_Cfg.c` | `build/` | 入れない。設定と生成器から、いつでも同じものを作れる（例外：比べるために残した、Simulink のモデルから生成した C） |
 | C 外の部品（そのまま使う） | FreeRTOS・wolfSSL・Unity の本体、Python の部品など（下の「外の部品の一覧」） | ほとんどは開発用のイメージの中 | 入れない。取る版だけを書く（例外：スクラムガイドと CERT C の写し） |
 | D 外の部品に手を入れたもの | **今はない** | — | 下の「どうしても直すとき」 |
 
@@ -71,7 +71,7 @@ Simulink が生成した C（[tests/model/generated/](../../tests/model/generate
 | SEI CERT C Coding Standard の写し（本文 CC BY 4.0、コードの例 MIT） | C のコードを決まりと照らす | [docs/reference/cert-c/](../reference/cert-c/README.md)（**リポジトリの中**） | コミットの番号 | 手作業 | [README](../reference/cert-c/README.md) だけ |
 | Simulink Coder が生成した C（MathWorks の条件。体験版で作ったので、使えるのは評価だけ。このリポジトリの MIT の対象外） | モデルと手書きの C の比較だけ | [tests/model/generated/](../../tests/model/generated/)（**リポジトリの中**） | 作った道具の版を [tools.txt](../../tests/model/generated/tools.txt) に書く | モデルを変えたときに作り直す | モデルを作る `tests/model/build_smart_unlock_model.m` |
 
-ライセンスの条件が効くのは、部品か、部品の入ったイメージ・バイナリを**配るとき**。このリポジトリは、どちらも配らない。流用して配るなら、部品ごとに条件を確かめ直す：Python の部品は中の `METADATA`、`apt` の道具はイメージの `/usr/share/doc/<名前>/copyright`。
+ライセンスの条件が効くのは、部品か、部品の入ったイメージ・バイナリを**配るとき**。このリポジトリは、上の表で「リポジトリの中」とした3つのほかは、どちらも配らない。3つの条件は [README の「ライセンス」](../../README.md#ライセンス)にある。流用して配るなら、部品ごとに条件を確かめ直す：Python の部品は中の `METADATA`、`apt` の道具はイメージの `/usr/share/doc/<名前>/copyright`。
 
 正本は [docker/Dockerfile](../../docker/Dockerfile)・[pyproject.toml](../../pyproject.toml) と `uv.lock`・`.github/workflows/`。この表と違うときは、そちらが正しい。
 
