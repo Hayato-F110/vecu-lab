@@ -125,6 +125,39 @@ def test_broken_code_is_found(name: str, tmp_path: Path, capsys: pytest.CaptureF
     assert expected in out
 
 
+# 層の検査をすり抜ける書き方：（足すファイル、出るはずの理由）
+HIDDEN = {
+    "下の部品に、上の部品と同じ名前の C": (
+        {"bsw/low/Up.c": '#include "Up.h"\n\nvoid F(void)\n{\n    Up_Do(true);\n}\n'},
+        "1 行 " + c_includes.LAYER + "：Up.h（下）",
+    ),
+    "下の部品の関数を、上のヘッダーで宣言し直す": (
+        {"bsw/up/Copy.h": '#include "Std_Types.h"\nStd_ReturnType Low_Do(bool isOn);\n'},
+        c_includes.COPIED + "：Low_Do（Low.h）",
+    ),
+    "ヘッダーの名前を define で書く": (
+        {LOW_C: LOW + '#define H "Up.h"\n#include H\n'},
+        c_includes.UNREADABLE,
+    ),
+    "include_next": ({LOW_C: LOW + "#include_next <stdio.h>\n"}, c_includes.UNREADABLE),
+    "# の別の書き方": ({LOW_C: LOW + '%:include "Up.h"\n'}, c_includes.UNREADABLE),
+    "行をつないだ include": ({LOW_C: LOW + '#inc\\\nlude "Up.h"\n'}, c_includes.UNREADABLE),
+    "場所の中に // がある": ({LOW_C: LOW + '#include ".//Up.h"\n'}, c_includes.UNKNOWN + "：.//Up.h"),
+    "文字列の中の /* のあと": (
+        {LOW_C: LOW + 'char *c = "/*";\n#include "Up.h"\nchar *d = "*/";\n'},
+        c_includes.LAYER + "：Up.h（下）",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", HIDDEN)
+def test_hidden_include_is_found(name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    changed, expected = HIDDEN[name]
+    code, out = run(tmp_path, capsys, changed=changed)
+    assert code == 1
+    assert expected in out
+
+
 @pytest.mark.parametrize(
     ("before", "after", "expected"),
     [
