@@ -23,6 +23,7 @@ FOLDERS = ("bsw", "ecu_a", "ecu_b")
 FIRST = "自分のヘッダーが先頭でない"
 ORDER = "並び順が違う"
 UNUSED = "使っていないヘッダー"
+GIVEN = "ほかの取り込みが渡すので要らない"
 INDIRECT = "自分で取り込まずに使っている"
 LAYER = "この部品が使ってよいヘッダーでない"
 UNKNOWN = "表にないヘッダー"
@@ -144,6 +145,13 @@ class Rules:
             found += self.provided(exported)
         return found
 
+    def handed_on(self, header: str) -> set[str]:
+        """そのヘッダーを取り込むと、一緒に渡ってくるヘッダー（何段か先のものも含む）"""
+        found = set(self.table["exports"].get(header, []))
+        for exported in [*found]:
+            found |= self.handed_on(exported)
+        return found
+
     def check(self) -> Iterator[str]:
         for source in self.sources:
             yield from (f"{source.name}：{problem}" for problem in self.check_source(source))
@@ -173,6 +181,10 @@ class Rules:
         headers = [include.header for include in source.includes]
         exported = self.table["exports"].get(Path(source.name).name, [])
         for include in source.includes:
+            givers = [header for header in headers if include.header in self.handed_on(header)]
+            if givers:
+                yield f"{include.line} 行 {GIVEN}：{include.header}（{'・'.join(givers)}）"
+                continue
             if include.header in exported:
                 continue  # 取り込んだ側へ渡すためのもの
             wanted = self.provided(include.header)

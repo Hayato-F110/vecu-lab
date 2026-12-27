@@ -236,6 +236,39 @@ def test_stale_table_is_found(
     assert expected in out
 
 
+def exporting(low: str) -> str:
+    """Low.h が渡してよいヘッダーを書いた表"""
+    before = "exports: {Std_Types.h: [stdbool.h]}"
+    assert before in TABLE
+    return TABLE.replace(before, f"exports: {{Std_Types.h: [stdbool.h], Low.h: [{low}]}}")
+
+
+# ほかの取り込みが同じものを渡す：（破るファイル、Low.h が渡すもの、渡しているヘッダー）
+GIVEN_TWICE = {
+    "渡してよいと表に書いたヘッダー": ("bsw/include/Low.h", "Std_Types.h, stdbool.h", "Std_Types.h"),
+    "2段先で渡るヘッダー（Low.h → Std_Types.h → stdbool.h）": (UP_C, "Std_Types.h", "Low.h"),
+}
+
+
+@pytest.mark.parametrize("name", GIVEN_TWICE)
+def test_header_given_twice_is_found(name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    file, low, giver = GIVEN_TWICE[name]
+    changed = {file: FILES[file] + "#include <stdbool.h>\n"}
+    code, out = run(tmp_path, capsys, table=exporting(low), changed=changed)
+    assert code == 1
+    assert f"{c_includes.GIVEN}：stdbool.h（{giver}）" in out
+
+
+def test_exported_header_is_not_unused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """渡すだけで自分では使わないヘッダーは、1回だけなら取り込んでよい"""
+    changed = {
+        "bsw/include/Low.h": '#include "Std_Types.h"\nvoid Low_Do(int isOn);\n',
+        LOW_C: '#include "Low.h"\n\n#include <unistd.h>\n\nvoid Low_Do(int isOn)\n{\n    read(isOn);\n}\n',
+    }
+    code, out = run(tmp_path, capsys, table=exporting("Std_Types.h"), changed=changed)
+    assert code == 0, out
+
+
 def test_nothing_to_read_is_not_a_pass(tmp_path: Path) -> None:
     config = tmp_path / "table.yaml"
     config.write_text(
