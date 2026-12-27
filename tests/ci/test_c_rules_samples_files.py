@@ -38,6 +38,7 @@ MAIN = "int main(void)\n{\nF(1U, 2U);\nreturn 0;\n}\n"
 BROKEN = {
     "外から呼ばれない関数": (STATIC_FUNCTION, EMPTY, HEADER, ""),
     "同じファイルだけで呼ぶ関数": (STATIC_FUNCTION, function("P", "(void)0;") + body("P();"), HEADER, ""),
+    "元の関数をだれも呼ばない --wrap": (STATIC_FUNCTION, function("__wrap_P", "(void)0;"), HEADER, ""),
     "外から使われない変数": (STATIC_VARIABLE, "uint8_t Count;\n" + body("Count = a;"), HEADER, ""),
     "独自の型の変数": (STATIC_VARIABLE, "Item Current;\n" + body("Current.x = a;"), HEADER, ""),
     "ヘッダーに関数の実体": (IN_HEADER, EMPTY, header("static inline void H(void)\n{\n(void)0;\n}\n"), ""),
@@ -81,6 +82,19 @@ GOOD = {
         "void P(void);\n" + body("P();"),
     ),
     "static の関数": (STATIC_FUNCTION, STATIC + body("P();"), HEADER, MAIN),
+    # 外の部品のヘッダーが宣言した関数は、static にすると、宣言と食い違ってコンパイルできない
+    "システムの関数を差し替える": (
+        STATIC_FUNCTION,
+        "#include <unistd.h>\nint fsync(int fd)\n{\nreturn fd;\n}\n",
+        HEADER,
+        "",
+    ),
+    "リンカーの --wrap で差し替える関数": (
+        " __wrap_P：" + STATIC_FUNCTION,
+        function("__wrap_P", "(void)0;"),
+        HEADER,
+        "void P(void);\n" + body("P();"),
+    ),
     "main": (STATIC_FUNCTION, "int main(void)\n{\nreturn 0;\n}\n", HEADER, ""),
     "ほかのファイルが使う変数": (
         STATIC_VARIABLE,

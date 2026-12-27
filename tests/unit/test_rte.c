@@ -7,6 +7,7 @@
 #include "Rte.h"
 #include "Rte_Cbk.h"
 #include "Std_Types.h"
+#include "count.h"
 #include "unity.h"
 
 #define UNLOCK_CMD (0U) /* この ECU が送受信するものだけの、config/system.yaml の messages の順 */
@@ -16,6 +17,9 @@
 #define LOCK_COMMAND (2U)
 #define DOOR_FAULT (3U)
 #define PAYLOAD_LENGTH (8)
+#define VALID_SPEEDS (5U) /* 見本の数 */
+#define INVALID_SPEEDS (4U)
+#define MOTIONS (4U)
 #define NO_SUCH_INDEX (200U) /* 設定にない番号 */
 
 static uint32_t Tick;
@@ -23,18 +27,39 @@ static uint32_t IoWrites;
 static uint8_t IoIndex;
 static uint8_t IoValue;
 
+static void SWR002_request_is_not_erased_by_following_none(void);
+static Std_ReturnType Receive(uint8_t speed);
+static uint8_t ReadSpeed(void);
+static void SWR042_never_received(void);
+static void SWR042_start_forgets_old_values(void);
+static void SWR015_null_is_refused(void);
+static void SWR042_expires_exactly_at_max_age(void);
+static void SWR042_tick_wraparound(void);
+static void SWR042_expired_value_never_revives(void);
+static void SWR042_range_boundaries(void);
+static void SWR042_other_state_does_not_expire(void);
+static void SWR015_undefined_output_is_not_written(void);
+static void SWR015_output_goes_to_its_own_place(void);
+static void SWR015_output_failure_is_returned(void);
+static void SWR015_signal_is_read_from_its_byte(void);
+static void SWR015_undefined_door_becomes_unknown(void);
+static void SWR015_undefined_request_is_not_delivered(void);
+static void SWR015_unknown_index_is_rejected(void);
+static void SWR042_lost_message_becomes_unknown(void);
+static void SWR036_motion_reaches_bsw(void);
+
 uint32_t Os_GetTick(void)
 {
     return Tick;
 }
 
-static Std_ReturnType IoResult = E_OK;
+static Std_ReturnType IoResult;
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
     IoIndex = ioIndex;
     IoValue = value;
-    IoWrites++;
+    Count_Up(&IoWrites);
     return IoResult;
 }
 
@@ -47,6 +72,7 @@ void BswM_SetVehicleMotion(uint8_t motion)
 
 void setUp(void)
 {
+    IoResult = E_OK;
     Rte_Start();
 }
 
@@ -57,10 +83,11 @@ void tearDown(void)
 /* 問いは1回きりなので、2つの要求を CAN から続けて届けることはできない。RTE に直に入れて確かめる */
 static void SWR002_request_is_not_erased_by_following_none(void)
 {
-    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
-    const uint8_t none[PAYLOAD_LENGTH] = {KEYREQUEST_NONE};
-    KeyRequest_t value = KEYREQUEST_NONE;
+    static const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    static const uint8_t none[PAYLOAD_LENGTH] = {KEYREQUEST_NONE};
+    static KeyRequest_t value;
 
+    value = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, none));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&value));
@@ -70,15 +97,19 @@ static void SWR002_request_is_not_erased_by_following_none(void)
 
 static Std_ReturnType Receive(uint8_t speed)
 {
-    const uint8_t payload[PAYLOAD_LENGTH] = {speed};
+    static Std_ReturnType result;
+    static uint8_t payload[PAYLOAD_LENGTH];
 
-    return Rte_OnMessage(VEHICLE_SPEED, payload);
+    payload[0] = speed;
+    result = Rte_OnMessage(VEHICLE_SPEED, payload);
+    return result;
 }
 
 static uint8_t ReadSpeed(void)
 {
-    VehicleSpeed_t speed = 0U;
+    static VehicleSpeed_t speed;
 
+    speed = 0U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_VehicleSpeed(&speed));
     return speed;
 }
@@ -94,10 +125,12 @@ static void SWR042_never_received(void)
 /* 起動のたびに、前の値を残さない。まだ届いていない値は「分からない」 */
 static void SWR042_start_forgets_old_values(void)
 {
-    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
-    KeyRequest_t request = KEYREQUEST_NONE;
-    DoorState_t door = DOORSTATE_CLOSED;
+    static const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    static KeyRequest_t request;
+    static DoorState_t door;
 
+    request = KEYREQUEST_NONE;
+    door = DOORSTATE_CLOSED;
     Tick = 1U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(1U));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
@@ -112,9 +145,10 @@ static void SWR042_start_forgets_old_values(void)
 /* 渡す先・読む先がなければ断る。届いている出来事は消さない */
 static void SWR015_null_is_refused(void)
 {
-    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
-    KeyRequest_t request = KEYREQUEST_NONE;
+    static const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    static KeyRequest_t request;
 
+    request = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(UNLOCK_CMD, NULL));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Read_SmartUnlock_VehicleSpeed(NULL));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
@@ -165,16 +199,17 @@ static void SWR042_expired_value_never_revives(void)
 
 static void SWR042_range_boundaries(void)
 {
-    const uint8_t valid[] = {0U, 1U, 249U, 250U, 254U};
-    const uint8_t invalid[] = {251U, 252U, 253U, 255U};
+    uint32_t i;
+    static const uint8_t valid[VALID_SPEEDS] = {0U, 1U, 249U, 250U, 254U};
+    static const uint8_t invalid[INVALID_SPEEDS] = {251U, 252U, 253U, 255U};
 
     Tick = 6000U;
-    for (uint32_t i = 0U; i < sizeof(valid); i++)
+    for (i = 0U; i < VALID_SPEEDS; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(valid[i]));
         TEST_ASSERT_EQUAL_UINT8(valid[i], ReadSpeed());
     }
-    for (uint32_t i = 0U; i < sizeof(invalid); i++)
+    for (i = 0U; i < INVALID_SPEEDS; i++)
     {
         /* 認証に通った範囲外の値では、前の値を残さない */
         TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
@@ -185,8 +220,9 @@ static void SWR042_range_boundaries(void)
 
 static void SWR042_other_state_does_not_expire(void)
 {
-    DoorState_t door = DOORSTATE_UNKNOWN;
+    static DoorState_t door;
 
+    door = DOORSTATE_UNKNOWN;
     Tick = 7000U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
     Tick = 1000000U;
@@ -234,10 +270,11 @@ static void SWR015_output_failure_is_returned(void)
 /* 信号は、中身の決まった位置（0 バイト目）だけから読む */
 static void SWR015_signal_is_read_from_its_byte(void)
 {
-    const uint8_t speed[PAYLOAD_LENGTH] = {7U, 9U, 9U, 9U, 9U, 9U, 9U, 9U};
-    const uint8_t request[PAYLOAD_LENGTH] = {KEYREQUEST_NONE, KEYREQUEST_UNLOCK, KEYREQUEST_UNLOCK};
-    KeyRequest_t value = KEYREQUEST_NONE;
+    static const uint8_t speed[PAYLOAD_LENGTH] = {7U, 9U, 9U, 9U, 9U, 9U, 9U, 9U};
+    static const uint8_t request[PAYLOAD_LENGTH] = {KEYREQUEST_NONE, KEYREQUEST_UNLOCK, KEYREQUEST_UNLOCK};
+    static KeyRequest_t value;
 
+    value = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(VEHICLE_SPEED, speed));
     TEST_ASSERT_EQUAL_UINT8(7U, ReadSpeed());
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, request));
@@ -247,8 +284,9 @@ static void SWR015_signal_is_read_from_its_byte(void)
 /* 開いているかが読めないドアを、前の「閉」のままにしない */
 static void SWR015_undefined_door_becomes_unknown(void)
 {
-    DoorState_t door = DOORSTATE_CLOSED;
+    static DoorState_t door;
 
+    door = DOORSTATE_CLOSED;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(DOOR_STATE, 3U));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
@@ -257,9 +295,10 @@ static void SWR015_undefined_door_becomes_unknown(void)
 
 static void SWR015_undefined_request_is_not_delivered(void)
 {
-    const uint8_t undefined[PAYLOAD_LENGTH] = {2U};
-    KeyRequest_t value = KEYREQUEST_NONE;
+    static const uint8_t undefined[PAYLOAD_LENGTH] = {2U};
+    static KeyRequest_t value;
 
+    value = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(UNLOCK_CMD, undefined));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
 }
@@ -267,10 +306,12 @@ static void SWR015_undefined_request_is_not_delivered(void)
 /* 知らない番号の値を、別の入力の値として扱わない */
 static void SWR015_unknown_index_is_rejected(void)
 {
-    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
-    KeyRequest_t value = KEYREQUEST_NONE;
-    DoorState_t door = DOORSTATE_UNKNOWN;
+    static const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    static KeyRequest_t value;
+    static DoorState_t door;
 
+    value = KEYREQUEST_NONE;
+    door = DOORSTATE_UNKNOWN;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_OPEN));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(NO_SUCH_INDEX, unlock));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(NO_SUCH_INDEX, DOORSTATE_CLOSED));
@@ -282,9 +323,10 @@ static void SWR015_unknown_index_is_rejected(void)
 /* 新しい車速が届いたのに渡せないときは、前の「停車中」を使い続けない。要求は、消さない */
 static void SWR042_lost_message_becomes_unknown(void)
 {
-    const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
-    KeyRequest_t value = KEYREQUEST_NONE;
+    static const uint8_t unlock[PAYLOAD_LENGTH] = {KEYREQUEST_UNLOCK};
+    static KeyRequest_t value;
 
+    value = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
     Rte_OnMessageLost(UNLOCK_CMD);
@@ -300,9 +342,11 @@ static void SWR042_lost_message_becomes_unknown(void)
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
 static void SWR036_motion_reaches_bsw(void)
 {
-    static const uint8_t motions[] = {VEHICLEMOTION_STOPPED, 3U, VEHICLEMOTION_MOVING, VEHICLEMOTION_UNKNOWN};
+    uint32_t i;
+    static const uint8_t motions[MOTIONS] = {VEHICLEMOTION_STOPPED, 3U, VEHICLEMOTION_MOVING,
+                                             VEHICLEMOTION_UNKNOWN};
 
-    for (uint32_t i = 0U; i < sizeof(motions); i++)
+    for (i = 0U; i < MOTIONS; i++)
     {
         Motion = 0xEEU;
         TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_VehicleMotion(motions[i]));
@@ -312,6 +356,8 @@ static void SWR036_motion_reaches_bsw(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR042_never_received);
     RUN_TEST(SWR042_start_forgets_old_values);
@@ -331,5 +377,6 @@ int main(void)
     RUN_TEST(SWR015_undefined_request_is_not_delivered);
     RUN_TEST(SWR015_unknown_index_is_rejected);
     RUN_TEST(SWR036_motion_reaches_bsw);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

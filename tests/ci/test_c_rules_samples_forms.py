@@ -125,6 +125,7 @@ BROKEN = {
 }
 GOOD = {
     "かっこのある define": (DEFINE, "#define N ((uint8_t)(1U + 2U))\n" + body("(void)Get();")),
+    "構造体の初めの値の define": (DEFINE, "#define N(a) {.x = (a)}\n" + body("(void)Get();")),
     "値のない define": (DEFINE, "#define N /* 印 */\n" + body("(void)Get();")),
     "コメントの中の define": (DEFINE, "/*\n#define N 4U\n*/\n" + body("(void)Get();")),
     "4バイトにした構造体": (

@@ -25,6 +25,10 @@ LONG_FILE = "ファイルが長い"
 TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
 HEADER_GUARD = re.compile(r"\s*#ifndef (\w+)\s*\n#define \1\s*\n.*#endif\s*", re.DOTALL)
 
+# リンカーの --wrap は、F を呼ぶ所を __wrap_F につなぐ。C の中では、だれも __wrap_F を呼ばない。
+# __real_F と呼ぶと、元の F につながる
+WRAP = re.compile(r"^__(?:wrap|real)_")
+
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
 
@@ -75,13 +79,13 @@ class Program:
         self.calls: dict[str, set[str]] = defaultdict(set)  # 関数 → 呼ぶ関数
         self.places: dict[str, Place] = {}
 
-    def add(self, source: str, node: Node) -> None:
-        """いちばん外にある宣言1つを足す。"""
+    def add(self, source: str, node: Node, promised: set[str]) -> None:
+        """いちばん外にある宣言1つを足す。promised は、外のヘッダーが宣言した関数（static にできない）。"""
         is_static = node.get("storageClass") == "static"
         is_variable = node["kind"] == "VarDecl" and node.get("storageClass") is None
         if node["kind"] == "FunctionDecl" and is_static:
             self.places.setdefault(f"{source}:{node['name']}", place(node["loc"]))
-        if is_variable or (has_body(node) and not is_static and node["name"] != "main"):
+        if is_variable or (has_body(node) and not is_static and node["name"] not in {"main", *promised}):
             rule = STATIC_VARIABLE if is_variable else STATIC_FUNCTION
             self.made[source, node["name"]] = (place(node["loc"]), rule)
         names = [part["referencedDecl"] for part in descendants(node) if part["kind"] == "DeclRefExpr"]
@@ -110,7 +114,7 @@ class Program:
 
     def check(self) -> Iterator[Found]:
         for (source, name), (at, rule) in self.made.items():
-            if not self.used[name] - {source}:
+            if not self.used[WRAP.sub("", name)] - {source}:
                 yield at.file, at.line, name, rule
         for name in list(self.calls):
             if self.reaches_itself(name):

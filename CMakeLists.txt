@@ -156,58 +156,68 @@ enable_testing()
 add_library(unity STATIC /opt/unity/unity.c)
 target_include_directories(unity PUBLIC /opt/unity)
 
-add_executable(test_smart_unlock tests/unit/test_smart_unlock.c)
-add_dependencies(test_smart_unlock generate)
-target_include_directories(test_smart_unlock PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
-
-# 同じテストを、Runnable の周期が 20 ms の場合でも作る（10秒が周期に左右されないことの確かめ）
-add_executable(test_smart_unlock_20ms tests/unit/test_smart_unlock.c)
-add_dependencies(test_smart_unlock_20ms generate)
-target_include_directories(test_smart_unlock_20ms PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
+# 名前の終わりの _20ms は、同じテストを、Runnable の周期が 20 ms の場合で作ったもの（10秒が周期に左右されないことの確かめ）
+foreach(name test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed)
+  string(REPLACE "_20ms" "" source ${name})
+  add_executable(${name} tests/unit/${source}.c tests/unit/unlock_rte.c tests/unit/count.c)
+  add_dependencies(${name} generate)
+  target_include_directories(${name} PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
+endforeach()
 target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 
 # SmartUnlock の C に入力の CSV を入れ、Simulink のモデルの出力と比べる（tests/model/）
-add_executable(smart_unlock_csv tests/model/smart_unlock_csv.c)
+add_executable(smart_unlock_csv tests/model/smart_unlock_csv.c tests/model/csv_row.c)
 add_dependencies(smart_unlock_csv generate)
 target_include_directories(smart_unlock_csv PRIVATE ${GENERATED}/ecu_b bsw/include ecu_b/swc)
 target_link_libraries(smart_unlock_csv PRIVATE vecu_options)
 
 # 同じことを、モデルから自動生成した C で行う。ECU には入れない
-add_executable(codegen_csv tests/model/codegen_csv.c
+add_executable(codegen_csv tests/model/codegen_csv.c tests/model/csv_row.c
   tests/model/generated/smart_unlock_model.c tests/model/generated/smart_unlock_model_data.c)
 target_include_directories(codegen_csv PRIVATE tests/model/generated tests/model/matlab_types)
 target_link_libraries(codegen_csv PRIVATE vecu_options)
 
-add_executable(test_speed_sender tests/unit/test_speed_sender.c)
+add_executable(test_speed_sender tests/unit/test_speed_sender.c tests/unit/count.c)
 add_dependencies(test_speed_sender generate)
 target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/include ecu_a/swc)
 
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
-add_executable(test_nvm tests/unit/test_nvm.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
-target_include_directories(test_nvm PRIVATE bsw/include)
-target_link_libraries(test_nvm PRIVATE pthread)
-target_link_options(test_nvm PRIVATE
-  -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=sem_wait,--wrap=pthread_join)
+foreach(name test_nvm test_nvm_key)
+  add_executable(${name} tests/unit/${name}.c tests/unit/nvm_bench.c tests/unit/nvm_calls.c tests/unit/nvm_waits.c
+    tests/unit/count.c
+    bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+  target_include_directories(${name} PRIVATE bsw/include)
+  target_link_libraries(${name} PRIVATE pthread)
+  target_link_options(${name} PRIVATE
+    -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=sem_wait,--wrap=pthread_join)
+endforeach()
 
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
-foreach(name test_secpdu test_held test_held_66ms test_challenge test_keym test_keym_init test_message_limit)
+foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
   string(REPLACE "_66ms" "" source ${name})
   add_executable(${name} tests/unit/${source}.c
-    ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
+    tests/unit/count.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE crypto)
 endforeach()
-# テストの代役（頼まれた保存を、その場で終える）。test_held は、保存が遅れる代役を自分で持つ
-foreach(name test_secpdu test_challenge test_keym test_keym_init test_message_limit)
+# テストの代役（頼まれた保存を、その場で終える）。test_held〜 は、保存が遅れる代役（held_bench.c）を使う
+foreach(name test_secpdu test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
   target_sources(${name} PRIVATE tests/unit/nvm_inline.c)
 endforeach()
 # テストの側の、フレームの組み立て
-foreach(name test_held test_held_66ms test_challenge test_keym)
+foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym)
   target_sources(${name} PRIVATE tests/unit/frame.c)
 endforeach()
-target_compile_definitions(test_held_66ms PRIVATE TICK_MS=66U)
-# 乱数の失敗を試すため、テストの中の __wrap_Crypto_Random に差し替える
-target_link_options(test_challenge PRIVATE -Wl,--wrap=Crypto_Random)
+foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender)
+  target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_config.c)
+endforeach()
+target_sources(test_keym PRIVATE tests/unit/keym_config.c)
+target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U)
+# 問いのテストの、差し替えと道具。乱数の失敗を試すため、__wrap_Crypto_Random に差し替える
+foreach(name test_challenge test_challenge_sender)
+  target_sources(${name} PRIVATE tests/unit/challenge_bench.c)
+  target_link_options(${name} PRIVATE -Wl,--wrap=Crypto_Random)
+endforeach()
 
 # 同じ試験を、C と Rust の解析に流す
 add_executable(test_parse tests/unit/test_parse.c bsw/secpdu/SecPdu_Parse.c)
@@ -219,7 +229,7 @@ foreach(name test_parse test_parse_rust)
   target_include_directories(${name} PRIVATE bsw/include bsw/secpdu)
 endforeach()
 
-add_executable(test_key_receiver tests/unit/test_key_receiver.c ecu_a/swc/KeyReceiver.c)
+add_executable(test_key_receiver tests/unit/test_key_receiver.c tests/unit/count.c ecu_a/swc/KeyReceiver.c)
 add_dependencies(test_key_receiver generate)
 target_include_directories(test_key_receiver PRIVATE ${GENERATED}/ecu_a bsw/include)
 
@@ -227,10 +237,10 @@ add_executable(test_bswm tests/unit/test_bswm.c bsw/bswm/BswM.c)
 target_include_directories(test_bswm PRIVATE bsw/include)
 
 # 生成した RTE（ecu_b と ecu_a）
-add_executable(test_rte tests/unit/test_rte.c ${GENERATED}/ecu_b/Rte.c)
+add_executable(test_rte tests/unit/test_rte.c tests/unit/count.c ${GENERATED}/ecu_b/Rte.c)
 add_dependencies(test_rte generate)
 target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
-add_executable(test_rte_a tests/unit/test_rte_a.c ${GENERATED}/ecu_a/Rte.c)
+add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED}/ecu_a/Rte.c)
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
@@ -241,8 +251,9 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_bswm test_smart_unlock test_smart_unlock_20ms test_speed_sender test_key_receiver test_nvm test_secpdu test_held test_held_66ms
-        test_challenge test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
+foreach(name test_os test_os_limit test_bswm test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+        test_held_update test_held_sender
+        test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

@@ -1,349 +1,154 @@
-/* 止めておいたフレームをあとで流す攻撃への守り（問い）の単体テスト。SWR-020〜SWR-023。
- * 1つのプログラムで送り手（ecu_a）と受け手（ecu_b）の両方の設定を持ち、フレームを手で受け渡す。
- * 暗号と乱数は本物（wolfSSL）、時計・不揮発メモリー・CAN は差し替える */
+/* 止めておいたフレームをあとで流す攻撃への守り（問い）の単体テスト。受け手（ecu_b）と、正規の流れ。SWR-020・SWR-021。
+ * 送り手は test_challenge_sender.c */
+#include <stddef.h>
 #include <string.h>
 
-#include <stddef.h>
-
-#include "Bsw_Cfg.h"
-#include "CanIf.h"
-#include "Challenge.h"
-#include "Csm.h"
-#include "Csm_Types.h"
-#include "Dem.h"
-#include "NvM.h"
-#include "Os.h"
-#include "Rte_Cbk.h"
 #include "SecPdu.h"
 #include "Std_Types.h"
-#include "exchange.h"
-#include "frame.h"
+#include "challenge_bench.h"
 #include "unity.h"
 
-#define CMD_ID (0x120U)
-#define START_ID (0x121U)
-#define CHALLENGE_ID (0x122U)
-#define LENGTH (EXCHANGE_LENGTH)
-/* 送ったフレームの置き場の番号（CAN ID の下の桁） */
-#define CMD (0U)
-#define START (START_ID - CMD_ID)
-#define CHALLENGE (CHALLENGE_ID - CMD_ID)
-#define SENT_KINDS (3U)
-#define FRAME_LENGTH (32U)
-#define TIMEOUT (20U) /* 200 ms */
+#define OLD_COUNTER (2U)     /* 先に使う要求のカウンター */
+#define NEW_COUNTER (0x100U) /* あとから使う要求のカウンター */
+#define HIGHEST_BIT (0x80U)
+#define CAN_FD_LENGTH (64U)
 
-enum
-{
-    A_CMD,
-    A_START,
-    A_CHALLENGE,
-    B_CMD,
-    B_START,
-    B_CHALLENGE,
-    MESSAGES
-};
+static void StartThatCannotIssue(const char *event);
+static void SWR020_press_start_challenge_command(void);
+static void SWR020_new_start_replaces_challenge(void);
+static void SWR020_random_failure(void);
+static void SWR020_transmit_failure(void);
+static void SWR020_undefined_start_keeps_challenge(void);
+static void SWR021_expires_exactly_at_timeout(void);
+static void SWR021_expired_is_rejected_before_cleanup(void);
+static void SWR021_expired_never_revives(void);
+static void SWR021_expired_keeps_counter(void);
+static void SWR021_challenge_is_used_once(void);
+static void SWR021_invalid_value_uses_up(void);
+static void SWR021_store_failure_uses_up(void);
+static void SWR021_rejection_keeps_challenge(void);
+static void AssertFlippedBitsRejected(uint8_t *frame);
+static void AssertWrongLengthsRejected(const uint8_t *frame);
 
-#define MESSAGE(text, id, tx, part, first) EXCHANGE_MESSAGE(text, id, tx, part, first, TIMEOUT)
-
-const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = MESSAGES};
-const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U),
-    MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U),
-    MESSAGE("A_CHALLENGE", CHALLENGE_ID, false, BSW_ROLE_CHALLENGE, 0U),
-    MESSAGE("B_CMD", CMD_ID, false, BSW_ROLE_COMMAND, 3U),
-    MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U),
-    MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U),
-};
-
-static const uint8_t Unlock[LENGTH] = {1U};
-static const uint8_t Key[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッセージも、同じ鍵を使う */
-static const uint8_t Zero[LENGTH] = {0U};
-
-static uint32_t Tick;
-static uint8_t Sent[SENT_KINDS][FRAME_LENGTH]; /* CAN ID ごとの、最後に送ったフレーム */
-static uint32_t SentCount[SENT_KINDS];
-static Std_ReturnType TransmitResult;
-static Std_ReturnType WriteResult;
-static Std_ReturnType RteResult;
-static bool RandomFails;
-static uint32_t Deliveries;
-static uint32_t Events;
-static const char *LastEvent;
-static uint64_t NextCounter; /* 試験が作るフレームのカウンター */
-
-uint32_t Os_GetTick(void)
-{
-    return Tick;
-}
-
-Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
-{
-    const uint32_t i = canId - CMD_ID;
-
-    TEST_ASSERT_EQUAL_UINT8(FRAME_LENGTH, length);
-    if (TransmitResult == E_OK)
-    {
-        (void)memcpy(Sent[i], data, length);
-        SentCount[i]++;
-    }
-    return TransmitResult;
-}
-
-void Rte_OnMessageLost(uint8_t messageIndex)
-{
-    (void)messageIndex;
-}
-
-Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
-{
-    TEST_ASSERT_EQUAL_UINT8(B_CMD, messageIndex); /* 開始の合図と問いは、RTE に渡さない */
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(Unlock, payload, LENGTH);
-    if (RteResult == E_OK)
-    {
-        Deliveries++;
-    }
-    return RteResult;
-}
-
-void Dem_Report(const char *event, const char *source)
-{
-    (void)source;
-    LastEvent = event;
-    Events++;
-}
-
-Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
-{
-    (void)blockId;
-    *value = 0U;
-    return E_NO_DATA;
-}
-
-Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
-{
-    (void)blockId;
-    (void)value;
-    return WriteResult;
-}
-
-Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
-{
-    (void)keyId;
-    (void)memcpy(key, Key, CSM_KEY_LENGTH);
-    return E_OK;
-}
-
-/* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
-Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
-{
-    (void)keyId;
-    (void)key;
-    return E_NOT_OK;
-}
-
-/* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
-Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
-Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);
-Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length)
-{
-    return RandomFails ? E_NOT_OK : __real_Crypto_Random(output, length);
-}
+static uint8_t Before[LENGTH]; /* 失敗させる前に出させた問い */
 
 void setUp(void)
 {
-    Tick = UINT32_MAX - 5U; /* 時計の値が一周するところも、いつも通る */
-    (void)memset(Sent, 0, sizeof(Sent));
-    (void)memset(SentCount, 0, sizeof(SentCount));
-    TransmitResult = E_OK;
-    WriteResult = E_OK;
-    RteResult = E_OK;
-    RandomFails = false;
-    Deliveries = 0U;
-    Events = 0U;
-    LastEvent = "";
-    NextCounter = 1U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
-    TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Init());
+    Bench_Start();
 }
 
 void tearDown(void)
 {
 }
 
-static void Craft(uint8_t *frame, uint32_t id, uint64_t counter, const uint8_t *payload,
-                  const uint8_t *challenge)
-{
-    Frame_Make(frame, id, counter, Key, payload, LENGTH, challenge);
-}
-
-static void Receive(uint32_t id, const uint8_t *frame)
-{
-    LastEvent = "";
-    SecPdu_RxIndication(id, frame, FRAME_LENGTH);
-}
-
-/* ecu_b に開始の合図を送り、返ってきた問いを読む */
-static void RequestChallenge(uint8_t *challenge)
-{
-    uint8_t frame[FRAME_LENGTH];
-    const uint32_t before = SentCount[CHALLENGE];
-
-    Craft(frame, START_ID, NextCounter++, Zero, NULL);
-    Receive(START_ID, frame);
-    TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[CHALLENGE]);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Frame_Read(Sent[CHALLENGE], CHALLENGE_ID, Key, challenge, LENGTH));
-}
-
-static void Command(const uint8_t *challenge)
-{
-    uint8_t frame[FRAME_LENGTH];
-
-    Craft(frame, CMD_ID, NextCounter++, Unlock, challenge);
-    Receive(CMD_ID, frame);
-}
-
-static void AssertRejected(const char *event)
-{
-    TEST_ASSERT_EQUAL_STRING(event, LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
-}
-
-static void AssertStillUnlocks(void)
-{
-    uint8_t challenge[LENGTH];
-    const uint32_t before = Deliveries;
-
-    RequestChallenge(challenge);
-    Command(challenge);
-    TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
-}
-
-static void Press(void)
-{
-    TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Transmit(A_CMD, Unlock));
-}
-
-static void Answer(void)
-{
-    static const uint8_t value[LENGTH] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
-    uint8_t frame[FRAME_LENGTH];
-
-    Craft(frame, CHALLENGE_ID, NextCounter++, value, NULL);
-    Receive(CHALLENGE_ID, frame);
-}
-
-static void Advance(uint32_t ticks)
-{
-    for (uint32_t i = 0U; i < ticks; i++)
-    {
-        Tick++;
-        Challenge_MainFunction();
-    }
-}
-
-/* ---- 受け手と送り手をつないだ、正規の流れ ---- */
-
 static void SWR020_press_start_challenge_command(void)
 {
-    Press();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[START]);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]); /* 問いが来るまで、解錠の要求は出さない */
-    Receive(START_ID, Sent[START]);
-    Receive(CHALLENGE_ID, Sent[CHALLENGE]);
-    Receive(CMD_ID, Sent[CMD]);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
-    TEST_ASSERT_EQUAL_UINT32(0U, Events);
-}
+    const uint8_t *sent;
 
-/* ---- 受け手（ecu_b） ---- */
+    Press();
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(START));
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_SentCount(CMD)); /* 問いが来るまで、解錠の要求は出さない */
+    sent = Bench_Sent(START);
+    Receive(START_ID, sent);
+    sent = Bench_Sent(CHALLENGE);
+    Receive(CHALLENGE_ID, sent);
+    sent = Bench_Sent(CMD);
+    Receive(CMD_ID, sent);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_Events());
+}
 
 static void SWR020_new_start_replaces_challenge(void)
 {
-    uint8_t first[LENGTH];
-    uint8_t second[LENGTH];
+    static uint8_t first[LENGTH];
+    static uint8_t second[LENGTH];
+    int difference;
 
     RequestChallenge(first);
     RequestChallenge(second);
-    TEST_ASSERT_FALSE(memcmp(first, second, LENGTH) == 0);
+    difference = memcmp(first, second, LENGTH);
+    TEST_ASSERT_NOT_EQUAL_INT(0, difference);
     Command(first);
     AssertRejected("AUTH_FAILED");
     Command(second);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
 }
 
+/* 問いを出せない開始の合図を受けたら、event を記録し、前の問い（Before）も使えなくする */
 static void StartThatCannotIssue(const char *event)
 {
-    uint8_t challenge[LENGTH];
-    uint8_t frame[FRAME_LENGTH];
+    static uint8_t frame[FRAME_LENGTH];
 
-    RequestChallenge(challenge);
-    RandomFails = (strcmp(event, "RANDOM_FAILED") == 0);
-    TransmitResult = RandomFails ? E_OK : E_NOT_OK;
-    Craft(frame, START_ID, NextCounter++, Zero, NULL);
+    TEST_ASSERT_NOT_NULL(event);
+    Craft(frame, START_ID, Bench_Zero);
     Receive(START_ID, frame);
-    TEST_ASSERT_EQUAL_STRING(event, LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CHALLENGE]);
-    RandomFails = false;
-    TransmitResult = E_OK;
-    Command(challenge); /* 前の問い */
+    TEST_ASSERT_EQUAL_STRING(event, Bench_LastEvent());
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(CHALLENGE));
+    Bench_SetRandomFails(false);
+    Bench_SetTransmitResult(E_OK);
+    Command(Before); /* 前の問い */
     AssertRejected("CHALLENGE_MISSING");
-    Command(Zero); /* 作りかけの値 */
+    Command(Bench_Zero); /* 作りかけの値 */
     AssertRejected("CHALLENGE_MISSING");
     AssertStillUnlocks();
 }
 
 static void SWR020_random_failure(void)
 {
+    RequestChallenge(Before);
+    Bench_SetRandomFails(true);
     StartThatCannotIssue("RANDOM_FAILED");
 }
 
 static void SWR020_transmit_failure(void)
 {
+    RequestChallenge(Before);
+    Bench_SetTransmitResult(E_NOT_OK);
     StartThatCannotIssue("TX_FAILED");
 }
 
 static void SWR020_undefined_start_keeps_challenge(void)
 {
-    uint8_t challenge[LENGTH];
-    uint8_t frame[FRAME_LENGTH];
+    uint32_t i;
+    static uint8_t challenge[LENGTH];
+    static uint8_t frame[FRAME_LENGTH];
+    static uint8_t payload[LENGTH];
 
     RequestChallenge(challenge);
-    for (uint32_t i = 0U; i < LENGTH; i++)
+    for (i = 0U; i < LENGTH; i++)
     {
-        uint8_t payload[LENGTH] = {0U};
-
+        (void)memset(payload, 0, LENGTH);
         payload[i] = 1U;
-        Craft(frame, START_ID, NextCounter++, payload, NULL);
+        Craft(frame, START_ID, payload);
         Receive(START_ID, frame);
         AssertRejected("PAYLOAD_INVALID");
     }
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CHALLENGE]);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(CHALLENGE));
     Command(challenge);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
 }
 
 static void SWR021_expires_exactly_at_timeout(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     RequestChallenge(challenge);
     Advance(TIMEOUT);
     Command(challenge);
     AssertRejected("CHALLENGE_MISSING");
     RequestChallenge(challenge);
-    Advance(TIMEOUT - 1U);
+    Advance(TIMEOUT_LAST);
     Command(challenge);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
 }
 
 /* 受信は、期限の切れた問いを片付ける処理より先。片付ける前に届いても断る */
 static void SWR021_expired_is_rejected_before_cleanup(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     RequestChallenge(challenge);
-    Tick += TIMEOUT;
+    Bench_MoveClock(TIMEOUT);
     Command(challenge);
     AssertRejected("CHALLENGE_MISSING");
     AssertStillUnlocks();
@@ -352,11 +157,12 @@ static void SWR021_expired_is_rejected_before_cleanup(void)
 /* 止めておいた要求を、時計が一周するまで待ってから流す */
 static void SWR021_expired_never_revives(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     RequestChallenge(challenge);
     Advance(TIMEOUT);
-    Tick -= TIMEOUT; /* 時計が丸一周して（10 ms の周期で約497日）、問いを出した時刻と同じ値になった */
+    Bench_ReturnClock(
+        TIMEOUT); /* 時計が丸一周して（10 ms の周期で約497日）、問いを出した時刻と同じ値になった */
     Command(challenge);
     AssertRejected("CHALLENGE_MISSING");
     AssertStillUnlocks();
@@ -364,41 +170,41 @@ static void SWR021_expired_never_revives(void)
 
 static void SWR021_expired_keeps_counter(void)
 {
-    uint8_t challenge[LENGTH];
-    uint8_t frame[FRAME_LENGTH];
+    static uint8_t challenge[LENGTH];
+    static uint8_t frame[FRAME_LENGTH];
 
     RequestChallenge(challenge);
-    Craft(frame, CMD_ID, 100U, Unlock, challenge);
+    CraftCommand(frame, 100U, challenge);
     Advance(TIMEOUT);
     Receive(CMD_ID, frame);
     AssertRejected("CHALLENGE_MISSING");
     RequestChallenge(challenge);
-    Craft(frame, CMD_ID, 100U, Unlock, challenge); /* 同じカウンター */
+    CraftCommand(frame, 100U, challenge); /* 同じカウンター */
     Receive(CMD_ID, frame);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
 }
 
 static void SWR021_challenge_is_used_once(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     RequestChallenge(challenge);
     Command(challenge);
     Command(challenge);
-    TEST_ASSERT_EQUAL_STRING("CHALLENGE_MISSING", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    TEST_ASSERT_EQUAL_STRING("CHALLENGE_MISSING", Bench_LastEvent());
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
     AssertStillUnlocks();
 }
 
 static void SWR021_invalid_value_uses_up(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     RequestChallenge(challenge);
-    RteResult = E_NOT_OK;
+    Bench_SetRteResult(E_NOT_OK);
     Command(challenge);
     AssertRejected("PAYLOAD_INVALID");
-    RteResult = E_OK;
+    Bench_SetRteResult(E_OK);
     Command(challenge);
     AssertRejected("CHALLENGE_MISSING");
     AssertStillUnlocks();
@@ -406,13 +212,13 @@ static void SWR021_invalid_value_uses_up(void)
 
 static void SWR021_store_failure_uses_up(void)
 {
-    uint8_t challenge[LENGTH];
+    static uint8_t challenge[LENGTH];
 
     RequestChallenge(challenge);
-    WriteResult = E_NOT_OK;
+    Bench_SetWriteResult(E_NOT_OK);
     Command(challenge);
     AssertRejected("NVM_WRITE_FAILED");
-    WriteResult = E_OK;
+    Bench_SetWriteResult(E_OK);
     Command(challenge);
     AssertRejected("CHALLENGE_MISSING");
     AssertStillUnlocks();
@@ -420,129 +226,80 @@ static void SWR021_store_failure_uses_up(void)
 
 static void SWR021_rejection_keeps_challenge(void)
 {
-    uint8_t challenge[LENGTH];
-    uint8_t other[LENGTH];
-    uint8_t old[FRAME_LENGTH];
-    uint8_t frame[FRAME_LENGTH];
+    static uint8_t challenge[LENGTH];
+    static uint8_t other[LENGTH];
+    static uint8_t old[FRAME_LENGTH];
+    static uint8_t frame[FRAME_LENGTH];
 
     RequestChallenge(challenge);
-    Craft(old, CMD_ID, NextCounter++, Unlock, challenge);
+    CraftCommand(old, OLD_COUNTER, challenge);
     Receive(CMD_ID, old);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
-    Deliveries = 0U;
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
+    Bench_ClearDeliveries();
 
     RequestChallenge(challenge);
     Receive(CMD_ID, old);
     AssertRejected("FRESHNESS_FAILED");
-    (void)memcpy(other, challenge, sizeof(other));
-    other[7] ^= 1U;
+    (void)memcpy(other, challenge, LENGTH);
+    other[LENGTH - 1U] ^= 1U;
     Command(other);
     AssertRejected("AUTH_FAILED");
-    Command(NULL);
+    CommandWithoutChallenge();
     AssertRejected("AUTH_FAILED");
 
-    Craft(frame, CMD_ID, 0x100U, Unlock, challenge);
-    for (uint32_t bit = 0U; bit < (FRAME_LENGTH * 8U); bit++)
-    {
-        frame[bit / 8U] ^= (uint8_t)(1U << (bit % 8U));
-        Receive(CMD_ID, frame);
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
-        frame[bit / 8U] ^= (uint8_t)(1U << (bit % 8U));
-    }
-    for (uint8_t length = 0U; length <= 64U; length++)
-    {
-        uint8_t data[64] = {0U};
+    CraftCommand(frame, NEW_COUNTER, challenge);
+    AssertFlippedBitsRejected(frame);
+    AssertWrongLengthsRejected(frame);
+    Receive(CMD_ID, frame);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
+}
 
-        (void)memcpy(data, frame, sizeof(frame));
+/* 1ビットだけ変えたフレームは、どのビットでも断る。frame は元に戻す */
+static void AssertFlippedBitsRejected(uint8_t *frame)
+{
+    uint32_t i;
+    uint32_t bit;
+
+    TEST_ASSERT_NOT_NULL(frame);
+    for (i = 0U; i < FRAME_LENGTH; i++)
+    {
+        for (bit = 1U; bit <= HIGHEST_BIT; bit <<= 1U)
+        {
+            frame[i] ^= (uint8_t)bit;
+            Receive(CMD_ID, frame);
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Bench_Deliveries(), "flipped bit was accepted");
+            frame[i] ^= (uint8_t)bit;
+        }
+    }
+}
+
+/* CAN FD で送れるどの長さでも、決まった長さでなければ断る */
+static void AssertWrongLengthsRejected(const uint8_t *frame)
+{
+    static uint8_t data[CAN_FD_LENGTH];
+    uint8_t length;
+
+    TEST_ASSERT_NOT_NULL(frame);
+    (void)memset(data, 0, CAN_FD_LENGTH);
+    (void)memcpy(data, frame, FRAME_LENGTH);
+    for (length = 0U; length <= CAN_FD_LENGTH; length++)
+    {
         if (length != FRAME_LENGTH)
         {
             SecPdu_RxIndication(CMD_ID, data, length);
             AssertRejected("LENGTH_INVALID");
         }
+        else
+        {
+            /* 正しい長さ。最後に確かめる */
+        }
     }
-    Receive(CMD_ID, frame);
-    TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
-}
-
-/* ---- 送り手（ecu_a） ---- */
-
-static void SWR022_answers_only_within_timeout(void)
-{
-    Press();
-    Tick += TIMEOUT; /* 時間切れの処理より先に、問いが届いた場合 */
-    Answer();
-    TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
-    Press();
-    Advance(TIMEOUT - 1U);
-    Answer();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]);
-}
-
-static void SWR022_answers_once(void)
-{
-    Press();
-    Answer();
-    Answer();
-    TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]);
-    Advance(TIMEOUT); /* 答えたあとは、時間切れを記録しない */
-    TEST_ASSERT_EQUAL_UINT32(1U, Events);
-}
-
-static void SWR022_does_not_answer_without_press(void)
-{
-    Answer();
-    TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
-}
-
-/* 呼ぶ側が問いを渡し忘れても、問いなしの要求は CAN に出さない。カウンターも使わない */
-static void SWR022_command_without_challenge_is_not_sent(void)
-{
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Send(A_CMD, Unlock, NULL));
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
-    Press();
-    Answer();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]); /* 問いがあれば送る */
-}
-
-static void SWR023_gives_up_once_at_timeout(void)
-{
-    Press();
-    Advance(TIMEOUT - 1U);
-    TEST_ASSERT_EQUAL_UINT32(0U, Events);
-    Advance(1U);
-    TEST_ASSERT_EQUAL_STRING("CHALLENGE_TIMEOUT", LastEvent);
-    Advance(3U * TIMEOUT);
-    TEST_ASSERT_EQUAL_UINT32(1U, Events);
-}
-
-static void SWR023_second_press_restarts(void)
-{
-    Press();
-    Advance(TIMEOUT - 5U);
-    Press();
-    TEST_ASSERT_EQUAL_UINT32(2U, SentCount[START]);
-    Advance(TIMEOUT - 1U);
-    TEST_ASSERT_EQUAL_UINT32(0U, Events);
-    Answer();
-    TEST_ASSERT_EQUAL_UINT32(1U, SentCount[CMD]);
-}
-
-static void SWR023_failed_start_does_not_wait(void)
-{
-    TransmitResult = E_NOT_OK;
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(A_CMD, Unlock));
-    TEST_ASSERT_EQUAL_STRING("TX_FAILED", LastEvent);
-    TransmitResult = E_OK;
-    Answer();
-    TEST_ASSERT_EQUAL_STRING("CHALLENGE_UNEXPECTED", LastEvent);
-    TEST_ASSERT_EQUAL_UINT32(0U, SentCount[CMD]);
 }
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR020_press_start_challenge_command);
     RUN_TEST(SWR020_new_start_replaces_challenge);
@@ -557,12 +314,6 @@ int main(void)
     RUN_TEST(SWR021_invalid_value_uses_up);
     RUN_TEST(SWR021_store_failure_uses_up);
     RUN_TEST(SWR021_rejection_keeps_challenge);
-    RUN_TEST(SWR022_answers_only_within_timeout);
-    RUN_TEST(SWR022_answers_once);
-    RUN_TEST(SWR022_does_not_answer_without_press);
-    RUN_TEST(SWR022_command_without_challenge_is_not_sent);
-    RUN_TEST(SWR023_gives_up_once_at_timeout);
-    RUN_TEST(SWR023_second_press_restarts);
-    RUN_TEST(SWR023_failed_start_does_not_wait);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

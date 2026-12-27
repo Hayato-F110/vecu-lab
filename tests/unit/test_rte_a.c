@@ -6,6 +6,7 @@
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
 #include "Std_Types.h"
+#include "count.h"
 #include "unity.h"
 
 #include <string.h>
@@ -15,26 +16,41 @@
 #define NO_SUCH_INPUT (200U) /* 設定にない番号 */
 #define UNLOCK_CMD (0U)      /* この ECU が送受信するものだけの、messages の順 */
 #define VEHICLE_SPEED (5U)
+#define TOO_FAST (251U) /* 設定の範囲の、すぐ外 */
+#define SOME_SPEED (77U)
+#define NOT_SET (0xEEU) /* どの名前の値とも違う値 */
+#define MOTIONS (4U)
 
 static uint32_t Transmits;
 static uint8_t SentIndex;
 static uint8_t SentPayload[BSW_MAX_PAYLOAD];
 static Std_ReturnType TransmitResult;
+static uint8_t Motion;
+
+static void SWR015_undefined_value_is_not_sent(void);
+static void SWR015_value_goes_to_its_own_message(void);
+static void SWR015_send_failure_is_returned(void);
+static void SWR015_input_goes_to_its_own_port(void);
+static void SWR015_undefined_key_operation_is_not_delivered(void);
+static void SWR015_ecu_a_takes_nothing_from_can(void);
+static void SWR036_motion_reaches_bsw(void);
 
 uint32_t Os_GetTick(void)
 {
-    return 0U;
+    uint32_t tick;
+
+    tick = 0U;
+    return tick;
 }
 
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 {
+    TEST_ASSERT_NOT_NULL(payload);
     SentIndex = messageIndex;
-    (void)memcpy(SentPayload, payload, sizeof(SentPayload));
-    Transmits++;
+    (void)memcpy(SentPayload, payload, BSW_MAX_PAYLOAD);
+    Count_Up(&Transmits);
     return TransmitResult;
 }
-
-static uint8_t Motion;
 
 void BswM_SetVehicleMotion(uint8_t motion)
 {
@@ -55,7 +71,7 @@ void tearDown(void)
 static void SWR015_undefined_value_is_not_sent(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_KeyReceiver_UnlockRequest(2U));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SpeedSender_SpeedOutput(251U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SpeedSender_SpeedOutput(TOO_FAST));
     TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
@@ -64,15 +80,17 @@ static void SWR015_undefined_value_is_not_sent(void)
 /* 番号・値を取り違えない。信号のない所は 0 で送り、前の値や、ごみを漏らさない */
 static void SWR015_value_goes_to_its_own_message(void)
 {
-    uint8_t expected[BSW_MAX_PAYLOAD] = {KEYREQUEST_UNLOCK};
+    static uint8_t expected[BSW_MAX_PAYLOAD];
 
+    (void)memset(expected, 0, BSW_MAX_PAYLOAD);
+    expected[0] = KEYREQUEST_UNLOCK;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(UNLOCK_CMD, SentIndex);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, sizeof(expected));
-    expected[0] = 77U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_SpeedOutput(77U));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, BSW_MAX_PAYLOAD);
+    expected[0] = SOME_SPEED;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_SpeedOutput(SOME_SPEED));
     TEST_ASSERT_EQUAL_UINT8(VEHICLE_SPEED, SentIndex);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, sizeof(expected));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, BSW_MAX_PAYLOAD);
 }
 
 /* 送れなかったことを、SWC に隠さない */
@@ -85,22 +103,25 @@ static void SWR015_send_failure_is_returned(void)
 /* 2つの入力を取り違えない。読めない車速は「分からない」にする */
 static void SWR015_input_goes_to_its_own_port(void)
 {
-    KeyRequest_t key = KEYREQUEST_NONE;
-    VehicleSpeed_t speed = 0U;
+    static KeyRequest_t key;
+    static VehicleSpeed_t speed;
 
+    key = KEYREQUEST_NONE;
+    speed = 0U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, 1U));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&key));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(1U, speed);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(SPEED_INPUT, 251U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(SPEED_INPUT, TOO_FAST));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, speed);
 }
 
 static void SWR015_undefined_key_operation_is_not_delivered(void)
 {
-    KeyRequest_t value = KEYREQUEST_NONE;
+    static KeyRequest_t value;
 
+    value = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(KEY_INPUT, 2U));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(NO_SUCH_INPUT, KEYREQUEST_UNLOCK));
@@ -112,10 +133,12 @@ static void SWR015_undefined_key_operation_is_not_delivered(void)
 /* ecu_a の SWC は、CAN から何も受け取らない。どの番号で届いても断る */
 static void SWR015_ecu_a_takes_nothing_from_can(void)
 {
-    const uint8_t unlock[8] = {KEYREQUEST_UNLOCK};
-    KeyRequest_t value = KEYREQUEST_NONE;
+    uint32_t i;
+    static const uint8_t unlock[BSW_MAX_PAYLOAD] = {KEYREQUEST_UNLOCK};
+    static KeyRequest_t value;
 
-    for (uint32_t i = 0U; i <= UINT8_MAX; i++)
+    value = KEYREQUEST_NONE;
+    for (i = 0U; i <= UINT8_MAX; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage((uint8_t)i, unlock));
     }
@@ -125,11 +148,13 @@ static void SWR015_ecu_a_takes_nothing_from_can(void)
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
 static void SWR036_motion_reaches_bsw(void)
 {
-    static const uint8_t motions[] = {VEHICLEMOTION_STOPPED, 3U, VEHICLEMOTION_MOVING, VEHICLEMOTION_UNKNOWN};
+    uint32_t i;
+    static const uint8_t motions[MOTIONS] = {VEHICLEMOTION_STOPPED, 3U, VEHICLEMOTION_MOVING,
+                                             VEHICLEMOTION_UNKNOWN};
 
-    for (uint32_t i = 0U; i < sizeof(motions); i++)
+    for (i = 0U; i < MOTIONS; i++)
     {
-        Motion = 0xEEU;
+        Motion = NOT_SET;
         TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_VehicleMotion(motions[i]));
         TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
     }
@@ -137,6 +162,8 @@ static void SWR036_motion_reaches_bsw(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR015_undefined_value_is_not_sent);
     RUN_TEST(SWR015_value_goes_to_its_own_message);
@@ -145,5 +172,6 @@ int main(void)
     RUN_TEST(SWR015_undefined_key_operation_is_not_delivered);
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
     RUN_TEST(SWR036_motion_reaches_bsw);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

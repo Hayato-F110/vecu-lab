@@ -173,7 +173,8 @@ def bare_defines(code: str) -> Iterator[int]:
     """かっこのない define の行。code は、コメントを消した文字（行の数は変えない）。"""
     for found in DEFINE_LINE.finditer(code):
         value = found[2].replace("\\\n", " ").strip()
-        if value and not is_wrapped(value):
+        # { で始まる値は、構造体の初めの値。( ) で囲むと、C にならない
+        if value and not is_wrapped(value) and not value.startswith("{"):
             yield code.count("\n", 0, found.start(1)) + 1
 
 

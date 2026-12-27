@@ -18,7 +18,10 @@ NAME_LENGTH = 31  # C11 が、外から見える名前の区別を保証する�
 
 def build(source: Path, output: Path) -> Path:
     """わざと壊した C と、CSV を読み書きする入口をつなぐ。"""
-    files = [HERE / "codegen_csv.c", source / "smart_unlock_model.c", source / "smart_unlock_model_data.c"]
+    files = [
+        *(HERE / name for name in ("codegen_csv.c", "csv_row.c")),
+        *(source / name for name in ("smart_unlock_model.c", "smart_unlock_model_data.c")),
+    ]
     command = ["gcc", "-std=c11", f"-I{source}", f"-I{TYPES}", "-o", output, *files]
     subprocess.run(command, check=True)
     return output
