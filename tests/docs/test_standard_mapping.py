@@ -17,8 +17,24 @@ STANDARD = ROOT / "docs/standard"
 NAMES = ["iso-sae-21434", "automotive-spice"]
 VERDICTS = ["満たす", "一部", "足りない", "対象外"]
 OUT = "対象外"
+# 成果物の、章ごとの数（公開の VDA の見解書で数えた）
+WORK_PRODUCTS = {
+    "05": 5,
+    "06": 4,
+    "07": 1,
+    "08": 6,
+    "09": 7,
+    "10": 7,
+    "11": 1,
+    "12": 1,
+    "13": 1,
+    "14": 1,
+    "15": 8,
+}
 # 点数の合計 → 攻撃のしやすさ（この値より小さければ）。標準の 06 の表と同じ
 EASE = [(14, "高"), (20, "中"), (25, "低"), (1000, "とても低い")]
+# 影響を見る面
+SIDES = ["安全", "金銭", "運用", "プライバシー"]
 IMPACT = ["無視できる", "中くらい", "大きい", "重大"]
 RISK = {
     "無視できる": {"とても低い": 1, "低": 1, "中": 1, "高": 1},
@@ -72,6 +88,19 @@ def test_every_place_exists(name: str) -> None:
     assert [place for place in sorted(places) if not is_there(place)] == []
 
 
+def test_every_work_product_is_on_some_row() -> None:
+    """ISO/SAE 21434 の成果物（WP）42件が、どれも、同じ章の要求の行に添えてある。"""
+    wanted = {f"WP-{chapter}-{n:02}" for chapter, last in WORK_PRODUCTS.items() for n in range(1, last + 1)}
+    written = set()
+    for row in read(FOLDER / "iso-sae-21434.csv"):
+        for product in filter(None, row["成果物"].split("・")):
+            number, name = product.split(" ")
+            assert name, row
+            assert number.split("-")[1] == row["番号"].split("-")[1], row
+            written.add(number)
+    assert written == wanted
+
+
 def test_broken_place_is_found() -> None:
     """上のテストの、見つける側が働いていること。"""
     assert is_there("docs/standard/06-safety-and-security.md#残るリスク")
@@ -123,16 +152,135 @@ def test_test_names_in_the_standard_exist() -> None:
         assert lost == [], name
 
 
-def test_risk_values_follow_the_scores() -> None:
-    """脅威ごとの、影響・攻撃のしやすさ・リスクの値が、点数と表から計算した値と同じ。"""
+# ---- TARA（標準の 06）。表の見出しで場所を決め、番号のつながりと計算を確かめる ----
+
+
+def tara(title: str, first: str) -> dict[str, list[str]]:
+    """見出し「### title」の下の表。番号 → 残りの欄。"""
     text = (STANDARD / "06-safety-and-security.md").read_text(encoding="utf-8")
-    threats = {cells[0] for cells in table(text, r"TS-\d{3}")}
-    impacts = {cells[0]: cells[1:] for cells in table(text, r"TS-\d{3}") if cells[1] in IMPACT}
-    scores = {cells[0]: cells[1:] for cells in table(text, r"TS-\d{3}") if cells[1].isdecimal()}
-    assert threats == impacts.keys() == scores.keys()
-    for threat, (*four, worst, _) in impacts.items():
-        assert worst == max(four, key=IMPACT.index), threat
-        *five, total, ease, risk = scores[threat][:8]
-        assert int(total) == sum(map(int, five)), threat
-        assert ease == next(name for limit, name in EASE if int(total) < limit), threat
-        assert int(risk) == RISK[worst][ease], threat
+    parts = [part for part in re.split(r"^#{2,4} ", text, flags=re.MULTILINE) if part.startswith(title)]
+    assert len(parts) == 1, title
+    rows = table(parts[0], first)
+    found = {cells[0]: cells[1:] for cells in rows}
+    assert found, title
+    assert len(found) == len(rows), f"{title}：同じ番号が2つある"
+    return found
+
+
+def assets() -> dict[str, list[str]]:
+    return tara("資産（15.3）", r"AS-\d{3}")
+
+
+def damages() -> dict[str, list[str]]:
+    return tara("損害シナリオ（15.3）", r"DS-\d{3}")
+
+
+def threats() -> dict[str, list[str]]:
+    return tara("脅威シナリオ（15.4）", r"TS-\d{3}")
+
+
+def impacts() -> dict[str, list[str]]:
+    return tara("影響（15.5）", r"DS-\d{3}")
+
+
+def paths() -> dict[str, list[str]]:
+    return tara("攻撃の道筋（15.6）", r"AP-\d{3}")
+
+
+def scores() -> dict[str, list[str]]:
+    return tara("攻撃のしやすさ（15.7）", r"AP-\d{3}")
+
+
+def risks() -> dict[str, list[str]]:
+    return tara("リスクの値（15.8）", r"TS-\d{3}")
+
+
+def treatments() -> dict[str, list[str]]:
+    return tara("リスクの対処（15.9）", r"TS-\d{3}")
+
+
+def ids(cell: str, kind: str) -> set[str]:
+    return set(re.findall(rf"{kind}-\d{{3}}", cell))
+
+
+def test_every_asset_property_leads_to_damage_and_threat() -> None:
+    """守る性質ごとに、破られたときの損害があり、それを破る脅威もある。"""
+    broken = {(asset, kind) for asset, kind, *_ in threats().values()}
+    protected = set()
+    for asset, cells in assets().items():
+        for kind, cell in zip(["秘密", "完全性", "可用性"], cells[1:4], strict=True):
+            if cell.startswith("—"):
+                continue
+            assert ids(cell, "DS"), (asset, kind)
+            assert ids(cell, "DS") <= damages().keys(), (asset, kind)
+            protected.add((asset, kind))
+    written = {(asset, kind) for asset, kinds in broken for kind in kinds.split("・")}
+    assert written == protected
+
+
+def test_every_threat_leads_to_known_damage() -> None:
+    """脅威の損害は、その資産・性質の損害のどれか。どの損害も、どれかの脅威から起こる。"""
+    used = set()
+    for threat, (asset, kinds, cause, cell) in threats().items():
+        assert cause, threat
+        column = {"秘密": 1, "完全性": 2, "可用性": 3}
+        possible = set().union(*(ids(assets()[asset][column[kind]], "DS") for kind in kinds.split("・")))
+        assert ids(cell, "DS"), threat
+        assert ids(cell, "DS") <= possible, threat
+        used |= ids(cell, "DS")
+    assert used == damages().keys()
+
+
+def test_impact_is_the_worst_of_four() -> None:
+    assert impacts().keys() == damages().keys()
+    for damage, (*four, worst, reason) in impacts().items():
+        assert len(four) == len(SIDES), damage
+        assert worst == max(four, key=IMPACT.index), damage
+        assert reason, damage
+
+
+def test_every_threat_has_attack_paths_with_steps() -> None:
+    """道筋には、2つ以上の手順がある。どの脅威にも、道筋がある。"""
+    assert {threat for threat, *_ in paths().values()} == threats().keys()
+    for path, (_, steps, tests) in paths().items():
+        assert re.search(r"①.+②", steps), path
+        assert "`test_" in tests or tests.startswith("なし（"), path
+
+
+def test_feasibility_follows_the_scores() -> None:
+    """道筋ごとに、点数の合計と、しやすさの段階が合う。"""
+    allowed = [{0, 1, 4, 17, 19}, {0, 3, 6, 8}, {0, 3, 7, 11}, {0, 1, 4, 10}, {0, 4, 7, 9}]
+    assert scores().keys() == paths().keys()
+    for path, (*five, total, ease, reason) in scores().items():
+        assert all(int(value) in kind for value, kind in zip(five, allowed, strict=True)), path
+        assert int(total) == sum(map(int, five)), path
+        assert ease == next(name for limit, name in EASE if int(total) < limit), path
+        assert reason, path
+
+
+def test_risk_table_is_the_one_used_here() -> None:
+    text = (STANDARD / "06-safety-and-security.md").read_text(encoding="utf-8")
+    rows = {cells[0]: cells[1:] for cells in table(text, "|".join(IMPACT)) if cells[1].isdecimal()}
+    assert rows == {name: [str(RISK[name][ease]) for _, ease in reversed(EASE)] for name in IMPACT}
+
+
+def test_risk_values_follow_impact_and_easiest_path() -> None:
+    """影響は、起こりうる損害のうち、いちばん大きいもの。しやすさは、いちばん攻撃しやすい道筋のもの。"""
+    assert risks().keys() == threats().keys()
+    order = [name for _, name in EASE]
+    impact_of = {damage: worst for damage, (*_, worst, _) in impacts().items()}
+    ease_of = {path: ease for path, (*_, ease, _) in scores().items()}
+    for threat, (impact, ease, risk) in risks().items():
+        worst = max((impact_of[damage] for damage in ids(threats()[threat][-1], "DS")), key=IMPACT.index)
+        assert impact == worst, threat
+        eases = [ease_of[path] for path, (target, *_) in paths().items() if target == threat]
+        assert ease == min(eases, key=order.index), threat
+        assert int(risk) == RISK[impact][ease], threat
+
+
+def test_every_threat_has_one_treatment() -> None:
+    assert treatments().keys() == threats().keys()
+    for threat, (choice, demand, reason) in treatments().items():
+        assert choice in ["避ける", "減らす", "分け合う", "受け入れる"], threat
+        assert reason, threat
+        assert ("SWR-" in demand) == (choice == "減らす"), threat

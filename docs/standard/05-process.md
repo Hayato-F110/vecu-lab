@@ -9,7 +9,10 @@
 | `SWR-001` | ソフトウェアの要求（001〜 は SWC、010〜 は通信の守り、030〜 は鍵の更新、040〜 は車速） | [02](02-requirements.md) |
 | `DD-001` | 設計の判断 | [01](01-architecture.md) |
 | `SG-001` | 安全の目標 | [06](06-safety-and-security.md) |
+| `AS-001` | 資産（守るもの） | [06](06-safety-and-security.md) |
+| `DS-001` | 損害のシナリオ | [06](06-safety-and-security.md) |
 | `TS-001` | 脅威のシナリオ | [06](06-safety-and-security.md) |
+| `AP-001` | 攻撃の道筋 | [06](06-safety-and-security.md) |
 | `DEV-001` | MISRA C の逸脱 | [03](03-coding.md) |
 
 番号は使い回さない。やめた要求は消さず、「廃止。SWR-xxx に替えた」のように、替わりの要求を書く。
