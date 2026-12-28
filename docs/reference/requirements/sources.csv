@@ -1,13 +1,19 @@
 シート,規格と版,番号の始まり,出典,URL,利用の条件
 ISO_SAE_21434,ISO/SAE 21434:2021（第1版）,,ENX VCSA 1.1（番号と対応する問い）,https://enx.com/en-US/VCS/downloads/,CC BY-ND 4.0。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,2-,ISO 26262-2:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68384/a48c82d694274496bcb249700a63ac2f/ISO-26262-2-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
-ISO_26262,ISO 26262:2018（第2版）,3-,ISO 26262-3:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68385/5197311d95f84f88b2468c73d3366b32/ISO-26262-3-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,2-6.4.9 2-6.4.10 2-6.4.11 2-6.4.12,Synopsys の確証方策の解説（2023年1月）,https://www.synopsys.com/content/dam/synopsys/automotive/white-papers/automotive-iso26262-confirmation-measures.pdf,All rights reserved。文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,2-5.4.2. 2-5.4.3. 2-5.4.4. 2-5.4.5. 2-5.4.6. 2-6.4.2. 2-6.4.3. 2-6.4.5. 2-6.4.6. 2-6.4.7. 2-6.4.8. 2-6.4.9. 2-6.4.10. 2-6.4.11. 2-6.4.12. 2-6.4.13.,Eclipse S-CORE の対応表と工程の文書（コミット 2d56850b67e9。番号の一覧と、対応する工程）,https://github.com/eclipse-score/process_description/tree/2d56850b67e9fc79ec46301ad8ee677845d2ebfb/process,Apache License 2.0。文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,3-,ISO 26262-3:2018 の試し読み（目次と、はじめの本文）,https://cdn.standards.iteh.ai/samples/68385/5197311d95f84f88b2468c73d3366b32/ISO-26262-3-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,3-6.4.2,Ansys SCADE handbook の2.2節（第3部の6章）,https://Ansys.com/content/dam/amp/2022/april/webpage-requests/2022-ansys-scade-handbook.pdf,Ansys の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,3-6.4.3,Ansys SCADE handbook の2.2節（第3部の6章）,https://Ansys.com/content/dam/amp/2022/april/webpage-requests/2022-ansys-scade-handbook.pdf,Ansys の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,3-表,Ansys SCADE handbook の2.2節（第3部の6章）,https://Ansys.com/content/dam/amp/2022/april/webpage-requests/2022-ansys-scade-handbook.pdf,Ansys の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,4-,ISO 26262-4:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68386/7db689a782c8467b896a59b76920f037/ISO-26262-4-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
-ISO_26262,ISO 26262:2018（第2版）,5-,ISO 26262-5:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68387/de80261740764b939ce5090c7c289506/ISO-26262-5-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,4-6.4.2,ISO 26262-5:2018 の試し読み（6.4.7・6.4.8 が引く内容）,https://cdn.standards.iteh.ai/samples/68387/de80261740764b939ce5090c7c289506/ISO-26262-5-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,4-6.4.1. 4-6.4.2.,Eclipse S-CORE の対応表と工程の文書（コミット 2d56850b67e9。番号の一覧と、対応する工程）,https://github.com/eclipse-score/process_description/tree/2d56850b67e9fc79ec46301ad8ee677845d2ebfb/process,Apache License 2.0。文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,5-,ISO 26262-5:2018 の試し読み（目次と、はじめの本文）,https://cdn.standards.iteh.ai/samples/68387/de80261740764b939ce5090c7c289506/ISO-26262-5-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,5-8.4.5 5-8.4.6 5-9.4.2,FuSaCert の解説（目標の値。ISO 26262 Academy の値とも一致）,https://fusacert.com/en/iso-26262-hardware-metrics,All rights reserved。文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,6-,Ansys SCADE handbook の付録 C（第6部の条項と表）,https://Ansys.com/content/dam/amp/2022/april/webpage-requests/2022-ansys-scade-handbook.pdf,Ansys の著作物。原文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,6-10.4.1 6-10.4.3 6-10.4.4 6-10.4.5 6-11.4.2 6-11.4.3 6-11.4.4,Eclipse S-CORE の対応表と工程の文書（コミット 2d56850b67e9。番号の一覧と、対応する工程）,https://github.com/eclipse-score/process_description/tree/2d56850b67e9fc79ec46301ad8ee677845d2ebfb/process,Apache License 2.0。文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,7-,ISO 26262-7:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68389/78940eab01b740cf83dc674be75cc7d9/ISO-26262-7-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,8-,ISO 26262-8:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68390/e2540a4426a94057bb445f81876d6049/ISO-26262-8-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,8-11.4.5,Ansys SCADE handbook の2.5節（第8部の11章）,https://Ansys.com/content/dam/amp/2022/april/webpage-requests/2022-ansys-scade-handbook.pdf,Ansys の著作物。原文は写さず、番号と自分の要約だけを載せる
@@ -18,6 +24,7 @@ ISO_26262,ISO 26262:2018（第2版）,8-6.4,NVIDIA SPARK process（第8部6章�
 ISO_26262,ISO 26262:2018（第2版）,8-表,NVIDIA SPARK process（第8部6章・9章の対応表）,https://nvidia.github.io/spark-process/process/tracing/iso_26262/iso26262.html,原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,8-9.4,NVIDIA SPARK process（第8部6章・9章の対応表）,https://nvidia.github.io/spark-process/process/tracing/iso_26262/iso26262.html,原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,9-,ISO 26262-9:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68391/9c2855b8649b432f8192125999a5e01a/ISO-26262-9-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,9-6.4. 9-7.4. 9-8.4.,Eclipse S-CORE の対応表と工程の文書（コミット 2d56850b67e9。番号の一覧と、対応する工程）,https://github.com/eclipse-score/process_description/tree/2d56850b67e9fc79ec46301ad8ee677845d2ebfb/process,Apache License 2.0。文は写さず、番号と自分の要約だけを載せる
 IATF_16949,IATF 16949:2016（第1版）,,DNV の IATF 2009→2016 比較表（番号と題名）,https://www.dnv.com/siteassets/images/pdf-documents/iatf-2009-to-2016-comparison-matrix.pdf,原文は写さず、番号と自分の要約だけを載せる
 Automotive_SPICE,Automotive SPICE PAM 4.1（2026-08-24）,,VDA QMC の公式 PDF,https://vda-qmc.de/wp-content/uploads/2026/09/Automotive-SPICE-PAM-v41.pdf,文書の再配布は不可。番号と自分の要約だけを載せる
 MISRA_C,MISRA C:2025,,CodeSonar の説明書の MISRA C:2025 の一覧（番号・分類・判定できるか）,https://docs.adacore.com/live/wave/codesonar_manual/html/codesonar_manual/WarningClasses/MISRA_C.html,MISRA の著作物。原文は写さず、番号と自分の要約だけを載せる

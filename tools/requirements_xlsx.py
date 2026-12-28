@@ -45,11 +45,16 @@ def read(name: str) -> list[dict[str, str]]:
 
 
 def source_of(number: str, sources: list[dict[str, str]]) -> dict[str, str]:
-    """番号の始まりが、いちばん長く合う出典を選ぶ。"""
-    matched = [s for s in sources if number.startswith(s["番号の始まり"])]
+    """番号の始まりが、いちばん長く合う出典を選ぶ。始まりは、空白で区切って複数書ける。空なら、どの番号にも合う。"""
+    matched = [
+        (len(start), i)
+        for i, s in enumerate(sources)
+        for start in s["番号の始まり"].split() or [""]
+        if number.startswith(start)
+    ]
     if not matched:
         raise SystemExit(f"NG 出典がない番号：{number}")
-    return max(matched, key=lambda s: len(s["番号の始まり"]))
+    return sources[max(matched)[1]]
 
 
 def fill(ws: Worksheet, header: list[str], rows: list[list[str]]) -> None:

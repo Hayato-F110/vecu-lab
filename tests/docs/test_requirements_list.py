@@ -14,7 +14,7 @@ NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 # シートの名前と、正本の CSV と、要求の件数（件数は、出典の一覧と突き合わせた数）
 SHEETS = {
     "IATF_16949": ("iatf-16949.csv", 103),
-    "ISO_26262": ("iso-26262.csv", 267),
+    "ISO_26262": ("iso-26262.csv", 385),
     "MISRA_C": ("misra-c.csv", 223),
     "CERT_C": ("cert-c.csv", 305),
     "ISO_SAE_21434": ("iso-sae-21434.csv", 118),
@@ -71,8 +71,8 @@ def test_each_row_has_edition_and_source(book, sheet):
     """番号の始まりが、いちばん長く合う出典の、版・題名・URL が載っている。"""
     sources = [r for r in read_csv("sources.csv") if r["シート"] == sheet]
     for row in book[sheet][0][1:]:
-        matched = [s for s in sources if row[1].startswith(s["番号の始まり"])]
-        best = max(matched, key=lambda s: len(s["番号の始まり"]))
+        starts = {start: s for s in sources for start in s["番号の始まり"].split() or [""]}
+        best = starts[max((start for start in starts if row[1].startswith(start)), key=len)]
         assert [row[0], *row[-2:]] == [best["規格と版"], best["出典"], best["URL"]]
         assert best["URL"].startswith("https://")
 
@@ -88,6 +88,8 @@ def test_numbers_are_attributed_to_the_document_that_was_read(book):
     assert "NVIDIA" in found["8-9.4.1.1"]
     assert "SCADE" in found["8-表4-1a"]
     assert "試し読み" in found["8-7.4"]
+    assert "S-CORE" in found["2-6.4.9.1"]
+    assert "Synopsys" in found["2-6.4.9"]
 
 
 def test_all_sheets_have_a_filter_over_all_rows(book):
