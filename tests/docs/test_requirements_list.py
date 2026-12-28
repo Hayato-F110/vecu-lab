@@ -13,13 +13,21 @@ BOOK = FOLDER / "requirements.xlsx"
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 # シートの名前と、正本の CSV と、要求の件数（件数は、出典の一覧と突き合わせた数）
 SHEETS = {
-    "IATF_16949": ("iatf-16949.csv", 103),
+    "IATF_16949": ("iatf-16949.csv", 159),
     "ISO_26262": ("iso-26262.csv", 385),
     "MISRA_C": ("misra-c.csv", 223),
     "CERT_C": ("cert-c.csv", 305),
     "ISO_SAE_21434": ("iso-sae-21434.csv", 118),
     "Automotive_SPICE": ("automotive-spice.csv", 109),
 }
+# IATF 16949 の土台の ISO 9001:2015 の番号。公開の目次にある4〜10章の番号のうち、いちばん下のもの
+ISO_9001 = """
+4.1 4.2 4.3 4.4 5.1.1 5.1.2 5.2.1 5.2.2 5.3 6.1 6.2 6.3
+7.1.1 7.1.2 7.1.3 7.1.4 7.1.5 7.1.6 7.2 7.3 7.4 7.5.1 7.5.2 7.5.3
+8.1 8.2.1 8.2.2 8.2.3 8.2.4 8.3.1 8.3.2 8.3.3 8.3.4 8.3.5 8.3.6 8.4.1 8.4.2 8.4.3
+8.5.1 8.5.2 8.5.3 8.5.4 8.5.5 8.5.6 8.6 8.7 9.1.1 9.1.2 9.1.3 9.2 9.3.1 9.3.2 9.3.3 10.1 10.2 10.3
+""".split()
+ADDED_BY_IATF = 103
 OWN_WORDS = 55  # CERT C で、自分の要約を載せた番号
 DIFFERS_FROM_OFFICIAL = 14  # そのうち、公式の訳はあるが、英語版の今の内容と違うもの
 
@@ -83,7 +91,9 @@ def test_each_row_has_edition_and_source(book, sheet):
     links = links_of(list(book).index(sheet) + 1)
     column = chr(ord("A") + book[sheet][0][0].index("出典"))
     for i, row in enumerate(book[sheet][0][1:], 2):
-        starts = {start: s for s in sources for start in s["番号の始まり"].split() or [""]}
+        origin = dict(zip(book[sheet][0][0], row, strict=True)).get("出どころ", "")
+        mine = [s for s in sources if s["規格と版"].startswith(origin)]
+        starts = {start: s for s in mine for start in s["番号の始まり"].split() or [""]}
         best = starts[max((start for start in starts if row[0].startswith(start)), key=len)]
         assert row[-3:-1] == [best["出典"], best["規格と版"]]
         assert links[f"{column}{i}"] == best["URL"]
@@ -116,6 +126,15 @@ def test_numbers_are_unique_and_every_row_has_text(sheet):
     numbers = [r["番号"] for r in rows]
     assert len(numbers) == len(set(numbers))
     assert all(r["番号"] and r["内容"] for r in rows)
+
+
+def test_iatf_has_the_requirements_of_iso_9001_under_it():
+    """IATF 16949 は ISO 9001 に足す形の規格なので、足した分だけでは使えない。"""
+    rows = read_csv("iatf-16949.csv")
+    assert [r["番号"] for r in rows if r.get("出どころ") == "ISO 9001"] == ISO_9001
+    assert sum(r["出どころ"] == "IATF 16949" for r in rows) == ADDED_BY_IATF
+    places = [tuple(map(int, r["番号"].split("."))) for r in rows]
+    assert places == sorted(places)
 
 
 def test_own_words_in_cert_c_say_why():
