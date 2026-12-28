@@ -157,7 +157,7 @@ flowchart LR
 | CI | GitHub Actions、CodeQL、Dependabot、Trivy・OSV・uv audit（部品の脆弱性） |
 | 進め方 | Jira（スクラム、2日で1スプリント）、Claude Code |
 
-比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)、[状態遷移の Simulink のモデルと C](docs/model-comparison.md)。
+比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[処理ごとの実行時間](docs/timing.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)、[状態遷移の Simulink のモデルと C](docs/model-comparison.md)。
 
 ## セキュリティ
 
