@@ -55,6 +55,7 @@ import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import {
   commitPlace,
   isPrCreate,
+  isPrPlaceUnknown,
   norm,
   prFolder,
   prOption,
@@ -378,6 +379,13 @@ const main = async () => {
   const tool = input.tool_name;
   if (!isPrCreate(command, tool)) return;
   const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
+  if (isPrPlaceUnknown(command, tool)) {
+    process.stderr.write(
+      "止めました：PR の場所かブランチが、実行するまで分からない書き方（$( )・変数・cd -）なので、レビューの有無を確かめられません。" +
+        "場所とブランチの名前を、そのまま書いてください（cd は先に単独で流す）。\n",
+    );
+    process.exit(BLOCK);
+  }
   // 説明のファイルは、小文字にしていない場所から読む（prPlace の dir は比べるために小文字にしてある）
   const prBody = prBodyOf(command, prFolder(command, cwd, tool), undefined, tool);
   // 先に、説明の1行目の Jira の課題を見る。課題キーの頭は project.json から読む

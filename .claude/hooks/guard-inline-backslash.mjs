@@ -13,13 +13,15 @@ const BLOCK = 2;
 // インタプリタにコードを直接渡す書き方（ファイルを実行する書き方は対象外）
 // コマンドの先頭（行頭・; && || | ( のあと）にある呼び出しだけを見る。コミットの文などの説明の中の言葉では止めない
 const AT_COMMAND = String.raw`(?:^|[;&|(]\s*|\n\s*)`;
+// 名前は、大文字でも同じ。正規表現の全体を「区別しない」にすると、sudo の -H と -h を取り違える
+const PYTHON = String.raw`(?:python|Python|PYTHON)[0-9.]*(?:\.(?:exe|EXE))?`;
+const NODE = String.raw`(?:node|Node|NODE)(?:\.(?:exe|EXE))?`;
 const INLINE_CODE = [
-  new RegExp(AT_COMMAND + PREFIX + String.raw`python[0-9.]*(?:\.exe)?(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-c\s+["']`, "i"), // python -c "..."
+  new RegExp(AT_COMMAND + PREFIX + PYTHON + String.raw`(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-c\s+["']`), // python -c "..."
   new RegExp(
-    AT_COMMAND + PREFIX + String.raw`python[0-9.]*(?:\.exe)?(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-?\s*<<-?\s*['"]?\w+`,
-    "i",
+    AT_COMMAND + PREFIX + PYTHON + String.raw`(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-?\s*<<-?\s*['"]?\w+`,
   ), // python - <<EOF
-  new RegExp(AT_COMMAND + PREFIX + String.raw`node(?:\.exe)?\s+(?:-e|-p|--eval|--print)\s+["']`, "i"), // node -e "..."
+  new RegExp(AT_COMMAND + PREFIX + NODE + String.raw`\s+(?:-e|-p|--eval|--print)\s+["']`), // node -e "..."
 ];
 
 // 危ないバックスラッシュ：ドライブのパス（C:\）、大文字が続くもの（\N \U など。Python ではエラーや別の意味）、

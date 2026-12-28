@@ -2,12 +2,25 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { findCommitRisk } from "../../.claude/hooks/guard-commit.mjs";
+import { findDestructive } from "../../.claude/hooks/guard-delete.mjs";
 import { findDrivePathRisk, findInlineBackslashRisk } from "../../.claude/hooks/guard-inline-backslash.mjs";
 import { findCheckPipe, findEndlessWait, findLongForeground } from "../../.claude/hooks/guard-long-foreground.mjs";
-import { isPrCreate, prFolder, prPlace } from "../../.claude/hooks/pr-command.mjs";
+import { isPrCreate, isPrPlaceUnknown, prFolder, prPlace } from "../../.claude/hooks/pr-command.mjs";
 import { prBodyOf } from "../../.claude/hooks/review-before-pr.mjs";
+
+const hookPath = (name) => fileURLToPath(new URL(`../../.claude/hooks/${name}.mjs`, import.meta.url));
+const REVIEW = hookPath("review-before-pr");
+const runLong = (command) => {
+  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command } });
+  return spawnSync(process.execPath, [hookPath("guard-long-foreground")], { input, encoding: "utf8" });
+};
 
 for (const command of [
   "timeout 60 gh pr create --title x",
@@ -89,6 +102,54 @@ test("前置きの付いたインラインのコードも、バックスラッ�
 test("ほかのシェルに渡した作成でも、説明のファイルを読む", () => {
   const command = "bash -c 'cd C:/work/b && timeout 60 gh -R o/r pr create --body-file=tmp/a.md'";
   assert.equal(prBodyOf(command, prFolder(command, "C:/work/a", "Bash"), (f) => f, "Bash"), "C:/work/b/tmp/a.md");
+});
+
+for (const command of [
+  'cd "$(git rev-parse --show-toplevel)" && gh pr create --title x',
+  "cd $WORK && gh pr create --title x",
+  "gh pr create --head `git branch --show-current`",
+  "cd - && gh pr create --title x",
+]) {
+  test(`場所かブランチが分からない作成は、通さずに止める：${command}`, () => {
+    assert.equal(isPrPlaceUnknown(command, "Bash"), true);
+    const body = path.join(mkdtempSync(path.join(tmpdir(), "pr-")), "body.md");
+    writeFileSync(body, "Jira の課題：[DTE-1]\n");
+    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: `${command} --body-file '${body}'` } });
+    const { status, stderr } = spawnSync(process.execPath, [REVIEW], { input, encoding: "utf8" });
+    assert.equal(status, 2);
+    assert.match(stderr, /実行するまで分からない/);
+  });
+}
+test("場所もブランチも書いてあれば、分からないとみなさない", () => {
+  assert.equal(isPrPlaceUnknown("cd C:/w/b && gh pr create --head feature/x --title \"$TITLE\"", "Bash"), false);
+});
+
+test("env -C・sudo -D の場所で、PR を確かめる", () => {
+  assert.equal(prPlace("env -C C:/w/b gh pr create", "C:/w/a", "Bash").dir, "c:/w/b");
+  assert.equal(prPlace("sudo --chdir=../b gh pr create", "C:/w/a", "Bash").dir, "c:/w/b");
+});
+
+test("timeout の付いた docker compose up は、終わらないものとみなさず、裏へ回す", () => {
+  const { status, stdout } = runLong("timeout 60 docker compose up");
+  assert.equal(status, 0);
+  assert.equal(JSON.parse(stdout).hookSpecificOutput.updatedInput.run_in_background, true);
+  assert.equal(runLong("sudo docker compose up").status, 2);
+});
+
+test("最後に & の付いた長い処理は、終わる前に通知が来るので止める", () => {
+  assert.equal(runLong("nohup uv run pytest > tmp/a.txt 2>&1 &").status, 2);
+  assert.equal(runLong("uv run pytest > tmp/a.txt 2>&1").status, 0);
+});
+
+test("command・xargs・sudo の指定を飛ばし、動く命令を見る", () => {
+  assert.notEqual(findDrivePathRisk("command -p python /c/a/b.py"), null);
+  assert.notEqual(findDestructive("command -p rm -rf x", "Bash"), null);
+  assert.notEqual(findDestructive("ls | xargs --max-args 1 rm", "Bash"), null);
+  assert.notEqual(findDestructive("sudo -T 5 rm -rf x", "Bash"), null);
+  assert.equal(findDestructive("command -v rm", "Bash"), null);
+  assert.equal(findLongForeground("command -v pytest", undefined), null);
+  assert.notEqual(findInlineBackslashRisk(String.raw`sudo -H python -c "re.sub('\d')"`), null);
+  assert.notEqual(findInlineBackslashRisk(String.raw`Python.exe -c "re.sub('\d')"`), null);
 });
 
 test("前置きの指定が長く続いても、遅くならない", () => {

@@ -4,7 +4,7 @@
 import path from "node:path";
 
 import { gitCall } from "./git-call.mjs";
-import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { optionValue, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
 import { nameOf } from "./work-place.mjs";
 
 /**
@@ -80,15 +80,7 @@ const findPrCreate = (command, tool) =>
 export const isPrCreate = (command, tool) => findPrCreate(command, tool) !== undefined;
 
 /** gh pr create の指定の値（--head x・--head=x・-H x・-Hx）。なければ null */
-export const prOption = (command, tool, long, short) => {
-  const args = findPrCreate(command, tool)?.args ?? [];
-  for (const [i, arg] of args.entries()) {
-    if (arg === long || arg === short) return args[i + 1] ?? null;
-    if (arg.startsWith(`${long}=`)) return arg.slice(long.length + 1);
-    if (arg.startsWith(short) && !arg.startsWith("--")) return arg.slice(short.length).replace(/^=/, "");
-  }
-  return null;
-};
+export const prOption = (command, tool, long, short) => optionValue(findPrCreate(command, tool)?.args ?? [], [long, short]);
 
 /** gh pr create が働く場所（移動と、入力の cwd から）。大文字と小文字は、書いたまま */
 export const prFolder = (command, cwd, tool) => resolveIn(cwd ?? ".", findPrCreate(command, tool)?.dir ?? ".");
@@ -98,6 +90,15 @@ export const prPlace = (command, cwd, tool) => ({
   dir: norm(prFolder(command, cwd, tool)),
   head: prOption(command, tool, "--head", "-H")?.replace(/^[^:]*:/, "") ?? null,
 });
+
+/**
+ * PR の場所かブランチが、実行しないと分からないか（cd "$(…)"・--head "$NAME"・戻り先の分からない cd -）。
+ * 分からないまま通すと、違う場所の差分を見て、レビューのないコードを見逃す
+ */
+export const isPrPlaceUnknown = (command, tool) => {
+  const found = findPrCreate(command, tool);
+  return found?.lost === true || [found?.dir, prOption(command, tool, "--head", "-H")].some((s) => /[$`]/.test(s ?? ""));
+};
 
 /**
  * コマンドの中のブランチの切り替え（git switch・git checkout <ブランチ>・gh pr checkout）の場所の一覧。

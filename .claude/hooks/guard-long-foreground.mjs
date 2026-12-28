@@ -15,7 +15,7 @@
 import { HOW_TO_REVIEW, isReview } from "./background-reviews.mjs";
 import { readStdin } from "./hook-io.mjs";
 import { commandAt, gitCall } from "./git-call.mjs";
-import { INNER, isShell, languageOf, PREFIX, readCommands, skipOptions, TIMEOUT_VALUES } from "./shell-commands.mjs";
+import { INNER, isShell, languageOf, PREFIX, prefixPattern, readCommands, skipOptions, TIMEOUT_VALUES } from "./shell-commands.mjs";
 import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
@@ -25,9 +25,12 @@ const AT_COMMAND = String.raw`(?:^|[;&|({]\s*|\n\s*)`;
 
 // up は -d（裏で起動）がなければ、止めるまで終わらない
 const UP_LABEL = "docker compose up（-d なし）";
-const COMPOSE_UP = new RegExp(
-  AT_COMMAND + PREFIX + String.raw`docker\s+compose\b(?![^\n;&|]*\s(?:-d|--detach)\b)[^\n;&|]*\sup\b`,
+const composeUp = (prefix) => new RegExp(
+  AT_COMMAND + prefix + String.raw`docker\s+compose\b(?![^\n;&|]*\s(?:-d|--detach)\b)[^\n;&|]*\sup\b`,
 );
+const COMPOSE_UP = composeUp(PREFIX);
+// timeout が前にあれば、上限で終わる
+const ENDLESS_UP = composeUp(prefixPattern(["timeout"]));
 
 // このプロジェクトの長い処理：全体の検査（tools/check.sh）、pytest、docker compose のビルド・前面での起動、
 // C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）。
@@ -281,7 +284,10 @@ const findBlockReason = (command, reason, tool) => {
   const code = normalize(command);
   if (reason === SLEEP_LOOP) return `${reason} は長い処理です。${WAIT_ADVICE}`;
   if (findEndlessWait(command, tool)) return ENDLESS_WAIT;
-  if (COMPOSE_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
+  if (ENDLESS_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
+  // 最後の & は、シェルだけが先に終わるので、終わりの通知がテストの途中で来る
+  if (/[^&>]&\s*$/.test(code))
+    return `${reason} の最後に & があり、終わる前に通知が来ます。& と nohup を外し、run_in_background: true で裏で動かしてください`;
   if (changesState(command, tool))
     return (
       `${reason} は長い処理で、同じコマンドに、状態を変える git・gh があります。裏へ回すと、あとから、変わった中身や別のブランチで動きます。` +
