@@ -120,16 +120,32 @@ def test_every_row_has_clause_and_subclause(sheet):
     assert all(r["条項"] and r["サブクローズ"] for r in rows)
 
 
+def number_of(row: dict[str, str]) -> str:
+    """サブクローズの先頭の番号。"""
+    return re.match(r"[0-9.]+", row["サブクローズ"])[0]
+
+
+@pytest.mark.parametrize("sheet", SHEETS)
+def test_every_subclause_has_japanese_words(sheet):
+    """番号だけで終わらず、日本語の題名か、題名がない・確かめられない印が付く。同じ番号には同じ題名。"""
+    rows = read_csv(SHEETS[sheet][0])
+    assert [r["番号"] for r in rows if not re.search(r"[ぁ-んァ-ヶ一-龠]", r["サブクローズ"])] == []
+    names = {(r["条項"], r["サブクローズ"]) for r in rows}
+    assert len(names) == len({(c, re.split(r"[ （]", s)[0]) for c, s in names if s[0].isdigit()}) + sum(
+        not s[0].isdigit() for _, s in names
+    )
+
+
 def test_subclause_agrees_with_the_number():
     """番号から分かる規格では、条項とサブクローズが番号と食い違わない。"""
     for r in read_csv("iso-26262.csv"):
         part, number = r["番号"].split("-", 1)
-        chapter = r["サブクローズ"].split(".")[0]
+        chapter = number_of(r).split(".")[0]
         assert r["条項"].startswith(f"第{part}部 {chapter} "), r["番号"]
         if not number.startswith("表"):
-            assert f"{number}.".startswith(f"{r['サブクローズ']}."), r["番号"]
+            assert f"{number}.".startswith(f"{number_of(r)}."), r["番号"]
     for r in read_csv("iatf-16949.csv"):
-        assert f"{r['番号']}.".startswith(f"{r['サブクローズ']}."), r["番号"]
+        assert f"{r['番号']}.".startswith(f"{number_of(r)}."), r["番号"]
         assert r["条項"].split()[0] == r["番号"].split(".")[0]
     for r in read_csv("iso-sae-21434.csv"):
         assert int(r["条項"].split()[0]) == int(r["番号"].split("-")[1]), r["番号"]
@@ -139,7 +155,7 @@ def test_subclause_agrees_with_the_number():
         assert f"（{r['番号'][:3]}）" in r["サブクローズ"]
         assert r["サブクローズ"].startswith(r["条項"][:3])
     for r in read_csv("misra-c.csv"):
-        assert r["サブクローズ"] == r["番号"]
+        assert r["サブクローズ"] == f"{r['番号']}（題名なし）"
 
 
 def test_clause_titles_of_iso_26262_are_the_japanese_ones_of_jari():

@@ -89,7 +89,7 @@ MEM33-C,Rules（ルール）,Rule 08 メモリ（MEM）,フレキシブル配列
 MEM34-C,Rules（ルール）,Rule 08 メモリ（MEM）,動的に割り当てられたメモリのみを解放する,公式の訳,
 MEM35-C,Rules（ルール）,Rule 08 メモリ（MEM）,オブジェクトに対して十分なメモリを割り当てる,公式の訳,
 MEM36-C,Rules（ルール）,Rule 08 メモリ（MEM）,realloc() 関数呼び出しでオブジェクトのアラインメントを変更しない,公式の訳,
-WIN30-C,Rules（ルール）,Rule 51 Windows（WIN）,メモリの確保と解放の関数を、正しい組で使う,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+WIN30-C,Rules（ルール）,Rule 51 Windows の機能（WIN）,メモリの確保と解放の関数を、正しい組で使う,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
 MSC30-C,Rules（ルール）,Rule 48 その他（MSC）,疑似乱数の生成に rand() 関数を使用しない,公式の訳,
 MSC32-C,Rules（ルール）,Rule 48 その他（MSC）,乱数生成器には適切なシード値を与える,公式の訳,
 MSC33-C,Rules（ルール）,Rule 48 その他（MSC）,無効なデータを asctime() 関数に渡さない,公式の訳,
@@ -98,22 +98,22 @@ MSC38-C,Rules（ルール）,Rule 48 その他（MSC）,マクロとして実装
 MSC39-C,Rules（ルール）,Rule 48 その他（MSC）,値が不定の va_list に対して va_arg() を呼び出さない,公式の訳,
 MSC40-C,Rules（ルール）,Rule 48 その他（MSC）,標準 C の制約に違反しない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
 MSC41-C,Rules（ルール）,Rule 48 その他（MSC）,秘密の情報（鍵・パスワードなど）を、コードに直接書かない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-POS30-C,Rules（ルール）,Rule 50 POSIX（POS）,readlink() 関数を適切に使用する,公式の訳,
-POS34-C,Rules（ルール）,Rule 50 POSIX（POS）,putenv()の引数として自動変数へのポインタを渡さない,公式の訳,
-POS35-C,Rules（ルール）,Rule 50 POSIX（POS）,シンボリックリンクの存在をチェックするときには競合状態を避ける,公式の訳,
-POS36-C,Rules（ルール）,Rule 50 POSIX（POS）,権限は正しい順序で破棄する,公式の訳,
-POS37-C,Rules（ルール）,Rule 50 POSIX（POS）,権限の破棄は確実に行う,公式の訳,
-POS38-C,Rules（ルール）,Rule 50 POSIX（POS）,fork およびファイル記述子を使用するときには競合状態に注意する,公式の訳,
-POS39-C,Rules（ルール）,Rule 50 POSIX（POS）,システム間でデータを送受信するときは正しいバイトオーダーを使用する,公式の訳,
-POS44-C,Rules（ルール）,Rule 50 POSIX（POS）,シグナルを使ってスレッドを終了しない,公式の訳,
-POS47-C,Rules（ルール）,Rule 50 POSIX（POS）,非同期キャンセルが可能なスレッドを使用しない,公式の訳,
-POS48-C,Rules（ルール）,Rule 50 POSIX（POS）,他の POSIX スレッドのミューテックスをアンロックしたり破壊したりしない,公式の訳,
-POS49-C,Rules（ルール）,Rule 50 POSIX（POS）,データが複数のスレッドからアクセスされる場合、ミューテックスを使って隣接するデータがアクセスされないよう保護する,公式の訳,
-POS50-C,Rules（ルール）,Rule 50 POSIX（POS）,スレッドで共有する変数は、使う間ずっと残る場所に置く,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-POS51-C,Rules（ルール）,Rule 50 POSIX（POS）,ロックの順番を決めておき、互いに待ち続けるのを防ぐ,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-POS52-C,Rules（ルール）,Rule 50 POSIX（POS）,ロックを持ったまま、長く待つことのある操作をしない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-POS53-C,Rules（ルール）,Rule 50 POSIX（POS）,1つの条件変数で同時に待つとき、2つ以上のミューテックスを使わない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-POS54-C,Rules（ルール）,Rule 50 POSIX（POS）,POSIX の関数の失敗を見つけて、対処する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+POS30-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,readlink() 関数を適切に使用する,公式の訳,
+POS34-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,putenv()の引数として自動変数へのポインタを渡さない,公式の訳,
+POS35-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,シンボリックリンクの存在をチェックするときには競合状態を避ける,公式の訳,
+POS36-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,権限は正しい順序で破棄する,公式の訳,
+POS37-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,権限の破棄は確実に行う,公式の訳,
+POS38-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,fork およびファイル記述子を使用するときには競合状態に注意する,公式の訳,
+POS39-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,システム間でデータを送受信するときは正しいバイトオーダーを使用する,公式の訳,
+POS44-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,シグナルを使ってスレッドを終了しない,公式の訳,
+POS47-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,非同期キャンセルが可能なスレッドを使用しない,公式の訳,
+POS48-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,他の POSIX スレッドのミューテックスをアンロックしたり破壊したりしない,公式の訳,
+POS49-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,データが複数のスレッドからアクセスされる場合、ミューテックスを使って隣接するデータがアクセスされないよう保護する,公式の訳,
+POS50-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,スレッドで共有する変数は、使う間ずっと残る場所に置く,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+POS51-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,ロックの順番を決めておき、互いに待ち続けるのを防ぐ,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+POS52-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,ロックを持ったまま、長く待つことのある操作をしない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+POS53-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,1つの条件変数で同時に待つとき、2つ以上のミューテックスを使わない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+POS54-C,Rules（ルール）,Rule 50 POSIX の機能（POS）,POSIX の関数の失敗を見つけて、対処する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
 PRE30-C,Rules（ルール）,Rule 01 前処理（PRE）,文字列連結によってユニバーサル文字名を作成しない,公式の訳,
 PRE31-C,Rules（ルール）,Rule 01 前処理（PRE）,安全でないマクロの引数では副作用を避ける,公式の訳,
 PRE32-C,Rules（ルール）,Rule 01 前処理（PRE）,関数形式マクロの呼出しのなかで前処理指令を使用しない,公式の訳,
@@ -257,11 +257,11 @@ MEM07-C,Recommendations（推奨）,Rec 08 メモリ（MEM）,calloc() の引数
 MEM10-C,Recommendations（推奨）,Rec 08 メモリ（MEM）,ポインタ検証関数を定義して使用する,公式の訳,
 MEM11-C,Recommendations（推奨）,Rec 08 メモリ（MEM）,ヒープ領域が無限にあると想定しない,公式の訳,
 MEM12-C,Recommendations（推奨）,Rec 08 メモリ（MEM）,リソースの使用および解放の最中に発生するエラーが原因で関数を終了する場合に、Goto 連鎖の使用を検討する,公式の訳,
-WIN00-C,Recommendations（推奨）,Rec 51 Windows（WIN）,ライブラリを実行中に読み込むときは、場所をはっきり指定する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-WIN01-C,Recommendations（推奨）,Rec 51 Windows（WIN）,実行を無理に終わらせない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-WIN02-C,Recommendations（推奨）,Rec 51 Windows（WIN）,子の処理を始めるときは、権限を絞る,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-WIN03-C,Recommendations（推奨）,Rec 51 Windows（WIN）,ハンドルが子の処理に引き継がれることを理解する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-WIN04-C,Recommendations（推奨）,Rec 51 Windows（WIN）,関数のポインターを、暗号化することを検討する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+WIN00-C,Recommendations（推奨）,Rec 51 Windows の機能（WIN）,ライブラリを実行中に読み込むときは、場所をはっきり指定する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+WIN01-C,Recommendations（推奨）,Rec 51 Windows の機能（WIN）,実行を無理に終わらせない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+WIN02-C,Recommendations（推奨）,Rec 51 Windows の機能（WIN）,子の処理を始めるときは、権限を絞る,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+WIN03-C,Recommendations（推奨）,Rec 51 Windows の機能（WIN）,ハンドルが子の処理に引き継がれることを理解する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+WIN04-C,Recommendations（推奨）,Rec 51 Windows の機能（WIN）,関数のポインターを、暗号化することを検討する,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
 MSC00-C,Recommendations（推奨）,Rec 48 その他（MSC）,高い警告レベルでのコンパイルで警告が出ないようにする,公式の訳,
 MSC01-C,Recommendations（推奨）,Rec 48 その他（MSC）,論理的な完全性を追求する,公式の訳,
 MSC04-C,Recommendations（推奨）,Rec 48 その他（MSC）,コメントの記法には一貫性を持たせ読みやすくする,公式の訳,
@@ -284,10 +284,10 @@ MSC22-C,Recommendations（推奨）,Rec 48 その他（MSC）,setjmp()、longjmp
 MSC23-C,Recommendations（推奨）,Rec 48 その他（MSC）,作った会社ごとの、ライブラリと言語の違いに気をつける,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
 MSC24-C,Recommendations（推奨）,Rec 48 その他（MSC）,非推奨関数や時代遅れの関数を使用しない,公式の訳,
 MSC25-C,Recommendations（推奨）,Rec 48 その他（MSC）,弱い暗号の方式を使わない,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
-POS01-C,Recommendations（推奨）,Rec 50 POSIX（POS）,ファイルを操作するときにはリンクかどうかを確認する,公式の訳,
-POS02-C,Recommendations（推奨）,Rec 50 POSIX（POS）,最小権限の原則に従う,公式の訳,
-POS04-C,Recommendations（推奨）,Rec 50 POSIX（POS）,PTHREAD_MUTEX_NORMAL ミューテックスロックの使用を避ける,公式の訳,
-POS05-C,Recommendations（推奨）,Rec 50 POSIX（POS）,触れるファイルの範囲を、閉じた場所（jail）で絞る,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
+POS01-C,Recommendations（推奨）,Rec 50 POSIX の機能（POS）,ファイルを操作するときにはリンクかどうかを確認する,公式の訳,
+POS02-C,Recommendations（推奨）,Rec 50 POSIX の機能（POS）,最小権限の原則に従う,公式の訳,
+POS04-C,Recommendations（推奨）,Rec 50 POSIX の機能（POS）,PTHREAD_MUTEX_NORMAL ミューテックスロックの使用を避ける,公式の訳,
+POS05-C,Recommendations（推奨）,Rec 50 POSIX の機能（POS）,触れるファイルの範囲を、閉じた場所（jail）で絞る,自分の要約,公式訳がない（2026-12-22 の日本語版で確認）
 PRE00-C,Recommendations（推奨）,Rec 01 前処理（PRE）,関数形式マクロよりもインライン関数やスタティック関数を使う,公式の訳,
 PRE01-C,Recommendations（推奨）,Rec 01 前処理（PRE）,マクロ内の引数名は括弧で囲む,公式の訳,
 PRE02-C,Recommendations（推奨）,Rec 01 前処理（PRE）,マクロ置換リストは括弧で囲む,公式の訳,
