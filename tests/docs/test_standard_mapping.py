@@ -16,6 +16,15 @@ LIST = ROOT / "docs/reference/requirements"
 STANDARD = ROOT / "docs/standard"
 NAMES = ["iso-sae-21434", "automotive-spice", "iatf-16949", "iso-26262", "misra-c", "cert-c"]
 VERDICTS = ["満たす", "一部", "足りない", "対象外", "判定できない"]
+# 件数の移り変わりの表での、規格の名前
+SHORT = {
+    "iso-sae-21434": "ISO/SAE 21434",
+    "automotive-spice": "Automotive SPICE",
+    "iatf-16949": "IATF 16949・ISO 9001",
+    "iso-26262": "ISO 26262",
+    "misra-c": "MISRA C",
+    "cert-c": "CERT C",
+}
 # 標準の場所を書かない判定。「判定できない」は、要求の中身が公開資料で分からないもの
 NO_PLACE = ["対象外", "判定できない"]
 # 成果物の、章ごとの数（公開の VDA の見解書で数えた）
@@ -80,6 +89,7 @@ def test_every_row_has_verdict_place_and_reason(name: str) -> None:
     for row in read(FOLDER / f"{name}.csv"):
         assert row["判定"] in VERDICTS, row
         assert row["満たし方・理由"], row
+        assert not re.search("要判断|要確認|TODO|未定(?!義)", row["満たし方・理由"]), row
         assert bool(row["標準の記載箇所"]) == (row["判定"] not in NO_PLACE), row
 
 
@@ -115,7 +125,11 @@ def test_counts_in_readme_are_the_real_ones(name: str) -> None:
     count = Counter(row["判定"] for row in rows)
     text = (FOLDER / "README.md").read_text(encoding="utf-8")
     (cells,) = table(text, rf"\[[^\]]+\]\({name}\.csv\)")
-    assert [int(cell) for cell in cells[1:7]] == [len(rows), *(count[verdict] for verdict in VERDICTS)]
+    now = [count[verdict] for verdict in VERDICTS]
+    assert [int(cell) for cell in cells[1:7]] == [len(rows), *now]
+    # 「足りない所を減らした結果」の表の「今」も、同じ数にする
+    history = [cells for cells in table(text, ".+") if cells[0] == SHORT[name] and cells[1] == "今"]
+    assert [[int(cell) for cell in cells[2:7]] for cells in history] == [now]
 
 
 def test_what_is_missing_is_explained_in_readme() -> None:
@@ -330,6 +344,16 @@ def test_unlocking_is_also_judged_while_moving() -> None:
         {"Dir 4.8", "DCL12-C"},
         # 関数の形のマクロを使わない決まり
         {"Dir 4.9", "PRE00-C"},
+        # 役割に見合う力の、一覧と確かめ
+        {"RQ-05-07", "7.2", "7.2.1", "2-5.4.4", "2-5.4.4.1"},
+        # MISRA C と CERT C で、同じ点を見る決まり
+        {"Rule 5.1", "DCL23-C"},
+        {"Rule 9.1", "EXP33-C"},
+        {"Rule 10.1", "INT13-C"},
+        {"Rule 10.6", "INT18-C"},
+        {"Rule 18.1", "ARR30-C"},
+        {"Rule 18.6", "DCL30-C"},
+        {"Rule 21.18", "ARR38-C"},
     ],
 )
 def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
