@@ -25,6 +25,28 @@ flowchart LR
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
 ```
 
+### 部品と要求とテストの対応
+
+構成の部品ごとに、受け持つ要求と、確かめるテストを書く。要求を足したら、この表にも足す（抜けは [test_project_tables.py](../../tests/docs/test_project_tables.py) が見つける）。部品どうしの関わりは [01 の「層」](01-architecture.md#層)、テストの名前は下の要求の表。
+
+| 部品 | ファイル | 受け持つ要求 | 単体テスト | 結合テスト |
+| --- | --- | --- | --- | --- |
+| KeyReceiver（キー受付） | `ecu_a/swc/KeyReceiver.c` | SWR-001 | `test_key_receiver.c` | `test_smart_unlock_e2e.py` |
+| SpeedSender（車速の送信） | `ecu_a/swc/SpeedSender.c` | SWR-036（車の状態の知らせ）・SWR-040 | `test_speed_sender.c` | `test_vehicle_speed.py` |
+| SmartUnlock（解錠と再施錠） | `ecu_b/swc/SmartUnlock.c` | SWR-002〜006・SWR-036（車の状態の知らせ）・SWR-043 | `test_smart_unlock.c`・`test_smart_unlock_speed.c` | `test_smart_unlock_e2e.py`・`test_vehicle_speed.py` |
+| RTE（生成するつなぎ） | `tools/vecugen/` | SWR-015（値の範囲）・SWR-042（古い値） | `test_rte.c`・`test_rte_a.c` | `test_vehicle_speed.py` |
+| SecPdu（組み立てと再送の検知） | `bsw/secpdu/` | SWR-010〜015・SWR-021・SWR-024・SWR-033・SWR-036・SWR-041 | `test_secpdu.c`・`test_parse.c`・`test_held.c`・`test_held_sender.c`・`test_held_tick.c`・`test_held_update.c`・`test_message_limit.c` | `test_attacks.py`・`test_challenge.py`・`test_slow_save.py` |
+| Challenge（問いの管理） | `bsw/challenge/` | SWR-020〜023・SWR-041 | `test_challenge.c`・`test_challenge_sender.c` | `test_challenge.py` |
+| KeyM（鍵の更新） | `bsw/keym/` | SWR-030・SWR-031・SWR-033・SWR-034・SWR-036・SWR-037 | `test_keym.c`・`test_keym_init.c` | `test_key_update.py`・`test_update_motion.py`・`test_same_key.py` |
+| BswM（車の状態） | `bsw/bswm/` | SWR-036 | `test_bswm.c` | `test_update_motion.py` |
+| Csm・Crypto（鍵と暗号の計算） | `bsw/csm/`・`bsw/crypto/` | SWR-010・SWR-011・SWR-020（乱数）・SWR-032・SWR-037（鍵を比べる） | 専用のものはない（SecPdu と KeyM のテストで、本物を使う） | `test_attacks.py`・`test_same_key.py` |
+| NvM（保存） | `bsw/platform/NvM` | SWR-013・SWR-014・SWR-024・SWR-031・SWR-032 | `test_nvm.c`・`test_nvm_key.c` | `test_slow_save.py`・`test_key_update.py` |
+| CanIf（CAN の口） | `bsw/platform/CanIf.c` | SWR-015（CAN ID と種類）・SWR-016・SWR-019 | なし（本物の口が要る） | `test_attacks.py`・`test_smart_unlock_e2e.py` |
+| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-018・SWR-019・SWR-032・SWR-037（起動しない） | なし（プロセスごと動かす） | `test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
+| Os（周期） | `bsw/os/`・`bsw/os_freertos/` | SWR-003（10秒の数え方） | `test_os.c`・`test_os_limit.c` | `test_os_version.py` |
+| ECU の入口 | `ecu_a/main.c`・`ecu_b/main.c` | なし（`EcuM_Run` を呼ぶだけ） | なし | `test_smart_unlock_e2e.py` |
+| 更新の道具（ECU の外） | `tests/integration/key_tool.py` | SWR-035 | なし | `test_key_update.py` |
+
 ## システムの要求（SYS）
 
 | ID | 要求 | テスト |

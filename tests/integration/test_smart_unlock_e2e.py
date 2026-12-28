@@ -1,7 +1,12 @@
 """2つの ECU を仮想 CAN でつないだテスト（正常系・時間・故障）。"""
 
+import secrets
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 
+import can
 import pytest
 from conftest import (
     LOCKED,
@@ -161,9 +166,31 @@ def test_reopens_when_can_interface_is_recreated(bench: Bench, door: Ecu) -> Non
     assert door.io["lock_command"] == UNLOCKED
 
 
+@contextmanager
+def flood(bench: Bench, wanted: bool) -> Iterator[None]:
+    """wanted なら、終わるまで、でたらめなフレームを流し続ける。"""
+    end = threading.Event()
+
+    def send() -> None:
+        while not end.is_set():
+            with suppress(can.CanOperationError):  # 送る側の待ち行列がいっぱいのときは、次を送る
+                bench.inject(secrets.token_bytes(32))
+
+    sender = threading.Thread(target=send)
+    if wanted:
+        sender.start()
+    try:
+        yield
+    finally:
+        end.set()
+        if wanted:
+            sender.join()
+
+
 @pytest.mark.realtime
-def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
-    """SYS-002：tick を手で進めず、本当の時計で10秒になる。
+@pytest.mark.parametrize("flooded", [False, True])
+def test_relocks_after_10s_in_real_time(bench: Bench, flooded: bool) -> None:
+    """SYS-002：tick を手で進めず、本当の時計で10秒になる。TS-013：大量のフレームが来ている間も同じ。
 
     「周期の数が10秒ぶん」と「周期が本当の時計どおりに進む」を分けて見る。解錠が出た時刻からは測らない。
     ECU は遅れた周期をあとで追いつくので、解錠だけが遅れて出ると、正しくても短く見える。
@@ -177,7 +204,8 @@ def test_relocks_after_10s_in_real_time(bench: Bench) -> None:
     time.sleep(0.5)  # 200 ms ごとに送る車速が届くまで
     ecu_a.send("set key_input 1")
     unlocked = int(ecu_b.wait_for("io lock_command 1").split()[3])
-    relocked = int(ecu_b.wait_for("io lock_command 0").split()[3])
+    with flood(bench, flooded):
+        relocked = int(ecu_b.wait_for("io lock_command 0").split()[3])
     elapsed = time.monotonic() - start
     tick = SYSTEM["tick_ms"] / 1000
     assert (relocked - unlocked) * tick == pytest.approx(10.0)

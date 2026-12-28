@@ -14,6 +14,7 @@
 | `TS-001` | 脅威のシナリオ | [06](06-safety-and-security.md) |
 | `AP-001` | 攻撃の道筋 | [06](06-safety-and-security.md) |
 | `DEV-001` | MISRA C の逸脱 | [03](03-coding.md) |
+| `RK-01` | プロジェクトのリスク（期限・量・道具など） | [project-risks.md](../project-risks.md) |
 
 番号は使い回さない。やめた要求は消さず、「廃止。SWR-xxx に替えた」のように、替わりの要求を書く。
 

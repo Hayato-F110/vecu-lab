@@ -121,6 +121,27 @@ def test_flood_of_garbage(bench: Bench, door: Ecu) -> None:
     assert_still_accepts_valid(bench, door)
 
 
+def test_flood_does_not_delay_relock(bench: Bench, door: Ecu) -> None:
+    """TS-013：解錠のあと、でたらめなフレームを流し続けられても、10秒ちょうどで施錠する。"""
+
+    def flood() -> None:
+        for _ in range(100):  # 1周期に読む数（64個）より多い
+            bench.inject(secrets.token_bytes(32))
+
+    bench.unlock(door, 1)
+    assert door.io["lock_command"] == UNLOCKED
+    for _ in range(9):
+        flood()
+        door.tick(100)
+    door.tick(99)
+    assert door.io["lock_command"] == UNLOCKED
+    flood()
+    door.tick()
+    assert door.io["lock_command"] == LOCKED
+    door.tick(2)  # たまった残りを読み切る
+    assert_still_accepts_valid(bench, door)
+
+
 def test_other_frame_kinds_are_ignored(bench: Bench, door: Ecu) -> None:
     """TS-003：従来の CAN のフレームと、拡張 ID のフレーム。"""
     challenge = bench.request_challenge(door)

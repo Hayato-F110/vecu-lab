@@ -296,21 +296,25 @@ def test_unlocking_is_also_judged_while_moving() -> None:
 @pytest.mark.parametrize(
     "numbers",
     [
-        # 要求と、それを受け持つ部品のつながり。部品ごとの表がない
-        {"RQ-09-10", "RQ-10-02", "SYS.3.BP4", "SWE.1.BP5", "SWE.2.BP4"},
+        # 要求と、それを受け持つ部品のつながり
+        {"RQ-09-10", "RQ-10-02", "SYS.3.BP4", "SYS.4.BP4", "SWE.1.BP5", "SWE.2.BP4"},
         # 道具の版。apt で入れるコンパイラーなどは固定していない
         {"RQ-05-14", "RC-05-15"},
-        # テストと、ユニット・詳細設計のつながり。要求の番号しか書いていない
+        # 詳細設計と、ユニット・テストのつながり
         {"SWE.3.BP4", "SWE.4.BP4", "SWE.5.BP6"},
         # 段階ごとの、合否の基準・環境・組み合わせる順番
         {"SYS.4.BP1", "SWE.5.BP1"},
         # 日程など、プロジェクトのリスクの一覧
-        {"MAN.5.BP1", "MAN.5.BP2", "MAN.5.BP3", "MAN.5.BP4", "MAN.5.BP5"},
-        # 外の部品の文書の分析
-        {"RQ-06-21", "RQ-06-22", "REU.2.BP2"},
+        {"MAN.5.BP2", "MAN.5.BP3", "MAN.5.BP4"},
+        # 決まった間隔での、リスクの見直し
+        {"MAN.5.BP1", "MAN.5.BP6"},
+        # 確かめ終わった版の組に付ける名前（タグ）
+        {"RQ-06-12", "SUP.8.BP5", "SUP.8.BP7"},
+        # 外の部品の分析
+        {"RQ-06-17", "RQ-06-21", "REU.2.BP2"},
     ],
 )
 def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
-    """同じ所が欠けている要求は、どちらの表でも「一部」にする。"""
+    """同じ所の有無で決まる要求は、どちらの表でも同じ判定にする。"""
     found = {row["番号"]: row["判定"] for name in NAMES for row in read(FOLDER / f"{name}.csv")}
-    assert {number: found[number] for number in numbers} == dict.fromkeys(numbers, "一部")
+    assert len({found[number] for number in numbers}) == 1, {number: found[number] for number in numbers}
