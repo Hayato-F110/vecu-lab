@@ -17,6 +17,7 @@ BUILD = ROOT / "build/timing"
 MEMORY = "/dev/shm"  # noqa: S108  鍵とカウンターの置き場所。ディスクの遅さを、処理の遅さと取り違えない
 ECUS = ("ecu_a", "ecu_b")
 SLOW_MS = 3.0
+ENOUGH_CALLS = 10  # これより少ないと、1回の割り込みだけで中央の値が動く。鍵の書き込みは3秒に1回しかない
 LEAST_ROWS = 22  # ecu_b の処理は11個。1つの処理に、数え方の違う2行がある
 
 Rows = dict[tuple[str, str], dict[str, str]]  # （処理、数えた呼び出し）→ 表の1行
@@ -54,9 +55,50 @@ def test_4_5_every_process_is_measured(result: Path, os_name: str, ecu: str) -> 
     # 届いたフレームがない周期を、仕事をした呼び出しに数えない
     receive = [int(rows["receive", kind]["回数"]) for kind in ("全部の呼び出し", "仕事をした呼び出し")]
     assert receive[0] > receive[1] > 0
+    # 問いのやり取りの受け渡しも、仕事に数える。鍵の書き込みだけを数えると、値が鍵の書き込みの時間になる
+    deliver, write_key = (int(rows[name, "仕事をした呼び出し"]["回数"]) for name in ("deliver", "write_key"))
+    assert deliver > write_key > 0
+
+
+def test_build_folder_can_be_absolute(tmp_path: Path) -> None:
+    """作る所まで進まないように、cmake を記録だけのものに替え、測る側に渡る場所を見る。"""
+    seen = tmp_path / "seen.txt"
+    for name in ("cmake", "python"):
+        fake = tmp_path / "bin" / name
+        fake.parent.mkdir(exist_ok=True)
+        fake.write_text(f'#!/bin/sh\necho "{name} $*" >> "{seen}"\n', encoding="utf-8")
+        fake.chmod(0o755)
+    build = tmp_path / "build"
+    path = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
+    done = run("sh", "tools/timing.sh", "3", TIMING_BUILD=str(build), PATH=path)
+    assert done.returncode == 0, done.stdout + done.stderr
+    measured = [
+        line.split(" ")[2] for line in seen.read_text(encoding="utf-8").splitlines() if "measure.py" in line
+    ]
+    assert measured == [str(build / "own"), str(build / "freertos")]
 
 
 # --- 6：遅くした処理と、それを含む行だけが遅くなる
+
+
+def slow_names(rows: Rows) -> set[str]:
+    """中央の値が遅い処理。回数が足りない行は、遅いとも速いとも言えないので見ない。"""
+    enough = {
+        name: row
+        for (name, kind), row in rows.items()
+        if kind == "仕事をした呼び出し" and int(row["回数"]) >= ENOUGH_CALLS
+    }
+    return {name for name, row in enough.items() if float(row["中央（ms）"]) >= SLOW_MS}
+
+
+def test_one_late_call_is_not_a_slow_process() -> None:
+    kind = "仕事をした呼び出し"
+    once = {"回数": "1", "中央（ms）": "5.0"}
+    often = {"回数": str(ENOUGH_CALLS), "中央（ms）": "3.0"}
+    fast = {"回数": str(ENOUGH_CALLS), "中央（ms）": "2.9"}
+    assert slow_names({("write_key", kind): once, ("decrypt", kind): often, ("encrypt", kind): fast}) == {
+        "decrypt"
+    }
 
 
 def test_6_slow_process_appears_only_where_it_belongs(result: Path, tmp_path: Path) -> None:
@@ -65,12 +107,7 @@ def test_6_slow_process_appears_only_where_it_belongs(result: Path, tmp_path: Pa
     assert done.returncode == 0, done.stdout + done.stderr
     for ecu in ECUS:
         rows = read(tmp_path / f"{ecu}.csv")
-        median = {
-            name: float(row["中央（ms）"])
-            for (name, kind), row in rows.items()
-            if kind == "仕事をした呼び出し" and row["回数"] != "0"
-        }
-        assert {name for name, value in median.items() if value >= SLOW_MS} == {"decrypt", "frame", "receive"}
+        assert slow_names(rows) == {"decrypt", "frame", "receive"}
         # フレームが届かない周期が多いので、1周期の全体は、最大で見る
         assert float(rows["cycle", "仕事をした呼び出し"]["最大（ms）"]) >= SLOW_MS
 
