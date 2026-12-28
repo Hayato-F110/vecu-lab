@@ -49,6 +49,8 @@ flowchart LR
 
 ## 規格との対応
 
+要求1つずつの対応と、足りない所は、[標準と規格の対応表](../standard-mapping/README.md)にある（自己評価。今は ISO/SAE 21434 と Automotive SPICE）。
+
 | 規格 | ここで体験すること | 置き場所 |
 | --- | --- | --- |
 | Automotive SPICE | 要求 → 設計 → 実装 → テストの対応づけ | [02](02-requirements.md)・[05](05-process.md) |
