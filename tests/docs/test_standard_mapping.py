@@ -284,3 +284,25 @@ def test_every_threat_has_one_treatment() -> None:
         assert choice in ["避ける", "減らす", "分け合う", "受け入れる"], threat
         assert reason, threat
         assert ("SWR-" in demand) == (choice == "減らす"), threat
+
+
+def test_unlocking_is_also_judged_while_moving() -> None:
+    """点数は対策の前のもの。解錠できる（DS-001）なら、走行中にも解錠できる（DS-003）と見る。"""
+    cells = [cell for _, *kinds in assets().values() for cell in kinds]
+    cells += [damage for *_, damage in threats().values()]
+    assert [cell for cell in cells if "DS-001" in cell and "DS-003" not in cell] == []
+
+
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        # 要求と、それを受け持つ部品のつながり。部品ごとの表がない
+        {"RQ-09-10", "RQ-10-02", "SYS.3.BP4", "SWE.1.BP5", "SWE.2.BP4"},
+        # 道具の版。apt で入れるコンパイラーなどは固定していない
+        {"RQ-05-14", "RC-05-15"},
+    ],
+)
+def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
+    """同じ所が欠けている要求は、どちらの表でも「一部」にする。"""
+    found = {row["番号"]: row["判定"] for name in NAMES for row in read(FOLDER / f"{name}.csv")}
+    assert {number: found[number] for number in numbers} == dict.fromkeys(numbers, "一部")
