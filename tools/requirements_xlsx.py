@@ -128,7 +128,7 @@ def main() -> None:
         mine = [s for s in sources if s["シート"] == sheet]
         rows = read(name)
         found = [source_of(row, mine) for row in rows]
-        # 規格と版は、どの行も同じなので右に置き、番号と内容を先に見せる
+        # 規格と版は、ほとんどの行で同じなので右に置き、番号と内容を先に見せる
         header = [*rows[0], "出典", "規格と版", "並び順"]
         out = [
             [*row.values(), s["出典"], s["規格と版"], i]
