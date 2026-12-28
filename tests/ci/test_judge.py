@@ -54,6 +54,8 @@ def test_over_the_line_is_found(name: str, text: str, point: int) -> None:
     ("name", "text"),
     [
         ("a.c", HEAD + "/* SWR-012 再送を断る */\n"),
+        # 資産・損害・脅威・攻撃の道筋の番号は、標準でたどれる
+        ("a.md", "# 題\nAS-001・DS-001・TS-001・AP-001・RK-01\n"),
         # 分数と割合は、日付とみなさない
         ("a.c", HEAD + "/* 1/2 と 2/2 に分ける。分岐 38/38、条件 0/12 */\n"),
         ("a.c", HEAD + "\n".join([*LINES.splitlines()[:39], "/* 次 */", *LINES.splitlines()[:39]])),
