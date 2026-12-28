@@ -102,7 +102,7 @@ def test_numbers_are_unique_and_every_row_has_text(sheet):
     rows = read_csv(SHEETS[sheet][0])
     numbers = [r["番号"] for r in rows]
     assert len(numbers) == len(set(numbers))
-    assert all(r["番号"] and r["節"] and r["内容"] for r in rows)
+    assert all(r["番号"] and r["内容"] for r in rows)
 
 
 def test_own_words_in_cert_c_say_why():
@@ -116,7 +116,7 @@ def test_own_words_in_cert_c_say_why():
 @pytest.mark.parametrize("sheet", SHEETS)
 def test_every_row_has_clause_and_subclause(sheet):
     rows = read_csv(SHEETS[sheet][0])
-    assert list(rows[0])[:3] == ["番号", "条項", "サブクローズ"]
+    assert list(rows[0])[:4] == ["番号", "条項", "サブクローズ", "内容"]
     assert all(r["条項"] and r["サブクローズ"] for r in rows)
 
 
