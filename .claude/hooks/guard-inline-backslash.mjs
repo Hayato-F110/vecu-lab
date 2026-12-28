@@ -5,7 +5,7 @@
 //       Python の文字列で "\N" がエラーになったりする。こうした書き換えは Edit の道具で行う。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 import { readStdin } from "./hook-io.mjs";
-import { INNER, readCommands } from "./shell-commands.mjs";
+import { INNER, PREFIX, readCommands, withoutPrefix } from "./shell-commands.mjs";
 import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
@@ -13,13 +13,15 @@ const BLOCK = 2;
 // インタプリタにコードを直接渡す書き方（ファイルを実行する書き方は対象外）
 // コマンドの先頭（行頭・; && || | ( のあと）にある呼び出しだけを見る。コミットの文などの説明の中の言葉では止めない
 const AT_COMMAND = String.raw`(?:^|[;&|(]\s*|\n\s*)`;
+// 名前は、大文字でも同じ。正規表現の全体を「区別しない」にすると、sudo の -H と -h を取り違える
+const PYTHON = String.raw`(?:python|Python|PYTHON)[0-9.]*(?:\.(?:exe|EXE))?`;
+const NODE = String.raw`(?:node|Node|NODE)(?:\.(?:exe|EXE))?`;
 const INLINE_CODE = [
-  new RegExp(AT_COMMAND + String.raw`python[0-9.]*(?:\.exe)?(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-c\s+["']`, "i"), // python -c "..."
+  new RegExp(AT_COMMAND + PREFIX + PYTHON + String.raw`(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-c\s+["']`), // python -c "..."
   new RegExp(
-    AT_COMMAND + String.raw`python[0-9.]*(?:\.exe)?(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-?\s*<<-?\s*['"]?\w+`,
-    "i",
+    AT_COMMAND + PREFIX + PYTHON + String.raw`(?:\s+-[A-Za-z]+(?:\s+\w+)?)*\s+-?\s*<<-?\s*['"]?\w+`,
   ), // python - <<EOF
-  new RegExp(AT_COMMAND + String.raw`node(?:\.exe)?\s+(?:-e|-p|--eval|--print)\s+["']`, "i"), // node -e "..."
+  new RegExp(AT_COMMAND + PREFIX + NODE + String.raw`\s+(?:-e|-p|--eval|--print)\s+["']`), // node -e "..."
 ];
 
 // 危ないバックスラッシュ：ドライブのパス（C:\）、大文字が続くもの（\N \U など。Python ではエラーや別の意味）、
@@ -50,8 +52,6 @@ const WINDOWS_PROGRAMS = new Set([
 ]);
 // 版つきの python（python3.12 など）も。上の findInlineBackslashRisk と同じ見分け方
 const isWindowsProgram = (name) => WINDOWS_PROGRAMS.has(name) || /^python[0-9.]*$/.test(name);
-// 前に付けて別のプログラムを動かす命令・制御の語（これらを飛ばして、本当のプログラムを見る）。sudo・nice は飛ばさない（残るリスク）
-const PREFIX_WORDS = new Set(["time", "env", "nohup", "exec", "xargs", "command", "winpty", "!", "{", "}", "then", "do", "else", "elif", "if", "while", "until"]);
 // 語の頭か、= や「2文字以上の名前:」のすぐあとの /c/（--junitxml=/c/…・--cov-report=xml:/c/…）。
 // C:/x/… の「C:」のあと（ドライブ名は1文字）は見ない
 const DRIVE_PATH = /(?:^|=|[A-Za-z0-9_-]{2,}:)\/[A-Za-z]\//;
@@ -61,24 +61,7 @@ export const findDrivePathRisk = (command) => {
   if (typeof command !== "string") return null;
   for (const found of readCommands(command, "Bash")) {
     if (found.kind === INNER) continue; // ほかのシェルに渡す文は、そのシェルの書き方で決まる
-    const words = [...found.words];
-    // 前の環境変数の指定（X=1）・前に付ける命令（time・env・timeout 300 など）を飛ばす
-    while (words.length > 0) {
-      const head = words[0];
-      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(head)) words.shift();
-      else if (PREFIX_WORDS.has(head)) {
-        // 前の命令の選択肢（env -i・time -p・xargs -n1）も飛ばす
-        words.shift();
-        while (words.length > 0 && words[0].startsWith("-")) words.shift();
-      } else if (head === "timeout") {
-        // timeout [-s 合図] [-k 時間] 時間 プログラム …
-        words.shift();
-        while (words.length > 0 && /^(-|\d)/.test(words[0])) {
-          const option = words.shift();
-          if (/^(-s|-k|--signal|--kill-after)$/.test(option)) words.shift();
-        }
-      } else break;
-    }
+    const words = withoutPrefix(found.words); // time・env・timeout 300 などを飛ばして、本当のプログラムを見る
     // 場所つきで呼んでも（"C:/…/terraform.exe"）、最後の名前で見る
     const program = nameOf(words[0]);
     if (!isWindowsProgram(program)) continue;

@@ -48,6 +48,10 @@ export class Place {
     this.last = this.here;
     this.here = next;
   }
+  /** target へ移る。分からない場所からの相対の移動は、分からないまま */
+  enter(target) {
+    this.go({ dir: joinPlace(this.here.dir, target), lost: this.here.lost && !isAbsolute(plainPlace(target)) });
+  }
   /** 移動の命令なら、場所を変える */
   follow(words) {
     const name = nameOf(words[0]);
@@ -57,8 +61,7 @@ export class Place {
     if (PUSHES.has(name)) this.pushed.push(this.here);
     if (target === undefined) this.go(PUSHES.has(name) ? LOST : { dir: os.homedir(), lost: false });
     else if (target === "-") this.go(this.last);
-    // 分からない場所からの相対の移動は、分からないまま
-    else this.go({ dir: joinPlace(this.here.dir, target), lost: this.here.lost && !isAbsolute(plainPlace(target)) });
+    else this.enter(target);
   }
   /** 設定の命令（export A=1・unset A・$env:A = 1）なら、覚える */
   remember(words) {

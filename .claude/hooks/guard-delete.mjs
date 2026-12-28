@@ -7,22 +7,18 @@
 // 公式：https://code.claude.com/docs/en/hooks （PreToolUse の hookSpecificOutput.permissionDecision）
 import { readStdin } from "./hook-io.mjs";
 import { gitCall } from "./git-call.mjs";
-import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { readCommands, withoutPrefix } from "./shell-commands.mjs";
 import { nameOf } from "./work-place.mjs";
 
-// xargs の、値を取る指定
-const XARGS_VALUES = ["-I", "-n", "-P", "-d", "-L", "-s", "-a", "-E"];
 // find で、見つけたものごとに命令を動かす指定
 const EXECS = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 // PowerShell では rm・del・rd・rmdir・ri・erase はどれも Remove-Item の別名（中身ごと消せる）
 const REMOVE_ITEM = new Set(["remove-item", "rm", "del", "ri", "rd", "rmdir", "erase"]);
 
-/** 実際に動く命令の語の並び。前置き（X=1・sudo・do など）を外し、find -exec と xargs のあとの命令も入れる */
+/** 実際に動く命令の語の並び。前置き（X=1・sudo・xargs・do など）を外し、find -exec のあとの命令も入れる */
 const headsOf = (words) => {
   const head = withoutPrefix(words);
-  const name = nameOf(head[0]);
-  if (name === "xargs") return [head, ...headsOf(skipOptions(head.slice(1), XARGS_VALUES))];
-  if (name !== "find") return [head];
+  if (nameOf(head[0]) !== "find") return [head];
   const execs = head.flatMap((w, i) => (EXECS.has(w) ? [i] : []));
   return [head, ...execs.flatMap((at, k) => headsOf(head.slice(at + 1, execs[k + 1])))];
 };

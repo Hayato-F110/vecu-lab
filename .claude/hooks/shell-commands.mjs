@@ -23,12 +23,25 @@ export const skipOptions = (words, withValue) => {
   return words.slice(i);
 };
 
+/** 指定の値（-x 値・--xx 値・--xx=値・-x値）。names は、同じ意味の指定。flags は、値を取らない短い指定の文字。なければ null */
+export const optionValue = (words, names, flags = "") => {
+  const bundle = flags === "" ? null : new RegExp(`^-[${flags}]+(?=[^-])`);
+  for (const [i, written] of words.entries()) {
+    const word = bundle === null ? written : written.replace(bundle, "-"); // -dH を -H にする
+    if (names.includes(word)) return words[i + 1] ?? null;
+    for (const name of names) {
+      if (name.startsWith("--") ? word.startsWith(`${name}=`) : !word.startsWith("--") && word.startsWith(name))
+        return word.slice(name.length).replace(/^=/, "");
+    }
+  }
+  return null;
+};
+
 // ---- ほかのシェルに渡す文 ----
 
+const SHELLS = ["bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "csh", "tcsh", "fish"];
 // 後ろの4つはシェルではないが、-c の文をシェルに渡す
-const POSIX_SHELLS = new Set([
-  "bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "csh", "tcsh", "fish", "su", "runuser", "sg", "flock",
-]); // prettier-ignore
+const POSIX_SHELLS = new Set([...SHELLS, "su", "runuser", "sg", "flock"]);
 const PS_SHELLS = new Set(["pwsh", "powershell"]);
 const EVALS = new Set(["eval", "iex", "invoke-expression"]);
 // ssh の、値を取る指定
@@ -39,7 +52,10 @@ const isRunOption = (word, isPs) =>
 /** シェルの名前が入っている変数か（$SHELL -c）。命令の先頭なら、どの変数も */
 const isShellVariable = (word, i) => /^\$\{?(?:SHELL|BASH|SH)\}?$/.test(word) || (i === 0 && /^\$\{?\w+\}?$/.test(word));
 
-const languageOf = (name) => (PS_SHELLS.has(name) ? POWERSHELL : "Bash");
+/** 渡された文を命令として動かす、シェルの名前か（nameOf でそろえた名前。eval も含む） */
+export const isShell = (name) => SHELLS.includes(name) || PS_SHELLS.has(name) || name === "eval";
+/** そのシェルが読む言葉 */
+export const languageOf = (name) => (PS_SHELLS.has(name) ? POWERSHELL : "Bash");
 /** 標準入力の文を命令として動かすもの（ssh の先も、シェルが読む）の言葉。なければ null */
 const stdinLanguage = (words) => {
   const name = words.map(nameOf).find((n) => POSIX_SHELLS.has(n) || PS_SHELLS.has(n) || n === "ssh");
@@ -153,8 +169,12 @@ class Reader {
     this.endWord();
     if (this.words.length > 0) {
       const { words, ops, kind, place, given, nested } = this;
-      this.commands.push({ words, ops, kind, tool: this.tool, ...place.here, env: place.env, given, nested, open });
-      this.readScripts(words, given);
+      const { folder } = readPrefix(words);
+      // env -C などが決めた場所は、この命令と、この命令がほかのシェルに渡す文にだけ効く
+      const own = folder === null ? place : place.copy();
+      if (folder !== null) own.enter(folder);
+      this.commands.push({ words, ops, kind, tool: this.tool, ...own.here, env: place.env, given, nested, open });
+      this.readScripts(words, given, own);
       // Bash の | と & の前の命令は、別のシェルで動くので、移動も設定も残らない
       if (this.ps || (op !== "|" && op !== "&")) {
         place.follow(withoutPrefix(words));
@@ -166,17 +186,17 @@ class Reader {
     if (op) this.ops.push(op);
   }
 
-  readScripts(words, given) {
+  readScripts(words, given, place) {
     for (const { text, tool, stays } of scriptsIn(words, this.tool)) {
-      this.readInner(text, tool, stays);
-      for (const output of this.texts) this.readInner(output, tool, stays);
+      const inner = stays ? place : place.copy();
+      this.readInner(text, tool, inner);
+      for (const output of this.texts) this.readInner(output, tool, inner);
     }
     this.output.push(...this.texts);
     const language = given.length > 0 ? stdinLanguage(words) : null;
-    if (language !== null) for (const text of given) this.readInner(text, language, false);
+    if (language !== null) for (const text of given) this.readInner(text, language, place.copy());
   }
-  readInner(text, tool, stays) {
-    const place = stays ? this.place : this.place.copy();
+  readInner(text, tool, place) {
     new Reader(text, tool, { place, kind: INNER, commands: this.commands }).read();
   }
 
@@ -347,9 +367,11 @@ const readHeredocBody = (r, { tag, from, expands }) => {
   const body = lines.slice(0, end).join("\n");
   r.i += lines.slice(0, end + 1).join("\n").length + 1;
   // cat <<EOF | bash のように、同じ行の後ろの命令がシェルのこともある
-  const language = r.commands.slice(from).map((c) => stdinLanguage(c.words)).find((l) => l !== null);
-  if (language !== undefined) r.readInner(body, language, false);
-  else {
+  const receiver = r.commands.slice(from).find((c) => stdinLanguage(c.words) !== null);
+  if (receiver !== undefined) {
+    const { dir, lost, env, words } = receiver;
+    r.readInner(body, stdinLanguage(words), new Place({ here: { dir, lost }, last: r.place.last, pushed: r.place.pushed, env }));
+  } else {
     r.output.push(body);
     if (expands) r.readExpansions(body);
   }
@@ -453,27 +475,59 @@ export const readCommands = (command, tool = "Bash") => {
 
 // ---- 前に付けて、ほかの命令を動かすもの ----
 
-const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "command", "exec"]);
-// 値を取る指定
+const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"]);
+/** timeout の、値を取る指定 */
+export const TIMEOUT_VALUES = ["-k", "-s", "--kill-after", "--signal"];
+// 前に付ける命令 → 値を取る指定。足すときは、ここだけを直す（Hook は withoutPrefix か PREFIX を使う）
 const WRAPPERS = new Map([
-  ["time", []],
+  ["command", []],
+  ["exec", ["-a"]],
+  ["time", ["-f", "-o", "--format", "--output"]],
   ["nohup", []],
-  ["nice", ["-n"]],
-  ["sudo", ["-u"]],
-  ["env", ["-u"]],
-  ["timeout", ["-k", "-s", "--kill-after", "--signal"]],
+  ["winpty", []],
+  ["nice", ["-n", "--adjustment"]],
+  ["sudo", [
+    "-u", "-g", "-h", "-p", "-C", "-D", "-R", "-r", "-t", "-T", "-U",
+    "--user", "--group", "--host", "--prompt", "--close-from", "--chdir", "--chroot", "--role", "--type", "--command-timeout",
+  ]],
+  ["env", ["-u", "-C", "--unset", "--chdir"]],
+  ["xargs", [
+    "-n", "-I", "-P", "-L", "-d", "-s", "-E", "-a",
+    "--max-args", "--max-procs", "--delimiter", "--arg-file", "--max-chars", "--process-slot-var",
+  ]],
+  ["timeout", TIMEOUT_VALUES],
 ]);
+// 動かす命令の場所を変える指定
+const FOLDER_OPTIONS = { env: ["-C", "--chdir"], sudo: ["-D", "--chdir"] };
+// command -v・-V は、命令を探すだけで動かさない
+const ONLY_LOOKS = /^-[a-zA-Z]*[vV]/;
 
-/** 先頭の環境の指定（A=1）・シェルの語・PowerShell の代入・timeout などを除いた語の並び */
-export const withoutPrefix = (words) => {
+const WRAPPER_PATTERNS = [...WRAPPERS].map(([name, values]) => {
+  // 値を取る指定は、値ごと1つに読む（読み方を1通りにして、長い文でも遅くしない）
+  const [valued, others] =
+    values.length > 0 ? [String.raw`(?:${values.join("|")})\s+[^\s;&|]+|`, String.raw`(?!(?:${values.join("|")})\s)`] : ["", ""];
+  const limit = name === "timeout" ? String.raw`\s+\d[^\s;&|]*` : "";
+  const runs = name === "command" ? String.raw`(?!\s+-[a-zA-Z]*[vV])` : "";
+  return String.raw`${name}${runs}(?:\s+(?:${valued}${others}-[^\s;&|]+))*${limit}`;
+});
+/** 前に付くもの（環境の指定・WRAPPERS）の、正規表現の文。文のまま探す Hook が使う（パイプのつなぎ方や、くり返しの中を見るため） */
+export const PREFIX = String.raw`(?:(?:[A-Za-z_]\w*=\S*|${WRAPPER_PATTERNS.join("|")})\s+)*`;
+
+/** 先頭の環境の指定（A=1）・シェルの語・PowerShell の代入・timeout などを除いた語の並びと、env -C などが決めた場所 */
+const readPrefix = (words) => {
   let w = words;
+  let folder = null;
   for (;;) {
     if (KEYWORDS.has(w[0]) || /^[A-Za-z_]\w*=/.test(w[0] ?? "")) w = w.slice(1);
     else if (/^\$[\w:]+$/.test(w[0] ?? "") && w[1] === "=") w = w.slice(2);
-    else if (WRAPPERS.has(w[0])) {
-      const name = w[0];
-      w = skipOptions(w.slice(1), WRAPPERS.get(name));
+    else if (WRAPPERS.has(nameOf(w[0]))) {
+      const name = nameOf(w[0]); // 場所つき（/usr/bin/timeout）でも、最後の名前で見る
+      if (name === "command" && ONLY_LOOKS.test(w[1] ?? "")) return { words: w, folder };
+      const rest = skipOptions(w.slice(1), WRAPPERS.get(name));
+      folder = optionValue(w.slice(1, w.length - rest.length), FOLDER_OPTIONS[name] ?? []) ?? folder;
+      w = rest;
       if (name === "timeout") w = w.slice(1);
-    } else return w;
+    } else return { words: w, folder };
   }
 };
+export const withoutPrefix = (words) => readPrefix(words).words;
