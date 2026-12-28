@@ -10,6 +10,7 @@ BUILD=${TIMING_BUILD:-build/timing}
 OUT=${TIMING_OUT:-$BUILD/result}
 SAVES=${TIMING_SAVES:-$BUILD}
 mkdir -p "$BUILD" "$OUT" || exit 1
+BUILD=$(cd "$BUILD" && pwd) || exit 1 # / で始まる場所を渡しても、同じ所を指すようにする
 
 failed=0
 for os in own freertos; do
@@ -19,6 +20,6 @@ for os in own freertos; do
     && cmake --build "$BUILD/$os" --target ecu_a ecu_b ecu_a_timing ecu_b_timing >> "$BUILD/$os.txt" 2>&1 \
     || { cat "$BUILD/$os.txt"; echo "NG timing-build $os"; exit 1; }
   echo "## OS の版：$os"
-  python tests/timing/measure.py "$PWD/$BUILD/$os" "${1:-60}" "$OUT/$os" "$SAVES" || failed=1
+  python tests/timing/measure.py "$BUILD/$os" "${1:-60}" "$OUT/$os" "$SAVES" || failed=1
 done
 exit $failed

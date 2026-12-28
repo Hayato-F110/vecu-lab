@@ -172,7 +172,8 @@ if(VECU_TIMING)
     # 処理の入口を、tests/timing/timing.c の __wrap_* に替える
     target_link_options(${ecu}_timing PRIVATE
       -Wl,--wrap=Os_AdvanceTick,--wrap=Os_RunTick,--wrap=Os_RunTask,--wrap=CanIf_MainFunction,--wrap=SecPdu_RxIndication
-      -Wl,--wrap=SecPdu_MainFunction,--wrap=Rte_OnMessage,--wrap=Challenge_MainFunction
+      -Wl,--wrap=SecPdu_MainFunction,--wrap=Rte_OnMessage
+      -Wl,--wrap=Challenge_OnStart,--wrap=Challenge_OnChallenge,--wrap=Challenge_MainFunction
       -Wl,--wrap=Crypto_Decrypt,--wrap=Crypto_Encrypt,--wrap=NvM_WriteKey,--wrap=pwrite,--wrap=fsync)
   endforeach()
 endif()

@@ -55,7 +55,7 @@ static const char *const Names[] = {"empty",     "cycle",   "receive", "frame", 
 /* 本体と、保存を進める裏の処理が、同時に足す。番号を1つずつ取るので、同じ場所に書かない */
 static Call Calls[MAX_CALLS];
 static atomic_uint CallCount;
-/* この呼び出しの中で、フレームが届いたか・SWC の側へ渡したか。本体の側だけが使う */
+/* この呼び出しの中で、フレームが届いたか・行き先へ渡したか。本体の側だけが使う */
 static bool HasFrame;
 static bool HasDelivery;
 static uint64_t CycleStart;
@@ -79,6 +79,8 @@ __typeof__(CanIf_MainFunction) __real_CanIf_MainFunction, __wrap_CanIf_MainFunct
 __typeof__(SecPdu_RxIndication) __real_SecPdu_RxIndication, __wrap_SecPdu_RxIndication;
 __typeof__(SecPdu_MainFunction) __real_SecPdu_MainFunction, __wrap_SecPdu_MainFunction;
 __typeof__(Rte_OnMessage) __real_Rte_OnMessage, __wrap_Rte_OnMessage;
+__typeof__(Challenge_OnStart) __real_Challenge_OnStart, __wrap_Challenge_OnStart;
+__typeof__(Challenge_OnChallenge) __real_Challenge_OnChallenge, __wrap_Challenge_OnChallenge;
 __typeof__(Challenge_MainFunction) __real_Challenge_MainFunction, __wrap_Challenge_MainFunction;
 __typeof__(Crypto_Decrypt) __real_Crypto_Decrypt, __wrap_Crypto_Decrypt;
 __typeof__(Crypto_Encrypt) __real_Crypto_Encrypt, __wrap_Crypto_Encrypt;
@@ -252,7 +254,7 @@ void __wrap_SecPdu_MainFunction(void)
     Finish((uint32_t)PROBE_DELIVER, start, HasDelivery);
 }
 
-/* SWC の側へ渡したことを覚えるだけ。時間は測らない */
+/* ここから3つは、行き先へ渡したことを覚えるだけ。時間は測らない（行き先は SecPdu_Held.c の Deliver） */
 Std_ReturnType __wrap_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result;
@@ -267,6 +269,35 @@ Std_ReturnType __wrap_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload
         /* 断られた */
     }
     return result;
+}
+
+Std_ReturnType __wrap_Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
+{
+    Std_ReturnType result;
+
+    result = __real_Challenge_OnStart(commandIndex, payload);
+    if (payload != NULL)
+    {
+        HasDelivery = true;
+    }
+    else
+    {
+        /* 断られた */
+    }
+    return result;
+}
+
+void __wrap_Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
+{
+    __real_Challenge_OnChallenge(commandIndex, challenge);
+    if (challenge != NULL)
+    {
+        HasDelivery = true;
+    }
+    else
+    {
+        /* 断られた */
+    }
 }
 
 void __wrap_Challenge_MainFunction(void)
