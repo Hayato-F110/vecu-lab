@@ -55,11 +55,11 @@ import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import {
   commitPlace,
   isPrCreate,
-  leadingDir,
   norm,
+  prFolder,
+  prOption,
   prPlace,
   resolveIn,
-  stripHeredocs,
   switchPlaces,
   within,
 } from "./pr-command.mjs";
@@ -248,13 +248,13 @@ export const reviewDecision = ({
   agentEntries = [], // 裏の担当の記録（担当ごとの行の一覧。今の会話と前の会話）
   branch = null, // PR のブランチ
   lastCommit: lastCommitAt = null, // そのブランチの最後のコミットの時刻（git から）
-  tool = "Bash", // コマンドを流す道具（Bash か PowerShell）
+  tool, // コマンドを流す道具（Bash か PowerShell）
   placeDir = null, // PR のリポジトリ（作業場所）のいちばん上（git から）。分からなければシェルのフォルダ
   repoRoot = null, // 元のリポジトリのいちばん上（git の共通の場所から。作業場所でも元の場所を指す）
 }) => {
   branch = branchName(branch);
   const root = repoRoot === null ? null : norm(repoRoot);
-  if (!isPrCreate(command)) return { block: false, reason: "" };
+  if (!isPrCreate(command, tool)) return { block: false, reason: "" };
   entries = talkOnly(entries);
   // 下のフォルダ（backend/ など）から PR を出しても、作業場所のいちばん上で比べる
   const place = placeDir === null ? prPlace(command, cwd, tool).dir : norm(placeDir);
@@ -301,12 +301,9 @@ export const reviewDecision = ({
  * コロンは全角・半角のどちらでもよく、先頭の BOM・行末の空白・CRLF は問わない。説明がない・読めないときも止める。
  * 角かっこ付きにするのは、GitHub for Jira のアプリが Jira の課題へのリンクにするため
  */
-export const jiraKeyDecision = ({ command, prBody, jiraKey }) => {
-  // 引用（"…"・'…'）の中の gh pr create は見ない（git grep "x|gh pr create" などの読み取りを止めない）。
-  // レビューの確かめ（isPrCreate）は変えない（緩めない）。\" を逃がしとみなさない：PowerShell では \ で終わる場所
-  // （"C:\repo\"）で引用が閉じるため。bash の "a\"b" は早く閉じたとみなし、止めすぎる側に倒れる
-  const outside = stripHeredocs(command).replace(/"[^"]*"|'[^']*'/g, '""');
-  if (!isPrCreate(outside)) return { block: false, reason: "" };
+export const jiraKeyDecision = ({ command, prBody, jiraKey, tool }) => {
+  // 引用の中の gh pr create（git grep "x|gh pr create" など）は、命令ではないので見ない
+  if (!isPrCreate(command, tool)) return { block: false, reason: "" };
   const first = String(prBody ?? "").replace(/^\uFEFF/, "").split(/\r?\n/)[0].trimEnd();
   const key = String.raw`\[${String(jiraKey).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-\d+\]`;
   if (new RegExp(String.raw`^Jira の課題[：:]\s*${key}(\s*[・、,]\s*${key})*$`).test(first)) return { block: false, reason: "" };
@@ -353,22 +350,15 @@ export const hasFixEvidenceTable = (body) => {
  * 見るのは gh pr create より後ろだけ（前の git commit -F を取り違えない）。
  * dir は小文字にしていない場所を渡す（大文字と小文字を区別する OS でも読めるように）
  */
-export const prBodyOf = (command, dir, read = (f) => readFileSync(f, "utf8")) => {
-  const all = stripHeredocs(command);
-  const at = all.search(/gh\s+pr\s+create\b/);
-  const s = at < 0 ? "" : all.slice(at);
-  const file = s.match(/(?:--body-file|\s-F)[=\s]+("([^"]+)"|'([^']+)'|(\S+))/);
-  if (file) {
-    const p = file[2] ?? file[3] ?? file[4];
-    try {
-      return read(resolveIn(dir, p));
-    } catch {
-      // 説明のファイルが読めなければ、空とみなす（課題キーも表もないので、止める側）
-      return "";
-    }
+export const prBodyOf = (command, dir, read = (f) => readFileSync(f, "utf8"), tool = undefined) => {
+  const file = prOption(command, tool, "--body-file", "-F");
+  if (file === null) return prOption(command, tool, "--body", "-b") ?? "";
+  try {
+    return read(resolveIn(dir, file));
+  } catch {
+    // 説明のファイルが読めなければ、空とみなす（課題キーも表もないので、止める側）
+    return "";
   }
-  const body = s.match(/(?:--body|\s-b)[=\s]+("((?:[^"\\]|\\.)*)"|'([^']*)')/);
-  return body ? (body[2] ?? body[3] ?? "") : "";
 };
 
 /** 記録（jsonl）を読む。壊れた行は飛ばし、読めないファイルは空とする */
@@ -385,19 +375,19 @@ const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   if (input.tool_name !== "Bash" && input.tool_name !== "PowerShell") return;
   const command = String(input.tool_input?.command ?? "");
-  if (!isPrCreate(command)) return;
+  const tool = input.tool_name;
+  if (!isPrCreate(command, tool)) return;
   const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
   // 説明のファイルは、小文字にしていない場所から読む（prPlace の dir は比べるために小文字にしてある）
-  const bodyDir = resolveIn(cwd, leadingDir(command, input.tool_name) ?? ".");
-  const prBody = prBodyOf(command, bodyDir);
+  const prBody = prBodyOf(command, prFolder(command, cwd, tool), undefined, tool);
   // 先に、説明の1行目の Jira の課題を見る。課題キーの頭は project.json から読む
   const jiraKey = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8")).jiraKey;
-  const keyCheck = jiraKeyDecision({ command, prBody, jiraKey });
+  const keyCheck = jiraKeyDecision({ command, prBody, jiraKey, tool });
   if (keyCheck.block) {
     process.stderr.write(keyCheck.reason);
     process.exit(BLOCK);
   }
-  const { dir, head } = prPlace(command, cwd, input.tool_name);
+  const { dir, head } = prPlace(command, cwd, tool);
   let diffFiles = null;
   try {
     diffFiles = execFileSync("git", ["-C", dir, "diff", "--name-only", `origin/main...${head ?? "HEAD"}`], {
@@ -438,7 +428,7 @@ const main = async () => {
   const agentEntries = transcript === null ? [] : agentRecords(transcript, branchStart);
   const d = reviewDecision({
     command,
-    tool: input.tool_name,
+    tool,
     cwd,
     entries,
     diffFiles,

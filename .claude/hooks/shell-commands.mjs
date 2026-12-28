@@ -25,10 +25,9 @@ export const skipOptions = (words, withValue) => {
 
 // ---- ほかのシェルに渡す文 ----
 
+const SHELLS = ["bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "csh", "tcsh", "fish"];
 // 後ろの4つはシェルではないが、-c の文をシェルに渡す
-const POSIX_SHELLS = new Set([
-  "bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "csh", "tcsh", "fish", "su", "runuser", "sg", "flock",
-]); // prettier-ignore
+const POSIX_SHELLS = new Set([...SHELLS, "su", "runuser", "sg", "flock"]);
 const PS_SHELLS = new Set(["pwsh", "powershell"]);
 const EVALS = new Set(["eval", "iex", "invoke-expression"]);
 // ssh の、値を取る指定
@@ -39,7 +38,10 @@ const isRunOption = (word, isPs) =>
 /** シェルの名前が入っている変数か（$SHELL -c）。命令の先頭なら、どの変数も */
 const isShellVariable = (word, i) => /^\$\{?(?:SHELL|BASH|SH)\}?$/.test(word) || (i === 0 && /^\$\{?\w+\}?$/.test(word));
 
-const languageOf = (name) => (PS_SHELLS.has(name) ? POWERSHELL : "Bash");
+/** 渡された文を命令として動かす、シェルの名前か（nameOf でそろえた名前。eval も含む） */
+export const isShell = (name) => SHELLS.includes(name) || PS_SHELLS.has(name) || name === "eval";
+/** そのシェルが読む言葉 */
+export const languageOf = (name) => (PS_SHELLS.has(name) ? POWERSHELL : "Bash");
 /** 標準入力の文を命令として動かすもの（ssh の先も、シェルが読む）の言葉。なければ null */
 const stdinLanguage = (words) => {
   const name = words.map(nameOf).find((n) => POSIX_SHELLS.has(n) || PS_SHELLS.has(n) || n === "ssh");
@@ -454,15 +456,33 @@ export const readCommands = (command, tool = "Bash") => {
 // ---- 前に付けて、ほかの命令を動かすもの ----
 
 const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "command", "exec"]);
-// 値を取る指定
+/** timeout の、値を取る指定 */
+export const TIMEOUT_VALUES = ["-k", "-s", "--kill-after", "--signal"];
+// 前に付ける命令 → 値を取る指定。足すときは、ここだけを直す（Hook は withoutPrefix か PREFIX を使う）
 const WRAPPERS = new Map([
   ["time", []],
   ["nohup", []],
-  ["nice", ["-n"]],
-  ["sudo", ["-u"]],
-  ["env", ["-u"]],
-  ["timeout", ["-k", "-s", "--kill-after", "--signal"]],
+  ["winpty", []],
+  ["nice", ["-n", "--adjustment"]],
+  ["sudo", ["-u", "-g", "-h", "-p", "-C", "-D", "--user", "--group"]],
+  ["env", ["-u", "-C", "--unset", "--chdir"]],
+  ["xargs", ["-n", "-I", "-P", "-L", "-d", "-s", "-E", "-a"]],
+  ["timeout", TIMEOUT_VALUES],
 ]);
+/**
+ * 前に付くもの（環境の指定・command・exec・WRAPPERS）の、正規表現の文。命令を語に分けずに、文のまま探す Hook が使う
+ * （パイプのつなぎ方や、くり返しの中を見るため）
+ */
+export const PREFIX = (() => {
+  const wrappers = [...WRAPPERS].map(([name, values]) => {
+    // 値を取る指定は、値ごと1つに読む（読み方を1通りにして、長い文でも遅くしない）
+    const [valued, others] =
+      values.length > 0 ? [String.raw`(?:${values.join("|")})\s+[^\s;&|]+|`, String.raw`(?!(?:${values.join("|")})\s)`] : ["", ""];
+    const limit = name === "timeout" ? String.raw`\s+\d[^\s;&|]*` : "";
+    return String.raw`${name}(?:\s+(?:${valued}${others}-[^\s;&|]+))*${limit}`;
+  });
+  return String.raw`(?:(?:[A-Za-z_]\w*=\S*|command|exec|${wrappers.join("|")})\s+)*`;
+})();
 
 /** 先頭の環境の指定（A=1）・シェルの語・PowerShell の代入・timeout などを除いた語の並び */
 export const withoutPrefix = (words) => {
@@ -470,8 +490,8 @@ export const withoutPrefix = (words) => {
   for (;;) {
     if (KEYWORDS.has(w[0]) || /^[A-Za-z_]\w*=/.test(w[0] ?? "")) w = w.slice(1);
     else if (/^\$[\w:]+$/.test(w[0] ?? "") && w[1] === "=") w = w.slice(2);
-    else if (WRAPPERS.has(w[0])) {
-      const name = w[0];
+    else if (WRAPPERS.has(nameOf(w[0]))) {
+      const name = nameOf(w[0]); // 場所つき（/usr/bin/timeout）でも、最後の名前で見る
       w = skipOptions(w.slice(1), WRAPPERS.get(name));
       if (name === "timeout") w = w.slice(1);
     } else return w;
