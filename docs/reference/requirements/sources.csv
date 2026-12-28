@@ -25,6 +25,7 @@ ISO_26262,ISO 26262:2018（第2版）,8-表,NVIDIA SPARK process（第8部6章�
 ISO_26262,ISO 26262:2018（第2版）,8-9.4,NVIDIA SPARK process（第8部6章・9章の対応表）,https://nvidia.github.io/spark-process/process/tracing/iso_26262/iso26262.html,原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,9-,ISO 26262-9:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68391/9c2855b8649b432f8192125999a5e01a/ISO-26262-9-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,9-6.4. 9-7.4. 9-8.4.,Eclipse S-CORE の対応表と工程の文書（コミット 2d56850b67e9。番号の一覧と、対応する工程）,https://github.com/eclipse-score/process_description/tree/2d56850b67e9fc79ec46301ad8ee677845d2ebfb/process,Apache License 2.0。文は写さず、番号と自分の要約だけを載せる
+ISO_26262,ISO 26262:2018（第2版）,（列「条項」の題名）,JARI の「ISO 26262の概要図」（元は第1部の図1）,https://www.jari.or.jp/research-content/mobility/training-consulting/functional-safety/,図は載せず、章の題名だけを使う
 IATF_16949,IATF 16949:2016（第1版）,,DNV の IATF 2009→2016 比較表（番号と題名）,https://www.dnv.com/siteassets/images/pdf-documents/iatf-2009-to-2016-comparison-matrix.pdf,原文は写さず、番号と自分の要約だけを載せる
 Automotive_SPICE,Automotive SPICE PAM 4.1（2026-08-24）,,VDA QMC の公式 PDF,https://vda-qmc.de/wp-content/uploads/2026/09/Automotive-SPICE-PAM-v41.pdf,文書の再配布は不可。番号と自分の要約だけを載せる
 MISRA_C,MISRA C:2025,,CodeSonar の説明書の MISRA C:2025 の一覧（番号・分類・判定できるか）,https://docs.adacore.com/live/wave/codesonar_manual/html/codesonar_manual/WarningClasses/MISRA_C.html,MISRA の著作物。原文は写さず、番号と自分の要約だけを載せる

@@ -140,3 +140,14 @@ def test_subclause_agrees_with_the_number():
         assert r["サブクローズ"].startswith(r["条項"][:3])
     for r in read_csv("misra-c.csv"):
         assert r["サブクローズ"] == r["番号"]
+
+
+def test_clause_titles_of_iso_26262_are_the_japanese_ones_of_jari():
+    """条項の題名は、JARI の概要図の日本語。同じ章には、同じ題名が付く。"""
+    found = {r["番号"]: r["条項"] for r in read_csv("iso-26262.csv")}
+    assert found["2-6.4.6"] == "第2部 6 プロジェクト依存の安全管理"
+    assert found["6-表6-1a"] == "第6部 8 ソフトウェアユニット設計及び実装"
+    assert found["9-7.4.1"] == "第9部 7 従属故障の分析"
+    titles = set(found.values())
+    assert len(titles) == len({" ".join(t.split()[:2]) for t in titles})
+    assert any("JARI" in r["出典"] for r in read_csv("sources.csv"))
