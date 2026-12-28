@@ -69,18 +69,24 @@ const prCall = ({ words }) => {
   return group === "pr" ? { sub, args } : null;
 };
 
+const isCreate = (found) => ["create", "new"].includes(prCall(found)?.sub);
 /**
  * コマンドの中の gh pr create（別名は new）。前置きが付いても、ほかのシェルに渡した文の中でも見つける。なければ undefined。
  * 道具が分からなければ、Bash と PowerShell の両方の読み方で探す
  */
-const findPrCreate = (command, tool) =>
-  (tool === undefined ? ["Bash", "PowerShell"] : [tool])
-    .flatMap((t) => headsOf(command, t).map((found) => ({ ...found, ...prCall(found) })))
-    .find((c) => c.sub === "create" || c.sub === "new");
+const findPrCreate = (command, tool) => {
+  const found = (tool === undefined ? ["Bash", "PowerShell"] : [tool]).flatMap((t) => headsOf(command, t)).find(isCreate);
+  return found === undefined ? undefined : { ...found, ...prCall(found) };
+};
+/** PR の作成が2つ以上あるか。場所・ブランチ・説明は、最初の1つしか確かめない */
+export const hasManyCreates = (command, tool) => headsOf(command, tool).filter(isCreate).length > 1;
 export const isPrCreate = (command, tool) => findPrCreate(command, tool) !== undefined;
 
-/** gh pr create の指定の値（--head x・--head=x・-H x・-Hx）。なければ null */
-export const prOption = (command, tool, long, short) => optionValue(findPrCreate(command, tool)?.args ?? [], [long, short]);
+// gh pr create の、値を取らない短い指定（--draft・--editor・--fill・--web）
+const PR_FLAGS = "defw";
+/** gh pr create の指定の値（--head x・--head=x・-H x・-Hx・-dH x）。なければ null */
+export const prOption = (command, tool, long, short) =>
+  optionValue(findPrCreate(command, tool)?.args ?? [], [long, short], PR_FLAGS);
 
 /** gh pr create が働く場所（移動と、入力の cwd から）。大文字と小文字は、書いたまま */
 export const prFolder = (command, cwd, tool) => resolveIn(cwd ?? ".", findPrCreate(command, tool)?.dir ?? ".");
@@ -91,13 +97,24 @@ export const prPlace = (command, cwd, tool) => ({
   head: prOption(command, tool, "--head", "-H")?.replace(/^[^:]*:/, "") ?? null,
 });
 
+// 実行しないと分からない値：変数・$( )・PowerShell の (…)・xargs の {}
+const UNKNOWN = /[$`]|(?:^|\/)\(|\{\}/;
 /**
  * PR の場所かブランチが、実行しないと分からないか（cd "$(…)"・--head "$NAME"・戻り先の分からない cd -）。
  * 分からないまま通すと、違う場所の差分を見て、レビューのないコードを見逃す
  */
 export const isPrPlaceUnknown = (command, tool) => {
   const found = findPrCreate(command, tool);
-  return found?.lost === true || [found?.dir, prOption(command, tool, "--head", "-H")].some((s) => /[$`]/.test(s ?? ""));
+  return found?.lost === true || [found?.dir, prOption(command, tool, "--head", "-H")].some((s) => UNKNOWN.test(s ?? ""));
+};
+
+/** gh pr create より前に、PR の中身を変える命令（切り替え・コミット・作業場所の追加）があるか。Hook が見る差分は、変える前のもの */
+export const changesBeforePr = (command, tool) => {
+  const heads = headsOf(command, tool);
+  return heads.slice(0, Math.max(0, heads.findIndex(isCreate))).some((found) => {
+    const git = gitHead(found);
+    return ["switch", "checkout", "commit"].includes(git?.sub) || (git?.sub === "worktree" && git.args[0] === "add") || prCall(found)?.sub === "checkout";
+  });
 };
 
 /**

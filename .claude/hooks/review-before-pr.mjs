@@ -53,7 +53,9 @@ import path from "node:path";
 import { agentRecords, HOW_TO_REVIEW, inRepo, isReview, LEVELS, reviewStarts } from "./background-reviews.mjs";
 import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import {
+  changesBeforePr,
   commitPlace,
+  hasManyCreates,
   isPrCreate,
   isPrPlaceUnknown,
   norm,
@@ -381,8 +383,19 @@ const main = async () => {
   const cwd = typeof input.cwd === "string" ? input.cwd : process.cwd();
   if (isPrPlaceUnknown(command, tool)) {
     process.stderr.write(
-      "止めました：PR の場所かブランチが、実行するまで分からない書き方（$( )・変数・cd -）なので、レビューの有無を確かめられません。" +
+      "止めました：PR の場所かブランチが、実行するまで分からない書き方（$( )・(…)・{}・変数・cd -）なので、レビューの有無を確かめられません。" +
         "場所とブランチの名前を、そのまま書いてください（cd は先に単独で流す）。\n",
+    );
+    process.exit(BLOCK);
+  }
+  if (hasManyCreates(command, tool)) {
+    process.stderr.write("止めました：1つのコマンドに gh pr create が2つ以上あり、最初の1つしか確かめられません。1つずつ流してください。\n");
+    process.exit(BLOCK);
+  }
+  if (changesBeforePr(command, tool)) {
+    process.stderr.write(
+      "止めました：gh pr create と同じコマンドで、先にブランチの切り替えかコミットをしています。確かめる差分が、変える前のものになります。" +
+        "切り替え・コミットを先に流し、終わってから gh pr create だけを流してください。\n",
     );
     process.exit(BLOCK);
   }

@@ -1,8 +1,7 @@
 // 前置き（timeout・nohup・sudo・nice など）やほかのシェルを通した書き方を、前置きのない書き方と同じに扱うか。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,14 +11,21 @@ import { findCommitRisk } from "../../.claude/hooks/guard-commit.mjs";
 import { findDestructive } from "../../.claude/hooks/guard-delete.mjs";
 import { findDrivePathRisk, findInlineBackslashRisk } from "../../.claude/hooks/guard-inline-backslash.mjs";
 import { findCheckPipe, findEndlessWait, findLongForeground } from "../../.claude/hooks/guard-long-foreground.mjs";
-import { isPrCreate, isPrPlaceUnknown, prFolder, prPlace } from "../../.claude/hooks/pr-command.mjs";
+import { changesBeforePr, isPrCreate, isPrPlaceUnknown, prFolder, prPlace } from "../../.claude/hooks/pr-command.mjs";
 import { prBodyOf } from "../../.claude/hooks/review-before-pr.mjs";
 
 const hookPath = (name) => fileURLToPath(new URL(`../../.claude/hooks/${name}.mjs`, import.meta.url));
 const REVIEW = hookPath("review-before-pr");
-const runLong = (command) => {
-  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command } });
+const runLong = (command, run_in_background) => {
+  const input = JSON.stringify({ tool_name: "Bash", tool_input: { command, run_in_background } });
   return spawnSync(process.execPath, [hookPath("guard-long-foreground")], { input, encoding: "utf8" });
+};
+
+const runReview = (tool_name, command) => {
+  const body = path.join(mkdtempSync(path.join(tmpdir(), "pr-")), "body.md");
+  writeFileSync(body, "Jira の課題：[DTE-1]\n");
+  const input = JSON.stringify({ tool_name, tool_input: { command: `${command} --body-file '${body}'` } });
+  return spawnSync(process.execPath, [REVIEW], { input, encoding: "utf8" });
 };
 
 for (const command of [
@@ -112,10 +118,7 @@ for (const command of [
 ]) {
   test(`場所かブランチが分からない作成は、通さずに止める：${command}`, () => {
     assert.equal(isPrPlaceUnknown(command, "Bash"), true);
-    const body = path.join(mkdtempSync(path.join(tmpdir(), "pr-")), "body.md");
-    writeFileSync(body, "Jira の課題：[DTE-1]\n");
-    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: `${command} --body-file '${body}'` } });
-    const { status, stderr } = spawnSync(process.execPath, [REVIEW], { input, encoding: "utf8" });
+    const { status, stderr } = runReview("Bash", command);
     assert.equal(status, 2);
     assert.match(stderr, /実行するまで分からない/);
   });
@@ -169,4 +172,74 @@ test("前置きとシェルの名前の一覧は、shell-commands.mjs の1か所
 test("heredoc の始まりの行に続く作成も見つけ、コードの文字列の中の言葉は数えない", () => {
   assert.equal(isPrCreate("git commit -q -F - <<'EOF' && git push && gh pr create --title x\n要約\nEOF", "Bash"), true);
   assert.equal(isPrCreate(`node -e '\nrun("git commit -m x && gh pr create")'`, "Bash"), false);
+});
+
+test("今の場所が分からなければ、env -C の相対の場所も分からないとみなす", () => {
+  assert.equal(isPrPlaceUnknown("cd - && env -C ../b gh pr create", "Bash"), true);
+  assert.equal(isPrPlaceUnknown("cd - && env -C C:/w/b gh pr create", "Bash"), false);
+});
+
+for (const [tool, command] of [
+  ["PowerShell", "gh pr create --head (git branch --show-current)"],
+  ["PowerShell", "Set-Location (git rev-parse --show-toplevel); gh pr create --title x"],
+  ["Bash", "git branch --show-current | xargs -I{} gh pr create --head {}"],
+]) {
+  test(`かっこや {} で渡す場所・ブランチは、分からないとみなす：${command}`, () => {
+    assert.equal(isPrPlaceUnknown(command, tool), true);
+    assert.equal(runReview(tool, command).status, 2);
+  });
+}
+
+test("env -C の場所は、ほかのシェルに渡した文の中にも効く", () => {
+  assert.equal(prPlace("env -C C:/w/b bash -c 'gh pr create'", "C:/w/a", "Bash").dir, "c:/w/b");
+  assert.equal(prPlace("env -C C:/w/b bash <<'E'\ngh pr create\nE", "C:/w/a", "Bash").dir, "c:/w/b");
+  assert.equal(prPlace("env -C C:/w/b bash <<< 'gh pr create'", "C:/w/a", "Bash").dir, "c:/w/b");
+  assert.equal(prPlace("env -C C:/w/b ls; gh pr create", "C:/w/a", "Bash").dir, "c:/w/a");
+});
+
+test("長い処理を & で始めて待たないコマンドは、続きがあっても、裏の指定があっても止める", () => {
+  const command = 'nohup uv run pytest > tmp/a.txt 2>&1 & echo "pid=$!"';
+  assert.equal(runLong(command).status, 2);
+  assert.equal(runLong(command, true).status, 2);
+  assert.equal(runLong("uv run pytest > tmp/a.txt 2>&1 & make > tmp/b.txt & wait", true).status, 0);
+  assert.equal(runLong("node server.mjs & uv run pytest > tmp/a.txt 2>&1", true).status, 0);
+  assert.equal(runLong("uv run pytest &> tmp/a.txt && echo 'a & b'", true).status, 0);
+});
+
+test("timeout 0 は上限なしなので、docker compose up を裏へ回さずに止める", () => {
+  assert.equal(runLong("timeout 0 docker compose up").status, 2);
+  assert.equal(runLong("timeout -k 5 0s docker compose up").status, 2);
+  assert.equal(runLong("timeout -k 5 60 docker compose up").status, 0);
+});
+
+test("1つのコマンドに PR の作成が2つ以上あれば止める", () => {
+  const { status, stderr } = runReview("Bash", "gh pr create --head feature/a --body-file a.md && gh pr create --head feature/b");
+  assert.equal(status, 2);
+  assert.match(stderr, /最初の1つしか/);
+});
+
+for (const command of ["git switch feature/x", "git checkout feature/x", "git add a && git commit -m x", "git worktree add ../b feature/x"]) {
+  test(`PR の作成の前に、同じコマンドで中身を変えていれば止める：${command}`, () => {
+    const { status, stderr } = runReview("Bash", `${command} && gh pr create --title x`);
+    assert.equal(status, 2);
+    assert.match(stderr, /同じコマンド/);
+  });
+}
+test("作成のあとの切り替えと、push・読むだけの git は止める理由にしない", () => {
+  assert.equal(changesBeforePr("gh pr create --title x && git switch main", "Bash"), false);
+  assert.equal(changesBeforePr("git push && git log -1 && gh pr create --title x", "Bash"), false);
+});
+
+test("短い指定をまとめて書いても、値を読む", () => {
+  assert.equal(prPlace("gh pr create -dH feature/x", "C:/w/a", "Bash").head, "feature/x");
+  assert.equal(prPlace("gh pr create -dHfeature/x", "C:/w/a", "Bash").head, "feature/x");
+  assert.equal(prPlace("gh pr create -t TH -b x", "C:/w/a", "Bash").head, null);
+  assert.equal(prPlace("gh pr create -tH -b x", "C:/w/a", "Bash").head, null);
+  assert.equal(prBodyOf("gh pr create -dF b.md", "C:/w/a", (f) => f, "Bash"), "C:/w/a/b.md");
+});
+
+test("time の値を取る指定を飛ばし、動く命令を見る", () => {
+  assert.notEqual(findDestructive("/usr/bin/time -f %e rm -rf build", "Bash"), null);
+  assert.notEqual(findDestructive("time -p rm -rf build", "Bash"), null);
+  assert.equal(isPrCreate("/usr/bin/time -o log gh pr create", "Bash"), true);
 });
