@@ -47,13 +47,13 @@ Rule 5.7,Rules 5 名前,Rule 5.7（題名なし）,タグの名前は、ほか�
 Rule 5.8,Rules 5 名前,Rule 5.8（題名なし）,外部に見える変数・関数の名前は、ほかで使わない,必要（Required）,できる
 Rule 5.9,Rules 5 名前,Rule 5.9（題名なし）,ファイルの中だけで見える変数・関数の名前は、ほかで使わない,推奨（Advisory）,できる
 Rule 5.10,Rules 5 名前,Rule 5.10（題名なし）,標準で予約された名前を宣言しない,必要（Required）,できる
-Rule 6.1,Rules 6 型,Rule 6.1（題名なし）,ビットフィールドは、決められた型で宣言する,必要（Required）,できる
+Rule 6.1,Rules 6 型,Rule 6.1（題名なし）,ビットフィールドは、合う型（unsigned int・signed int・_Bool など）で宣言する,必要（Required）,できる
 Rule 6.2,Rules 6 型,Rule 6.2（題名なし）,1ビットの名前つきビットフィールドを、符号つきにしない,必要（Required）,できる
-Rule 6.3,Rules 6 型,Rule 6.3（題名なし）,ビットフィールドを、共用体のメンバーにしない,必要（Required）,できる
+Rule 6.3,Rules 6 型,Rule 6.3（題名なし）,ビットフィールドを、共用体のメンバにしない,必要（Required）,できる
 Rule 7.1,Rules 7 定数,Rule 7.1（題名なし）,8進の定数を使わない,必要（Required）,できる
 Rule 7.2,Rules 7 定数,Rule 7.2（題名なし）,符号なしの型で表される整数の定数には、u か U を付ける,必要（Required）,できる
 Rule 7.3,Rules 7 定数,Rule 7.3（題名なし）,定数の後ろに、小文字の l を付けない,必要（Required）,できる
-Rule 7.4,Rules 7 定数,Rule 7.4（題名なし）,文字列の定数は、const を付けた char へのポインターだけに入れる,必要（Required）,できる
+Rule 7.4,Rules 7 定数,Rule 7.4（題名なし）,文字列の定数は、const を付けた char へのポインタだけに入れる,必要（Required）,できる
 Rule 7.5,Rules 7 定数,Rule 7.5（題名なし）,整数の定数を作るマクロには、正しい形の引数を渡す,必須（Mandatory）,できる
 Rule 7.6,Rules 7 定数,Rule 7.6（題名なし）,小さい幅の、整数の定数を作るマクロを使わない,必要（Required）,できる
 Rule 8.1,Rules 8 宣言と定義,Rule 8.1（題名なし）,型を省かずに書く,必要（Required）,できる
@@ -68,7 +68,7 @@ Rule 8.9,Rules 8 宣言と定義,Rule 8.9（題名なし）,1つの関数だけ�
 Rule 8.10,Rules 8 宣言と定義,Rule 8.10（題名なし）,inline の関数には static を付ける,必要（Required）,できる
 Rule 8.11,Rules 8 宣言と定義,Rule 8.11（題名なし）,外部に見える配列を宣言するときは、大きさを書く,推奨（Advisory）,できる
 Rule 8.12,Rules 8 宣言と定義,Rule 8.12（題名なし）,列挙の中で、値を書かずに決まる定数は、ほかと同じ値にしない,必要（Required）,できる
-Rule 8.13,Rules 8 宣言と定義,Rule 8.13（題名なし）,指す先を変えないポインターには、const を付ける,推奨（Advisory）,できない
+Rule 8.13,Rules 8 宣言と定義,Rule 8.13（題名なし）,指す先を変えないポインタには、const を付ける,推奨（Advisory）,できない
 Rule 8.14,Rules 8 宣言と定義,Rule 8.14（題名なし）,restrict を使わない,必要（Required）,できる
 Rule 8.15,Rules 8 宣言と定義,Rule 8.15（題名なし）,配置の境界を書く変数は、全部の宣言で同じ境界にする,必要（Required）,できる
 Rule 8.16,Rules 8 宣言と定義,Rule 8.16（題名なし）,配置の境界に、0 を書かない,推奨（Advisory）,できる
@@ -82,30 +82,30 @@ Rule 9.4,Rules 9 初期化,Rule 9.4（題名なし）,同じ要素を、2回以�
 Rule 9.5,Rules 9 初期化,Rule 9.5（題名なし）,要素を指定して配列を初期化するときは、配列の大きさを書く,必要（Required）,できる
 Rule 9.6,Rules 9 初期化,Rule 9.6（題名なし）,入れ子の要素を指定した初期化に、指定のない初期値を混ぜない,必要（Required）,できる
 Rule 9.7,Rules 9 初期化,Rule 9.7（題名なし）,アトミックな変数は、使う前に正しく初期化する,必須（Mandatory）,できない
-Rule 10.1,Rules 10 型の分類,Rule 10.1（題名なし）,演算の相手に、合わない種類の型を使わない,必要（Required）,できる
-Rule 10.2,Rules 10 型の分類,Rule 10.2（題名なし）,文字の型を、足し算・引き算で不適切に使わない,必要（Required）,できる
+Rule 10.1,Rules 10 型の分類,Rule 10.1（題名なし）,演算の相手に、合わない種類の型を使わない（例：真偽の値を足し算する、符号付きの値をビット演算する）,必要（Required）,できる
+Rule 10.2,Rules 10 型の分類,Rule 10.2（題名なし）,文字の型を、足し算・引き算で不適切に使わない（例：文字どうしを足す）,必要（Required）,できる
 Rule 10.3,Rules 10 型の分類,Rule 10.3（題名なし）,値を、より狭い型や、種類の違う型の変数に入れない,必要（Required）,できる
 Rule 10.4,Rules 10 型の分類,Rule 10.4（題名なし）,2つの値の計算では、両方の型の種類を同じにする,必要（Required）,できる
 Rule 10.5,Rules 10 型の分類,Rule 10.5（題名なし）,値を、合わない種類の型へキャストしない,推奨（Advisory）,できる
-Rule 10.6,Rules 10 型の分類,Rule 10.6（題名なし）,計算の結果を、より広い型の変数に入れない,必要（Required）,できる
-Rule 10.7,Rules 10 型の分類,Rule 10.7（題名なし）,計算の結果を別の計算に使うとき、相手をより広い型にしない,必要（Required）,できる
-Rule 10.8,Rules 10 型の分類,Rule 10.8（題名なし）,計算の結果を、違う種類の型や、より広い型へキャストしない,必要（Required）,できる
-Rule 11.1,Rules 11 ポインターの変換,Rule 11.1（題名なし）,関数へのポインターと、ほかの型の間で変換しない,必要（Required）,できる
-Rule 11.2,Rules 11 ポインターの変換,Rule 11.2（題名なし）,中身の決まっていない型へのポインターと、ほかの型の間で変換しない,必要（Required）,できる
-Rule 11.3,Rules 11 ポインターの変換,Rule 11.3（題名なし）,違う型の変数へのポインターどうしで変換しない,必要（Required）,できる
-Rule 11.4,Rules 11 ポインターの変換,Rule 11.4（題名なし）,ポインターと数の型の間で変換しない,必要（Required）,できる
-Rule 11.5,Rules 11 ポインターの変換,Rule 11.5（題名なし）,void へのポインターを、ほかの型へのポインターに変換しない,推奨（Advisory）,できる
-Rule 11.6,Rules 11 ポインターの変換,Rule 11.6（題名なし）,void へのポインターと数の型の間で、キャストしない,必要（Required）,できる
-Rule 11.8,Rules 11 ポインターの変換,Rule 11.8（題名なし）,変換で、指す先の const・volatile・_Atomic を外さない,必要（Required）,できる
-Rule 11.9,Rules 11 ポインターの変換,Rule 11.9（題名なし）,空のポインターを表すときは、NULL だけを使う,必要（Required）,できる
-Rule 11.10,Rules 11 ポインターの変換,Rule 11.10（題名なし）,void に _Atomic を付けない,必要（Required）,できる
-Rule 11.11,Rules 11 ポインターの変換,Rule 11.11（題名なし）,ポインターが空かを、NULL と書かずに比べることをしない,必要（Required）,できる
+Rule 10.6,Rules 10 型の分類,Rule 10.6（題名なし）,複合式（演算子で組んだ式）の結果を、より広い型の変数に入れない,必要（Required）,できる
+Rule 10.7,Rules 10 型の分類,Rule 10.7（題名なし）,複合式（演算子で組んだ式）の結果を別の計算に使うとき、相手をより広い型にしない,必要（Required）,できる
+Rule 10.8,Rules 10 型の分類,Rule 10.8（題名なし）,複合式（演算子で組んだ式）の結果を、違う種類の型や、より広い型へキャストしない,必要（Required）,できる
+Rule 11.1,Rules 11 ポインタの変換,Rule 11.1（題名なし）,関数へのポインタと、ほかの型の間で変換しない,必要（Required）,できる
+Rule 11.2,Rules 11 ポインタの変換,Rule 11.2（題名なし）,中身の決まっていない型へのポインタと、ほかの型の間で変換しない,必要（Required）,できる
+Rule 11.3,Rules 11 ポインタの変換,Rule 11.3（題名なし）,違う型の変数へのポインタどうしで変換しない,必要（Required）,できる
+Rule 11.4,Rules 11 ポインタの変換,Rule 11.4（題名なし）,ポインタと数の型の間で変換しない,必要（Required）,できる
+Rule 11.5,Rules 11 ポインタの変換,Rule 11.5（題名なし）,void へのポインタを、ほかの型へのポインタに変換しない,推奨（Advisory）,できる
+Rule 11.6,Rules 11 ポインタの変換,Rule 11.6（題名なし）,void へのポインタと数の型の間で、キャストしない,必要（Required）,できる
+Rule 11.8,Rules 11 ポインタの変換,Rule 11.8（題名なし）,変換で、指す先の const・volatile・_Atomic を外さない,必要（Required）,できる
+Rule 11.9,Rules 11 ポインタの変換,Rule 11.9（題名なし）,空のポインタを表すときは、NULL だけを使う,必要（Required）,できる
+Rule 11.10,Rules 11 ポインタの変換,Rule 11.10（題名なし）,void に _Atomic を付けない,必要（Required）,できる
+Rule 11.11,Rules 11 ポインタの変換,Rule 11.11（題名なし）,ポインタが空かを、NULL と書かずに比べることをしない,必要（Required）,できる
 Rule 12.1,Rules 12 式,Rule 12.1（題名なし）,演算の順番を、かっこではっきりさせる,推奨（Advisory）,できる
 Rule 12.2,Rules 12 式,Rule 12.2（題名なし）,シフトする数は、0 以上で、型のビット数より小さくする,必要（Required）,できない
 Rule 12.3,Rules 12 式,Rule 12.3（題名なし）,コンマ演算子を使わない,推奨（Advisory）,できる
 Rule 12.4,Rules 12 式,Rule 12.4（題名なし）,定数の計算で、符号なしの桁あふれを起こさない,推奨（Advisory）,できる
 Rule 12.5,Rules 12 式,Rule 12.5（題名なし）,配列の形で書いた引数に、sizeof を使わない,必須（Mandatory）,できる
-Rule 12.6,Rules 12 式,Rule 12.6（題名なし）,アトミックな構造体・共用体のメンバーを、直接読み書きしない,必要（Required）,できる
+Rule 12.6,Rules 12 式,Rule 12.6（題名なし）,アトミックな構造体・共用体のメンバを、直接読み書きしない,必要（Required）,できる
 Rule 13.1,Rules 13 副作用,Rule 13.1（題名なし）,初期値の並びに、値を変える処理を書かない,必要（Required）,できない
 Rule 13.2,Rules 13 副作用,Rule 13.2（題名なし）,計算の順番が変わっても、結果が同じになるように書く,必要（Required）,できない
 Rule 13.3,Rules 13 副作用,Rule 13.3（題名なし）,++ や -- を含む式に、ほかの値を変える処理を混ぜない,推奨（Advisory）,できる
@@ -113,7 +113,7 @@ Rule 13.4,Rules 13 副作用,Rule 13.4（題名なし）,代入の結果を、�
 Rule 13.5,Rules 13 副作用,Rule 13.5（題名なし）,&& と || の右側に、値を変える処理を書かない,必要（Required）,できない
 Rule 13.6,Rules 13 副作用,Rule 13.6（題名なし）,sizeof の中に、値を変えるかもしれない式を書かない,必要（Required）,できる
 Rule 14.1,Rules 14 くり返しと条件,Rule 14.1（題名なし）,くり返しの数え役に、浮動小数点を使わない,必要（Required）,できない
-Rule 14.2,Rules 14 くり返しと条件,Rule 14.2（題名なし）,for は、決まった形で書く,必要（Required）,できない
+Rule 14.2,Rules 14 くり返しと条件,Rule 14.2（題名なし）,for は、決まった形で書く（例：数える変数を1つにし、くり返しの中で書きかえない）,必要（Required）,できない
 Rule 14.3,Rules 14 くり返しと条件,Rule 14.3（題名なし）,条件の式を、いつも同じ結果にしない,必要（Required）,できない
 Rule 14.4,Rules 14 くり返しと条件,Rule 14.4（題名なし）,if とくり返しの条件は、真偽の型にする,必要（Required）,できる
 Rule 15.1,Rules 15 処理の流れ,Rule 15.1（題名なし）,goto を使わない,推奨（Advisory）,できる
@@ -123,7 +123,7 @@ Rule 15.4,Rules 15 処理の流れ,Rule 15.4（題名なし）,1つのくり返�
 Rule 15.5,Rules 15 処理の流れ,Rule 15.5（題名なし）,関数の出口は、最後の1か所にする（この版では、守ることを求めない分類）,適用しない（Disapplied）,できる
 Rule 15.6,Rules 15 処理の流れ,Rule 15.6（題名なし）,くり返しと条件の中身は、波かっこで囲む,必要（Required）,できる
 Rule 15.7,Rules 15 処理の流れ,Rule 15.7（題名なし）,if … else if の最後に、else を置く,必要（Required）,できる
-Rule 16.1,Rules 16 switch,Rule 16.1（題名なし）,switch は、決まった形で書く,必要（Required）,できる
+Rule 16.1,Rules 16 switch,Rule 16.1（題名なし）,switch は、決まった形で書く（case・default・break の置き方をそろえる）,必要（Required）,できる
 Rule 16.2,Rules 16 switch,Rule 16.2（題名なし）,case は、switch のすぐ内側だけに置く,必要（Required）,できる
 Rule 16.3,Rules 16 switch,Rule 16.3（題名なし）,case ごとに、break などで正しく終える,必要（Required）,できる
 Rule 16.4,Rules 16 switch,Rule 16.4（題名なし）,switch には、default を置く,必要（Required）,できる
@@ -142,19 +142,19 @@ Rule 17.10,Rules 17 関数,Rule 17.10（題名なし）,戻らないと宣言し
 Rule 17.11,Rules 17 関数,Rule 17.11（題名なし）,戻らない関数には、戻らないという宣言を付ける,推奨（Advisory）,できない
 Rule 17.12,Rules 17 関数,Rule 17.12（題名なし）,関数の名前は、& を付けるか、かっこを付けて使う,推奨（Advisory）,できる
 Rule 17.13,Rules 17 関数,Rule 17.13（題名なし）,関数の型に、const などの修飾を付けない,必要（Required）,できる
-Rule 18.1,Rules 18 ポインターと配列,Rule 18.1（題名なし）,ポインターの足し引きの結果は、同じ配列の中を指すようにする,必要（Required）,できない
-Rule 18.2,Rules 18 ポインターと配列,Rule 18.2（題名なし）,ポインターどうしの引き算は、同じ配列の中だけで行う,必要（Required）,できない
-Rule 18.3,Rules 18 ポインターと配列,Rule 18.3（題名なし）,ポインターの大小は、同じ配列などの中を指すときだけ比べる,必要（Required）,できない
-Rule 18.4,Rules 18 ポインターと配列,Rule 18.4（題名なし）,ポインターに、足し算・引き算の記号を使わない,推奨（Advisory）,できる
-Rule 18.5,Rules 18 ポインターと配列,Rule 18.5（題名なし）,ポインターの重なりは、2段までにする,推奨（Advisory）,できる
-Rule 18.6,Rules 18 ポインターと配列,Rule 18.6（題名なし）,関数の中の変数の番地を、その変数より長く残る所に入れない,必要（Required）,できない
-Rule 18.7,Rules 18 ポインターと配列,Rule 18.7（題名なし）,大きさの決まらない配列を、構造体の最後に置かない,必要（Required）,できる
-Rule 18.8,Rules 18 ポインターと配列,Rule 18.8（題名なし）,大きさが実行中に決まる配列を使わない,必要（Required）,できる
-Rule 18.9,Rules 18 ポインターと配列,Rule 18.9（題名なし）,すぐに消える一時的な値の配列を、ポインターとして使わない,必要（Required）,できる
-Rule 18.10,Rules 18 ポインターと配列,Rule 18.10（題名なし）,大きさが実行中に決まる配列へのポインターを使わない,必須（Mandatory）,できる
+Rule 18.1,Rules 18 ポインタと配列,Rule 18.1（題名なし）,ポインタの足し引きの結果は、同じ配列の中を指すようにする,必要（Required）,できない
+Rule 18.2,Rules 18 ポインタと配列,Rule 18.2（題名なし）,ポインタどうしの引き算は、同じ配列の中だけで行う,必要（Required）,できない
+Rule 18.3,Rules 18 ポインタと配列,Rule 18.3（題名なし）,ポインタの大小は、同じ配列などの中を指すときだけ比べる,必要（Required）,できない
+Rule 18.4,Rules 18 ポインタと配列,Rule 18.4（題名なし）,ポインタに、足し算・引き算の記号を使わない,推奨（Advisory）,できる
+Rule 18.5,Rules 18 ポインタと配列,Rule 18.5（題名なし）,ポインタの重なりは、2段までにする,推奨（Advisory）,できる
+Rule 18.6,Rules 18 ポインタと配列,Rule 18.6（題名なし）,関数の中の変数の番地を、その変数より長く残る所に入れない,必要（Required）,できない
+Rule 18.7,Rules 18 ポインタと配列,Rule 18.7（題名なし）,大きさの決まらない配列を、構造体の最後に置かない,必要（Required）,できる
+Rule 18.8,Rules 18 ポインタと配列,Rule 18.8（題名なし）,大きさが実行中に決まる配列を使わない,必要（Required）,できる
+Rule 18.9,Rules 18 ポインタと配列,Rule 18.9（題名なし）,すぐに消える一時的な値の配列を、ポインタとして使わない,必要（Required）,できる
+Rule 18.10,Rules 18 ポインタと配列,Rule 18.10（題名なし）,大きさが実行中に決まる配列へのポインタを使わない,必須（Mandatory）,できる
 Rule 19.1,Rules 19 重なる記憶,Rule 19.1（題名なし）,重なり合う場所の間で、代入やコピーをしない,必須（Mandatory）,できない
-Rule 19.2,Rules 19 重なる記憶,Rule 19.2（題名なし）,union を使わない,推奨（Advisory）,できる
-Rule 19.3,Rules 19 重なる記憶,Rule 19.3（題名なし）,共用体のメンバーは、値を入れてからでないと読まない,必要（Required）,できない
+Rule 19.2,Rules 19 重なる記憶,Rule 19.2（題名なし）,共用体（union）を使わない,推奨（Advisory）,できる
+Rule 19.3,Rules 19 重なる記憶,Rule 19.3（題名なし）,共用体のメンバは、値を入れてからでないと読まない,必要（Required）,できない
 Rule 20.1,Rules 20 前処理,Rule 20.1（題名なし）,#include の前には、前処理の命令かコメントだけを置く,推奨（Advisory）,できる
 Rule 20.2,Rules 20 前処理,Rule 20.2（題名なし）,ヘッダーの名前に、引用符・逆斜線・コメントの記号を使わない,必要（Required）,できる
 Rule 20.3,Rules 20 前処理,Rule 20.3（題名なし）,"#include の後ろは、<名前> か ""名前"" の形にする",必要（Required）,できる
@@ -182,12 +182,12 @@ Rule 21.11,Rules 21 標準ライブラリ,Rule 21.11（題名なし）,型に応
 Rule 21.12,Rules 21 標準ライブラリ,Rule 21.12（題名なし）,浮動小数点の環境のヘッダー（fenv.h）を使わない,必要（Required）,できる
 Rule 21.13,Rules 21 標準ライブラリ,Rule 21.13（題名なし）,文字を調べる関数（ctype.h）には、unsigned char で表せる値か EOF を渡す,必須（Mandatory）,できない
 Rule 21.14,Rules 21 標準ライブラリ,Rule 21.14（題名なし）,文字列を memcmp で比べない,必要（Required）,できない
-Rule 21.15,Rules 21 標準ライブラリ,Rule 21.15（題名なし）,memcpy・memmove・memcmp には、互いに合う型のポインターを渡す,必要（Required）,できる
-Rule 21.16,Rules 21 標準ライブラリ,Rule 21.16（題名なし）,memcmp で比べるのは、ポインター・整数・真偽・列挙の型だけにする,必要（Required）,できる
+Rule 21.15,Rules 21 標準ライブラリ,Rule 21.15（題名なし）,memcpy・memmove・memcmp には、互いに合う型のポインタを渡す,必要（Required）,できる
+Rule 21.16,Rules 21 標準ライブラリ,Rule 21.16（題名なし）,memcmp で比べるのは、ポインタ・整数・真偽・列挙の型だけにする,必要（Required）,できる
 Rule 21.17,Rules 21 標準ライブラリ,Rule 21.17（題名なし）,文字列の関数（string.h）で、配列の外を読み書きしない,必須（Mandatory）,できない
 Rule 21.18,Rules 21 標準ライブラリ,Rule 21.18（題名なし）,string.h の関数に渡す大きさは、正しい値にする,必須（Mandatory）,できない
-Rule 21.19,Rules 21 標準ライブラリ,Rule 21.19（題名なし）,getenv などが返すポインターの指す先を、書きかえない,必須（Mandatory）,できない
-Rule 21.20,Rules 21 標準ライブラリ,Rule 21.20（題名なし）,asctime・getenv などが返したポインターは、同じ関数を次に呼んだあとに使わない,必須（Mandatory）,できない
+Rule 21.19,Rules 21 標準ライブラリ,Rule 21.19（題名なし）,getenv などが返すポインタの指す先を、書きかえない,必須（Mandatory）,できない
+Rule 21.20,Rules 21 標準ライブラリ,Rule 21.20（題名なし）,asctime・getenv などが返したポインタは、同じ関数を次に呼んだあとに使わない,必須（Mandatory）,できない
 Rule 21.21,Rules 21 標準ライブラリ,Rule 21.21（題名なし）,ほかのプログラムを動かす標準関数（system）を使わない,必要（Required）,できる
 Rule 21.22,Rules 21 標準ライブラリ,Rule 21.22（題名なし）,tgmath.h のマクロには、合う種類の型の値を渡す,必須（Mandatory）,できる
 Rule 21.23,Rules 21 標準ライブラリ,Rule 21.23（題名なし）,tgmath.h の複数の引数を取るマクロには、同じ型の値を渡す,必要（Required）,できる
@@ -198,8 +198,8 @@ Rule 22.1,Rules 22 資源,Rule 22.1（題名なし）,標準関数で得た資�
 Rule 22.2,Rules 22 資源,Rule 22.2（題名なし）,標準関数で確保したメモリだけを解放する,必須（Mandatory）,できない
 Rule 22.3,Rules 22 資源,Rule 22.3（題名なし）,同じファイルを、読む用と書く用に同時に開かない,必要（Required）,できない
 Rule 22.4,Rules 22 資源,Rule 22.4（題名なし）,読む用に開いたファイルに、書き込まない,必須（Mandatory）,できない
-Rule 22.5,Rules 22 資源,Rule 22.5（題名なし）,FILE へのポインターの、指す先を直接見ない,必須（Mandatory）,できない
-Rule 22.6,Rules 22 資源,Rule 22.6（題名なし）,閉じたファイルのポインターを使わない,必須（Mandatory）,できない
+Rule 22.5,Rules 22 資源,Rule 22.5（題名なし）,FILE へのポインタの、指す先を直接見ない,必須（Mandatory）,できない
+Rule 22.6,Rules 22 資源,Rule 22.6（題名なし）,閉じたファイルのポインタを使わない,必須（Mandatory）,できない
 Rule 22.7,Rules 22 資源,Rule 22.7（題名なし）,EOF と比べるのは、標準関数が返した値そのものだけにする,必要（Required）,できない
 Rule 22.8,Rules 22 資源,Rule 22.8（題名なし）,errno を設定する関数を呼ぶ前に、errno を 0 にする,必要（Required）,できない
 Rule 22.9,Rules 22 資源,Rule 22.9（題名なし）,errno を設定する関数を呼んだあとに、errno を確かめる,必要（Required）,できない
@@ -213,12 +213,12 @@ Rule 22.16,Rules 22 資源,Rule 22.16（題名なし）,ロックしたミュー
 Rule 22.17,Rules 22 資源,Rule 22.17（題名なし）,ロックしていないミューテックスを、外したり、待ちに使ったりしない,必要（Required）,できない
 Rule 22.18,Rules 22 資源,Rule 22.18（題名なし）,重ねてロックできない種類のミューテックスを、重ねてロックしない,必要（Required）,できない
 Rule 22.19,Rules 22 資源,Rule 22.19（題名なし）,1つの条件変数は、1つのミューテックスだけと組にする,必要（Required）,できない
-Rule 22.20,Rules 22 資源,Rule 22.20（題名なし）,スレッドごとの記憶のポインターは、使う前に作る,必須（Mandatory）,できない
+Rule 22.20,Rules 22 資源,Rule 22.20（題名なし）,スレッドごとの記憶のポインタは、使う前に作る,必須（Mandatory）,できない
 Rule 23.1,Rules 23 型ごとの選択,Rule 23.1（題名なし）,型ごとの選択（_Generic）は、マクロの中だけで使う,推奨（Advisory）,できる
 Rule 23.2,Rules 23 型ごとの選択,Rule 23.2（題名なし）,マクロの外の _Generic の条件に、値を変えるかもしれない式を書かない,必要（Required）,できる
 Rule 23.3,Rules 23 型ごとの選択,Rule 23.3（題名なし）,_Generic には、default でない選択肢を1つ以上置く,推奨（Advisory）,できる
 Rule 23.4,Rules 23 型ごとの選択,Rule 23.4（題名なし）,_Generic の選択肢には、選ばれることのある型を書く,必要（Required）,できる
-Rule 23.5,Rules 23 型ごとの選択,Rule 23.5（題名なし）,_Generic の結果を、ポインターの暗黙の変換に頼らない,推奨（Advisory）,できる
+Rule 23.5,Rules 23 型ごとの選択,Rule 23.5（題名なし）,_Generic の結果を、ポインタの暗黙の変換に頼らない,推奨（Advisory）,できる
 Rule 23.6,Rules 23 型ごとの選択,Rule 23.6（題名なし）,_Generic の条件の式は、型の種類と標準の型を合わせる,必要（Required）,できる
 Rule 23.7,Rules 23 型ごとの選択,Rule 23.7（題名なし）,マクロの中の _Generic は、引数を1回だけ計算する,推奨（Advisory）,できる
 Rule 23.8,Rules 23 型ごとの選択,Rule 23.8（題名なし）,_Generic の default は、最初か最後に置く,必要（Required）,できる

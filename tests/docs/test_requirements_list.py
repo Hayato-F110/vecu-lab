@@ -29,6 +29,16 @@ def read_csv(name: str) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+def links_of(sheet: int) -> dict[str, str]:
+    """シートのセルごとの、リンクの先。"""
+    ident = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    with zipfile.ZipFile(BOOK) as z:
+        rels = ET.fromstring(z.read(f"xl/worksheets/_rels/sheet{sheet}.xml.rels"))  # noqa: S314
+        targets = {r.attrib["Id"]: r.attrib["Target"] for r in rels}
+        root = ET.fromstring(z.read(f"xl/worksheets/sheet{sheet}.xml"))  # noqa: S314
+        return {h.attrib["ref"]: targets[h.attrib[ident]] for h in root.iterfind(".//m:hyperlink", NS)}
+
+
 def read_book() -> dict[str, tuple[list[list[str]], str]]:
     """シートごとに、行の文字と、フィルターの範囲を読む（Excel の部品を使わず、中の XML を読む）。"""
     with zipfile.ZipFile(BOOK) as z:
@@ -52,7 +62,7 @@ def book() -> dict[str, tuple[list[list[str]], str]]:
 
 
 def test_book_has_a_sheet_for_each_standard(book):
-    assert list(book) == ["版と出典", *SHEETS]
+    assert list(book) == ["はじめに", "版と出典", *SHEETS]
 
 
 @pytest.mark.parametrize("sheet", SHEETS)
@@ -62,18 +72,21 @@ def test_sheet_equals_the_csv(book, sheet):
     assert len(source) == count
     header, *rows = book[sheet][0]
     keys = list(source[0])
-    assert header == ["規格と版", *keys, "出典", "出典の URL"]
-    assert [r[1 : 1 + len(keys)] for r in rows] == [list(s.values()) for s in source]
+    assert header == [*keys, "出典", "規格と版", "並び順"]
+    assert [r[: len(keys)] for r in rows] == [list(s.values()) for s in source]
 
 
 @pytest.mark.parametrize("sheet", SHEETS)
 def test_each_row_has_edition_and_source(book, sheet):
-    """番号の始まりが、いちばん長く合う出典の、版・題名・URL が載っている。"""
+    """番号の始まりが、いちばん長く合う出典の、版・題名と、開けるリンクが載っている。"""
     sources = [r for r in read_csv("sources.csv") if r["シート"] == sheet]
-    for row in book[sheet][0][1:]:
+    links = links_of(list(book).index(sheet) + 1)
+    column = chr(ord("A") + book[sheet][0][0].index("出典"))
+    for i, row in enumerate(book[sheet][0][1:], 2):
         starts = {start: s for s in sources for start in s["番号の始まり"].split() or [""]}
-        best = starts[max((start for start in starts if row[1].startswith(start)), key=len)]
-        assert [row[0], *row[-2:]] == [best["規格と版"], best["出典"], best["URL"]]
+        best = starts[max((start for start in starts if row[0].startswith(start)), key=len)]
+        assert row[-3:-1] == [best["出典"], best["規格と版"]]
+        assert links[f"{column}{i}"] == best["URL"]
         assert best["URL"].startswith("https://")
 
 
@@ -84,7 +97,7 @@ def test_first_sheet_equals_the_sources(book):
 
 def test_numbers_are_attributed_to_the_document_that_was_read(book):
     """同じ部でも、読んだ資料が違う番号は、違う出典になる。"""
-    found = {row[1]: row[-2] for row in book["ISO_26262"][0]}
+    found = {row[0]: row[-3] for row in book["ISO_26262"][0]}
     assert "NVIDIA" in found["8-9.4.1.1"]
     assert "SCADE" in found["8-表4-1a"]
     assert "試し読み" in found["8-7.4"]
@@ -167,3 +180,63 @@ def test_clause_titles_of_iso_26262_are_the_japanese_ones_of_jari():
     titles = set(found.values())
     assert len(titles) == len({" ".join(t.split()[:2]) for t in titles})
     assert any("JARI" in r["出典"] for r in read_csv("sources.csv"))
+
+
+def test_first_sheet_explains_the_book(book):
+    """Excel だけを開いた人に、目的・使ってよい範囲・件数・確かさの意味が分かる。"""
+    rows = book["はじめに"][0]
+    assert rows == [
+        list(read_csv("introduction.csv")[0]),
+        *(list(r.values()) for r in read_csv("introduction.csv")),
+    ]
+    text = "\n".join("".join(r) for r in rows)
+    assert "準拠していることを意味しない" in text
+    items = {r[1]: r[2] for r in rows}
+    for sheet, (name, count) in SHEETS.items():
+        assert f"{count}件" in items[sheet]
+        for value in {r.get("確かさ", "") for r in read_csv(name)} - {""}:
+            assert value in items, value
+            if sheet == "ISO_26262":
+                assert f"{value}{sum(r['確かさ'] == value for r in read_csv(name))}" in items[sheet]
+
+
+def test_layout_keeps_the_number_in_sight(book):
+    """横へ動かしても番号が見え、印刷では見出しが毎ページに出る。"""
+    with zipfile.ZipFile(BOOK) as z:
+        top = z.read("xl/workbook.xml").decode()
+        for i, name in enumerate(book, 1):
+            text = z.read(f"xl/worksheets/sheet{i}.xml").decode()
+            assert 'paperSize="9"' in text, name
+            if name in SHEETS:
+                assert 'topLeftCell="B2"' in text, name
+    assert top.count("_xlnm.Print_Titles") == len(book)
+
+
+def test_the_same_word_does_not_mean_two_things():
+    """「構成」は構成管理だけ、「未確認」は中身が分からないものだけに使う。"""
+    for name, _ in SHEETS.values():
+        for r in read_csv(name):
+            assert "ポインター" not in r["内容"], r["番号"]
+            assert not re.search("動かない面|動く面|の線", r["内容"]), r["番号"]
+            if r.get("確かさ") == "未確認":
+                assert r["内容"].startswith("番号だけが分かる"), r["番号"]
+    for r in read_csv("automotive-spice.csv"):
+        assert "構成" not in r["サブクローズ"] + r["内容"] or r["番号"].startswith("SUP.8"), r["番号"]
+    for r in read_csv("iso-26262.csv"):
+        assert "構成" not in r["内容"] or r["番号"].startswith("8-"), r["番号"]
+
+
+def test_sentences_tell_the_rows_apart():
+    """内容の列だけで、行を区別できる（中身が分からないものを除く）。"""
+    for name, _ in SHEETS.values():
+        texts = [r["内容"] for r in read_csv(name) if not r["内容"].startswith("番号だけが分かる")]
+        assert sorted({t for t in texts if texts.count(t) > 1}) == [], name
+
+
+def test_tables_come_right_after_the_clause_that_cites_them():
+    numbers = [r["番号"] for r in read_csv("iso-26262.csv")]
+    place = {n: i for i, n in enumerate(numbers)}
+    assert place["6-10.4.3"] < place["6-表11-1a"] < place["6-10.4.4"]
+    assert place["8-11.4.5"] < place["8-表3"] < place["8-11.4.7"] if "8-表3" in place else True
+    chapters = [r["サブクローズ"] for r in read_csv("cert-c.csv")]
+    assert chapters == sorted(chapters, key=lambda s: (s.startswith("Rec"), s.split()[1]))
