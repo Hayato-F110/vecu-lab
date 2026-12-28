@@ -75,6 +75,9 @@ wait
 # 本当の時計で時間を測るテスト。PC が混むと周期が遅れるので、単独で流す（保存先はメモリーの上。tests/integration/conftest.py）
 run integration-realtime python -m pytest tests/integration -m realtime -p no:cacheprovider
 wait
+# 処理時間を測れること（速さは見ない。docs/timing.md）。本当の時計を使うので、これも単独で流す
+run timing python -m pytest tests/timing -p no:cacheprovider
+wait
 # 同じ結合・攻撃のテストを、FreeRTOS の版でもう1回。上と同じ理由で、単独で流す
 run integration-freertos env VECU_OS=freertos VECU_BUILD_DIR="$PWD/$RTOS_DIR" \
   python -m pytest tests/integration -p no:cacheprovider

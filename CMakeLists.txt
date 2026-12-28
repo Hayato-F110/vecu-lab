@@ -13,6 +13,11 @@ option(VECU_SANITIZE "ASan and UBSan" ON)
 option(VECU_COVERAGE "gcov" OFF)
 # ファジング（tools/fuzz.sh）。clang でだけ作れる。ON のときは、ほかのもの（ECU・単体テスト）を作らない
 option(VECU_FUZZ "libFuzzer" OFF)
+# 処理時間を測る専用の ECU（tools/timing.sh が使う。ふだんの ecu_a・ecu_b には何も足さない）
+option(VECU_TIMING "timing" OFF)
+if(VECU_TIMING AND (VECU_SANITIZE OR NOT CMAKE_C_FLAGS MATCHES "-O2"))
+  message(FATAL_ERROR "VECU_TIMING は、-DVECU_SANITIZE=OFF -DCMAKE_C_FLAGS=-O2 と一緒に使う")
+endif()
 # OS の層の版：own（自作）か freertos（FreeRTOS の Linux 版）。SWC と、ほかの BSW は同じものを使う
 set(VECU_OS own CACHE STRING "own / freertos")
 if(NOT VECU_OS MATCHES "^(own|freertos)$")
@@ -155,6 +160,22 @@ foreach(ecu ecu_a ecu_b)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
 endforeach()
+
+# ---- 処理時間を測る専用の ECU ----
+if(VECU_TIMING)
+  foreach(ecu ecu_a ecu_b)
+    get_target_property(sources ${ecu} SOURCES)
+    add_executable(${ecu}_timing ${sources} tests/timing/timing.c)
+    add_dependencies(${ecu}_timing generate)
+    target_include_directories(${ecu}_timing PRIVATE ${GENERATED}/${ecu} bsw/include bsw/os)
+    target_link_libraries(${ecu}_timing PRIVATE vecu_options crypto os pthread)
+    # 処理の入口を、tests/timing/timing.c の __wrap_* に替える
+    target_link_options(${ecu}_timing PRIVATE
+      -Wl,--wrap=Os_AdvanceTick,--wrap=Os_RunTick,--wrap=Os_RunTask,--wrap=CanIf_MainFunction,--wrap=SecPdu_RxIndication
+      -Wl,--wrap=SecPdu_MainFunction,--wrap=Rte_OnMessage,--wrap=Challenge_MainFunction
+      -Wl,--wrap=Crypto_Decrypt,--wrap=Crypto_Encrypt,--wrap=NvM_WriteKey,--wrap=pwrite,--wrap=fsync)
+  endforeach()
+endif()
 
 # ---- 単体テスト（Unity） ----
 enable_testing()

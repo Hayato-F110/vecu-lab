@@ -1,4 +1,4 @@
-/* 処理時間を測る（DTE-40）。測る専用の ecu_a_timing・ecu_b_timing だけに入る。
+/* 処理時間を測る。測る専用の ecu_a_timing・ecu_b_timing だけに入る。
  * リンカーの --wrap で、処理の入口を __wrap_* に替える：時刻を取る → 本物を呼ぶ → 時刻を取る。
  * 測っている間に書き出すと、書き出しの時間まで測ってしまうので、配列にため、プロセスの終わりに書く。
  *   VECU_TIMING_FILE  記録を書くファイル（形は tools/timing_table.py）
@@ -11,14 +11,21 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "Bsw.h"
+#include "CanIf.h"
+#include "Challenge.h"
+#include "Crypto.h"
+#include "NvM.h"
+#include "Os.h"
 #include "Os_Port.h"
+#include "Rte_Cbk.h"
+#include "SecPdu.h"
 
 #define NS_PER_S (1000000000U)
 #define SLOW_NS (3000000U)
 #define MAX_CALLS (262144U) /* 60秒で約5万件（10 ms ごとに8件）。余裕を持たせる */
 #define EMPTY_CALLS (1000U)
 #define NAME_LENGTH (32U)
+#define MAX_WAITS (100000000U) /* 時計を見る回数の上限。3 ms で約10万回なので、届かない */
 
 typedef enum
 {
@@ -47,64 +54,134 @@ static const char *const Names[] = {"empty",     "cycle",   "receive", "frame", 
 
 /* 本体と、保存を進める裏の処理が、同時に足す。番号を1つずつ取るので、同じ場所に書かない */
 static Call Calls[MAX_CALLS];
-static atomic_uint CallCount = 0U;
-/* 仕事をしたか。本体の側だけが使う */
-static uint32_t Frames = 0U;
-static uint32_t Deliveries = 0U;
-static uint64_t CycleStart = 0U;
+static atomic_uint CallCount;
+/* この呼び出しの中で、フレームが届いたか・SWC の側へ渡したか。本体の側だけが使う */
+static bool HasFrame;
+static bool HasDelivery;
+static uint64_t CycleStart;
+/* 保存は番号ごとに別のスレッドなので、始まりの時刻もスレッドごとに持つ。0 は、始まっていない */
+static _Thread_local uint64_t SaveStart;
+
+static uint64_t Now(void);
+static const char *NameOf(uint32_t probe);
+static bool IsSlow(uint32_t probe);
+static void SlowDown(void);
+static void Finish(uint32_t probe, uint64_t start, bool worked);
+static void WriteCalls(FILE *file, uint32_t count);
+static void MeasureEmpty(void) __attribute__((constructor));
+static void WriteRecord(void) __attribute__((destructor));
+
+/* 型は、本物のヘッダーの宣言から取る。書き写すと、本物の引数が変わったときに、ずれたままビルドが通る */
+__typeof__(Os_AdvanceTick) __real_Os_AdvanceTick, __wrap_Os_AdvanceTick;
+__typeof__(Os_RunTick) __real_Os_RunTick, __wrap_Os_RunTick;
+__typeof__(Os_RunTask) __real_Os_RunTask, __wrap_Os_RunTask;
+__typeof__(CanIf_MainFunction) __real_CanIf_MainFunction, __wrap_CanIf_MainFunction;
+__typeof__(SecPdu_RxIndication) __real_SecPdu_RxIndication, __wrap_SecPdu_RxIndication;
+__typeof__(SecPdu_MainFunction) __real_SecPdu_MainFunction, __wrap_SecPdu_MainFunction;
+__typeof__(Rte_OnMessage) __real_Rte_OnMessage, __wrap_Rte_OnMessage;
+__typeof__(Challenge_MainFunction) __real_Challenge_MainFunction, __wrap_Challenge_MainFunction;
+__typeof__(Crypto_Decrypt) __real_Crypto_Decrypt, __wrap_Crypto_Decrypt;
+__typeof__(Crypto_Encrypt) __real_Crypto_Encrypt, __wrap_Crypto_Encrypt;
+__typeof__(NvM_WriteKey) __real_NvM_WriteKey, __wrap_NvM_WriteKey;
+__typeof__(pwrite) __real_pwrite, __wrap_pwrite;
+__typeof__(fsync) __real_fsync, __wrap_fsync;
 
 static uint64_t Now(void)
 {
-    struct timespec now;
+    static _Thread_local struct timespec now;
+    uint64_t time;
 
     (void)clock_gettime(CLOCK_MONOTONIC, &now); /* この時計は Linux に必ずある。失敗しない */
-    return ((uint64_t)now.tv_sec * NS_PER_S) + (uint64_t)now.tv_nsec;
+    time = ((uint64_t)now.tv_sec * NS_PER_S) + (uint64_t)now.tv_nsec;
+    return time;
 }
 
-static void NameOf(uint32_t probe, char name[NAME_LENGTH])
+static const char *NameOf(uint32_t probe)
 {
-    /* どの名前も NAME_LENGTH より短い */
+    static _Thread_local char name[NAME_LENGTH];
+    uint32_t index;
+
     if (probe < (uint32_t)PROBE_RUNNABLE)
     {
-        (void)snprintf(name, NAME_LENGTH, "%s", Names[probe]);
+        (void)snprintf(name, NAME_LENGTH, "%s", Names[probe]); /* どの名前も NAME_LENGTH より短い */
     }
     else
     {
-        (void)snprintf(name, NAME_LENGTH, "runnable_%u", (unsigned int)(probe - (uint32_t)PROBE_RUNNABLE));
+        index = probe - (uint32_t)PROBE_RUNNABLE;
+        (void)snprintf(name, NAME_LENGTH, "runnable_%u", (unsigned int)index); /* 同上 */
     }
+    return name;
 }
 
-static void SlowDown(uint32_t probe)
+/* VECU_TIMING_SLOW に書いた処理か */
+static bool IsSlow(uint32_t probe)
 {
-    const char *const slow = getenv("VECU_TIMING_SLOW");
+    const char *slow;
+    const char *name;
+    int difference;
+    bool isSlow;
 
+    slow = getenv("VECU_TIMING_SLOW");
+    difference = 1;
     if (slow != NULL)
     {
-        const uint64_t start = Now();
-        char name[NAME_LENGTH];
-
-        NameOf(probe, name);
-        while ((strcmp(name, slow) == 0) && ((Now() - start) < SLOW_NS))
-        {
-            /* 眠らずに待つ。FreeRTOS の版は、1 ms ごとの合図で眠りが中断する */
-        }
+        name = NameOf(probe);
+        difference = strcmp(name, slow);
     }
     else
     {
         /* ふつうの測定 */
+    }
+    isSlow = (difference == 0);
+    return isSlow;
+}
+
+/* 3 ms 待つ。眠ると、FreeRTOS の版では 1 ms ごとの合図で中断するので、時計を見続ける */
+static void SlowDown(void)
+{
+    uint64_t start;
+    uint64_t elapsed;
+    uint32_t i;
+
+    start = Now();
+    for (i = 0U; i < MAX_WAITS; i++)
+    {
+        elapsed = Now();
+        elapsed -= start;
+        if (elapsed >= SLOW_NS)
+        {
+            break;
+        }
+        else
+        {
+            /* まだ待つ */
+        }
     }
 }
 
 /* わざと遅くする分も、測る時間に入れる */
 static void Finish(uint32_t probe, uint64_t start, bool worked)
 {
-    SlowDown(probe);
-    const uint64_t end = Now();
-    const uint32_t index = atomic_fetch_add(&CallCount, 1U);
+    uint64_t end;
+    uint32_t index;
+    bool isSlow;
 
+    isSlow = IsSlow(probe);
+    if (isSlow == true)
+    {
+        SlowDown();
+    }
+    else
+    {
+        /* 遅くする処理ではない */
+    }
+    end = Now();
+    index = atomic_fetch_add(&CallCount, 1U);
     if (index < MAX_CALLS)
     {
-        Calls[index] = (Call){.ns = end - start, .probe = probe, .worked = worked};
+        Calls[index].ns = end - start;
+        Calls[index].probe = probe;
+        Calls[index].worked = worked;
     }
     else
     {
@@ -113,33 +190,6 @@ static void Finish(uint32_t probe, uint64_t start, bool worked)
 }
 
 /* ---- 差し替えた入口 ---- */
-void __real_Os_AdvanceTick(void);
-void __wrap_Os_AdvanceTick(void);
-void __real_Os_RunTick(void);
-void __wrap_Os_RunTick(void);
-void __real_Os_RunTask(uint8_t index);
-void __wrap_Os_RunTask(uint8_t index);
-void __real_CanIf_MainFunction(void);
-void __wrap_CanIf_MainFunction(void);
-void __real_SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
-void __wrap_SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
-void __real_SecPdu_MainFunction(void);
-void __wrap_SecPdu_MainFunction(void);
-Std_ReturnType __real_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
-Std_ReturnType __wrap_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
-void __real_Challenge_MainFunction(void);
-void __wrap_Challenge_MainFunction(void);
-Std_ReturnType __real_Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output);
-Std_ReturnType __wrap_Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output);
-Std_ReturnType __real_Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out);
-Std_ReturnType __wrap_Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out);
-Std_ReturnType __real_NvM_WriteKey(uint8_t keyId, const uint8_t *key);
-Std_ReturnType __wrap_NvM_WriteKey(uint8_t keyId, const uint8_t *key);
-ssize_t __real_pwrite(int file, const void *data, size_t length, off_t offset);
-ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset);
-int __real_fsync(int file);
-int __wrap_fsync(int file);
-
 /* 1周期は、ここから Os_RunTick の終わりまで（EcuM.c の RunOneTick） */
 void __wrap_Os_AdvanceTick(void)
 {
@@ -155,95 +205,160 @@ void __wrap_Os_RunTick(void)
 
 void __wrap_Os_RunTask(uint8_t index)
 {
-    const uint64_t start = Now();
+    uint64_t start;
+    uint32_t probe;
 
+    probe = (uint32_t)PROBE_RUNNABLE + index;
+    start = Now();
     __real_Os_RunTask(index);
-    Finish((uint32_t)PROBE_RUNNABLE + index, start, true);
+    Finish(probe, start, true);
 }
 
 void __wrap_CanIf_MainFunction(void)
 {
-    const uint32_t before = Frames;
-    const uint64_t start = Now();
+    uint64_t start;
 
+    HasFrame = false;
+    start = Now();
     __real_CanIf_MainFunction();
-    Finish((uint32_t)PROBE_RECEIVE, start, Frames != before);
+    Finish((uint32_t)PROBE_RECEIVE, start, HasFrame);
 }
 
+/* ポインターが NULL の呼び出しは、本物が断る。仕事をしていないので、測った数に入れない（下の関数も同じ） */
 void __wrap_SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
 {
-    const uint64_t start = Now();
+    uint64_t start;
 
+    start = Now();
     __real_SecPdu_RxIndication(canId, data, length);
-    Frames++;
-    Finish((uint32_t)PROBE_FRAME, start, true);
+    if (data != NULL)
+    {
+        HasFrame = true;
+        Finish((uint32_t)PROBE_FRAME, start, true);
+    }
+    else
+    {
+        /* 断られた */
+    }
 }
 
 void __wrap_SecPdu_MainFunction(void)
 {
-    const uint32_t before = Deliveries;
-    const uint64_t start = Now();
+    uint64_t start;
 
+    HasDelivery = false;
+    start = Now();
     __real_SecPdu_MainFunction();
-    Finish((uint32_t)PROBE_DELIVER, start, Deliveries != before);
+    Finish((uint32_t)PROBE_DELIVER, start, HasDelivery);
 }
 
-/* SWC の側へ渡したことを数えるだけ。時間は測らない */
+/* SWC の側へ渡したことを覚えるだけ。時間は測らない */
 Std_ReturnType __wrap_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
-    Deliveries++;
-    return __real_Rte_OnMessage(messageIndex, payload);
+    Std_ReturnType result;
+
+    result = __real_Rte_OnMessage(messageIndex, payload);
+    if (payload != NULL)
+    {
+        HasDelivery = true;
+    }
+    else
+    {
+        /* 断られた */
+    }
+    return result;
 }
 
 void __wrap_Challenge_MainFunction(void)
 {
-    const uint64_t start = Now();
+    uint64_t start;
 
+    start = Now();
     __real_Challenge_MainFunction();
     Finish((uint32_t)PROBE_CHALLENGE, start, true);
 }
 
-Std_ReturnType __wrap_Crypto_Decrypt(const uint8_t *key, const Csm_AeadInput *in, uint8_t *output)
+Std_ReturnType __wrap_Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *output)
 {
-    const uint64_t start = Now();
-    const Std_ReturnType result = __real_Crypto_Decrypt(key, in, output);
+    uint64_t start;
+    Std_ReturnType result;
+    bool isGiven;
 
-    Finish((uint32_t)PROBE_DECRYPT, start, true);
+    isGiven = (key != NULL) && (output != NULL);
+    start = Now();
+    result = __real_Crypto_Decrypt(key, in, output);
+    if (isGiven == true)
+    {
+        Finish((uint32_t)PROBE_DECRYPT, start, true);
+    }
+    else
+    {
+        /* 断られた */
+    }
     return result;
 }
 
-Std_ReturnType __wrap_Crypto_Encrypt(const uint8_t *key, const Csm_AeadInput *in, const Csm_AeadOutput *out)
+Std_ReturnType __wrap_Crypto_Encrypt(const uint8_t *key, Csm_AeadInput in, Csm_AeadOutput out)
 {
-    const uint64_t start = Now();
-    const Std_ReturnType result = __real_Crypto_Encrypt(key, in, out);
+    uint64_t start;
+    Std_ReturnType result;
 
-    Finish((uint32_t)PROBE_ENCRYPT, start, true);
+    start = Now();
+    result = __real_Crypto_Encrypt(key, in, out);
+    if (key != NULL)
+    {
+        Finish((uint32_t)PROBE_ENCRYPT, start, true);
+    }
+    else
+    {
+        /* 断られた */
+    }
     return result;
 }
 
 Std_ReturnType __wrap_NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
-    const uint64_t start = Now();
-    const Std_ReturnType result = __real_NvM_WriteKey(keyId, key);
+    uint64_t start;
+    Std_ReturnType result;
 
-    Finish((uint32_t)PROBE_WRITE_KEY, start, true);
+    start = Now();
+    result = __real_NvM_WriteKey(keyId, key);
+    if (key != NULL)
+    {
+        HasDelivery = true; /* 受け渡しの中で行う。これも仕事をした呼び出しに数える */
+        Finish((uint32_t)PROBE_WRITE_KEY, start, true);
+    }
+    else
+    {
+        /* 断られた */
+    }
     return result;
 }
 
-/* pwrite を使うのは、カウンターの保存だけ。鍵とフォルダの fsync は、前に pwrite がないので数えない。
- * 保存は番号ごとに別のスレッドなので、始まりの時刻もスレッドごとに持つ */
-static _Thread_local uint64_t SaveStart = 0U;
-
+/* pwrite を使うのは、カウンターの保存だけ。鍵とフォルダの fsync は、前に pwrite がないので数えない */
 ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
 {
-    SaveStart = Now();
-    return __real_pwrite(file, data, length, offset);
+    uint64_t start;
+    ssize_t result;
+
+    start = Now();
+    result = __real_pwrite(file, data, length, offset);
+    if (data != NULL)
+    {
+        SaveStart = start;
+    }
+    else
+    {
+        /* 書けない */
+    }
+    return result;
 }
 
 int __wrap_fsync(int file)
 {
-    const int result = __real_fsync(file);
+    int result;
 
+    result = __real_fsync(file);
     if (SaveStart != 0U)
     {
         Finish((uint32_t)PROBE_SAVE_COUNTER, SaveStart, true);
@@ -257,38 +372,76 @@ int __wrap_fsync(int file)
 }
 
 /* ---- 始まりと終わり ---- */
-__attribute__((constructor)) static void MeasureEmpty(void)
+static void MeasureEmpty(void)
 {
-    for (uint32_t i = 0U; i < EMPTY_CALLS; i++)
+    uint64_t start;
+    uint32_t i;
+
+    for (i = 0U; i < EMPTY_CALLS; i++)
     {
-        Finish((uint32_t)PROBE_EMPTY, Now(), true);
+        start = Now();
+        Finish((uint32_t)PROBE_EMPTY, start, true);
+    }
+}
+
+/* 途中で書けなくなると、終わりの行が残らないので、読む側が気づく */
+static void WriteCalls(FILE *file, uint32_t count)
+{
+    const char *name;
+    uint32_t i;
+
+    if (file != NULL)
+    {
+        for (i = 0U; i < count; i++)
+        {
+            name = NameOf(Calls[i].probe);
+            (void)fprintf(file, "%s %" PRIu64 " %d\n", name, Calls[i].ns, (int)Calls[i].worked); /* 同上 */
+        }
+        (void)fprintf(file, "end %u\n", (unsigned int)count); /* 同上 */
+    }
+    else
+    {
+        /* 書く所がない */
     }
 }
 
 /* 裏の処理は EcuM_Run の終わりで止まっているので、配列はもう変わらない */
-__attribute__((destructor)) static void WriteRecord(void)
+static void WriteRecord(void)
 {
-    const char *const path = getenv("VECU_TIMING_FILE");
-    FILE *const file = (path != NULL) ? fopen(path, "w") : NULL;
-    const uint32_t total = atomic_load(&CallCount);
-    const uint32_t count = (total < MAX_CALLS) ? total : MAX_CALLS;
+    const char *path;
+    FILE *file;
+    uint32_t count;
+    uint32_t lost;
 
+    count = atomic_load(&CallCount);
+    lost = 0U;
+    if (count > MAX_CALLS)
+    {
+        lost = count - MAX_CALLS;
+        count = MAX_CALLS;
+    }
+    else
+    {
+        /* 全部を記録できている */
+    }
+    file = NULL;
+    path = getenv("VECU_TIMING_FILE");
+    if (path != NULL)
+    {
+        file = fopen(path, "w");
+    }
+    else
+    {
+        /* 書く所を渡されていない */
+    }
     if (file != NULL)
     {
-        /* 途中で書けなくなると終わりの行が残らないので、読む側が気づく */
-        (void)fprintf(file, "timing 1 %u\n", (unsigned int)(total - count));
-        for (uint32_t i = 0U; i < count; i++)
-        {
-            char name[NAME_LENGTH];
-
-            NameOf(Calls[i].probe, name);
-            (void)fprintf(file, "%s %" PRIu64 " %d\n", name, Calls[i].ns, Calls[i].worked ? 1 : 0);
-        }
-        (void)fprintf(file, "end %u\n", (unsigned int)count);
+        (void)fprintf(file, "timing 1 %u\n", (unsigned int)lost); /* 書けなければ、読む側が気づく */
+        WriteCalls(file, count);
         (void)fclose(file); /* 同上 */
     }
     else
     {
-        /* 書く所がない。読む側は、ファイルがないので気づく */
+        /* 読む側は、ファイルがないので気づく */
     }
 }

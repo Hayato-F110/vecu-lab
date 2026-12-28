@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 PERIOD_NS = 10_000_000  # ECU の1周期（10 ms）
 NS_PER_MS = 1_000_000
+FIELDS = 3  # 記録の1行の語の数。始まりの行も同じ
 NOT_MEASURED = "測れなかった"
 HEADER = [
     "処理",
@@ -52,7 +53,7 @@ def summarize(values: list[int]) -> Summary:
 
 def parse_call(number: int, line: str) -> Call:
     fields = line.split(" ")
-    if len(fields) != 3 or not fields[1].isdecimal() or fields[2] not in ("0", "1"):
+    if len(fields) != FIELDS or not fields[1].isdecimal() or fields[2] not in ("0", "1"):
         raise RecordError(f"{number}行目の形が違う：{line}")
     return Call(fields[0], int(fields[1]), fields[2] == "1")
 
@@ -60,7 +61,7 @@ def parse_call(number: int, line: str) -> Call:
 def parse_record(text: str) -> list[Call]:
     lines = text.splitlines()
     start = lines[0].split(" ") if lines else []
-    if len(start) != 3 or start[:2] != ["timing", "1"] or not start[2].isdecimal():
+    if len(start) != FIELDS or start[:2] != ["timing", "1"] or not start[2].isdecimal():
         raise RecordError("始まりの行がない")
     if start[2] != "0":
         raise RecordError(f"記録の配列があふれて、{start[2]}件を捨てている。測る時間を短くする")
@@ -80,6 +81,7 @@ def make_row(name: str, kind: str, values: list[int]) -> list[str]:
     return [name, kind, str(result.count), *times, f"{result.largest / PERIOD_NS:.2%}"]
 
 
+# 仕事のない呼び出し（フレームのない周期など）が多い。まとめると、中央の値が空の処理の時間になる
 def make_rows(calls: list[Call], names: list[str]) -> list[list[str]]:
     rows = []
     for name in names:
