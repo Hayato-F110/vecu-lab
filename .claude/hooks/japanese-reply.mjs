@@ -81,6 +81,8 @@ const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   if (input.stop_hook_active) return;
   const beforeTool = input.hook_event_name === "PreToolUse";
+  // サブエージェントの道具では、渡される記録が会話の本体のもの。担当は本体の文を直せないので、見ない
+  if (beforeTool && input.agent_id) return;
   let texts = [];
   let flagged = [];
   if (typeof input.transcript_path === "string") {

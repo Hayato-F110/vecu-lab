@@ -9,14 +9,17 @@ import path from "node:path";
 import { contentOf, entriesOf } from "./hook-io.mjs";
 import { norm } from "./pr-command.mjs";
 
-/** スキルの呼び出しが /code-review か（plugin:code-review の形も） */
+/** スキルの呼び出しが /code-review か（plugin:code-review・/code-review の形も） */
 export const isReview = (input) => {
-  const name = String(input?.skill ?? "");
+  const name = String(input?.skill ?? "").trim().replace(/^\//, "");
   return name === "code-review" || name.endsWith(":code-review");
 };
 
 /** レビューの重さの指定（/code-review の最初の語）。対象のブランチではない */
 export const LEVELS = /^(low|medium|high|xhigh|max|ultra)$/i;
+
+// 指摘の数の指定。値（数・all・default）を空白で区切って書けるので、範囲を見る前に、値ごと外す
+const MAX_FINDINGS = /(^|\s)--max-findings\s+(\d+|all|default)(?=\s|$)/gi;
 
 /** 裏の担当に任せる書き方。止めたときの文に入れる */
 export const HOW_TO_REVIEW =
@@ -39,7 +42,7 @@ export const inRepo = (here, root) => {
  * ファイルの住所などが付くと、一部しか見ていないかもしれないので数えない
  */
 const coversBranch = (args, branch) => {
-  const words = String(args ?? "").trim().split(/\s+/);
+  const words = String(args ?? "").replace(MAX_FINDINGS, " ").trim().split(/\s+/);
   const range = `origin/main...${branch}`;
   return words.includes(range) && words.every((w) => w === range || w.startsWith("-") || LEVELS.test(w));
 };

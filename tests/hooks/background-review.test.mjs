@@ -74,6 +74,9 @@ describe("裏のレビュー：数えるもの・数えないもの", () => {
     passes([finished()]);
     passes([finished({ args: RANGE })]);
     passes([finished({ args: `max --include-nits ${RANGE}` })]);
+    // 値を空白で区切る指定。値は、見る範囲ではない
+    for (const value of ["5", "all", "default"]) passes([finished({ args: `high --max-findings ${value} ${RANGE}` })]);
+    passes([finished({ skill: "/code-review" })]);
   });
   test("A-2 結果がない（途中で止まった・まだ動いている）ものは数えない", () => {
     stops([[callLine()]]);
@@ -100,6 +103,8 @@ describe("裏のレビュー：数えるもの・数えないもの", () => {
       `${BRANCH}~1...${BRANCH}`,
       `origin/main..${BRANCH}`,
       `high ${RANGE} docs/a.md`,
+      `high --max-findings docs/a.md ${RANGE}`,
+      `high all ${RANGE}`,
     ])
       stops([finished({ args })]);
     stops([finished({ args: undefined, ...{} }).map((e) => JSON.parse(JSON.stringify(e).replace(/,"args":"[^"]*"/, "")))]);
@@ -174,7 +179,7 @@ describe("会話の本体で呼ぶレビューを止める", () => {
   const skill = (name, extra = {}) => run({ tool_name: "Skill", tool_input: { skill: name, args: RANGE }, ...extra });
 
   test("C-1 本体の code-review を止め、裏の担当に任せる書き方を示す", () => {
-    for (const name of ["code-review", "plugin:code-review"]) {
+    for (const name of ["code-review", "plugin:code-review", "/code-review"]) {
       const r = skill(name);
       assert.equal(r.status, 2, name);
       for (const word of ["Agent", "run_in_background: true", "origin/main...", "待つ間に進める課題"]) assert.ok(r.stderr.includes(word), word);
@@ -266,6 +271,18 @@ describe("review-before-pr を、裏の担当の記録のファイルで動か�
     mkdirSync(`${work}log/now`, { recursive: true });
     writeFileSync(`${work}log/now/subagents`, "x");
     assert.equal(run().status, 2);
+  });
+  test("C-6 担当の道具は、会話の本体の英語だけの文では止めない（本体の道具と、担当の報告は、今までどおり止める）", () => {
+    writeFileSync(`${work}log/english.jsonl`, jsonl([{ type: "assistant", message: { content: [{ type: "text", text: "You have reached the usage limit for this session today." }] } }]));
+    const reply = (extra) =>
+      spawnSync(process.execPath, [hookPath("japanese-reply")], {
+        input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Read", transcript_path: `${work}log/english.jsonl`, ...extra }),
+        encoding: "utf8",
+      }).status;
+    assert.equal(reply({}), 2);
+    assert.equal(reply({ agent_id: "" }), 2);
+    assert.equal(reply({ agent_id: "a1" }), 0);
+    assert.equal(reply({ agent_id: "a1", hook_event_name: "Stop" }), 2);
   });
   test("D-3 gh pr create でないコマンドと、文書だけの PR は、記録によらず通る", () => {
     clear();
