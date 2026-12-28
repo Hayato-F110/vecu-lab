@@ -124,6 +124,7 @@ describe("settings.json のつなぎ方", () => {
       "PreToolUse Bash|PowerShell guard-settings-stash.mjs",
       "PreToolUse Bash|PowerShell review-before-pr.mjs",
       "PreToolUse Read|Edit|Write|MultiEdit|Grep|Glob|Bash|PowerShell protect-secrets.mjs",
+      "PreToolUse Skill guard-long-foreground.mjs",
       "PreToolUse mcp__.*__(createJiraIssue|editJiraIssue|executeWrite|transitionJiraIssue) guard-jira-fields.mjs",
       "PreToolUse mcp__.*__(transitionJiraIssue|executeWrite|editJiraIssue) guard-done-evidence.mjs",
       "SessionStart  leftover-changes.mjs",
@@ -150,6 +151,5 @@ describe("settings.json のつなぎ方", () => {
       assert.equal(wired.has(name), false, name);
       assert.equal(files.includes(name), false, name);
     }
-    assert.equal(entries.some((e) => e.matcher === "Skill"), false);
   });
 });

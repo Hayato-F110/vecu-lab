@@ -564,6 +564,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/hooks/answer-in-final.test.mjs` | 2・4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/endless-wait.test.mjs` | 2 | — |
 | `tests/hooks/fix-only-and-sleep-loop.test.mjs` | 2 | — |
+| `tests/hooks/background-review.test.mjs` | 2 | `/code-review` を裏の担当に任せる変更で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/hooks/guard-commit.test.mjs` | 2 | — |
 | `tests/hooks/guard-delete.test.mjs` | 4 | `hooks.test.mjs` から分けた |
 | `tests/hooks/guard-done-evidence.test.mjs` | 4・10 | `hooks.test.mjs` から分けた。残すもの：番号・日付（試すもの・決まり） 2 |
@@ -711,6 +712,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.claude/agents/test-plan-reviewer.md` | なし | 線を超えた所がない |
 | `.claude/hooks/answer-first.mjs` | 2・5・9・10 | — |
 | `.claude/hooks/answer-in-final.mjs` | 2・5・6・10・16 | `visibleReplies` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
+| `.claude/hooks/background-reviews.mjs` | なし | `/code-review` を裏の担当に任せる変更で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `.claude/hooks/format-and-lint.mjs` | 6 | `main` は複雑さが10を少し超えるが、上から順に調べる一続きの処理で、分けると流れを追いにくい |
 | `.claude/hooks/git-call.mjs` | 4・5 | DTE-53 で作った。git の前の指定の読み方を、ここに寄せた |
 | `.claude/hooks/guard-commit.mjs` | 2・6 | DTE-53 で、区切り方を `shell-commands.mjs` に替え、長い関数を分けた |
