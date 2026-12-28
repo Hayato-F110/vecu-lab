@@ -6,15 +6,15 @@
 
 ## 最初にすること
 
-1. **PR #86（DTE-55、Hook の見逃しの直し）**：CI の check・mutation の2つが実行中だった。先頭は 1f5950f。**緑になったらマージしてよいと、オーナーが承認済み**（12/28）。マージのあと、Jira の DTE-55 に「完了条件・証拠」の表を書いて完了にする
+1. **DTE-55**：PR #86 は CI が全部緑になり、マージした（d629c37、12/28）。残りは、Jira の DTE-55 に「完了条件・証拠」の表を書いて完了にすることと、ブランチ・作業場所の片付け
 2. **DTE-40（処理時間を測る。期限 12/28）**：下の「作業中のブランチ」
-3. 元の場所の main を `git pull --ff-only` で最新にする（e146792 のままで、abf6a86 より古い）
+3. 元の場所の main を `git pull --ff-only` で最新にする（e146792 のままで古い。今日マージした Hook の直しは、最新にするまで効かない）
 
 ## 作業中のブランチ
 
 | ブランチ | 作業場所 | 状態 |
 | --- | --- | --- |
-| `feature/DTE-55-hook-command-reading` | `.claude/worktrees/DTE-55` | push 済み。PR #86。片付ける前に、`tmp/map2/`（対応表の下書き）を元の場所の `tmp/` へ写す |
+| `feature/DTE-55-hook-command-reading` | `.claude/worktrees/DTE-55` | PR #86 はマージ済み。片付ける前に、`tmp/map2/`（対応表の下書き）を元の場所の `tmp/` へ写す |
 | `feature/DTE-40-timing` | `.claude/worktrees/DTE-40` | 先頭 edf772e。コミット済み、**push していない**。レビューは終わり、指摘3件が未対応。全体の検査（`tmp/check1-DTE-40.txt`）は直す前の版なので、直したあとに流し直す |
 | `feature/DTE-32-mapping-tables` | `.claude/worktrees/DTE-32` | この引き継ぎだけコミット。対応表・点数・テストは**未コミット** |
 
