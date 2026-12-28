@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = Path(os.environ.get("VECU_BUILD_DIR", ROOT / "build/cmake"))
+SUFFIX = os.environ.get("VECU_ECU_SUFFIX", "")  # 測る専用の ECU（ecu_a_timing）を動かすとき
 SYSTEM = yaml.safe_load((ROOT / "config/system.yaml").read_text(encoding="utf-8"))
 MESSAGES = {m["name"]: m for m in SYSTEM["messages"]}
 NAMES = {m["can_id"]: name for name, m in MESSAGES.items()}
@@ -92,7 +93,7 @@ class Ecu:
         self._stdout = bytearray()
         self._stderr = bytearray()
         self.process = subprocess.Popen(
-            [str(BUILD / name), *(["--manual"] if manual else [])],
+            [str(BUILD / f"{name}{SUFFIX}"), *(["--manual"] if manual else [])],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

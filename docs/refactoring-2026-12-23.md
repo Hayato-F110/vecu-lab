@@ -517,6 +517,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/ci/test_mutation_parts.py` | 4 | `mutate.py` を分けたので、読む先を合わせた |
 | `tests/ci/test_mutation_texts.py` | 4・9 | `mutate.py` を分けたので、読む先を合わせた |
 | `tests/ci/test_new_versions.py` | 2・16 | — |
+| `tests/ci/test_timing_table.py` | なし | 処理ごとの時間を測る変更で足した。表の計算のテスト。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/conftest.py` | なし | 線を超えた所がない |
 | `tests/docs/test_code_excerpts.py` | なし | ④ で作った。設計判断の文書の C の抜粋が、今のコードにあることを確かめる |
 | `tests/docs/test_code_origin.py` | 10 | ④ で足した。外の部品の版を Dockerfile と突き合わせる |
@@ -638,6 +639,9 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/os_compare/compare_freertos.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`compare.c` から、FreeRTOS の版を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/os_compare/compare_own.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`compare.c` から、自作の版を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/rust/parse.rs` | なし | 線を超えた所がない |
+| `tests/timing/measure.py` | なし | 処理ごとの時間を測る変更で足した。2つの ECU をつないで動かす。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/timing/test_timing.py` | なし | 処理ごとの時間を測る変更で足した。測る仕組みのテスト。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/timing/timing.c` | なし | 処理ごとの時間を測る変更で足した。差し替えの関数と、記録の配列。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/unit/challenge_bench.c` | 5 | C の決まりをテストの C に当てる PR で足した。問いのテスト2つが使う、差し替えと準備。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/unit/challenge_bench.h` | 5 | C の決まりをテストの C に当てる PR で足した。同上の宣言。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/unit/count.c` | 5 | C の決まりをテストの C に当てる PR で足した。テストで重なっていた、呼ばれた回数の数え方。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
@@ -697,6 +701,8 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/ide_setup.py` | 6 | — |
 | `tools/new_versions.py` | なし | 線を超えた所がない |
 | `tools/os_compare.sh` | なし | 線を超えた所がない |
+| `tools/timing.sh` | なし | 処理ごとの時間を測る変更で足した。測る入口。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tools/timing_table.py` | なし | 処理ごとの時間を測る変更で足した。記録から表と CSV を作る。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/requirements_xlsx.py` | — | 新しく作った。規格の要求の一覧を、CSV から Excel にする |
 
 ③ で直した、ほかの PR のファイル：
@@ -820,6 +826,11 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/standard/06-safety-and-security.md` | なし | 線を超えた所がない |
 | `docs/standard/07-code-origin.md` | 6・13 | — |
 | `docs/standard/README.md` | なし | 線を超えた所がない |
+| `docs/timing.md` | なし | 処理ごとの時間を測る変更で足した。測った結果と、重い処理の理由。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `docs/timing/freertos/ecu_a.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
+| `docs/timing/freertos/ecu_b.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
+| `docs/timing/own/ecu_a.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
+| `docs/timing/own/ecu_b.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
 
 ### あとから足した7個の結果
 
