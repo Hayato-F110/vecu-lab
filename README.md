@@ -219,3 +219,4 @@ Claude のサブスクリプションのほかは、0円で行います。PC と
 | 設定の値・ECU の名前 | 自作（架空） | このリポジトリと同じ |
 | スクラムガイドの写し（[docs/reference/scrum-guide/](docs/reference/scrum-guide/README.md)） | <https://scrumguides.org/> | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | SEI CERT C Coding Standard の写し（[docs/reference/cert-c/](docs/reference/cert-c/README.md)） | Carnegie Mellon University <https://cmu-sei.github.io/secure-coding-standards/> | 本文 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)、コードの例 [MIT](https://opensource.org/license/mit) |
+| 規格の要求の一覧の、CERT C の日本語の題名（[docs/reference/requirements/](docs/reference/requirements/README.md)） | JPCERT/CC <https://jpcertcc.github.io/secure-coding-standards-ja/>、© 2026 Carnegie Mellon University | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |

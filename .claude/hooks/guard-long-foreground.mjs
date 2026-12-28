@@ -15,16 +15,13 @@
 import { HOW_TO_REVIEW, isReview } from "./background-reviews.mjs";
 import { readStdin } from "./hook-io.mjs";
 import { commandAt, gitCall } from "./git-call.mjs";
-import { INNER, readCommands, skipOptions } from "./shell-commands.mjs";
+import { INNER, isShell, languageOf, PREFIX, readCommands, skipOptions, TIMEOUT_VALUES } from "./shell-commands.mjs";
 import { nameOf } from "./work-place.mjs";
 
 const BLOCK = 2;
 
 // コマンドの先頭（行頭・; && || | ( { のあと）にある呼び出しだけを見る。コミットの文などの説明の中の言葉では止めない
 const AT_COMMAND = String.raw`(?:^|[;&|({]\s*|\n\s*)`;
-// 前に付く環境変数（CI=1 など）と、命令を包むだけの time・env・command は飛ばす。timeout・nohup・sudo を付けた長い処理は
-// 見つけられない（残るリスク）
-const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|time|env|command)\s+)*`;
 
 // up は -d（裏で起動）がなければ、止めるまで終わらない
 const UP_LABEL = "docker compose up（-d なし）";
@@ -108,7 +105,7 @@ const STRINGS = {
   Bash: /\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<![^\s;])#[^\n]*/g,
   PowerShell: /@'[\s\S]*?\n'@|@"[\s\S]*?\n"@|<#[\s\S]*?#>|"(?:`[\s\S]|""|[^"`])*"|'(?:''|[^'])*'|(?<![^\s;])#[^\n]*/g,
 };
-// 命令の前に付く time・env・command・環境変数（PREFIX）は飛ばす
+// 命令の前に付くもの（PREFIX）は飛ばす
 const BASH_TOKENS = new RegExp(
   String.raw`(?<=^|[;&|(){\n]|\b(?:do|then|else|if|while|until)\s)\s*` +
     PREFIX +
@@ -208,8 +205,6 @@ const SLEEP_LOOP = "sleep をくり返す待ち";
 // 読むだけと分かるもののほかは、変えるものとみなす（止める側に倒す）
 const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "merge-base", "describe"]);
 const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
-// ksh・fish・csh などに渡した終わらない待ちは、見つけられない（残るリスク）
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "pwsh", "powershell", "eval"]);
 
 /** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても、sh -c "…" の中でも見つける */
 const changesState = (command, tool) =>
@@ -224,16 +219,35 @@ const changesState = (command, tool) =>
 const hasTimeout = (words) => {
   const at = words.map(nameOf).indexOf("timeout");
   if (at < 0) return false;
-  const limit = skipOptions(words.slice(at + 1), ["-k", "--kill-after", "-s", "--signal"])[0] ?? "";
+  const limit = skipOptions(words.slice(at + 1), TIMEOUT_VALUES)[0] ?? "";
   return /^\d*\.?\d+[smhd]?$/.test(limit) && Number.parseFloat(limit) > 0;
+};
+
+/** 上限のない docker compose up があるか */
+const hasEndlessUp = (command, tool) =>
+  readCommands(command, tool).some(({ words }) => COMPOSE_UP.test(words.join(" ")) && !hasTimeout(words.slice(0, words.map(nameOf).indexOf("docker"))));
+
+/**
+ * 長い処理を & で始めて、待たずに終わるコマンドなら、その処理の名前。違えば null。
+ * シェルだけが先に終わるので、終わりの通知が処理の途中で来る。2>&1・&> の & は、区切りではない
+ */
+export const findUnwaited = (command, tool) => {
+  if (typeof command !== "string") return null;
+  const code = blankStrings(normalize(command), tool === "PowerShell" ? tool : "Bash");
+  for (const [pattern, label] of LONG_COMMANDS) {
+    for (const m of code.matchAll(new RegExp(pattern, "g"))) {
+      const after = code.slice(m.index + m[0].length).match(/^(?:[^\n;&]|&&|>&|&>)*(?<![&>])&(?![&>])([\s\S]*)$/);
+      if (after && !/(?:^|[\n;&|({])\s*wait\b/.test(after[1])) return label;
+    }
+  }
+  return null;
 };
 
 /** 上限のないシェルを動かす命令なら、その語の位置。違えば -1（前に置いた A=/bin/bash は、シェルでない） */
 const unlimitedShellAt = (words) => {
-  const at = words.findIndex((w) => !/^\w+=/.test(w) && SHELLS.has(nameOf(w)));
+  const at = words.findIndex((w) => !/^\w+=/.test(w) && isShell(nameOf(w)));
   return at >= 0 && hasTimeout(words.slice(0, at)) ? -1 : at;
 };
-const languageOf = (shell) => (/^(?:pwsh|powershell)$/.test(nameOf(shell)) ? "PowerShell" : "Bash");
 
 /** ほかのシェルに渡す文の中を除いた命令。中は、上限（timeout）があるかを見てから、別に読む */
 const outerCommands = (command, tool) => readCommands(command, tool).filter((c) => c.kind !== INNER);
@@ -252,7 +266,7 @@ const takeHeredocs = (command) => {
       const piped = end < 0 ? after : after.slice(0, end);
       for (const { words } of [...receiver, ...piped]) {
         const at = unlimitedShellAt(words);
-        if (at >= 0) scripts.push([body, languageOf(words[at])]);
+        if (at >= 0) scripts.push([body, languageOf(nameOf(words[at]))]);
       }
       return rest;
     },
@@ -261,7 +275,7 @@ const takeHeredocs = (command) => {
 };
 
 /** 終わりが決まっていない待ちか。sh -c "…" や heredoc のように、別のシェルに渡す文の中も見る */
-const findEndlessWait = (command, tool) => {
+export const findEndlessWait = (command, tool) => {
   if (typeof command !== "string") return false;
   const { code, scripts } = tool === "PowerShell" ? { code: command, scripts: [] } : takeHeredocs(command);
   if (sleepLoops(code, tool).includes(ENDLESS)) return true;
@@ -269,7 +283,7 @@ const findEndlessWait = (command, tool) => {
   return outerCommands(code, tool).some(({ words, given }) => {
     const at = unlimitedShellAt(words);
     // given は、<<< で渡す文
-    return at >= 0 && [...words.slice(at + 1), ...given].some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(words[at])));
+    return at >= 0 && [...words.slice(at + 1), ...given].some((w) => /\s/.test(w) && findEndlessWait(w, languageOf(nameOf(words[at]))));
   });
 };
 
@@ -284,10 +298,9 @@ const ENDLESS_WAIT =
 
 /** 裏へ回さずに止める理由と直し方（文字列）か、裏へ回してよければ null */
 const findBlockReason = (command, reason, tool) => {
-  const code = normalize(command);
   if (reason === SLEEP_LOOP) return `${reason} は長い処理です。${WAIT_ADVICE}`;
   if (findEndlessWait(command, tool)) return ENDLESS_WAIT;
-  if (COMPOSE_UP.test(code)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
+  if (hasEndlessUp(command, tool)) return `${UP_LABEL}は、止めるまで終わらず、終わりの通知も来ません。-d を付けてください`;
   if (changesState(command, tool))
     return (
       `${reason} は長い処理で、同じコマンドに、状態を変える git・gh があります。裏へ回すと、あとから、変わった中身や別のブランチで動きます。` +
@@ -311,40 +324,51 @@ const NEXT =
   "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
   "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
 
+/**
+ * 裏で動かす指定があっても止める理由。なければ null。
+ * パイプ・上限のない待ち・& で始めて待たないものは、結果を読み違えるか、終わりの通知が役に立たない
+ */
+const findAlwaysBlocked = ({ command, run_in_background: background }, tool) => {
+  const pipe = findCheckPipe(command);
+  if (pipe !== null)
+    return (
+      `${pipe}。終了コードがパイプの最後の命令（tail など）のものになり、検査が落ちても 0（緑）に見えます。` +
+      '出力はファイル（tmp/ の下）に書き、終了コードを見てから、ファイルを読んでください。Bash：uv run pytest > tmp/check.txt 2>&1; echo "exit=$?"。' +
+      'PowerShell：uv run pytest *> tmp/check.txt; "exit=$LASTEXITCODE"。検査は長い処理なので、run_in_background: true で裏で動かします。'
+    );
+  if (background === true && findEndlessWait(command, tool)) return `${ENDLESS_WAIT}。`;
+  const unwaited = findUnwaited(command, tool);
+  if (unwaited === null) return null;
+  return (
+    `${unwaited} を & で始めて待たないので、終わる前に終わりの通知が来ます。& と nohup を外して run_in_background: true で動かすか、` +
+    `いくつかを同時に流すなら、最後に wait を付けてください。${NEXT}`
+  );
+};
+
+const stop = (reason) => {
+  process.stderr.write(`止めました：${reason}\n`);
+  process.exit(BLOCK);
+};
+
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
-  if (input.tool_name === "Skill" && isReview(input.tool_input) && !input.agent_id) {
-    process.stderr.write(`止めました：会話の本体で /code-review を呼ぶと、終わるまでオーナーに返事ができません。${HOW_TO_REVIEW}${NEXT}\n`);
-    process.exit(BLOCK);
-  }
-  if (!["Bash", "PowerShell"].includes(input.tool_name)) return;
-  const pipe = findCheckPipe(input.tool_input?.command);
-  if (pipe !== null) {
-    process.stderr.write(
-      `止めました：${pipe}。終了コードがパイプの最後の命令（tail など）のものになり、検査が落ちても 0（緑）に見えます。` +
-        '出力はファイル（tmp/ の下）に書き、終了コードを見てから、ファイルを読んでください。Bash：uv run pytest > tmp/check.txt 2>&1; echo "exit=$?"。' +
-        'PowerShell：uv run pytest *> tmp/check.txt; "exit=$LASTEXITCODE"。検査は長い処理なので、run_in_background: true で裏で動かします。\n',
-    );
-    process.exit(BLOCK);
-  }
-  if (input.tool_input?.run_in_background === true && findEndlessWait(input.tool_input.command, input.tool_name)) {
-    process.stderr.write(`止めました：${ENDLESS_WAIT}。\n`);
-    process.exit(BLOCK);
-  }
-  const reason = findLongForeground(input.tool_input?.command, input.tool_input?.run_in_background, input.tool_name);
+  const { tool_name: tool, tool_input: given = {} } = input;
+  if (tool === "Skill" && isReview(given) && !input.agent_id)
+    stop(`会話の本体で /code-review を呼ぶと、終わるまでオーナーに返事ができません。${HOW_TO_REVIEW}${NEXT}`);
+  if (!["Bash", "PowerShell"].includes(tool)) return;
+  const always = findAlwaysBlocked(given, tool);
+  if (always !== null) stop(always);
+  const reason = findLongForeground(given.command, given.run_in_background, tool);
   if (reason === null) return;
-  const block = findBlockReason(input.tool_input.command, reason, input.tool_name);
-  if (block !== null) {
-    process.stderr.write(`止めました：${block}。${NEXT}\n`);
-    process.exit(BLOCK);
-  }
+  const block = findBlockReason(given.command, reason, tool);
+  if (block !== null) stop(`${block}。${NEXT}`);
   // permissionDecision は書かない（"allow" にすると、許可の確認を飛ばしてしまう）。
   // updatedInput は中身を丸ごと置きかえるので、ほかの欄もそのまま入れる
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
-        updatedInput: { ...input.tool_input, run_in_background: true },
+        updatedInput: { ...given, run_in_background: true },
         additionalContext: `${reason} は長い処理なので、裏で動かしました。まだ終わっていないので、結果は終わりの通知のあとに読みます。${NEXT}`,
       },
     }),

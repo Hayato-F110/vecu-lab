@@ -4,18 +4,8 @@
 import path from "node:path";
 
 import { gitCall } from "./git-call.mjs";
-import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
-import { isMove, nameOf } from "./work-place.mjs";
-
-// 見つけられない書き方（残るリスク）：timeout 60 gh pr create、gh -R 持ち主/名前 pr create、bash -c 'gh pr create …'。
-// ふだん使わない形なので、うっかりは防げる
-// コマンドの位置（行の頭か ; & | ( のあと）。前に付けた環境の指定（GH_PROMPT_DISABLED=1 など）も許す
-const AT_COMMAND = String.raw`(?:^|[;&|\n(]\s*)(?:[A-Za-z_]\w*=\S*\s+)*`;
-/** heredoc（<<'EOF' … EOF）と PowerShell のヒアストリング（@' … '@）の中身を取り除く（中の語をコマンドとみなさない） */
-export const stripHeredocs = (command) =>
-  String(command ?? "")
-    .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2[ \t]*(?=\n|$)/g, "")
-    .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "");
+import { optionValue, readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
+import { nameOf } from "./work-place.mjs";
 
 /**
  * 場所を「c:/a/b」の形にそろえる（小文字・/ 区切り）。Git Bash の「/c/a」も「c:/a」とみなす。
@@ -46,26 +36,6 @@ export const within = (here, place) => {
   const rest = `${here.slice(place.length)}/`;
   return !rest.includes("/.claude/worktrees/") && !rest.startsWith("/tmp/");
 };
-const unquote = (m) => m?.[2] ?? m?.[3] ?? m?.[4] ?? m?.[1] ?? null;
-
-/** コマンドの先頭の移動（cd X && など）の先（なければ null） */
-export const leadingDir = (command, tool) => {
-  const [first, second] = readCommands(command, tool);
-  return first !== undefined && isMove(first.words[0]) ? (second?.dir ?? null) : null;
-};
-
-export const isPrCreate = (command) =>
-  new RegExp(`${AT_COMMAND}gh\\s+pr\\s+create\\b`, "m").test(stripHeredocs(command));
-
-/** PR のブランチの場所（先頭の cd などか、入力の cwd）と、--head で指したブランチ */
-export const prPlace = (command, cwd, tool) => {
-  const s = stripHeredocs(command);
-  const dir = leadingDir(command, tool);
-  const m = s.match(/(?:--head[=\s]+|\s-H\s+)("([^"]+)"|'([^']+)'|(\S+))/);
-  // owner:branch の形は、: のあとをブランチとする
-  const head = m ? unquote(m).replace(/^[^:]*:/, "") : null;
-  return { dir: norm(resolveIn(cwd ?? ".", dir ?? ".")), head };
-};
 
 /** 命令の中の git が働く場所。移動・-C を読む。--git-dir があっても、作業の場所は今いる所とみなす */
 const gitPlace = (git, cwd) => norm(resolveIn(cwd ?? ".", git.dir ?? "."));
@@ -90,10 +60,61 @@ export const commitPlace = (command, cwd, tool) => {
   return commit === undefined ? null : gitPlace(commit, cwd);
 };
 
-/** gh pr checkout か。文の中の言葉（git commit -m "gh pr checkout …"）は数えない */
-const isPrCheckout = (words) => {
-  const rest = nameOf(words[0]) === "gh" ? skipOptions(words.slice(1), ["-R", "--repo"]) : [];
-  return rest[0] === "pr" && rest[1] === "checkout";
+/** gh pr の呼び出し { sub, args }。違えば null。-R 持ち主/名前 は、pr の前にも後ろにも書ける */
+const prCall = ({ words }) => {
+  if (nameOf(words[0]) !== "gh") return null;
+  const repo = ["-R", "--repo"];
+  const [group, ...rest] = skipOptions(words.slice(1), repo);
+  const [sub, ...args] = skipOptions(rest, repo);
+  return group === "pr" ? { sub, args } : null;
+};
+
+const isCreate = (found) => ["create", "new"].includes(prCall(found)?.sub);
+/**
+ * コマンドの中の gh pr create（別名は new）。前置きが付いても、ほかのシェルに渡した文の中でも見つける。なければ undefined。
+ * 道具が分からなければ、Bash と PowerShell の両方の読み方で探す
+ */
+const findPrCreate = (command, tool) => {
+  const found = (tool === undefined ? ["Bash", "PowerShell"] : [tool]).flatMap((t) => headsOf(command, t)).find(isCreate);
+  return found === undefined ? undefined : { ...found, ...prCall(found) };
+};
+/** PR の作成が2つ以上あるか。場所・ブランチ・説明は、最初の1つしか確かめない */
+export const hasManyCreates = (command, tool) => headsOf(command, tool).filter(isCreate).length > 1;
+export const isPrCreate = (command, tool) => findPrCreate(command, tool) !== undefined;
+
+// gh pr create の、値を取らない短い指定（--draft・--editor・--fill・--web）
+const PR_FLAGS = "defw";
+/** gh pr create の指定の値（--head x・--head=x・-H x・-Hx・-dH x）。なければ null */
+export const prOption = (command, tool, long, short) =>
+  optionValue(findPrCreate(command, tool)?.args ?? [], [long, short], PR_FLAGS);
+
+/** gh pr create が働く場所（移動と、入力の cwd から）。大文字と小文字は、書いたまま */
+export const prFolder = (command, cwd, tool) => resolveIn(cwd ?? ".", findPrCreate(command, tool)?.dir ?? ".");
+
+/** PR のブランチの場所と、--head で指したブランチ（持ち主:ブランチ は、: のあと） */
+export const prPlace = (command, cwd, tool) => ({
+  dir: norm(prFolder(command, cwd, tool)),
+  head: prOption(command, tool, "--head", "-H")?.replace(/^[^:]*:/, "") ?? null,
+});
+
+// 実行しないと分からない値：変数・$( )・PowerShell の (…)・xargs の {}
+const UNKNOWN = /[$`]|(?:^|\/)\(|\{\}/;
+/**
+ * PR の場所かブランチが、実行しないと分からないか（cd "$(…)"・--head "$NAME"・戻り先の分からない cd -）。
+ * 分からないまま通すと、違う場所の差分を見て、レビューのないコードを見逃す
+ */
+export const isPrPlaceUnknown = (command, tool) => {
+  const found = findPrCreate(command, tool);
+  return found?.lost === true || [found?.dir, prOption(command, tool, "--head", "-H")].some((s) => UNKNOWN.test(s ?? ""));
+};
+
+/** gh pr create より前に、PR の中身を変える命令（切り替え・コミット・作業場所の追加）があるか。Hook が見る差分は、変える前のもの */
+export const changesBeforePr = (command, tool) => {
+  const heads = headsOf(command, tool);
+  return heads.slice(0, Math.max(0, heads.findIndex(isCreate))).some((found) => {
+    const git = gitHead(found);
+    return ["switch", "checkout", "commit"].includes(git?.sub) || (git?.sub === "worktree" && git.args[0] === "add") || prCall(found)?.sub === "checkout";
+  });
 };
 
 /**
@@ -106,7 +127,7 @@ export const switchPlaces = (command, cwd, tool) => {
     const git = gitHead(found);
     const switches = git?.sub === "switch" || (git?.sub === "checkout" && !git.args.includes("--"));
     if (switches) places.push(gitPlace(git, cwd));
-    else if (isPrCheckout(found.words)) places.push(gitPlace(found, cwd));
+    else if (prCall(found)?.sub === "checkout") places.push(gitPlace(found, cwd));
   }
   return places;
 };
