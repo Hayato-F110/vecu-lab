@@ -22,9 +22,9 @@ flowchart LR
 | --- | --- |
 | `protect-secrets` | 鍵・`.env` などに触る操作と、秘密の文字列の書き込みを止める |
 | `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す（リモートのブランチの削除は出さない。GitHub の画面や手元から戻せるため。残るリスク：手元にも PR にもないブランチは戻しにくい。`main` は GitHub の決まりで守る）。設定の退避・検査の飛ばしを止める |
-| `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
+| `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める。`gh pr create` と同じコマンドで先に切り替え・コミットをしたもの、作成が2つ以上あるもの、場所かブランチが実行するまで分からないものも止める（確かめる差分が決まらないため） |
 | `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限・開始日の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
-| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（`/code-review` は、会話の本体で呼ぶと止め、裏の担当に任せる書き方を示す。検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
+| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（`/code-review` は、会話の本体で呼ぶと止め、裏の担当に任せる書き方を示す。検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しと、`&` で始めて `wait` で待たない長い処理は止める）。Windows で壊れる書き方を止める |
 | `format-and-lint` | 編集の直後に、C は clang-format、Python は ruff をかける |
 | `answer-first`・`answer-in-final` | 途中に届いた質問に、先に、最後の返答で答えさせる |
 | `japanese-reply`・`plain-terms`・`link-paths` | 日本語、用語の説明、開けるリンク |
