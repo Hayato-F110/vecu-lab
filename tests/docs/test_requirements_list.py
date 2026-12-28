@@ -111,3 +111,32 @@ def test_own_words_in_cert_c_say_why():
     assert len(own) == OWN_WORDS
     assert all(r["備考"] for r in own)
     assert sum(r["備考"].startswith("公式訳とは異なる") for r in own) == DIFFERS_FROM_OFFICIAL
+
+
+@pytest.mark.parametrize("sheet", SHEETS)
+def test_every_row_has_clause_and_subclause(sheet):
+    rows = read_csv(SHEETS[sheet][0])
+    assert list(rows[0])[:3] == ["番号", "条項", "サブクローズ"]
+    assert all(r["条項"] and r["サブクローズ"] for r in rows)
+
+
+def test_subclause_agrees_with_the_number():
+    """番号から分かる規格では、条項とサブクローズが番号と食い違わない。"""
+    for r in read_csv("iso-26262.csv"):
+        part, number = r["番号"].split("-", 1)
+        chapter = r["サブクローズ"].split(".")[0]
+        assert r["条項"].startswith(f"第{part}部 {chapter} "), r["番号"]
+        if not number.startswith("表"):
+            assert f"{number}.".startswith(f"{r['サブクローズ']}."), r["番号"]
+    for r in read_csv("iatf-16949.csv"):
+        assert f"{r['番号']}.".startswith(f"{r['サブクローズ']}."), r["番号"]
+        assert r["条項"].split()[0] == r["番号"].split(".")[0]
+    for r in read_csv("iso-sae-21434.csv"):
+        assert int(r["条項"].split()[0]) == int(r["番号"].split("-")[1]), r["番号"]
+    for r in read_csv("automotive-spice.csv"):
+        assert r["番号"].rsplit(".", 1)[0] in r["サブクローズ"].split()
+    for r in read_csv("cert-c.csv"):
+        assert f"（{r['番号'][:3]}）" in r["サブクローズ"]
+        assert r["サブクローズ"].startswith(r["条項"][:3])
+    for r in read_csv("misra-c.csv"):
+        assert r["サブクローズ"] == r["番号"]
