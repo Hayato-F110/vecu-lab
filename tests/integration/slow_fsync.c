@@ -1,45 +1,113 @@
 /* 遅い記憶装置の真似。LD_PRELOAD で ECU に入れ、fsync だけを遅くする。ECU のコードは変えない。
  * 遅さ（ms）は、環境変数 SLOW_FSYNC_FILE が指すファイルから毎回読むので、試験の途中で変えられる */
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
-#define TEXT_LENGTH (16) /* 遅さの数字（ms）が入る長さ */
+#define TEXT_LENGTH (16U)                /* 遅さの数字（ms）が入る長さ */
+#define NUMBER_LENGTH (TEXT_LENGTH - 1U) /* 文字の終わりの印を除いた長さ */
+#define OPEN_FLAGS (O_RDONLY | O_CLOEXEC)
 #define DECIMAL (10)
-#define MS_PER_S (1000)
-#define NS_PER_MS (1000000L)
+#define MS_PER_S (1000U)
+#define NS_PER_MS (1000000U)
+#define MAX_SECONDS (3600U) /* 遅さの上限。試験で使う値は、これよりずっと短い */
+#define MAX_TRIES (1000U)   /* 合図で中断されたときに、残りを待ち直す回数の上限 */
 
-static long Milliseconds(void)
+static void Stop(void);
+static uint32_t Milliseconds(void);
+static struct timespec ToTime(uint32_t milliseconds);
+
+/* 遅くならないまま、試験が合格になることを防ぐ */
+static void Stop(void)
 {
-    char text[TEXT_LENGTH] = {0};
-    const char *const path = getenv("SLOW_FSYNC_FILE");
-    const int file = (path != NULL) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    perror("SLOW_FSYNC_FILE");
+    abort();
+}
 
-    if ((file < 0) || (read(file, text, sizeof(text) - 1U) <= 0))
+static uint32_t Milliseconds(void)
+{
+    static _Thread_local char text[TEXT_LENGTH];
+    const char *path;
+    int file;
+    ssize_t length;
+    uint32_t milliseconds;
+
+    (void)memset(text, 0, TEXT_LENGTH);
+    length = -1;
+    path = getenv("SLOW_FSYNC_FILE");
+    if (path != NULL)
     {
-        /* 遅くならないまま、試験が合格になることを防ぐ */
-        perror("SLOW_FSYNC_FILE");
-        abort();
+        file = open(path, OPEN_FLAGS);
+        length = read(file, text, NUMBER_LENGTH); /* 開けていなければ、読むのも失敗する */
+        (void)close(file);                        /* 読むだけなので、失う内容はない */
+    }
+    else
+    {
+        /* 下で止まる */
+    }
+    if (length <= 0)
+    {
+        Stop();
     }
     else
     {
         /* 読めた */
     }
-    (void)close(file); /* 読むだけなので、失う内容はない */
-    return strtol(text, NULL, DECIMAL);
+    milliseconds = (uint32_t)strtoul(text, NULL, DECIMAL);
+    return milliseconds;
+}
+
+static struct timespec ToTime(uint32_t milliseconds)
+{
+    struct timespec time;
+    uint32_t rest;
+    uint32_t seconds;
+
+    time.tv_sec = 0;
+    rest = milliseconds;
+    for (seconds = 0U; seconds < MAX_SECONDS; seconds++)
+    {
+        if (rest >= MS_PER_S)
+        {
+            rest -= MS_PER_S;
+            time.tv_sec = (time_t)(seconds + 1U);
+        }
+        else
+        {
+            /* 残りは1秒より短い */
+        }
+    }
+    time.tv_nsec = (int64_t)rest * NS_PER_MS;
+    return time;
 }
 
 int fsync(int file)
 {
-    const long ms = Milliseconds();
-    struct timespec rest = {ms / MS_PER_S, (ms % MS_PER_S) * NS_PER_MS};
+    static _Thread_local struct timespec rest; /* 保存のスレッドが何本あっても、壊し合わない */
+    uint32_t milliseconds;
+    uint32_t tries;
+    int slept;
+    int result;
 
-    while (nanosleep(&rest, &rest) != 0)
+    milliseconds = Milliseconds();
+    rest = ToTime(milliseconds);
+    slept = -1;
+    for (tries = 0U; tries < MAX_TRIES; tries++)
     {
-        /* 合図で中断されたら、残りを待つ */
+        if (slept != 0)
+        {
+            slept = nanosleep(&rest, &rest); /* 合図で中断されたら、残りを待つ */
+        }
+        else
+        {
+            /* 待ち終わった */
+        }
     }
-    return (int)syscall(SYS_fsync, file);
+    result = (int)syscall(SYS_fsync, file);
+    return result;
 }

@@ -43,9 +43,9 @@ describe("guard-settings-stash", () => {
     assert.equal(isStashAway("git --git-dir stash list"), false);
   });
   test("stash が働く場所（-C の値・直前の cd）を取り出す", () => {
-    assert.equal(findStash("git -C ../x stash push").dir, "../x");
-    assert.equal(findStash("cd ../y && git stash").dir, "../y");
-    assert.equal(findStash("git stash").dir, null);
+    assert.equal(findStash("git -C ../x stash push").dirs[0], "../x");
+    assert.equal(findStash("cd ../y && git stash").dirs[0], "../y");
+    assert.equal(findStash("git stash").dirs[0], null);
     assert.equal(findStash("git stash list"), null);
   });
   test("-a・--all は、変更が見えなくても止める（Git の対象外の設定も退避するため）", () => {
@@ -57,9 +57,9 @@ describe("guard-settings-stash", () => {
     assert.notEqual(stashDecision("git stash; git stash -a", []), null);
   });
   test("-C は直前の cd の先から読み、いくつあればつなぐ", () => {
-    assert.equal(findStash("cd a && git -C b stash").dir, "a/b");
-    assert.equal(findStash("git -C a -C b stash").dir, "a/b");
-    assert.equal(findStash("cd a && git -C C:/x stash").dir, "C:/x");
+    assert.equal(findStash("cd a && git -C b stash").dirs[0], "a/b");
+    assert.equal(findStash("git -C a -C b stash").dirs[0], "a/b");
+    assert.equal(findStash("cd a && git -C C:/x stash").dirs[0], "C:/x");
   });
   test("--git-dir・--work-tree は場所を決められないので、いつも止める", () => {
     for (const c of ["git --git-dir=../x/.git --work-tree=../x stash", "git --work-tree ../x stash", "git --git-dir x stash"]) {

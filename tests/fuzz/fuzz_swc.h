@@ -11,6 +11,7 @@ typedef struct
     uint8_t motion; /* BSW に知らせた車の状態 */
     bool unlocked;
     bool denied;
+    uint8_t spare; /* 大きさを4の倍数にそろえる */
 } SwcResult;
 
 void Real_Rte_OnMessageLost(uint8_t messageIndex); /* 生成した RTE の、本物の関数 */

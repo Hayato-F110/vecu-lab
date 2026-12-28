@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import c_rules
 import pytest
 from c_rules_files import (
     COMMENT,
@@ -33,11 +34,23 @@ WRONG_GUARD = HEADER.replace("#define PART_H", "#define PART")
 STATIC = "static void P(void);\nstatic void P(void)\n{\n(void)0;\n}\n"
 
 MAIN = "int main(void)\n{\nF(1U, 2U);\nreturn 0;\n}\n"
+FUZZER_ENTRY = (
+    "#include <stddef.h>\nint LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);\n"
+    "int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)\n"
+    "{\n(void)data;\n(void)size;\nreturn 0;\n}\n"
+)
 
 # 名前 → （決まり、part.c、part.h、other.c）
 BROKEN = {
     "外から呼ばれない関数": (STATIC_FUNCTION, EMPTY, HEADER, ""),
+    "libFuzzer の入口に似た名前の関数": (
+        STATIC_FUNCTION,
+        function("LLVMFuzzerOther", "(void)0;"),
+        HEADER,
+        "",
+    ),
     "同じファイルだけで呼ぶ関数": (STATIC_FUNCTION, function("P", "(void)0;") + body("P();"), HEADER, ""),
+    "元の関数をだれも呼ばない --wrap": (STATIC_FUNCTION, function("__wrap_P", "(void)0;"), HEADER, ""),
     "外から使われない変数": (STATIC_VARIABLE, "uint8_t Count;\n" + body("Count = a;"), HEADER, ""),
     "独自の型の変数": (STATIC_VARIABLE, "Item Current;\n" + body("Current.x = a;"), HEADER, ""),
     "ヘッダーに関数の実体": (IN_HEADER, EMPTY, header("static inline void H(void)\n{\n(void)0;\n}\n"), ""),
@@ -81,7 +94,23 @@ GOOD = {
         "void P(void);\n" + body("P();"),
     ),
     "static の関数": (STATIC_FUNCTION, STATIC + body("P();"), HEADER, MAIN),
+    # 外の部品のヘッダーが宣言した関数は、static にすると、宣言と食い違ってコンパイルできない
+    "システムの関数を差し替える": (
+        STATIC_FUNCTION,
+        "#include <unistd.h>\nint fsync(int fd)\n{\nreturn fd;\n}\n",
+        HEADER,
+        "",
+    ),
+    "リンカーの --wrap で差し替える関数": (
+        " __wrap_P：" + STATIC_FUNCTION,
+        function("__wrap_P", "(void)0;"),
+        HEADER,
+        "void P(void);\n" + body("P();"),
+    ),
     "main": (STATIC_FUNCTION, "int main(void)\n{\nreturn 0;\n}\n", HEADER, ""),
+    # 名前・引数・戻り値の形を、libFuzzer が決めている
+    "libFuzzer の入口の static": (STATIC_FUNCTION, FUZZER_ENTRY, HEADER, ""),
+    "libFuzzer の入口の int": ("符号のある整数を使っている", FUZZER_ENTRY, HEADER, ""),
     "ほかのファイルが使う変数": (
         STATIC_VARIABLE,
         "uint8_t Count;\n" + EMPTY,
@@ -117,3 +146,78 @@ def test_broken_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample:
 @pytest.mark.parametrize("sample", GOOD.values(), ids=GOOD.keys())
 def test_good_file(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample: tuple[str, ...]) -> None:
     assert_quiet(tmp_path, capsys, *sample)
+
+
+def check_together(files: dict[str, str], capsys: pytest.CaptureFixture[str]) -> str:
+    """製品とテストのファイルを、本物と同じ場所の名前で並べて調べる。"""
+    for name, text in files.items():
+        Path(name).parent.mkdir(parents=True, exist_ok=True)
+        Path(name).write_text(text, encoding="utf-8")
+    Path("rules.yaml").write_text("{}", encoding="utf-8")
+    c_rules.main(["--config=rules.yaml", *files])
+    return capsys.readouterr().out
+
+
+@pytest.mark.only_in_image
+@pytest.mark.parametrize(
+    ("maker", "user", "is_found"),
+    [
+        ("bsw/part.c", "tests/unit/test_part.c", True),
+        ("bsw/part.c", "bsw/other.c", False),
+        ("tests/unit/bench.c", "tests/unit/test_part.c", False),
+    ],
+    ids=["製品の関数を、テストだけが使う", "製品の関数を、製品が使う", "テストの部品を、テストが使う"],
+)
+def test_use_by_a_test_does_not_hide_a_missing_static(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    maker: str,
+    user: str,
+    is_found: bool,
+) -> None:
+    """テストからも呼ぶようになると、製品の中だけで使う関数の static の付け忘れに気づけなくなるのを防ぐ"""
+    monkeypatch.chdir(tmp_path)
+    files = {maker: function("P", "(void)0;"), user: "void P(void);\n" + function("Q", "P();")}
+    assert (f" P：{STATIC_FUNCTION}" in check_together(files, capsys)) == is_found
+
+
+SEND = "void Send(void);\n"
+RECEIVE = "void Receive(void);\n"
+# 名前 → （製品とテストのファイル、自分を呼んでいるとみなすか）
+LOOPS = {
+    "代役だけが、製品の関数を呼び返す": (
+        {
+            "bsw/a.c": SEND + function("Receive", "Send();"),
+            "bsw/b.c": function("Send", "(void)0;"),
+            "tests/unit/fake.c": RECEIVE + function("Send", "Receive();"),
+        },
+        False,
+    ),
+    "製品の関数どうしが、代役のある所で回る": (
+        {
+            "bsw/a.c": SEND + function("Receive", "Send();"),
+            "bsw/b.c": RECEIVE + function("Send", "Receive();"),
+            "tests/unit/fake.c": function("Send", "(void)0;"),
+        },
+        True,
+    ),
+    "テストの C どうしで回る": (
+        {
+            "tests/unit/a.c": SEND + function("Receive", "Send();"),
+            "tests/unit/b.c": RECEIVE + function("Send", "Receive();"),
+        },
+        True,
+    ),
+}
+
+
+@pytest.mark.only_in_image
+@pytest.mark.parametrize("name", LOOPS)
+def test_fake_is_not_mixed_with_the_product(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """同じ名前の代役と製品の関数を1つに数えると、回っていない呼び出しが、回って見える"""
+    monkeypatch.chdir(tmp_path)
+    files, is_loop = LOOPS[name]
+    assert (RECURSION in check_together(files, capsys)) == is_loop

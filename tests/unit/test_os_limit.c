@@ -14,9 +14,19 @@ static uint32_t Runs;
 const Os_TaskConfig Os_Tasks[TOO_MANY] = {{.entry = NULL, .periodTicks = 1U}};
 const Bsw_EcuConfig Bsw_Ecu = {.taskCount = TOO_MANY};
 
+static void Body(void);
+static void too_many_tasks_do_not_start(void);
+
 static void Body(void)
 {
-    Runs++;
+    if (Runs < UINT32_MAX)
+    {
+        Runs++;
+    }
+    else
+    {
+        /* 上限のまま。0 回でないことは分かる */
+    }
 }
 
 void setUp(void)
@@ -35,7 +45,10 @@ static void too_many_tasks_do_not_start(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(too_many_tasks_do_not_start);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

@@ -1,15 +1,20 @@
 # 通信の守りの設計判断
 
-コードは、断りがなければ [SecPdu.c](../../bsw/secpdu/SecPdu.c)（窓口と受ける側）。送る側は [SecPdu_Tx.c](../../bsw/secpdu/SecPdu_Tx.c)、保存を待つ分は [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c)、長さの確かめは [SecPdu_Parse.c](../../bsw/secpdu/SecPdu_Parse.c)、フレームの並びは [SecPdu_Bind.h](../../bsw/secpdu/SecPdu_Bind.h)。目次は [design-decisions.md](../design-decisions.md)。
+コードは、断りがなければ [SecPdu.c](../../bsw/secpdu/SecPdu.c)（窓口と受ける側）。送る側は [SecPdu_Tx.c](../../bsw/secpdu/SecPdu_Tx.c)、保存を待つ分は [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c)、長さの確かめは [SecPdu_Parse.c](../../bsw/secpdu/SecPdu_Parse.c)、認証へ渡す値（AAD など）は [SecPdu_Bind.c](../../bsw/secpdu/SecPdu_Bind.c)。目次は [design-decisions.md](../design-decisions.md)。
 
 ## DD-001 認証の値を削らず、1フレームに全部入れる
 
 **判断**：CAN FD の 32 バイトに、カウンター 8・暗号文 8・認証タグ（改ざんを見つけるための値）16 を、削らずに入れる。
 
 ```c
-/* フレーム：[カウンター 8（ビッグエンディアン）][暗号文 n][認証タグ 16] */
-frame.length != (SECPDU_OVERHEAD + table.entries[index].payloadLength) /* 違えば断る */
+expected = SECPDU_OVERHEAD + table.entries[index].payloadLength;
+if (frame.length != expected)
+{
+    result->status = SECPDU_PARSE_BAD_LENGTH;
+}
 ```
+
+`SECPDU_OVERHEAD` は、カウンターの 8 と認証タグの 16 を足した長さ。1バイトでも違えば断る。
 
 **採らなかったら**：従来の CAN は1フレーム 8 バイトなので、タグを 3 バイトほどに削ることになる。当てずっぽうで通る確率は、1回あたり 2の128乗分の1から、約1700万（2の24乗）分の1に上がる。カウンターも下の桁だけを送るので、受け手が上の桁を推測する処理が要り、桁上がりの前後で正規のフレームを断る不具合が入りやすい。
 
@@ -58,7 +63,7 @@ flowchart LR
 KeepReserved(messageIndex);
 /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
 ready = (current < ReservedTo[messageIndex]);
-if (!ready)
+if (ready == false)
 {
     Dem_Report("NVM_WRITE_FAILED", name);
 }
@@ -79,7 +84,7 @@ if (!ready)
 **判断**：認証 → 保存 → RAM のカウンターを進める → SWC に渡す、の順にする。保存できなければ断る。
 
 ```c
-if (!stored)
+if (stored == false)
 {
     Reject(messageIndex);
 }
@@ -185,8 +190,9 @@ flowchart LR
 コードは [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c) と [NvM.c](../../bsw/platform/NvM.c)。
 
 ```c
-sameTick = DataDelivered && (DeliveredTick == Os_GetTick());
-return (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[messageIndex].role != BSW_ROLE_KEY_UPDATE));
+sameTick = DataDelivered && (DeliveredTick == now);
+mustWait = sameTick && (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE);
+ready = (status != NVM_BUSY) && (!mustWait);
 ```
 
 **採らなかったら**：
@@ -204,3 +210,105 @@ return (status != NVM_BUSY) && ((!sameTick) || (Bsw_Messages[messageIndex].role 
 **落ちるテスト**：`test_slow_save.py` の全部（保存だけを遅くする）と、[test_held.c](../../tests/unit/test_held.c)（保存の終わりをテストが決める）。
 
 **車載でいうと**：NvM の `NvM_WriteBlock` で頼み、`NvM_GetErrorStatus` が `NVM_REQ_PENDING` でなくなるのを周期の処理で待つのと同じ形。
+
+## DD-009 車速も問いに答えさせ、古くなったら「分からない」にする
+
+**判断**：車速は、解錠と同じく、問いに答えたものだけを使う。最後に受け取ってから 500 ms たったら、前の値を捨てて「分からない」にする。走行中と「分からない」の間は、解錠の要求を断る。
+
+古い値を捨てるコードは、生成器が作る。元は [Rte.c.j2](../../tools/vecugen/templates/Rte.c.j2)、500 ms は [system.yaml](../../config/system.yaml) の `max_age_ms`。
+
+```jinja
+    now = Os_GetTick();
+    age = now - ReceivedTick_{{ p.id }};
+    if (age >= {{ p.max_age_macro }})
+    {
+        /* 古い値を信じ続けない。書き換えておくので、時計が一周しても生き返らない */
+        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+    }
+```
+
+断る側は [SmartUnlock.c](../../ecu_b/swc/SmartUnlock.c)。「走行中でなければ通す」ではなく、停車中と分かったときだけ通す。
+
+**採らなかったら**：
+
+- 問いがないと：攻撃者が、停車中の車速のフレームを少しずつ遅らせて流し続ける。カウンターは増えているので「新しい」と見分けがつかず、車が走り出しても `ecu_b` は「停車中」を信じ、走行中に解錠する
+- 期限がないと：攻撃者は、車速のフレームを止めるだけでよい。最後の「停車中」が残り、走行中に解錠できる
+- 「分からない」を停車中とみなすと：車速のセンサーが壊れた車が、走行中に解錠する
+
+**代わりに受け入れたこと**：車速が届かない間は、停車中でも解錠できない。車速のたびに問いの往復があるので、CAN のフレームが3倍になる。
+
+**落ちるテスト**：`test_held_speed_is_rejected_later`（止めておいた車速）、`test_speed_age_window_is_500ms`（期限）、`SWR042_expired_value_never_revives`（時計の一周）、`SWR043_unknown_speed_is_denied`（分からないとき）。
+
+**車載でいうと**：受信の期限の監視（AUTOSAR の COM の Deadline Monitoring）で、期限を過ぎた信号を初期値に置き換えるのと同じ。
+
+**ISO/SAE 21434 との対応**：脅威は、なりすましだけでなく「止める・遅らせる」も含めて分析する。
+
+## DD-010 鍵の更新は停車中だけ受ける
+
+**判断**：走行中か車速が分からない間は、正しい鍵の更新でも断る。走行中かどうかは SWC が決めて BswM（車の状態を持つ部品）に知らせ、鍵を替えてよいかは BSW の KeyM（鍵の更新の部品）が決める。
+
+コードは [BswM.c](../../bsw/bswm/BswM.c) と [KeyM.c](../../bsw/keym/KeyM.c)。
+
+```c
+if (known == true)
+{
+    Motion = motion;
+}
+else
+{
+    Motion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
+}
+```
+
+**採らなかったら**：
+
+- いつでも替えると：走行中に片方の ECU だけ鍵が替わり、走っている間に通信が切れる
+- 「替えてよいか」を SWC に答えさせると：鍵の決まりが SWC に入る。SWC の誤り1つで、鍵の守りが外れる
+- 決まりにない値を無視すると：SWC が壊れた値を知らせても、前の「停車中」が残り、走行中の更新を通す
+
+**代わりに受け入れたこと**：知らせは前の周期のものなので、更新の判断は解錠より1周期（10 ms）遅れる。
+
+**落ちるテスト**：`test_denied_when_moving`、`test_unknown_speed_does_not_keep_stopped`、`SWR036_undefined_value_is_unknown`。
+
+**車載でいうと**：診断で、車速が 0 でないと書き込みのセッションに入れない条件と同じ。条件の値はアプリケーションが出し、受けるかは Dcm・BswM が決める。
+
+## DD-011 車速は、車速専用の鍵で守る
+
+**判断**：車速の3つのメッセージは、解錠用とは別の鍵を使う。設定は [system.yaml](../../config/system.yaml) の `key`。
+
+```yaml
+  - name: VehicleSpeed
+    can_id: 0x140
+    data_id: 0x0140
+    key: SPEED
+```
+
+**採らなかったら**：解錠用の鍵で車速も守ると、鍵の更新が途中で止まる。`ecu_a` の鍵だけを替えた時点で、`ecu_b` は車速の認証に失敗し、車速が「分からない」になる。すると `ecu_b` の鍵の更新は「停車中と分からない」ので断られ続け、2つの ECU の鍵がずれたまま直せなくなる。
+
+**代わりに受け入れたこと**：配る鍵が1つ増える。車速の鍵を替える手段は、まだない。
+
+**落ちるテスト**：`test_speed_flows_between_updates`（片方だけ替えた間も車速が届く）、`test_unlock_key_cannot_make_speed`（解錠用の鍵で作った車速を断る）。
+
+**車載でいうと**：SecOC で、鍵をメッセージの用途ごとに分けるのと同じ。1つの鍵の更新が、ほかの機能を止めない。
+
+## SWR-037 同じ値の鍵が2つあれば起動しない
+
+**判断**：ECU が持つ鍵のどれか2つが同じ値なら、CAN に何も送らずに止まる。
+
+コードは [KeyM.c](../../bsw/keym/KeyM.c)。
+
+```c
+same = false;
+if (firstKeyId != secondKeyId)
+{
+    same = Csm_AreKeysEqual(firstKeyId, secondKeyId);
+}
+```
+
+**採らなかったら**：用途ごとに鍵を分けても（DD-008・DD-011）、書き込む工程で同じ値を2つ入れると、分けた意味がなくなる。更新専用の鍵が解錠用の鍵と同じなら、解錠用の鍵が漏れたとき、攻撃者は鍵を自分のものに替えられる。動きはふつうに見えるので、試験でも市場でも気づけない。
+
+**代わりに受け入れたこと**：書き込みの誤り1つで ECU が動かない。黙って動くより、工程で見つかるほうを選んだ。
+
+**落ちるテスト**：`test_same_keys_stop_start`、`SWR037_any_same_pair_stops_start`。
+
+**車載でいうと**：出荷の検査で、全部の ECU に同じ試験用の鍵が残っていないかを確かめるのに当たる。

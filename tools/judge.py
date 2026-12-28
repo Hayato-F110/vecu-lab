@@ -9,6 +9,7 @@
 """
 
 import ast
+import io
 import re
 import sys
 from collections import defaultdict
@@ -419,4 +420,7 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # Windows でファイルやパイプに書くと、☑ などの文字コード 932 にない字で落ちる。その字だけ番号で出す
+        sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main(sys.argv[1:]))

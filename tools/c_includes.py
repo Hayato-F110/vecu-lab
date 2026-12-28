@@ -4,6 +4,7 @@
 
 見ること：並び順、使っていないヘッダー、ほかのヘッダー越しに使っている名前、層の境界（入れてよいヘッダー）。
 表は config/c_includes.yaml に書く。1つでも破っていれば 1 で終わる。
+テストの C（tests/）には、要らない取り込み（使っていない・ほかの取り込みが渡す）の検査だけを当てる。
 見つけられないこと：表に書いていない標準・外の名前を、自分で取り込まずに使うこと（名前を表に足せば見つかる）。
 """
 
@@ -19,10 +20,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = ("bsw", "ecu_a", "ecu_b")
+TESTS = "tests"
 
 FIRST = "自分のヘッダーが先頭でない"
 ORDER = "並び順が違う"
 UNUSED = "使っていないヘッダー"
+GIVEN = "ほかの取り込みが渡すので要らない"
 INDIRECT = "自分で取り込まずに使っている"
 LAYER = "この部品が使ってよいヘッダーでない"
 UNKNOWN = "表にないヘッダー"
@@ -107,11 +110,14 @@ def matches(name: str, patterns: list[str]) -> bool:
 
 
 class Rules:
-    """config/c_includes.yaml と、読んだファイルの全部"""
+    """config/c_includes.yaml と、読んだファイルの全部。tests はテストの C"""
 
-    def __init__(self, table: dict[str, Any], sources: list[Source]) -> None:
+    def __init__(self, table: dict[str, Any], sources: list[Source], tests: list[Source]) -> None:
         self.table = table
         self.sources = sources
+        self.tests = tests
+        # 製品のヘッダーと混ぜない。混ぜると、テストの代役が、製品の名前を写したものに見える
+        self.test_names = {Path(test.name).name: test.given for test in tests if test.name.endswith(".h")}
         self.names: dict[str, set[str]] = {}
         for source in sources:
             if source.name.endswith(".h"):
@@ -138,15 +144,26 @@ class Rules:
         """そのヘッダーを取り込むと使ってよくなる名前（渡してよいと表に書いたヘッダーの分も含む）"""
         if header in self.names:
             found = sorted(self.names[header])
+        elif header in self.test_names:
+            found = sorted(self.test_names[header])
         else:
             found = [*(self.table["standard"].get(header) or self.table["outside"].get(header) or [])]
         for exported in self.table["exports"].get(header, []):
             found += self.provided(exported)
         return found
 
+    def handed_on(self, header: str) -> set[str]:
+        """そのヘッダーを取り込むと、一緒に渡ってくるヘッダー（何段か先のものも含む）"""
+        found = set(self.table["exports"].get(header, []))
+        for exported in [*found]:
+            found |= self.handed_on(exported)
+        return found
+
     def check(self) -> Iterator[str]:
         for source in self.sources:
             yield from (f"{source.name}：{problem}" for problem in self.check_source(source))
+        for test in self.tests:
+            yield from (f"{test.name}：{problem}" for problem in self.check_needless(test))
         yield from self.check_table()
 
     def check_source(self, source: Source) -> Iterator[str]:
@@ -165,20 +182,31 @@ class Rules:
             yield f"{ORDER}（自分 → C の標準 → OS・外の部品 → プロジェクト）"
         if not source.is_readable:
             yield UNREADABLE
+        yield from self.check_needless(source)
         yield from self.check_names(source, own)
         yield from self.check_copies(source)
         yield from self.check_layer(source, own)
 
-    def check_names(self, source: Source, own: str) -> Iterator[str]:
+    def check_needless(self, source: Source) -> Iterator[str]:
+        """消しても困らない取り込み。表の exports に書いたものも、ほかから渡るなら要らない"""
         headers = [include.header for include in source.includes]
         exported = self.table["exports"].get(Path(source.name).name, [])
+        own = self.own_header(source) or f"{Path(source.name).stem}.h"
         for include in source.includes:
-            if include.header in exported:
-                continue  # 取り込んだ側へ渡すためのもの
+            givers = [header for header in headers if include.header in self.handed_on(header)]
+            if givers:
+                yield f"{include.line} 行 {GIVEN}：{include.header}（{'・'.join(givers)}）"
+                continue
+            if include.header in {*exported, own}:
+                continue  # 取り込んだ側へ渡すためのものと、自分のヘッダー
             wanted = self.provided(include.header)
-            is_empty = include.header in self.table["outside"] and not wanted
-            if include.header != own and not is_empty and not self.uses(source, wanted):
+            # 名前が分からないもの（表にない外の部品、直に取り込む C など）は、使ったかを決められない
+            is_known = include.header in self.names or wanted
+            if is_known and not self.uses(source, wanted):
                 yield f"{include.line} 行 {UNUSED}：{include.header}"
+
+    def check_names(self, source: Source, own: str) -> Iterator[str]:
+        headers = [include.header for include in source.includes]
         visible = [*headers, *self.includes_of(own)]
         ready = [name for header in visible for name in self.provided(header)]
         # C が作る、外から呼ばれる関数も見る。宣言と本体が食い違ったとき、コンパイラーに気づかせるため
@@ -280,6 +308,11 @@ def collect(root: Path, generated: Path | None) -> list[Source]:
     return sources
 
 
+def collect_tests(root: Path, made_by_others: list[str]) -> list[Source]:
+    paths = {path.relative_to(root).as_posix(): path for path in sorted((root / TESTS).rglob("*.[ch]"))}
+    return [read(path, name) for name, path in paths.items() if not matches(name, made_by_others)]
+
+
 def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(description="C のインクルードの決まりを確かめる")
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -288,10 +321,11 @@ def main(arguments: list[str]) -> int:
     options = parser.parse_args(arguments)
     sources = collect(options.root, options.generated)
     table = yaml.safe_load(options.config.read_text(encoding="utf-8"))
-    problems = list(Rules(table, sources).check())
+    tests = collect_tests(options.root, table.get("made_by_others", []))
+    problems = list(Rules(table, sources, tests).check())
     for problem in problems:
         print(problem)
-    print(f"ファイル {len(sources)}個、問題 {len(problems)}件")
+    print(f"ファイル {len(sources) + len(tests)}個、問題 {len(problems)}件")
     # 1つも読めていないのを、「問題 0」と取り違えない
     return 1 if problems or not sources else 0
 

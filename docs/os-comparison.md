@@ -13,7 +13,7 @@ ECU の処理を動かす部分（OS の層）を、自作の版と FreeRTOS の
 
 | したいこと | コマンド |
 | --- | --- |
-| FreeRTOS の版をビルドする | `cmake -S . -B build/cmake-freertos -G Ninja -DVECU_OS=freertos` のあと `cmake --build build/cmake-freertos` |
+| FreeRTOS の版をビルドする（開発用のコンテナの中で） | `cmake -S . -B build/cmake-freertos -G Ninja -DVECU_OS=freertos` のあと `cmake --build build/cmake-freertos` |
 | 両方の版の検査をする | `docker compose run --rm dev sh tools/check.sh` |
 | 違いを測る | `docker compose run --rm dev sh tools/os_compare.sh 10000` |
 
@@ -28,7 +28,7 @@ ECU の処理を動かす部分（OS の層）を、自作の版と FreeRTOS の
 | 時計 | `EcuM` が進める | 同じ。FreeRTOS の時計は使わない |
 | メモリー | 追加なし | タスクごとのスタックを、始めから取っておく（動かしている間に確保しない） |
 
-ECU の中では1つずつ待つので、下の優先度と排他の違いは出ない。違いは、測るためのプログラム（[tests/os_compare/compare.c](../tests/os_compare/compare.c)）で見る。
+ECU の中では1つずつ待つので、下の優先度と排他の違いは出ない。違いは、測るためのプログラム（共通の [compare.c](../tests/os_compare/compare.c) と、版ごとの [compare_own.c](../tests/os_compare/compare_own.c)・[compare_freertos.c](../tests/os_compare/compare_freertos.c)）で見る。
 
 ## 測った結果
 

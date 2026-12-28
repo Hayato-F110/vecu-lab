@@ -113,7 +113,15 @@ def test_undefined_value_is_not_compared(tmp_path: Path, old: str, new: str) -> 
     includes = [tmp_path, PROGRAM.parent / "generated/ecu_b", ROOT / "bsw/include", ROOT / "ecu_b/swc"]
     program = tmp_path / "smart_unlock_csv"
     subprocess.run(
-        ["gcc", "-std=c11", *(f"-I{p}" for p in includes), "-o", program, HERE / "smart_unlock_csv.c"],
+        [
+            "gcc",
+            "-std=c11",
+            *(f"-I{p}" for p in includes),
+            "-o",
+            program,
+            HERE / "smart_unlock_csv.c",
+            HERE / "csv_row.c",
+        ],
         check=True,
     )
     # 閉で施錠 → 走行中の要求を断る → ドアが分からず故障 → 開で解錠

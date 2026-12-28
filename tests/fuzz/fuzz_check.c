@@ -1,167 +1,105 @@
-/* 照らし合わせ：起きたことが、決まり F-1〜F-8（docs/test-plans/DTE-15.md）に反していないか */
+/* 照らし合わせ：起きたことが、決まり F-2〜F-8（docs/test-plans/DTE-15.md）に反していないか。
+ * 模型を進める前に見る分 */
 #include <string.h>
 
 #include "BswM.h"
-#include "Bsw_Cfg.h"
-#include "Csm.h"
-#include "Csm_Types.h"
-#include "NvM.h"
-#include "fuzz.h"
+#include "fuzz_check.h"
 
-FactList Fuzz_Speeds;
-FactList Fuzz_Unlocks;
-FactList Fuzz_Updates;
-uint32_t Fuzz_ArrivalOrder;
+#define PENDING_SIZE (sizeof(Pending))
 
-/* 送ったフレームの決まり。模型を進めたあとに呼ぶ（返事は、替えたあとの鍵で作るため） */
-static void CheckSentCounters(void)
+const Judgement Fuzz_NoFrame = {.verdict = NO_FRAME, .index = BSW_MAX_MESSAGES};
+
+static const Pending *FindDeliverable(Judgement judged, uint8_t index);
+static bool IsAnswerable(uint8_t command, uint8_t challengeIndex);
+static void CheckSource(Judgement judged, Item item);
+static void CheckAnswer(Judgement judged, const Item *item, uint8_t sent);
+static void CheckKeyContent(const Pending *update, const Item *item);
+static void CheckKeyMotion(uint8_t arrivedMotion, uint64_t counter);
+static void CheckIssued(void);
+static void CheckSending(Judgement judged, const Item *item, bool keyStored);
+static void CheckItem(Verdict verdict, Item item);
+static const Pending *CopyUpdate(Judgement judged);
+
+/* 本物が渡してよいフレーム：保存待ちの列にあるか、いま届いて認証に通ったもの。なければ NULL */
+static const Pending *FindDeliverable(Judgement judged, uint8_t index)
 {
-    for (uint32_t i = 0U; (i < Fuzz_Actual.count) && (i < MAX_ITEMS); i++)
+    static Pending arriving;
+    const Model *model;
+    const Pending *found;
+    bool arrives;
+
+    model = Fuzz_GetModel();
+    found = Fuzz_FindPending(index);
+    arrives = (found == NULL) && (judged.verdict == ACCEPT) && (judged.index == index);
+    if (arrives == true)
     {
-        const Item *const item = &Fuzz_Actual.items[i];
-
-        if (item->kind == ITEM_TX)
-        {
-            const uint8_t index = Fuzz_IndexOfCanId(item->id, true);
-            const uint64_t counter = Fuzz_GetNumber(item->data, COUNTER_BYTES);
-            const uint8_t *key;
-
-            if (index >= BSW_MAX_MESSAGES)
-            {
-                Fuzz_Violation("F-7", "送るはずのない CAN ID");
-                break;
-            }
-            key = Fuzz_ModelKey(Bsw_Messages[index].keyId);
-            if (counter > item->stored)
-            {
-                Fuzz_Violation("F-3", "保存していないカウンターで送った");
-            }
-            for (uint32_t n = 0U; n < Fuzz_NonceCount; n++)
-            {
-                if ((Fuzz_Nonces[n].dataId == Bsw_Messages[index].dataId) &&
-                    (Fuzz_Nonces[n].counter == counter) &&
-                    (memcmp(Fuzz_Nonces[n].key, key, CSM_KEY_LENGTH) == 0))
-                {
-                    Fuzz_Violation("F-3", "同じ鍵と nonce の組を2度使った");
-                }
-            }
-            if (Fuzz_NonceCount < MAX_NONCES)
-            {
-                (void)memcpy(Fuzz_Nonces[Fuzz_NonceCount].key, key, CSM_KEY_LENGTH);
-                Fuzz_Nonces[Fuzz_NonceCount].dataId = Bsw_Messages[index].dataId;
-                Fuzz_Nonces[Fuzz_NonceCount].counter = counter;
-                Fuzz_NonceCount++;
-            }
-        }
+        (void)memset(&arriving, 0, PENDING_SIZE);
+        arriving.judged = judged;
+        arriving.motion = model->motion;
+        found = &arriving;
     }
-}
-
-void Fuzz_AddFact(FactList *list, const Judgement *judged, bool failed)
-{
-    if (list->count < (sizeof(list->items) / sizeof(list->items[0])))
+    else if (found != NULL)
     {
-        list->items[list->count] = (Fact){.counter = judged->counter,
-                                          .order = Fuzz_ArrivalOrder,
-                                          .tick = Fuzz_Tick,
-                                          .value = judged->payload[0],
-                                          .failed = failed};
-        list->count++;
-    }
-}
-
-void Fuzz_RecordArrival(const Judgement *judged)
-{
-    if (judged->verdict == ACCEPT)
-    {
-        const Save *const save = &Fuzz_Saves[judged->index];
-
-        Fuzz_ArrivalOrder++;
-        if (Fuzz_IsSpeed(judged->index))
+        if (found->dropped == true)
         {
-            Fuzz_AddFact(&Fuzz_Speeds, judged,
-                         save->own && (save->value == judged->counter) && (save->status == NVM_FAILED));
-        }
-        else if (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND)
-        {
-            Fuzz_AddFact(&Fuzz_Unlocks, judged, false);
-        }
-        else if (judged->index == Fuzz_UpdateIndex)
-        {
-            Fuzz_AddFact(&Fuzz_Updates, judged, false);
+            found = NULL;
         }
         else
         {
-            /* 車速・解錠・鍵の更新のほかは見ない */
+            /* 渡してよい */
         }
     }
-}
-
-/* 番号が counter の要求（なければ、最後に届いた要求）より先に届いた、最新の車速が停車中か。
- * 鍵の更新では、この周期に届いた車速を数えない（SWR-036）。
- * 解錠では、あとに届いて、もう SWC に渡った車速も数える（同じ周期なら新しい車速で決める。SWR-043） */
-bool Fuzz_WasStoppedBefore(const FactList *targets, uint64_t counter)
-{
-    const bool isUpdate = (targets == &Fuzz_Updates);
-    const Fact *latest = NULL;
-    uint32_t order = Fuzz_ArrivalOrder;
-
-    for (uint32_t i = 0U; i < targets->count; i++)
+    else
     {
-        if (targets->items[i].counter == counter)
-        {
-            order = targets->items[i].order;
-        }
+        /* ない */
     }
-    for (uint32_t i = 0U; i < Fuzz_Speeds.count; i++)
-    {
-        const Fact *const speed = &Fuzz_Speeds.items[i];
-        const bool counted = isUpdate ? ((speed->order < order) && (speed->tick != Fuzz_Tick))
-                                      : ((speed->order < order) || (speed->counter <= Fuzz_LastSpeed));
-
-        /* 保存に失敗した車速では、値を変えない（SWR-042） */
-        if (counted && !speed->failed)
-        {
-            latest = speed;
-        }
-    }
-    return (latest != NULL) && (latest->value < MOVING_SPEED) &&
-           ((Fuzz_Tick - latest->tick) < (HOLD_CYCLES + SPEED_CYCLES));
-}
-
-/* 本物が渡してよいフレーム：保存待ちの列にあるか、いま届いて認証に通ったもの。なければ NULL */
-static const Pending *FindDeliverable(const Judgement *judged, uint8_t index)
-{
-    static Pending arriving;
-    const Pending *found = Fuzz_FindPending(index);
-
-    if ((found == NULL) && (judged != NULL) && (judged->verdict == ACCEPT) && (judged->index == index))
-    {
-        arriving = (Pending){.judged = *judged, .motion = Fuzz_Model.motion};
-        found = &arriving;
-    }
-    return ((found != NULL) && !found->dropped) ? found : NULL;
+    return found;
 }
 
 /* 待っている操作への問いか。届いた時点で決めたものは、保存を待つ間も使える */
-static bool IsAnswerable(uint8_t command, const Pending *challenge)
+static bool IsAnswerable(uint8_t command, uint8_t challengeIndex)
 {
-    return (challenge != NULL) &&
-           ((Fuzz_FindPending(challenge->judged.index) != NULL)
-                ? (Fuzz_Model.exchange[command].waiting && Fuzz_Model.exchange[command].arrived)
-                : Fuzz_IsWaiting(command));
+    const Model *model;
+    const Pending *held;
+    bool result;
+
+    model = Fuzz_GetModel();
+    held = Fuzz_FindPending(challengeIndex);
+    result = Fuzz_IsWaiting(command);
+    if (held != NULL)
+    {
+        result = model->exchange[command].waiting && model->exchange[command].arrived;
+    }
+    else
+    {
+        /* いま届いた */
+    }
+    return result;
 }
 
 /* F-2・F-3：渡した中身には、認証に通り、番号を保存したフレームがある */
-static void CheckSource(const Judgement *judged, const Item *item)
+static void CheckSource(Judgement judged, Item item)
 {
-    const uint8_t from = (item->kind == ITEM_RTE) ? (uint8_t)item->id : Fuzz_UpdateIndex;
-    const Pending *const source = FindDeliverable(judged, from);
+    const FuzzSetup *setup;
+    const Pending *source;
+    uint8_t from;
 
+    setup = Fuzz_GetSetup();
+    from = setup->updateIndex;
+    if (item.kind == ITEM_RTE)
+    {
+        from = (uint8_t)item.id;
+    }
+    else
+    {
+        /* 鍵の保存は、鍵の更新から */
+    }
+    source = FindDeliverable(judged, from);
     if (source == NULL)
     {
         Fuzz_Violation("F-2", "渡してよいフレームがないのに、中身を渡した");
     }
-    else if (item->stored != source->judged.counter)
+    else if (item.stored != source->judged.counter)
     {
         Fuzz_Violation("F-3", "カウンターを保存する前に、中身を渡した");
     }
@@ -172,19 +110,58 @@ static void CheckSource(const Judgement *judged, const Item *item)
 }
 
 /* F-5：要求を送ったのは、頼んだ問いに答えたときだけ */
-static void CheckAnswer(const Judgement *judged, const Item *item, uint8_t sent)
+static void CheckAnswer(Judgement judged, const Item *item, uint8_t sent)
 {
-    const Pending *const challenge = FindDeliverable(judged, Bsw_Messages[sent].challengeIndex);
-    uint8_t payload[BSW_MAX_PAYLOAD];
+    static uint8_t payload[BSW_MAX_PAYLOAD];
+    const Pending *challenge;
+    SealInput with;
+    bool ok;
+    bool given;
 
-    if (!IsAnswerable(sent, challenge))
+    given = (item != NULL);
+    Fuzz_Require(given);
+    challenge = FindDeliverable(judged, Bsw_Messages[sent].challengeIndex);
+    ok = IsAnswerable(sent, Bsw_Messages[sent].challengeIndex);
+    ok = ok && (challenge != NULL);
+    if (ok == true)
+    {
+        with.cipher = Fuzz_ModelKey(Bsw_Messages[sent].keyId);
+        with.challenge = challenge->judged.payload;
+        with.counter = 0U; /* 開封では使わない */
+        with.index = sent;
+        ok = Fuzz_Unseal(with, item->data, payload);
+        if (ok == false)
+        {
+            Fuzz_Violation("F-5", "届いた問いと違う値で答えた");
+        }
+        else
+        {
+            /* 決まりどおり */
+        }
+    }
+    else
     {
         Fuzz_Violation("F-5", "頼んでいない・期限の切れた・使い終わった問いに答えた");
     }
-    else if (!Fuzz_Unseal(sent, Fuzz_ModelKey(Bsw_Messages[sent].keyId), challenge->judged.payload,
-                          item->data, payload))
+}
+
+/* F-6：保存した鍵は、更新の中身と同じ。更新がなければ、update は全部 0 で、中身の確かめに通らない */
+static void CheckKeyContent(const Pending *update, const Item *item)
+{
+    const FuzzSetup *setup;
+    int difference;
+    bool ok;
+    bool given;
+
+    given = (update != NULL) && (item != NULL);
+    Fuzz_Require(given);
+    setup = Fuzz_GetSetup();
+    difference = memcmp(item->data, &update->judged.payload[UPDATE_KEY_AT], CSM_KEY_LENGTH);
+    ok = Fuzz_IsUpdateValid(update->judged.payload);
+    ok = ok && (update->judged.verdict == ACCEPT) && (item->id == setup->unlockKeyId) && (difference == 0);
+    if (ok == false)
     {
-        Fuzz_Violation("F-5", "届いた問いと違う値で答えた");
+        Fuzz_Violation("F-6", "決まりと違う中身で、鍵を保存しようとした");
     }
     else
     {
@@ -192,155 +169,194 @@ static void CheckAnswer(const Judgement *judged, const Item *item, uint8_t sent)
     }
 }
 
-/* F-6・F-8：保存した鍵は、停車中に届いた更新の中身と同じ */
-static void CheckKeyStore(bool hasUpdate, const Pending *update, const Item *item)
+/* F-6・F-8：鍵の更新は、停車中に届いたものだけ */
+static void CheckKeyMotion(uint8_t arrivedMotion, uint64_t counter)
 {
-    if (!(hasUpdate && Fuzz_IsUpdateValid(update->judged.payload) && (item->id == Fuzz_UnlockKeyId) &&
-          (memcmp(item->data, &update->judged.payload[UPDATE_KEY_AT], CSM_KEY_LENGTH) == 0)))
-    {
-        Fuzz_Violation("F-6", "決まりと違う中身で、鍵を保存しようとした");
-    }
-    if ((Fuzz_Model.motion != BSWM_MOTION_STOPPED) || (update->motion != BSWM_MOTION_STOPPED))
+    const Model *model;
+    const World *world;
+    bool ok;
+
+    model = Fuzz_GetModel();
+    world = Fuzz_GetWorld();
+    ok = (model->motion == BSWM_MOTION_STOPPED) && (arrivedMotion == BSWM_MOTION_STOPPED);
+    if (ok == false)
     {
         Fuzz_Violation("F-6", "停車中でないのに、鍵を保存しようとした");
     }
-    if (Fuzz_UseSwc && !Fuzz_WasStoppedBefore(&Fuzz_Updates, item->stored))
+    else
+    {
+        /* 決まりどおり */
+    }
+    ok = Fuzz_UpdateWasStopped(counter);
+    ok = ok || (world->useSwc == false);
+    if (ok == false)
     {
         Fuzz_Violation("F-8", "先に届いた車速が停車中でないのに、鍵を保存しようとした");
+    }
+    else
+    {
+        /* 決まりどおりか、車の状態を入力が決めている */
     }
 }
 
 /* F-4：使える問いがないのに、要求が SWC に届いていないか */
 static void CheckIssued(void)
 {
-    for (uint32_t i = 0U; (i < Fuzz_Actual.count) && (i < MAX_ITEMS); i++)
-    {
-        const Item *const item = &Fuzz_Actual.items[i];
+    const ItemList *actual;
+    const Pending *pending;
+    uint32_t i;
+    uint32_t count;
+    uint8_t index;
+    bool ok;
 
-        if ((item->kind == ITEM_RTE) && !Fuzz_IsIssued((uint8_t)item->id) &&
-            (Fuzz_FindPending((uint8_t)item->id) == NULL))
+    actual = Fuzz_Actual();
+    count = Fuzz_Min(actual->count, MAX_ITEMS);
+    for (i = 0U; i < count; i++)
+    {
+        if (actual->items[i].kind == ITEM_RTE)
         {
-            Fuzz_Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
+            index = (uint8_t)actual->items[i].id;
+            ok = Fuzz_IsIssued(index);
+            pending = Fuzz_FindPending(index);
+            ok = ok || (pending != NULL);
+            if (ok == false)
+            {
+                Fuzz_Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
+            }
+            else
+            {
+                /* 決まりどおり */
+            }
+        }
+        else
+        {
+            /* 受け渡しではない */
         }
     }
 }
 
 /* F-5・F-6：送ったのが、要求なら問いへの答えか、鍵の更新の返事なら鍵を保存したあとか */
-static void CheckSending(const Judgement *judged, const Item *item, bool keyStored)
+static void CheckSending(Judgement judged, const Item *item, bool keyStored)
 {
-    const uint8_t sent = Fuzz_IndexOfCanId(item->id, true);
+    const FuzzSetup *setup;
+    uint32_t statusId;
+    uint8_t sent;
+    uint8_t status;
+    bool isCommand;
+    bool isEarly;
+    bool given;
 
-    if ((sent < BSW_MAX_MESSAGES) && (Bsw_Messages[sent].role == BSW_ROLE_COMMAND))
+    given = (item != NULL);
+    Fuzz_Require(given);
+    setup = Fuzz_GetSetup();
+    sent = Fuzz_IndexOfCanId(item->id, true);
+    isCommand = (sent < BSW_MAX_MESSAGES) && (Bsw_Messages[sent].role == BSW_ROLE_COMMAND);
+    if (isCommand == true)
     {
         CheckAnswer(judged, item, sent);
     }
-    if ((item->id == Bsw_Messages[Bsw_Messages[Fuzz_UpdateIndex].statusIndex].canId) && !keyStored)
+    else
+    {
+        /* 要求ではない */
+    }
+    status = Bsw_Messages[setup->updateIndex].statusIndex;
+    statusId = Bsw_Messages[status].canId;
+    isEarly = (item->id == statusId) && (keyStored == false);
+    if (isEarly == true)
     {
         Fuzz_Violation("F-6", "鍵を保存していないのに、返事をした");
     }
+    else
+    {
+        /* 決まりどおり */
+    }
 }
 
-/* 模型を進める前に見る決まり。judged がなければ、フレーム以外の操作 */
-void Fuzz_CheckBefore(const Judgement *judged)
+/* 起きたこと1つだけで決まるもの */
+static void CheckItem(Verdict verdict, Item item)
 {
-    const bool rejected = (judged != NULL) && (judged->verdict != ACCEPT);
-    const Pending *const update = FindDeliverable(judged, Fuzz_UpdateIndex);
-    /* FindDeliverable は同じ置き場を使い回すので、更新の中身は写しておく */
-    const Pending updateCopy = (update != NULL) ? *update : (Pending){0};
-    bool keyStored = false;
+    bool rejected;
+    bool isBack;
 
+    rejected = (verdict < ACCEPT) && (item.kind != ITEM_EVENT);
+    if (rejected == true)
+    {
+        Fuzz_Violation("F-2", "断るべきフレームで、保存・受け渡し・送信が起きた");
+    }
+    else
+    {
+        /* 通ったフレームか、記録だけ */
+    }
+    isBack = (item.kind == ITEM_COUNTER) && (item.value < item.stored);
+    if (isBack == true)
+    {
+        Fuzz_Violation("F-3", "保存するカウンターが減った");
+    }
+    else
+    {
+        /* 決まりどおり */
+    }
+}
+
+/* 届いている、鍵の更新の写し。なければ、全部 0 */
+static const Pending *CopyUpdate(Judgement judged)
+{
+    static Pending update;
+    const FuzzSetup *setup;
+    const Pending *found;
+
+    setup = Fuzz_GetSetup();
+    /* FindDeliverable は同じ置き場を使い回すので、更新の中身は写しておく */
+    (void)memset(&update, 0, PENDING_SIZE);
+    found = FindDeliverable(judged, setup->updateIndex);
+    if (found != NULL)
+    {
+        update = *found;
+    }
+    else
+    {
+        /* 更新はない */
+    }
+    return &update;
+}
+
+void Fuzz_CheckBefore(Judgement judged)
+{
+    const ItemList *actual;
+    const Pending *update;
+    const Item *item;
+    uint32_t i;
+    uint32_t count;
+    bool keyStored;
+
+    update = CopyUpdate(judged);
     /* F-4 を先に見る。問いのない要求が届くと F-2 も破れるので、あとに見ると F-2 とだけ出る */
     CheckIssued();
-    for (uint32_t i = 0U; (i < Fuzz_Actual.count) && (i < MAX_ITEMS); i++)
+    keyStored = false;
+    actual = Fuzz_Actual();
+    count = Fuzz_Min(actual->count, MAX_ITEMS);
+    for (i = 0U; i < count; i++)
     {
-        const Item *const item = &Fuzz_Actual.items[i];
-
-        if (rejected && (item->kind != ITEM_EVENT))
+        item = &actual->items[i];
+        CheckItem(judged.verdict, *item);
+        if (item->kind == ITEM_RTE)
         {
-            Fuzz_Violation("F-2", "断るべきフレームで、保存・受け渡し・送信が起きた");
+            CheckSource(judged, *item);
         }
-        switch (item->kind)
+        else if (item->kind == ITEM_KEY)
         {
-            case ITEM_COUNTER:
-                if (item->value < item->stored)
-                {
-                    Fuzz_Violation("F-3", "保存するカウンターが減った");
-                }
-                break;
-            case ITEM_RTE:
-                CheckSource(judged, item);
-                break;
-            case ITEM_KEY:
-                CheckSource(judged, item);
-                CheckKeyStore(update != NULL, &updateCopy, item);
-                keyStored = item->ok;
-                break;
-            case ITEM_TX:
-                CheckSending(judged, item, keyStored);
-                break;
-            case ITEM_EVENT:
-            case ITEM_LOST:
-            default:
-                break;
+            CheckSource(judged, *item);
+            CheckKeyContent(update, item);
+            CheckKeyMotion(update->motion, item->stored);
+            keyStored = item->ok;
+        }
+        else if (item->kind == ITEM_TX)
+        {
+            CheckSending(judged, item, keyStored);
+        }
+        else
+        {
+            /* ほかに見ることはない */
         }
     }
-}
-
-static bool IsSame(const Item *a, const Item *b)
-{
-    return (a->kind == b->kind) && (a->ok == b->ok) && (strcmp(a->event, b->event) == 0) &&
-           (strcmp(a->source, b->source) == 0) && (a->id == b->id) && (a->value == b->value) &&
-           (a->length == b->length) && (memcmp(a->data, b->data, sizeof(a->data)) == 0);
-}
-
-static void Mix(const void *data, size_t length)
-{
-    const uint8_t *const bytes = data;
-
-    for (size_t i = 0U; i < length; i++)
-    {
-        Fuzz_InputDigest = Fuzz_Mix(Fuzz_InputDigest, bytes[i]);
-    }
-}
-
-void Fuzz_CheckAfter(void)
-{
-    CheckSentCounters();
-    if (!Csm_IsKeyEqual(Fuzz_UnlockKeyId, Fuzz_Model.unlockKey))
-    {
-        Fuzz_Violation("F-6", "使っている鍵が、替わるはずのないときに替わった（か、替わっていない）");
-    }
-    if ((!Csm_IsKeyEqual(Fuzz_UpdateKeyId, Fuzz_UpdateKey)) ||
-        (!Csm_IsKeyEqual(Fuzz_SpeedKeyId, Fuzz_SpeedKey)))
-    {
-        Fuzz_Violation("F-6", "替えられないはずの鍵が替わった");
-    }
-    if (memcmp(Fuzz_StoredUnlockKey, Fuzz_Model.unlockKey, CSM_KEY_LENGTH) != 0)
-    {
-        Fuzz_Violation("F-6", "保存した鍵が、使うはずの鍵と違う");
-    }
-    if ((Fuzz_Actual.count != Fuzz_Expected.count) || (Fuzz_Actual.count > MAX_ITEMS))
-    {
-        Fuzz_Violation("F-7", "起きたことの数が違う");
-    }
-    for (uint32_t i = 0U; (i < Fuzz_Actual.count) && (i < MAX_ITEMS); i++)
-    {
-        const Item *const item = &Fuzz_Actual.items[i];
-
-        if ((i < Fuzz_Expected.count) && !IsSame(item, &Fuzz_Expected.items[i]))
-        {
-            Fuzz_Violation("F-7", "起きたことが違う");
-        }
-        Mix(item->event, strlen(item->event));
-        Mix(&item->id, sizeof(item->id));
-        Mix(&item->value, sizeof(item->value));
-        Mix(item->data, sizeof(item->data));
-    }
-    if (Fuzz_Trace)
-    {
-        Fuzz_PrintList("起きたこと", &Fuzz_Actual);
-    }
-    Fuzz_Actual.count = 0U;
-    Fuzz_Expected.count = 0U;
-    Fuzz_FailCounter = Fuzz_FailKey = Fuzz_FailRandom = Fuzz_FailTx = false;
 }

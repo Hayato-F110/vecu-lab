@@ -6,6 +6,9 @@
 
 void Rust_Parse(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 /* 結果の欄が全部同じか。SecPdu_ParseResult に欄を足したら、ここにも足す */
-bool RustParse_IsSame(const SecPdu_ParseResult *c, const SecPdu_ParseResult *rust);
+bool RustParse_IsSame(SecPdu_ParseResult c, SecPdu_ParseResult rust);
+/* data の given バイトを、足りない分を 0 にして、長さ length ちょうどの置き場に写す。
+ * 始まりの前か、終わりの先を読むと、メモリーの検査（ASan）が止める */
+const uint8_t *RustParse_Fence(const uint8_t *data, uint32_t given, uint32_t length);
 
 #endif

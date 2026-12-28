@@ -2,6 +2,11 @@
 #include "BswM.h"
 #include "unity.h"
 
+static void SWR036_numbers_are_fixed(void);
+static void SWR036_unknown_until_first_report(void);
+static void SWR036_keeps_last_report(void);
+static void SWR036_undefined_value_is_unknown(void);
+
 void setUp(void)
 {
     BswM_Init();
@@ -41,7 +46,9 @@ static void SWR036_keeps_last_report(void)
 /* 決まりにない値を「前のまま」にすると、壊れた知らせのあとも「停車中」が残る */
 static void SWR036_undefined_value_is_unknown(void)
 {
-    for (uint32_t value = 3U; value <= 255U; value++)
+    uint32_t value;
+
+    for (value = 3U; value <= 255U; value++)
     {
         BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
         BswM_SetVehicleMotion((uint8_t)value);
@@ -51,10 +58,13 @@ static void SWR036_undefined_value_is_unknown(void)
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR036_numbers_are_fixed);
     RUN_TEST(SWR036_unknown_until_first_report);
     RUN_TEST(SWR036_keeps_last_report);
     RUN_TEST(SWR036_undefined_value_is_unknown);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

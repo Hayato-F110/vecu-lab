@@ -8,7 +8,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { readStdin } from "./hook-io.mjs";
+import { readStdin, withoutCode } from "./hook-io.mjs";
 import { hasRunningTask } from "./no-idle-stop.mjs";
 
 const BLOCK = 2;
@@ -23,7 +23,7 @@ const NEXT = /待つ間に進める課題[：:]\s*(.+)/;
 /** 止める理由（文字列）か、止めないなら null */
 export const findWaitWithoutNext = (text) => {
   if (typeof text !== "string" || text === "") return null;
-  const plain = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  const plain = withoutCode(text);
   if (!WAITING.test(plain)) return null;
   const m = plain.match(NEXT);
   if (m === null) return "待つと書いたのに、「待つ間に進める課題：」の行がない";

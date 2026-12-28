@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { newestFirst, readStdin } from "./hook-io.mjs";
+import { contentOf, newestFirst, readStdin, textsOf, withoutCode } from "./hook-io.mjs";
 
 const BLOCK = 2;
 // 止めた知らせに出す行の数と、1行の長さ。長さは、もう止めた行かを比べるときにも使う
@@ -17,12 +17,10 @@ const JAPANESE = /[぀-ヿ㐀-鿿！-｠]/;
 /** 英語だけの行（英単語が4つ以上あり、日本語の文字がない行）を返す */
 export const findEnglishLines = (text) => {
   if (typeof text !== "string") return [];
-  const withoutCode = text
-    .replace(/```[\s\S]*?```/g, "") // コードブロック
-    .replace(/`[^`\n]*`/g, "") // インラインのコード
+  const plain = withoutCode(text)
     .replace(/\]\([^)]*\)/g, "]") // リンクの行き先
     .replace(/https?:\/\/\S+/g, ""); // URL
-  return withoutCode
+  return plain
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "" && !JAPANESE.test(line))
@@ -38,11 +36,7 @@ export const textsOfThisTurn = (jsonl) => {
   const texts = [];
   for (const entry of newestFirst(jsonl)) {
     if (entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
-    // 同じ文章が、記録用の写し（api-request-blob）にも入るので、assistant の本体だけを見る
-    if (entry?.type !== "assistant") continue;
-    const content = entry?.message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const c of content) if (c?.type === "text" && typeof c.text === "string") texts.push(c.text);
+    texts.push(...textsOf(entry));
   }
   return texts.reverse();
 };
@@ -55,10 +49,7 @@ const textsBeforeThisTool = (jsonl) => {
   const texts = [];
   for (const entry of newestFirst(jsonl)) {
     if (entry?.type === "user") break;
-    if (entry?.type !== "assistant") continue;
-    const content = entry?.message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const c of content) if (c?.type === "text" && typeof c.text === "string") texts.push(c.text);
+    texts.push(...textsOf(entry));
   }
   return texts.reverse();
 };
@@ -77,9 +68,7 @@ const linesAlreadyFlagged = (jsonl) => {
   for (const entry of newestFirst(jsonl)) {
     if (entry?.type === "system" && entry?.subtype === "stop_hook_summary") break;
     if (entry?.type !== "user") continue;
-    const content = entry?.message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const c of content) {
+    for (const c of contentOf(entry)) {
       if (c?.type !== "tool_result" || c.is_error !== true || typeof c.content !== "string") continue;
       if (!c.content.includes(BEFORE_TOOL_MARK)) continue;
       for (const l of c.content.split("\n")) if (l.startsWith("- ")) lines.push(l.slice(2).trim());
@@ -92,6 +81,8 @@ const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   if (input.stop_hook_active) return;
   const beforeTool = input.hook_event_name === "PreToolUse";
+  // サブエージェントの道具では、渡される記録が会話の本体のもの。担当は本体の文を直せないので、見ない
+  if (beforeTool && input.agent_id) return;
   let texts = [];
   let flagged = [];
   if (typeof input.transcript_path === "string") {

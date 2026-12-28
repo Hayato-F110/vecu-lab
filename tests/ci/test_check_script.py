@@ -35,11 +35,15 @@ def command(name: str) -> str:
     return " ".join(found[0].split())
 
 
-def test_c_rules_are_checked_for_written_and_generated_code() -> None:
+def test_c_rules_are_checked_for_all_code() -> None:
     run = command("c-rules")
     assert "python tools/c_rules.py" in run
     assert '--generated "$CMAKE_DIR/generated"' in run
-    assert """$(find bsw ecu_a ecu_b "$CMAKE_DIR/generated" -name '*.c' | sort)""" in run
+    # 見ないのは、Simulink が生成した C だけ（手で直さないため）
+    assert (
+        """$(find bsw ecu_a ecu_b tests "$CMAKE_DIR/generated" -path tests/model/generated -prune -o""" in run
+    )
+    assert run.count("-prune") == 1
 
 
 def test_c_includes_are_checked_for_written_and_generated_code() -> None:

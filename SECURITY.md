@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 - 復号・認証・再送の検知を通った要求だけを、機能の部品（SWC）に渡します
-- 鍵は、試験用も含めてリポジトリに入れません
+- 鍵は、試験用も含めてリポジトリに入れません（この決まりの正本は [CLAUDE.md](CLAUDE.md)）
 - 攻撃のテスト（再送・改ざん・なりすまし・大量のフレーム）を GitHub Actions で流します
 
 すでに分かっている残るリスクは [docs/standard/06-safety-and-security.md](docs/standard/06-safety-and-security.md) にあります。

@@ -3,8 +3,6 @@
 #ifndef EXCHANGE_H
 #define EXCHANGE_H
 
-#include "Bsw_Cfg.h"
-
 #define EXCHANGE_KEY (1U)    /* 組の3つを守る鍵の番号 */
 #define EXCHANGE_LENGTH (8U) /* 組の3つの、中身の長さ */
 

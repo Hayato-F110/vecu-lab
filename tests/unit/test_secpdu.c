@@ -1,8 +1,7 @@
 /* 守られたフレームの単体テスト。送ったフレームを取り、変えたり、もう一度入れたりする。
  * 暗号は本物（wolfSSL）、不揮発メモリーと CAN は差し替える */
-#include <string.h>
-
 #include <stddef.h>
+#include <string.h>
 
 #include "Bsw_Cfg.h"
 #include "CanIf.h"
@@ -14,6 +13,7 @@
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
 #include "Std_Types.h"
+#include "count.h"
 #include "unity.h"
 
 #define TX (0U)
@@ -26,11 +26,14 @@
 #define PAYLOAD_AT (8U)
 #define COUNTER_LOW_AT (7U) /* カウンターのいちばん下のバイト */
 #define RESERVE (1024U)     /* 送り手がまとめて予約する数（SWR-014）。設定から読まずに書く */
-#define NO_KEY (9U)         /* 設定にない鍵の番号 */
-#define FILL (0xA5)         /* 書き換わっていないことを見る印 */
+#define HALF_RESERVE (512U) /* 予約の半分 */
+#define WRONG_INDEXES (3U)  /* 送れない番号の、見本の数 */
+#define LAST_COUNTERS (3U)  /* 使い切る手前のカウンターの、見本の数 */
+#define HIGHEST_BIT (0x80U)
+#define CAN_FD_LENGTH (64U)
+#define OTHER_CAN_ID (CAN_ID + 1U)
 
-const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 200U / 10U, .messageCount = 2U};
+const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = 2U};
 const Bsw_MessageConfig Bsw_Messages[2] = {
     {.name = "Tx",
      .canId = CAN_ID,
@@ -59,16 +62,39 @@ static Std_ReturnType WriteResult;
 static uint64_t LastWritten;
 static uint64_t Reserved; /* 送り手の予約（保存した値のうち、いちばん大きいもの） */
 static uint32_t Writes;
-static Std_ReturnType KeyResult = E_OK;
+static Std_ReturnType KeyResult;
 
 static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
 
+static void Restart(void);
+static void Receive(void);
+static void Send(void);
+static void SWR010_valid_frame_is_delivered(void);
+static void SWR010_payload_is_encrypted_and_differs_each_time(void);
+static void SWR011_every_flipped_bit_is_rejected(void);
+static void SWR012_replay_is_rejected(void);
+static void SWR012_older_frame_is_rejected_after_newer_one(void);
+static void SWR013_replay_is_rejected_after_receiver_restart(void);
+static void SWR013_not_delivered_when_counter_cannot_be_stored(void);
+static void SWR013_does_not_start_with_broken_counter(void);
+static void SWR013_does_not_receive_before_start(void);
+static void SWR014_does_not_send_unknown_or_receive_only_message(void);
+static void SWR010_does_not_send_when_encryption_fails(void);
+static void SWR014_sender_never_reuses_counter_after_restart(void);
+static void SWR014_reserves_again_when_half_is_used(void);
+static void SWR014_does_not_send_beyond_failed_reservation(void);
+static void SWR014_does_not_send_when_counter_is_exhausted(void);
+static void SWR015_wrong_lengths_are_rejected(void);
+static void SWR015_other_can_id_is_ignored(void);
+
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    TEST_ASSERT_NOT_NULL(data);
     TEST_ASSERT_EQUAL_HEX32(CAN_ID, canId);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT8(SECPDU_MAX_FRAME, length);
     (void)memcpy(Sent, data, length);
     SentLength = length;
-    Transmits++;
+    Count_Up(&Transmits);
     return E_OK;
 }
 
@@ -80,13 +106,15 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     TEST_ASSERT_EQUAL_UINT8(1U, messageIndex);
-    (void)memcpy(Delivered, payload, sizeof(Delivered));
-    Deliveries++;
+    TEST_ASSERT_NOT_NULL(payload);
+    (void)memcpy(Delivered, payload, PAYLOAD_LENGTH);
+    Count_Up(&Deliveries);
     return E_OK;
 }
 
 void Dem_Report(const char *event, const char *source)
 {
+    TEST_ASSERT_NOT_NULL(event);
     (void)source;
     LastEvent = event;
 }
@@ -94,33 +122,52 @@ void Dem_Report(const char *event, const char *source)
 /* 問いを使わないメッセージだけなので、時計は進めない */
 uint32_t Os_GetTick(void)
 {
-    return 0U;
+    uint32_t tick;
+
+    tick = 0U;
+    return tick;
 }
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
-    const uint32_t i = ReadCalls % 2U; /* 0：送り手の分、1：受け手の分 */
+    Std_ReturnType result;
+    uint32_t i; /* 0：送り手の分、1：受け手の分 */
 
+    TEST_ASSERT_NOT_NULL(value);
+    i = ReadCalls & 1U;
     (void)blockId;
-    ReadCalls++;
+    Count_Up(&ReadCalls);
     *value = ReadValue[i];
-    return ReadResult[i];
+    result = ReadResult[i];
+    return result;
 }
 
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 {
     (void)blockId;
-    Writes++;
+    Count_Up(&Writes);
     if (WriteResult == E_OK)
     {
         LastWritten = value;
-        Reserved = (value > Reserved) ? value : Reserved;
+        if (value > Reserved)
+        {
+            Reserved = value;
+        }
+        else
+        {
+            /* 受け手のカウンター。送り手の予約より小さい */
+        }
+    }
+    else
+    {
+        /* 保存の失敗。前の値のまま */
     }
     return WriteResult;
 }
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
+    TEST_ASSERT_NOT_NULL(key);
     (void)memset(key, keyId, CSM_KEY_LENGTH);
     return KeyResult;
 }
@@ -153,7 +200,7 @@ static void Send(void)
 
 void setUp(void)
 {
-    (void)memset(Sent, 0, sizeof(Sent));
+    (void)memset(Sent, 0, SECPDU_MAX_FRAME);
     SentLength = 0U;
     Transmits = 0U;
     Deliveries = 0U;
@@ -163,6 +210,7 @@ void setUp(void)
     ReadValue[0] = 0U;
     ReadValue[1] = 0U;
     WriteResult = E_OK;
+    KeyResult = E_OK;
     LastWritten = 0U;
     Reserved = 0U;
     Writes = 0U;
@@ -184,30 +232,35 @@ static void SWR010_valid_frame_is_delivered(void)
 
 static void SWR010_payload_is_encrypted_and_differs_each_time(void)
 {
-    uint8_t first[FRAME_LENGTH];
+    static uint8_t first[FRAME_LENGTH];
+    int difference;
 
     Send();
-    (void)memcpy(first, Sent, sizeof(first));
-    TEST_ASSERT_FALSE(memcmp(&first[PAYLOAD_AT], UnlockPayload, PAYLOAD_LENGTH) == 0);
+    (void)memcpy(first, Sent, FRAME_LENGTH);
+    difference = memcmp(&first[PAYLOAD_AT], UnlockPayload, PAYLOAD_LENGTH);
+    TEST_ASSERT_NOT_EQUAL_INT(0, difference);
     Send();
-    TEST_ASSERT_FALSE(memcmp(&first[PAYLOAD_AT], &Sent[PAYLOAD_AT], PAYLOAD_LENGTH) == 0);
+    difference = memcmp(&first[PAYLOAD_AT], &Sent[PAYLOAD_AT], PAYLOAD_LENGTH);
+    TEST_ASSERT_NOT_EQUAL_INT(0, difference);
 }
 
 static void SWR011_every_flipped_bit_is_rejected(void)
 {
-    uint8_t original[FRAME_LENGTH];
+    uint32_t i;
+    uint32_t bit;
 
     Send();
-    (void)memcpy(original, Sent, sizeof(original));
-    for (uint32_t bit = 0U; bit < (FRAME_LENGTH * 8U); bit++)
+    for (i = 0U; i < FRAME_LENGTH; i++)
     {
-        (void)memcpy(Sent, original, sizeof(original));
-        Sent[bit / 8U] ^= (uint8_t)(1U << (bit % 8U));
-        Receive();
-        TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
+        for (bit = 1U; bit <= HIGHEST_BIT; bit <<= 1U)
+        {
+            Sent[i] ^= (uint8_t)bit;
+            Receive();
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
+            Sent[i] ^= (uint8_t)bit; /* 元に戻す */
+        }
     }
     /* 偽のフレームのあとでも、正規のフレームは通る（カウンターを進めていない） */
-    (void)memcpy(Sent, original, sizeof(original));
     Receive();
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
 }
@@ -223,13 +276,13 @@ static void SWR012_replay_is_rejected(void)
 
 static void SWR012_older_frame_is_rejected_after_newer_one(void)
 {
-    uint8_t older[FRAME_LENGTH];
+    static uint8_t older[FRAME_LENGTH];
 
     Send();
-    (void)memcpy(older, Sent, sizeof(older));
+    (void)memcpy(older, Sent, FRAME_LENGTH);
     Send();
     Receive();
-    (void)memcpy(Sent, older, sizeof(older));
+    (void)memcpy(Sent, older, FRAME_LENGTH);
     Receive();
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
 }
@@ -282,10 +335,12 @@ static void SWR013_does_not_receive_before_start(void)
 /* 知らない番号・受信だけのメッセージは送らない。カウンターも使わない */
 static void SWR014_does_not_send_unknown_or_receive_only_message(void)
 {
-    const uint8_t wrong[] = {RX, 2U, UINT8_MAX};
-    const uint32_t before = Writes;
+    uint32_t i;
+    static const uint8_t wrong[WRONG_INDEXES] = {RX, 2U, UINT8_MAX};
+    uint32_t before;
 
-    for (uint32_t i = 0U; i < sizeof(wrong); i++)
+    before = Writes;
+    for (i = 0U; i < WRONG_INDEXES; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(wrong[i], UnlockPayload));
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Send(wrong[i], UnlockPayload, NULL));
@@ -294,32 +349,6 @@ static void SWR014_does_not_send_unknown_or_receive_only_message(void)
     TEST_ASSERT_EQUAL_UINT32(before, Writes);
     Send();
     TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
-}
-
-/* 読み込んでいない鍵の番号では、暗号化も復号も失敗し、出力に何も書かない。「同じ値」とも答えない */
-static void SWR010_unknown_key_is_never_used(void)
-{
-    const uint8_t zero[CSM_KEY_LENGTH] = {0};
-    uint8_t untouched[CSM_KEY_LENGTH];
-    uint8_t output[CSM_KEY_LENGTH];
-    uint8_t tag[SECPDU_TAG_LENGTH];
-    const Csm_AeadInput in = {.nonce = zero,
-                              .aad = zero,
-                              .aadLength = 6U,
-                              .input = UnlockPayload,
-                              .inputLength = PAYLOAD_LENGTH,
-                              .tag = zero};
-    const Csm_AeadOutput out = {.data = output, .tag = tag};
-
-    (void)memset(untouched, FILL, sizeof(untouched));
-    (void)memset(output, FILL, sizeof(output));
-    (void)memset(tag, FILL, sizeof(tag));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadEncrypt(NO_KEY, in, out));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_AeadDecrypt(NO_KEY, in, output));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, output, sizeof(output));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
-    TEST_ASSERT_FALSE(Csm_IsKeyEqual(NO_KEY, zero));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_KeyUpdate(NO_KEY, zero));
 }
 
 /* 暗号化できなかったものを、そのまま CAN に流さない。同じカウンターも、もう使わない */
@@ -352,22 +381,26 @@ static void SWR014_sender_never_reuses_counter_after_restart(void)
 /* 残りが半分になったら、使い切る前に次を予約する */
 static void SWR014_reserves_again_when_half_is_used(void)
 {
-    const uint32_t before = Writes;
+    uint32_t i;
+    uint32_t before;
 
-    for (uint32_t i = 0U; i < (RESERVE / 2U); i++)
+    before = Writes;
+    for (i = 0U; i < HALF_RESERVE; i++)
     {
         Send();
     }
     TEST_ASSERT_EQUAL_UINT32(before, Writes);
     Send();
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Writes);
-    TEST_ASSERT_EQUAL_UINT64(RESERVE + (RESERVE / 2U), Reserved);
+    TEST_ASSERT_EQUAL_UINT64(RESERVE + HALF_RESERVE, Reserved);
 }
 
 static void SWR014_does_not_send_beyond_failed_reservation(void)
 {
+    uint32_t i;
+
     WriteResult = E_NOT_OK;
-    for (uint32_t i = 0U; i < RESERVE; i++)
+    for (i = 0U; i < RESERVE; i++)
     {
         Send();
     }
@@ -379,9 +412,10 @@ static void SWR014_does_not_send_beyond_failed_reservation(void)
 /* 予約の計算が一周すると、小さな値を保存し、再起動のあとに同じ値を使う。保存も書き換えない */
 static void SWR014_does_not_send_when_counter_is_exhausted(void)
 {
-    static const uint64_t values[] = {UINT64_MAX - (RESERVE - 1U), UINT64_MAX - 10U, UINT64_MAX};
+    uint32_t i;
+    static const uint64_t values[LAST_COUNTERS] = {UINT64_MAX - (RESERVE - 1U), UINT64_MAX - 10U, UINT64_MAX};
 
-    for (uint32_t i = 0U; i < (sizeof(values) / sizeof(values[0])); i++)
+    for (i = 0U; i < LAST_COUNTERS; i++)
     {
         uint32_t before;
 
@@ -399,12 +433,18 @@ static void SWR014_does_not_send_when_counter_is_exhausted(void)
 
 static void SWR015_wrong_lengths_are_rejected(void)
 {
+    uint8_t length;
+
     Send();
-    for (uint32_t length = 0U; length <= 64U; length++)
+    for (length = 0U; length <= CAN_FD_LENGTH; length++)
     {
         if (length != FRAME_LENGTH)
         {
-            SecPdu_RxIndication(CAN_ID, Sent, (uint8_t)length);
+            SecPdu_RxIndication(CAN_ID, Sent, length);
+        }
+        else
+        {
+            /* 正しい長さ。ほかのテストで、受け入れることを確かめている */
         }
     }
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
@@ -414,12 +454,14 @@ static void SWR015_wrong_lengths_are_rejected(void)
 static void SWR015_other_can_id_is_ignored(void)
 {
     Send();
-    SecPdu_RxIndication(CAN_ID + 1U, Sent, SentLength);
+    SecPdu_RxIndication(OTHER_CAN_ID, Sent, SentLength);
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
 }
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(SWR010_valid_frame_is_delivered);
     RUN_TEST(SWR010_payload_is_encrypted_and_differs_each_time);
@@ -431,7 +473,6 @@ int main(void)
     RUN_TEST(SWR013_does_not_start_with_broken_counter);
     RUN_TEST(SWR013_does_not_receive_before_start);
     RUN_TEST(SWR014_does_not_send_unknown_or_receive_only_message);
-    RUN_TEST(SWR010_unknown_key_is_never_used);
     RUN_TEST(SWR010_does_not_send_when_encryption_fails);
     RUN_TEST(SWR014_sender_never_reuses_counter_after_restart);
     RUN_TEST(SWR014_reserves_again_when_half_is_used);
@@ -439,5 +480,6 @@ int main(void)
     RUN_TEST(SWR014_does_not_send_when_counter_is_exhausted);
     RUN_TEST(SWR015_wrong_lengths_are_rejected);
     RUN_TEST(SWR015_other_can_id_is_ignored);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

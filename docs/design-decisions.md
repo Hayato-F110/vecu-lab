@@ -10,9 +10,15 @@
 | DD-004 | 受け手は、カウンターを保存できてから渡す | [通信の守り](design/secure-communication.md) |
 | DD-007 | 解錠は、受け手が毎回出す問いに答えさせる | [通信の守り](design/secure-communication.md) |
 | DD-008 | 鍵の更新は更新専用の鍵で守り、保存し終えたらすぐ替える | [通信の守り](design/secure-communication.md) |
+| DD-009 | 車速も問いに答えさせ、古くなったら「分からない」にする | [通信の守り](design/secure-communication.md) |
+| DD-010 | 鍵の更新は停車中だけ受ける | [通信の守り](design/secure-communication.md) |
+| DD-011 | 車速は、車速専用の鍵で守る | [通信の守り](design/secure-communication.md) |
+| SWR-037 | 同じ値の鍵が2つあれば起動しない | [通信の守り](design/secure-communication.md) |
 | SWR-002・SWR-006 | 閉と分かったドアだけを施錠する | [安全と故障](design/safety-and-faults.md) |
 | SWR-013 | 壊れた値では起動しない | [安全と故障](design/safety-and-faults.md) |
 | DD-005 | 時計を OS の外に置く | [作り方と試し方](design/build-and-test.md) |
 | DD-006 | 生成したコードをリポジトリに入れない | [作り方と試し方](design/build-and-test.md) |
+| DD-012 | FreeRTOS の版でも、処理を1つずつ動かす | [作り方と試し方](design/build-and-test.md) |
+| DD-014 | 層の境界を、検査で守る | [作り方と試し方](design/build-and-test.md) |
 | DD-013 | カウンターは裏で保存し、周期を止めない | [通信の守り](design/secure-communication.md) |
 | ファジング | 異常終了だけでなく、守りの決まりも毎回照らし合わせる | [作り方と試し方](design/build-and-test.md) |

@@ -25,6 +25,13 @@ LONG_FILE = "ファイルが長い"
 TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
 HEADER_GUARD = re.compile(r"\s*#ifndef (\w+)\s*\n#define \1\s*\n.*#endif\s*", re.DOTALL)
 
+# リンカーの --wrap は、F を呼ぶ所を __wrap_F につなぐ。C の中では、だれも __wrap_F を呼ばない。
+# __real_F と呼ぶと、元の F につながる
+WRAP = re.compile(r"^__(?:wrap|real)_")
+
+# libFuzzer が呼ぶ入口。main と同じで、C の中ではだれも呼ばず、引数と戻り値の形も決まっている
+FUZZER_ENTRIES = {"LLVMFuzzerInitialize", "LLVMFuzzerTestOneInput"}
+
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
 
@@ -66,51 +73,69 @@ def check_declaration(node: Node) -> Iterator[tuple[str, Place]]:
         yield IN_HEADER, at
 
 
+def is_test(source: str) -> bool:
+    return Path(source).parts[0] == "tests"
+
+
 class Program:
     """全部の C ファイルの、関数と変数の、作る所と使う所。"""
 
     def __init__(self) -> None:
         self.made: dict[tuple[str, str], tuple[Place, str]] = {}  # （ファイル、名前）→ 場所、決まり
         self.used: dict[str, set[str]] = defaultdict(set)  # 名前 → 使うファイル
-        self.calls: dict[str, set[str]] = defaultdict(set)  # 関数 → 呼ぶ関数
+        self.calls: dict[str, set[tuple[str, str]]] = defaultdict(set)  # 関数 → 呼ぶ（ファイル、名前）
+        self.tests: dict[str, list[str]] = defaultdict(list)  # 名前 → 本体を書いたテストの C
         self.places: dict[str, Place] = {}
 
-    def add(self, source: str, node: Node) -> None:
-        """いちばん外にある宣言1つを足す。"""
+    def add(self, source: str, node: Node, promised: set[str]) -> None:
+        """いちばん外にある宣言1つを足す。promised は、外のヘッダーが宣言した関数（static にできない）。"""
         is_static = node.get("storageClass") == "static"
         is_variable = node["kind"] == "VarDecl" and node.get("storageClass") is None
         if node["kind"] == "FunctionDecl" and is_static:
             self.places.setdefault(f"{source}:{node['name']}", place(node["loc"]))
-        if is_variable or (has_body(node) and not is_static and node["name"] != "main"):
+        if is_variable or (has_body(node) and not is_static and node["name"] not in {"main", *promised}):
             rule = STATIC_VARIABLE if is_variable else STATIC_FUNCTION
             self.made[source, node["name"]] = (place(node["loc"]), rule)
         names = [part["referencedDecl"] for part in descendants(node) if part["kind"] == "DeclRefExpr"]
         for name in names:
             self.used[name["name"]].add(source)
         if has_body(node):
+            if is_test(source):
+                self.places[f"{source}:{node['name']}"] = place(node["loc"])
+                self.tests[node["name"]].append(source)
             caller = self.identify(source, node["name"])
             self.places[caller] = place(node["loc"])
-            self.calls[caller] |= {
-                self.identify(source, name["name"]) for name in names if name["kind"] == "FunctionDecl"
-            }
+            self.calls[caller] |= {(source, name["name"]) for name in names if name["kind"] == "FunctionDecl"}
 
     def identify(self, source: str, name: str) -> str:
-        """static の名前は、ファイルごとに別のものとして扱う。"""
-        static = f"{source}:{name}"
-        return static if static in self.places else name
+        """static とテストの C の名前は、ファイルごとに別のものとして扱う。
+
+        テストの代役は、製品の関数と同じ名前なので、混ぜると、呼んでいない関数を呼んだことになる。
+        """
+        others = self.tests.get(name, []) if is_test(source) else []
+        found = [f"{file}:{name}" for file in [source, *others] if f"{file}:{name}" in self.places]
+        return found[0] if found else name
+
+    def called_by(self, caller: str) -> set[str]:
+        return {self.identify(source, name) for source, name in self.calls.get(caller, set())}
 
     def reaches_itself(self, start: str) -> bool:
         seen: set[str] = set()
-        waiting = set(self.calls[start])
+        waiting = self.called_by(start)
         while waiting - seen:
             name = (waiting - seen).pop()
             seen.add(name)
-            waiting |= self.calls.get(name, set())
+            waiting |= self.called_by(name)
         return start in seen
 
     def check(self) -> Iterator[Found]:
         for (source, name), (at, rule) in self.made.items():
-            if not self.used[name] - {source}:
+            users = self.used[WRAP.sub("", name)] - {source}
+            if not is_test(source):
+                # 製品の関数は、テストだけが使っても static の付け忘れとみなす。
+                # テストの中の、同じ名前の別物も数えない
+                users = {user for user in users if not is_test(user)}
+            if not users:
                 yield at.file, at.line, name, rule
         for name in list(self.calls):
             if self.reaches_itself(name):

@@ -7,8 +7,12 @@
 // 理由：表で流すと、終わるまで（数分〜20 分）オーナーのメッセージに答えられない。
 //       状況が見えず、待たせることになる。
 //       CLAUDE.md の「応答を遅くしない」に書くだけでは止まらなかったので、仕組みで止める。
+// /code-review（スキル）も、会話の本体で呼ぶと終わるまで返事ができないので止め、裏の担当に任せる書き方を示す。裏の担当の中
+// では、入力に agent_id が入るので通す。オーナーが打った /code-review は、この Hook を通らない（公式の文書の UserPromptExpansion）。
+// 残るリスク：裏で動かす指定なしに呼んだ担当の中かは、見分けられない。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
+import { HOW_TO_REVIEW, isReview } from "./background-reviews.mjs";
 import { readStdin } from "./hook-io.mjs";
 import { commandAt, gitCall } from "./git-call.mjs";
 import { INNER, readCommands, skipOptions } from "./shell-commands.mjs";
@@ -18,7 +22,8 @@ const BLOCK = 2;
 
 // コマンドの先頭（行頭・; && || | ( { のあと）にある呼び出しだけを見る。コミットの文などの説明の中の言葉では止めない
 const AT_COMMAND = String.raw`(?:^|[;&|({]\s*|\n\s*)`;
-// 前に付く環境変数（CI=1 など）と、命令を包むだけの time・env・command は飛ばす
+// 前に付く環境変数（CI=1 など）と、命令を包むだけの time・env・command は飛ばす。timeout・nohup・sudo を付けた長い処理は
+// 見つけられない（残るリスク）
 const PREFIX = String.raw`(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*|time|env|command)\s+)*`;
 
 // up は -d（裏で起動）がなければ、止めるまで終わらない
@@ -28,7 +33,8 @@ const COMPOSE_UP = new RegExp(
 );
 
 // このプロジェクトの長い処理：全体の検査（tools/check.sh）、pytest、docker compose のビルド・前面での起動、
-// C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）
+// C のビルドとテスト（cmake --build・make・ninja・ctest）、コンテナの中の検査（docker compose run）。
+// npm run と playwright は、流用したときのために残す
 const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npx\s+playwright\s+test\b`), "playwright test"],
@@ -202,6 +208,7 @@ const SLEEP_LOOP = "sleep をくり返す待ち";
 // 読むだけと分かるもののほかは、変えるものとみなす（止める側に倒す）
 const READ_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "merge-base", "describe"]);
 const READ_GH = /^(?:pr (?:checks|view|list|diff|status)|run (?:view|watch|list|download))$/;
+// ksh・fish・csh などに渡した終わらない待ちは、見つけられない（残るリスク）
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "pwsh", "powershell", "eval"]);
 
 /** 状態を変える git・gh があるか。timeout・xargs・if などが前に付いても、sh -c "…" の中でも見つける */
@@ -300,8 +307,16 @@ export const findLongForeground = (command, background, tool = "Bash") => {
   return null;
 };
 
+const NEXT =
+  "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
+  "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
+
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
+  if (input.tool_name === "Skill" && isReview(input.tool_input) && !input.agent_id) {
+    process.stderr.write(`止めました：会話の本体で /code-review を呼ぶと、終わるまでオーナーに返事ができません。${HOW_TO_REVIEW}${NEXT}\n`);
+    process.exit(BLOCK);
+  }
   if (!["Bash", "PowerShell"].includes(input.tool_name)) return;
   const pipe = findCheckPipe(input.tool_input?.command);
   if (pipe !== null) {
@@ -318,12 +333,9 @@ const main = async () => {
   }
   const reason = findLongForeground(input.tool_input?.command, input.tool_input?.run_in_background, input.tool_name);
   if (reason === null) return;
-  const next =
-    "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
-    "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
   const block = findBlockReason(input.tool_input.command, reason, input.tool_name);
   if (block !== null) {
-    process.stderr.write(`止めました：${block}。${next}\n`);
+    process.stderr.write(`止めました：${block}。${NEXT}\n`);
     process.exit(BLOCK);
   }
   // permissionDecision は書かない（"allow" にすると、許可の確認を飛ばしてしまう）。
@@ -333,7 +345,7 @@ const main = async () => {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         updatedInput: { ...input.tool_input, run_in_background: true },
-        additionalContext: `${reason} は長い処理なので、裏で動かしました。まだ終わっていないので、結果は終わりの通知のあとに読みます。${next}`,
+        additionalContext: `${reason} は長い処理なので、裏で動かしました。まだ終わっていないので、結果は終わりの通知のあとに読みます。${NEXT}`,
       },
     }),
   );

@@ -66,40 +66,51 @@ def else_is_explained(node: Node) -> bool:
 class Checker:
     """1つの C のファイルと、そこから読んだ自分のヘッダーを見る。"""
 
-    def __init__(self, own: list[Path]) -> None:
+    def __init__(self, own: list[Path], others: list[Path]) -> None:
+        """others は外の部品の場所。own の中にあっても、自分のものと数えない。"""
         self.own = own
+        self.others = others
         self.found: set[Violation] = set()
         self.functions: Counter[str] = Counter()
 
     def is_own(self, file: str) -> bool:
         path = Path(file).resolve()
-        return any(path.is_relative_to(folder) for folder in self.own)
+        is_outside = any(path.is_relative_to(folder) for folder in self.others)
+        return not is_outside and any(path.is_relative_to(folder) for folder in self.own)
+
+    def outside(self, tree: Node) -> set[str]:
+        """外のヘッダーが宣言した関数。引数と戻り値は、外の部品が決めている。"""
+        functions = [node for node in children(tree) if node["kind"] == "FunctionDecl"]
+        inside = {node["name"] for node in functions if self.is_own(place(node["loc"]).file)}
+        outside = {node["name"] for node in functions if not self.is_own(place(node["loc"]).file)}
+        # リンカーの --wrap の関数は、差し替える外の関数と、形を合わせるしかない
+        wrapped = {name for name in inside if c_rules_files.WRAP.sub("", name) in outside}
+        return outside | wrapped | (inside & c_rules_files.FUZZER_ENTRIES)
 
     def check(self, tree: Node) -> None:
+        outside = self.outside(tree)
         for node in children(tree):
             body = [child for child in children(node) if child["kind"] == "CompoundStmt"]
             if node["kind"] == "FunctionDecl" and body and self.is_own(place(node["loc"]).file):
-                self.check_function(node, body[0])
+                self.check_function(node, body[0], is_ours=node["name"] not in outside)
 
     def check_values(self, source: str, tree: Node, program: c_rules_files.Program) -> None:
         """関数の形のほかの決まり。ファイルどうしの関係は、program に足して、最後に見る。"""
         own = [node for node in children(tree) if self.is_own(place(node["loc"]).file)]
-        inside = {node["name"] for node in own if node["kind"] == "FunctionDecl"}
-        functions = {node["name"] for node in children(tree) if node["kind"] == "FunctionDecl"}
-        outside = functions - inside
+        outside = self.outside(tree)
         allowed = c_rules_flow.given_to_outside(tree, outside)
         given = c_rules_forms.names_given_to_outside(tree, outside)
         for node in own:
             found = [
                 *c_rules_syntax.check(node),
-                *c_rules_flow.check(node, allowed),
+                *c_rules_flow.check(node, allowed, given),
                 *c_rules_forms.check(node, allowed, given),
             ]
             places = [(rule, place(location)) for rule, location in found]
             for rule, at in [*places, *c_rules_files.check_declaration(node)]:
                 if self.is_own(at.file):
                     self.found.add(Violation(name_of(at.file), at.line, node.get("name", ""), rule))
-            program.add(source, node)
+            program.add(source, node, promised=outside)
         # マクロだけのヘッダーは、構文の木に出てこない。フォルダにあるヘッダーを、全部読む
         headers = {str(header) for folder in self.own for header in folder.glob("*.h")}
         for file in {source} | headers:
@@ -122,7 +133,8 @@ class Checker:
             self.found.add(Violation(name_of(at.file), at.line, name, c_rules_forms.PADDING))
         return "" if wrong or result.returncode == 0 else result.stderr
 
-    def check_function(self, node: Node, body: Node) -> None:
+    def check_function(self, node: Node, body: Node, *, is_ours: bool) -> None:
+        """is_ours は、引数の数を自分で決められる関数か。"""
         name, start = node["name"], place(node["range"]["begin"])
         if not self.is_own(start.file):
             # bool で始まる関数。bool はシステムのマクロなので、始まりの場所がシステムのヘッダーになる
@@ -133,7 +145,7 @@ class Checker:
             if self.is_own(at.file):
                 self.found.add(Violation(name_of(at.file), at.line, name, rule))
 
-        if sum(child["kind"] == "ParmVarDecl" for child in children(node)) > MAX_PARAMS:
+        if is_ours and sum(child["kind"] == "ParmVarDecl" for child in children(node)) > MAX_PARAMS:
             report(PARAMS, start)
         last = children(body)[-1] if children(body) else None
         branches = 1
@@ -233,31 +245,46 @@ def read_tree(source: Path, options: list[str]) -> tuple[Node, str]:
     return tree, ""
 
 
-def main(arguments: list[str]) -> int:
+def read_options(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="C の書き方の決まりを確かめる")
     parser.add_argument("--config", type=Path, default=ROOT / "config/c_rules.yaml")
     parser.add_argument("--generated", type=Path, help="生成した C の場所。下に ECU ごとのフォルダがある")
     parser.add_argument("-I", dest="own", type=Path, action="append", default=[], help="自分のヘッダーの場所")
     parser.add_argument("--outside", action="append", default=[], help="外の部品のヘッダーの場所")
     parser.add_argument("files", type=Path, nargs="+")
-    options = parser.parse_args(arguments)
+    return parser.parse_args(arguments)
+
+
+def own_folders(source: Path, options: argparse.Namespace, config: dict[str, Any]) -> list[Path]:
+    """このファイルを読むときの、自分のヘッダーの場所。
+
+    生成したヘッダーは ECU ごとに違う。置き場所で決まらないものは、config の ecus に書く。
+    どの ECU でも使う BSW は、最後の ECU のもので読む。
+    """
+    if not options.generated:
+        return list(options.own)
+    ecus = sorted(path for path in options.generated.iterdir() if path.is_dir())
+    names = {*source.parts, (config.get("ecus") or {}).get(name_of(str(source)))}
+    return [*options.own, next((ecu for ecu in ecus if ecu.name in names), ecus[-1])]
+
+
+def main(arguments: list[str]) -> int:
+    options = read_options(arguments)
+    config = yaml.safe_load(options.config.read_text(encoding="utf-8")) or {}
 
     problems = []
     found: set[Violation] = set()
     total = 0
     program = c_rules_files.Program()
     for source in options.files:
-        own = list(options.own)
-        # 生成したヘッダーは ECU ごとに違う。どの ECU でも使う BSW は、最後の ECU のもので読む
-        if options.generated:
-            ecus = sorted(path for path in options.generated.iterdir() if path.is_dir())
-            own.append(next((ecu for ecu in ecus if ecu.name in source.parts), ecus[-1]))
+        own = own_folders(source, options, config)
         includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
         tree, error = read_tree(source, includes)
         if error:
             problems.append(f"読めない：{name_of(str(source))}\n{error}")
             continue
-        checker = Checker([path.resolve() for path in [*own, source.parent]])
+        others = [Path(folder).resolve() for folder in options.outside]
+        checker = Checker([path.resolve() for path in [*own, source.parent]], others)
         checker.check(tree)
         checker.check_values(str(source), tree, program)
         if error := checker.check_sizes(source, tree, includes):
@@ -270,7 +297,7 @@ def main(arguments: list[str]) -> int:
         if count == 0 and seems_to_have_function(source):
             problems.append(f"関数が1つも見つからない：{name_of(str(source))}")
     found |= {named(violation) for violation in program.check()}
-    problems += apply_config(found, yaml.safe_load(options.config.read_text(encoding="utf-8")) or {})
+    problems += apply_config(found, config)
     print("\n".join(problems))
     print(f"ファイル {len(options.files)}個、関数 {total}個、問題 {len(problems)}件")
     return 1 if problems else 0

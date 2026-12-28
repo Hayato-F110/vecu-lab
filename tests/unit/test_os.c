@@ -8,12 +8,25 @@
 
 #define TICKS (40U)
 #define MAX_CALLS (100U)
+#define SECOND_PERIOD (2U)
+#define TWENTIETH_PERIOD (20U)
+#define EXPECTED_CALLS (40U + 20U + 2U) /* 毎回・2回に1回・20回に1回 */
 
 static uint8_t Calls[MAX_CALLS]; /* 動いた順に、処理の番号 */
 static uint32_t CallTick[MAX_CALLS];
 static uint32_t CallCount;
 static uint32_t CallsAtZero;
+static uint32_t Checked; /* 確かめ終わった記録の数 */
 static Std_ReturnType StartResult;
+
+static void Record(uint8_t id);
+static void CheckNext(uint8_t id, uint32_t tick);
+static void EveryTick(void);
+static void EverySecond(void);
+static void EveryTwentieth(void);
+static void Body(void);
+static void body_runs_once_and_returns(void);
+static void runs_each_task_at_its_period_in_table_order(void);
 
 static void Record(uint8_t id)
 {
@@ -21,8 +34,28 @@ static void Record(uint8_t id)
     {
         Calls[CallCount] = id;
         CallTick[CallCount] = Os_GetTick();
+        CallCount++;
     }
-    CallCount++;
+    else
+    {
+        /* 表がいっぱい。数が合わないので、下のテストで落ちる */
+    }
+}
+
+/* 次に確かめる記録が、番号 id の処理で、時刻 tick に動いたか */
+static void CheckNext(uint8_t id, uint32_t tick)
+{
+    TEST_ASSERT_TRUE(Checked < CallCount);
+    TEST_ASSERT_EQUAL_UINT8(id, Calls[Checked]);
+    TEST_ASSERT_EQUAL_UINT32(tick, CallTick[Checked]);
+    if (Checked < MAX_CALLS)
+    {
+        Checked++;
+    }
+    else
+    {
+        /* 起きない。上で確かめた */
+    }
 }
 
 static void EveryTick(void)
@@ -41,14 +74,16 @@ static void EveryTwentieth(void)
 }
 
 const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
-                                  {.entry = EverySecond, .periodTicks = 2U},
-                                  {.entry = EveryTwentieth, .periodTicks = 20U}};
+                                  {.entry = EverySecond, .periodTicks = SECOND_PERIOD},
+                                  {.entry = EveryTwentieth, .periodTicks = TWENTIETH_PERIOD}};
 const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Body(void)
 {
+    uint32_t i;
+
     CallsAtZero = CallCount;
-    for (uint32_t i = 0U; i < TICKS; i++)
+    for (i = 0U; i < TICKS; i++)
     {
         Os_AdvanceTick();
         Os_RunTick();
@@ -72,36 +107,47 @@ static void body_runs_once_and_returns(void)
 
 static void runs_each_task_at_its_period_in_table_order(void)
 {
-    uint32_t at = 0U;
+    uint32_t tick;
+    uint32_t second;    /* 次に EverySecond が動く時刻 */
+    uint32_t twentieth; /* 次に EveryTwentieth が動く時刻 */
 
-    TEST_ASSERT_EQUAL_UINT32(40U + 20U + 2U, CallCount);
-    for (uint32_t tick = 1U; tick <= TICKS; tick++)
+    TEST_ASSERT_EQUAL_UINT32(EXPECTED_CALLS, CallCount);
+    second = SECOND_PERIOD;
+    twentieth = TWENTIETH_PERIOD;
+    for (tick = 1U; tick <= TICKS; tick++)
     {
-        TEST_ASSERT_EQUAL_UINT8(0U, Calls[at]);
-        TEST_ASSERT_EQUAL_UINT32(tick, CallTick[at]);
-        at++;
-        if ((tick % 2U) == 0U)
+        CheckNext(0U, tick);
+        if (tick == second)
         {
-            TEST_ASSERT_EQUAL_UINT8(1U, Calls[at]);
-            TEST_ASSERT_EQUAL_UINT32(tick, CallTick[at]);
-            at++;
+            CheckNext(1U, tick);
+            second = tick + SECOND_PERIOD;
         }
-        if ((tick % 20U) == 0U)
+        else
         {
-            TEST_ASSERT_EQUAL_UINT8(2U, Calls[at]);
-            TEST_ASSERT_EQUAL_UINT32(tick, CallTick[at]);
-            at++;
+            /* EverySecond の周期ではない */
+        }
+        if (tick == twentieth)
+        {
+            CheckNext(2U, tick);
+            twentieth = tick + TWENTIETH_PERIOD;
+        }
+        else
+        {
+            /* EveryTwentieth の周期ではない */
         }
     }
-    TEST_ASSERT_EQUAL_UINT32(CallCount, at);
+    TEST_ASSERT_EQUAL_UINT32(CallCount, Checked);
 }
 
 int main(void)
 {
+    int failed;
+
     StartResult = Os_Start(Body);
 
     UNITY_BEGIN();
     RUN_TEST(body_runs_once_and_returns);
     RUN_TEST(runs_each_task_at_its_period_in_table_order);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

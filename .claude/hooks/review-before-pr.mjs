@@ -30,6 +30,8 @@
 // git checkout . でファイルを戻したときも数えない（引数にブランチを付けて呼び直せば通る）。
 // git checkout --detach <コミット>（古いコミットを取り出す）も切り替えに数える。直しを戻すと落ちるかを
 // 確かめるために取り出したあと、その前の ...HEAD のレビューは数えずに止める。
+// 裏の担当（サブエージェント）に任せたレビュー：background-reviews.mjs が読む。始めた時刻が最後のコミット（git の時刻）より
+// あとのものだけを数える（レビューの間に会話の本体がコミットできるため）。
 // テストは tests/hooks/。
 // レビューの時刻：git のコミットの時刻とは、レビューの「結果」の時刻で
 // 比べる。「呼び出し」の時刻は Claude が書いた時刻なので、コミットと同じ返答で続けて呼ぶと、実行の順と逆になる
@@ -48,7 +50,8 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { entriesOf, readStdin } from "./hook-io.mjs";
+import { agentRecords, HOW_TO_REVIEW, inRepo, isReview, LEVELS, reviewStarts } from "./background-reviews.mjs";
+import { contentOf, entriesOf, failedCalls, readStdin } from "./hook-io.mjs";
 import {
   commitPlace,
   isPrCreate,
@@ -67,13 +70,6 @@ const CODE_DIRS = ["ecu_a/", "ecu_b/", "bsw/", "config/", "docker/", "tests/", "
 
 export const isCodeFile = (file) => CODE_DIRS.some((d) => String(file).replace(/\\/g, "/").startsWith(d));
 
-const isReview = (input) => {
-  const name = String(input?.skill ?? "");
-  return name === "code-review" || name.endsWith(":code-review");
-};
-
-// レビューの重さの指定（/code-review の最初の語）。対象のブランチではない
-const LEVELS = /^(low|medium|high|xhigh|max|ultra)$/i;
 // ブランチ名とみなす形：このプロジェクトのブランチ feature/DTE-xx-短い説明 だけ（CLAUDE.md「進め方」）。HEAD・コミットの
 // 番号・ファイルの住所（docs/…・../backend/…）は対象にせず、場所で数える
 const BRANCH_NAME = /^feature\/[A-Za-z0-9_-]+$/;
@@ -99,57 +95,42 @@ export const reviewTarget = (args) => {
 };
 
 /**
- * here が元のリポジトリ（root。作業場所を含む）の中か。tmp/ の中（確かめ用の別のリポジトリを置く所）は外す。
- * root が分からなければ false（ブランチ名つきのレビューも、PR の場所の中だけで数える）
- */
-const inRepo = (here, root) => {
-  if (typeof here !== "string" || root === null) return false;
-  if (here === root) return true;
-  // 作業場所の中の tmp/ も外す
-  return here.startsWith(`${root}/`) && !`${here.slice(root.length)}/`.includes("/tmp/");
-};
-
-/**
  * 記録の中の順：何行目か × 1000 ＋ 行の中の何番目の呼び出しか。1つの行に「レビュー → コミット」が並んでも順を比べられる
- *
  */
 const pos = (i, j) => i * 1000 + j;
-const contentOf = (entry) => (Array.isArray(entry?.message?.content) ? entry.message.content : []);
 
-/** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
-const switchesAt = (entries, place, startCwd) => {
-  const found = [];
+/** 記録の中の道具の呼び出しの一覧。i は記録の中の順、here は呼んだときの場所、call は呼び出し、entry は記録の行 */
+const callsOf = (entries, startCwd) => {
+  const calls = [];
   let here = startCwd;
-  entries.forEach((entry, i) => {
+  entries.forEach((entry, line) => {
     if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (switchPlaces(c.input?.command, here, c.name).some((p) => within(p, place))) found.push({ i: pos(i, j), t: Date.parse(entry?.timestamp ?? "") });
+    contentOf(entry).forEach((call, j) => {
+      if (call?.type === "tool_use") calls.push({ i: pos(line, j), here, call, entry });
     });
   });
-  return found;
+  return calls;
 };
+const isShellCall = ({ call }) => call.name === "Bash" || call.name === "PowerShell";
+
+/** PR の場所でのブランチの切り替え（i は記録の中の順、t は時刻） */
+const switchesAt = (entries, place, startCwd) =>
+  callsOf(entries, startCwd)
+    .filter(isShellCall)
+    .filter(({ call, here }) => switchPlaces(call.input?.command, here, call.name).some((p) => within(p, place)))
+    .map(({ i, entry }) => ({ i, t: Date.parse(entry?.timestamp ?? "") }));
 
 /**
  * PR の場所でのコミットの呼び出しの、記録の中の順の一覧。skipFailed なら、結果がエラーの呼び出し（検査が落ちて && で
  * 止まった、Hook に止められた）は数えない。結果のない呼び出しは数える（した側に倒す）
  */
 const commitsAt = (entries, place, startCwd, skipFailed = false) => {
-  const failed = new Set();
-  for (const e of entries) {
-    for (const c of contentOf(e)) if (c?.type === "tool_result" && c.is_error === true) failed.add(c.tool_use_id);
-  }
-  const found = [];
-  let here = startCwd;
-  entries.forEach((entry, i) => {
-    if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use" || (c.name !== "Bash" && c.name !== "PowerShell")) return;
-      if (skipFailed && failed.has(c.id)) return;
-      if (within(commitPlace(c.input?.command, here, c.name), place)) found.push(pos(i, j));
-    });
-  });
-  return found;
+  const failed = failedCalls(entries);
+  return callsOf(entries, startCwd)
+    .filter(isShellCall)
+    .filter(({ call }) => !(skipFailed && failed.has(call.id)))
+    .filter(({ call, here }) => within(commitPlace(call.input?.command, here, call.name), place))
+    .map(({ i }) => i);
 };
 
 /**
@@ -168,27 +149,22 @@ const talkOnly = (entries) => entries.filter((e) => e?.type === undefined || e.t
 const reviewsAt = (entries, place, startCwd, branch = null, repoRoot = null) => {
   const results = new Map(); // tool_use の id → エラーだったかと、結果の時刻（記録のファイルごとに見る）
   for (const e of entries) {
-    for (const c of Array.isArray(e?.message?.content) ? e.message.content : []) {
+    for (const c of contentOf(e)) {
       if (c?.type === "tool_result") results.set(c.tool_use_id, { failed: c.is_error === true, at: e?.timestamp ?? "" });
     }
   }
   const found = [];
   // PR の場所での最後のブランチの切り替え
   const lastSwitch = Math.max(-1, ...switchesAt(entries, place, startCwd).map((s) => s.i));
-  let here = startCwd;
-  entries.forEach((entry, i) => {
-    if (typeof entry?.cwd === "string") here = entry.cwd;
-    contentOf(entry).forEach((c, j) => {
-      if (c?.type !== "tool_use") return;
-      if (c.name !== "Skill" || !isReview(c.input) || results.get(c.id)?.failed !== false) return;
-      const target = reviewTarget(c.input?.args);
-      const at = norm(here ?? ".");
-      const named = branch !== null && target === branch && (inRepo(at, repoRoot) || within(at, place));
-      if (target !== null ? named : within(at, place)) {
-        found.push({ i: pos(i, j), entry, target, doneAt: Date.parse(results.get(c.id).at) });
-      }
-    });
-  });
+  for (const { i, here, call, entry } of callsOf(entries, startCwd)) {
+    if (call.name !== "Skill" || !isReview(call.input) || results.get(call.id)?.failed !== false) continue;
+    const target = reviewTarget(call.input?.args);
+    const at = norm(here ?? ".");
+    const named = branch !== null && target === branch && (inRepo(at, repoRoot) || within(at, place));
+    if (target !== null ? named : within(at, place)) {
+      found.push({ i, entry, target, doneAt: Date.parse(results.get(call.id).at) });
+    }
+  }
   return found.filter((r) => r.target !== null || r.i > lastSwitch);
 };
 
@@ -214,7 +190,8 @@ export const pastTranscripts = (current, branchStart) => {
 // 時刻の使い分け：git の時刻とは結果の時刻、記録の中の切り替えとは呼び出しの時刻で比べる
 // git の時刻は秒で切り捨てるので、結果が git の時刻の次の秒より前なら「あと」と数えない（
 // 09:00:00.800 のコミットは git では 09:00:00 になり、09:00:00.300 の結果のほうがあとに見えるため）
-const afterGit = (r, gitTime) => r.doneAt >= gitTime + 1000;
+const isAfterGit = (time, gitTime) => time >= gitTime + 1000;
+const afterGit = (r, gitTime) => isAfterGit(r.doneAt, gitTime);
 const callTime = (r) => Date.parse(r.entry?.timestamp ?? "");
 
 /** 前の会話のレビュー（start よりあとのもの）。ブランチが分からなければ数えない（安全な側） */
@@ -245,14 +222,16 @@ const pastReviewsAt = ({ entries, pastEntries, cwd, place, branch, root, start }
     .filter((r) => branch !== null && (r.target !== null || inWorktree || r.entry.gitBranch === branch) && afterGit(r, start));
 };
 
+// 止めた文に載せる、ファイルの数
+const SHOWN_FILES = 3;
 const blockReason = (code) =>
   "止めました：コードを変える PR です（例：" +
-  code.slice(0, 3).join("、") +
+  code.slice(0, SHOWN_FILES).join("、") +
   "）。この場所の最後のコミットのあとに /code-review を呼んでいません（CLAUDE.md「進め方」：" +
   "コードを変える PR は、出す前に Claude が自分で /code-review を呼ぶ）。\n" +
-  "Skill の道具で code-review を、引数に PR のブランチ（例：origin/main...feature/DTE-xx-…）を付けて、このリポジトリの中で呼び" +
-  "（引数のブランチが違うレビュー・tmp/ の中・ほかのリポジトリで呼んだレビューは数えません。引数にブランチがなければ、" +
-  "PR の作業場所かその下のフォルダで呼んだものだけを数え、そのあとにブランチを切り替えていれば数えません）、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
+  HOW_TO_REVIEW +
+  "（引数が違うレビュー・最後のコミットより前に始めたレビュー・tmp/ の中やほかのリポジトリで呼んだレビューは数えません）。" +
+  "終わったら、指摘を「直す／直さない（理由）」に仕分けて PR の説明に書いてから、" +
   "もう一度 gh pr create を流してください。\n" +
   "最後のレビューのあと（回数の上限に達したあと）の直しなら、回し直さずに、PR の説明（--body-file）に「## 直しの証拠の表」" +
   "（列：コミット・どの指摘の直しか・一般的な言葉で何が変わるか・直しを戻すと落ちるテスト）を書けば通します。\n";
@@ -266,6 +245,7 @@ export const reviewDecision = ({
   prBody = "",
   branchStart = null,
   pastEntries = [], // 前の会話の記録（ファイルごとの行の一覧）
+  agentEntries = [], // 裏の担当の記録（担当ごとの行の一覧。今の会話と前の会話）
   branch = null, // PR のブランチ
   lastCommit: lastCommitAt = null, // そのブランチの最後のコミットの時刻（git から）
   tool = "Bash", // コマンドを流す道具（Bash か PowerShell）
@@ -297,12 +277,17 @@ export const reviewDecision = ({
   const pastReviews = pastReviewsAt({ entries, pastEntries, cwd, place, branch, root, start });
   // このコマンドの中でコミットするなら、git から読んだ時刻はまだ古い
   const commitsNow = within(commitPlace(command, cwd, tool), place);
-  if (!commitsNow && pastReviews.some((r) => !r.commitAfter && afterGit(r, Date.parse(lastCommitAt ?? "")))) return { block: false, reason: "" };
+  const lastGitCommit = Date.parse(lastCommitAt ?? "");
+  if (!commitsNow && pastReviews.some((r) => !r.commitAfter && afterGit(r, lastGitCommit))) return { block: false, reason: "" };
+  // 裏の担当のレビュー。始めた時刻で比べる
+  const agentStarts = agentEntries.flatMap((list) => reviewStarts(talkOnly(list), branch, root));
+  if (!commitsNow && agentStarts.some((t) => isAfterGit(t, lastGitCommit))) return { block: false, reason: "" };
   // 最後のレビューのあとに直した PR：
   // このブランチの最初のコミット（branchStart）よりあとに、その場所でレビューを1回以上していて、PR の説明に
   // 「直しの証拠の表」があれば通す（オーナーが表で判断する）。前の PR のときのレビューは数えない。
   // branchStart が分からないときは、例外を使わない（安全な側）
-  const reviewedOnBranch = pastReviews.length > 0 || reviews.some((r) => afterGit(r, start));
+  const reviewedOnBranch =
+    pastReviews.length > 0 || reviews.some((r) => afterGit(r, start)) || agentStarts.some((t) => isAfterGit(t, start));
   if (reviewedOnBranch && hasFixEvidenceTable(prBody)) return { block: false, reason: "" };
   return {
     block: true,
@@ -450,6 +435,7 @@ const main = async () => {
   const repoRoot = common === null ? null : path.dirname(common);
   const branch = head ?? (git("branch", "--show-current") || null);
   const pastEntries = transcript === null ? [] : pastTranscripts(transcript, branchStart).map(readEntries);
+  const agentEntries = transcript === null ? [] : agentRecords(transcript, branchStart);
   const d = reviewDecision({
     command,
     tool: input.tool_name,
@@ -459,6 +445,7 @@ const main = async () => {
     prBody,
     branchStart,
     pastEntries,
+    agentEntries,
     branch,
     lastCommit,
     placeDir,

@@ -1,16 +1,15 @@
 /* 受信フレームの外側の解析（SWR-011・SWR-012 の入口）。
  * 同じ試験を、C（SecPdu_Parse）と Rust（Rust_Parse）に流す。どちらを試すかは、ビルドのときに PARSE で決める
  */
-#include <stdlib.h>
 #include <string.h>
 
 #include "SecPdu_Parse.h"
 #include "unity.h"
 
 #ifndef PARSE
-#define PARSE SecPdu_Parse
+#define PARSE (SecPdu_Parse)
 #endif
-void PARSE(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
+void(PARSE)(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 
 /* CAN ID の印（Linux の SocketCAN。ID と同じ 32 ビットの上の3ビット） */
 #define EXTENDED (0x80000000U)
@@ -28,40 +27,111 @@ void PARSE(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *resu
 #define LONG_INDEX (2U)
 #define COUNTER_LENGTH (8U)
 #define ANY_COUNTER (5U)
+#define TABLE_LENGTH (3U)
+#define IGNORED_IDS (8U) /* 見本の数 */
+#define COUNTERS (4U)
+#define AREA_LENGTH (255U)
+#define RESULT_SIZE (sizeof(SecPdu_ParseResult))
+#define BITS_PER_BYTE (8U)
 
-static const SecPdu_ParseEntry Table[] = {{.canId = SHORT_ID, .payloadLength = 8U, .isTx = false},
-                                          {.canId = OWN_ID, .payloadLength = 8U, .isTx = true},
-                                          {.canId = LONG_ID, .payloadLength = 24U, .isTx = false}};
-
-/* 長さちょうどの置き場に入れて渡す。範囲の外を読めば、メモリーの検査（ASan）が止める */
-static SecPdu_ParseResult Parse(uint32_t canId, uint8_t length, uint64_t counter)
+/* 見本の1つ */
+typedef struct
 {
-    SecPdu_ParseResult result;
-    uint8_t frame[255] = {0};
-    uint8_t *const exact = malloc((length > 0U) ? length : 1U);
-    const SecPdu_ParseTable table = {.entries = Table, .length = sizeof(Table) / sizeof(Table[0])};
-    const SecPdu_Frame given = {.data = exact, .canId = canId, .length = length};
+    uint64_t counter;
+    uint32_t canId;
+    uint32_t length;
+} Sample;
 
-    TEST_ASSERT_NOT_NULL(exact);
-    for (uint8_t i = 0U; i < COUNTER_LENGTH; i++)
+static const SecPdu_ParseEntry Table[TABLE_LENGTH] = {
+    {.canId = SHORT_ID, .payloadLength = 8U, .isTx = false},
+    {.canId = OWN_ID, .payloadLength = 8U, .isTx = true},
+    {.canId = LONG_ID, .payloadLength = 24U, .isTx = false}};
+
+static uint8_t Area[AREA_LENGTH];
+
+static SecPdu_ParseResult Parse(Sample sample);
+static void Check(Sample sample, uint8_t status, uint8_t index);
+static void CheckLength(uint32_t canId, uint32_t length, uint32_t right);
+static void only_exact_length_is_accepted(void);
+static void unknown_and_own_ids_are_ignored(void);
+static void counter_is_big_endian(void);
+
+/* フレームを、置き場の後ろの端に詰めて渡す。長さの外を読めば、メモリーの検査（ASan）が止める */
+static SecPdu_ParseResult Parse(Sample sample)
+{
+    static SecPdu_ParseResult result;
+    SecPdu_ParseTable table;
+    SecPdu_Frame given;
+    uint8_t *exact;
+    uint32_t i;
+
+    (void)memset(Area, 0, AREA_LENGTH);
+    exact = &Area[AREA_LENGTH - sample.length];
+    for (i = 0U; i < COUNTER_LENGTH; i++)
     {
-        /* 上の桁から並べる（docs/standard/02-requirements.md） */
-        frame[i] = (uint8_t)(counter >> (8U * (COUNTER_LENGTH - 1U - i)));
+        if (i < sample.length)
+        {
+            /* 上の桁から並べる（docs/standard/02-requirements.md） */
+            exact[i] = (uint8_t)(sample.counter >> (BITS_PER_BYTE * (COUNTER_LENGTH - 1U - i)));
+        }
+        else
+        {
+            /* 短いフレーム。カウンターは途中までしかない */
+        }
     }
-    (void)memcpy(exact, frame, length);
-    (void)memset(&result, 0xAA, sizeof(result)); /* 書き忘れた欄が、0 に見えないように */
+    table.entries = Table;
+    table.length = TABLE_LENGTH;
+    given.data = exact;
+    given.canId = sample.canId;
+    given.length = (uint8_t)sample.length;
+    (void)memset(&result, 0xAA, RESULT_SIZE); /* 書き忘れた欄が、0 に見えないように */
     PARSE(table, given, &result);
-    free(exact);
     return result;
 }
 
-static void Check(uint32_t canId, uint8_t length, uint64_t counter, uint8_t status, uint8_t index)
+static void Check(Sample sample, uint8_t status, uint8_t index)
 {
-    const SecPdu_ParseResult result = Parse(canId, length, counter);
+    SecPdu_ParseResult result;
 
+    result = Parse(sample);
     TEST_ASSERT_EQUAL_UINT8(status, result.status);
     TEST_ASSERT_EQUAL_UINT8(index, result.messageIndex);
-    TEST_ASSERT_EQUAL_UINT64((status == SECPDU_PARSE_OK) ? counter : 0U, result.counter);
+    if (status == SECPDU_PARSE_OK)
+    {
+        TEST_ASSERT_EQUAL_UINT64(sample.counter, result.counter);
+    }
+    else
+    {
+        TEST_ASSERT_EQUAL_UINT64(0U, result.counter);
+    }
+}
+
+/* right が、そのメッセージの正しい長さ */
+static void CheckLength(uint32_t canId, uint32_t length, uint32_t right)
+{
+    Sample sample;
+    uint8_t index;
+
+    index = SHORT_INDEX;
+    if (canId == LONG_ID)
+    {
+        index = LONG_INDEX;
+    }
+    else
+    {
+        /* 短いほうのメッセージ */
+    }
+    sample.counter = ANY_COUNTER;
+    sample.canId = canId;
+    sample.length = length;
+    if (length == right)
+    {
+        Check(sample, SECPDU_PARSE_OK, index);
+    }
+    else
+    {
+        Check(sample, SECPDU_PARSE_BAD_LENGTH, index);
+    }
 }
 
 void setUp(void)
@@ -74,48 +144,63 @@ void tearDown(void)
 
 static void only_exact_length_is_accepted(void)
 {
-    for (uint32_t length = 0U; length <= UINT8_MAX; length++)
+    uint32_t length;
+
+    for (length = 0U; length <= UINT8_MAX; length++)
     {
-        Check(SHORT_ID, (uint8_t)length, ANY_COUNTER,
-              (length == SHORT_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, SHORT_INDEX);
-        Check(LONG_ID, (uint8_t)length, ANY_COUNTER,
-              (length == LONG_LENGTH) ? SECPDU_PARSE_OK : SECPDU_PARSE_BAD_LENGTH, LONG_INDEX);
+        CheckLength(SHORT_ID, length, SHORT_LENGTH);
+        CheckLength(LONG_ID, length, LONG_LENGTH);
     }
 }
 
 static void unknown_and_own_ids_are_ignored(void)
 {
-    const uint32_t ids[] = {0U,
-                            SHORT_ID - 1U,
-                            OWN_ID, /* 自分が送る側 */
-                            LONG_ID + 1U,
-                            SHORT_ID | EXTENDED,
-                            SHORT_ID | REMOTE,
-                            SHORT_ID | ERROR_FRAME,
-                            UINT32_MAX};
+    uint32_t i;
+    Sample sample;
+    static const uint32_t ids[IGNORED_IDS] = {0U,
+                                              SHORT_ID - 1U,
+                                              OWN_ID, /* 自分が送る側 */
+                                              LONG_ID + 1U,
+                                              SHORT_ID | EXTENDED,
+                                              SHORT_ID | REMOTE,
+                                              SHORT_ID | ERROR_FRAME,
+                                              UINT32_MAX};
 
-    for (size_t i = 0U; i < (sizeof(ids) / sizeof(ids[0])); i++)
+    sample.counter = ANY_COUNTER;
+    sample.length = SHORT_LENGTH;
+    for (i = 0U; i < IGNORED_IDS; i++)
     {
-        Check(ids[i], SHORT_LENGTH, ANY_COUNTER, SECPDU_PARSE_IGNORED, 0U);
+        sample.canId = ids[i];
+        Check(sample, SECPDU_PARSE_IGNORED, 0U);
     }
 }
 
 static void counter_is_big_endian(void)
 {
-    const uint64_t counters[] = {0U, 1U, 0x0102030405060708U, UINT64_MAX};
+    uint32_t i;
+    Sample sample;
+    static const uint64_t counters[COUNTERS] = {0U, 1U, 0x0102030405060708U, UINT64_MAX};
 
-    for (size_t i = 0U; i < (sizeof(counters) / sizeof(counters[0])); i++)
+    for (i = 0U; i < COUNTERS; i++)
     {
-        Check(SHORT_ID, SHORT_LENGTH, counters[i], SECPDU_PARSE_OK, SHORT_INDEX);
-        Check(LONG_ID, LONG_LENGTH, counters[i], SECPDU_PARSE_OK, LONG_INDEX);
+        sample.counter = counters[i];
+        sample.canId = SHORT_ID;
+        sample.length = SHORT_LENGTH;
+        Check(sample, SECPDU_PARSE_OK, SHORT_INDEX);
+        sample.canId = LONG_ID;
+        sample.length = LONG_LENGTH;
+        Check(sample, SECPDU_PARSE_OK, LONG_INDEX);
     }
 }
 
 int main(void)
 {
+    int failed;
+
     UNITY_BEGIN();
     RUN_TEST(only_exact_length_is_accepted);
     RUN_TEST(unknown_and_own_ids_are_ignored);
     RUN_TEST(counter_is_big_endian);
-    return UNITY_END();
+    failed = UNITY_END();
+    return failed;
 }

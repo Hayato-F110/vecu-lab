@@ -3,12 +3,22 @@
 #include "NvM.h"
 #include "Std_Types.h"
 
-static NvM_Status InlineStatus = NVM_FAILED;
+static NvM_Status InlineStatus; /* 頼まれる前に読まれることはない */
 
 void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
 {
+    Std_ReturnType written;
+
     (void)both;
-    InlineStatus = (NvM_WriteCounter(blockId, value) == E_OK) ? NVM_DONE : NVM_FAILED;
+    written = NvM_WriteCounter(blockId, value);
+    if (written == E_OK)
+    {
+        InlineStatus = NVM_DONE;
+    }
+    else
+    {
+        InlineStatus = NVM_FAILED;
+    }
 }
 
 NvM_Status NvM_GetStatus(uint16_t blockId)

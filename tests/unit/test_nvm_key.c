@@ -1,0 +1,254 @@
+/* 鍵の保存の単体テスト（SWR-013・SWR-031・SWR-032）。差し替えは nvm_bench.h */
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "Csm_Types.h"
+#include "NvM.h"
+#include "Std_Types.h"
+#include "nvm_bench.h"
+#include "unity.h"
+
+#define KEY (1U)
+#define KEY_FILE_LENGTH (32U)
+#define TOO_LONG (KEY_FILE_LENGTH + 1U)
+#define FILE_BITS (KEY_FILE_LENGTH * 8U)
+#define KEY_STEPS (8U)   /* 鍵の保存で OS を呼ぶ回数。最後は、フォルダを閉じる */
+#define RENAME_STEP (5U) /* そのうち、名前の置き換え。ここから新しい鍵になる */
+#define WRONG_LENGTHS (4U)
+#define OWNER_ONLY (0600)
+#define CREATE (O_WRONLY | O_CREAT | O_TRUNC)
+
+static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
+static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
+
+static void WriteKeyFile(const uint8_t *key, uint32_t length);
+static void ReadKeyFile(uint8_t *record);
+static void ExpectStoredKey(bool isNew);
+static void StoreNewKey(void);
+static void SWR013_no_folder_setting_is_an_error(void);
+static void SWR031_store_calls_in_order(void);
+static void SWR031_stop_at_every_step_leaves_one_valid_key(void);
+static void SWR031_failure_at_every_step_is_reported(void);
+static void SWR032_any_flipped_bit_is_detected(void);
+static void SWR032_missing_or_wrong_length_is_detected(void);
+static void RunAll(void);
+
+void setUp(void)
+{
+    Bench_Reset();
+}
+
+void tearDown(void)
+{
+    Disarm();
+}
+
+static void SWR013_no_folder_setting_is_an_error(void)
+{
+    static uint8_t key[CSM_KEY_LENGTH];
+    static uint64_t value;
+
+    value = 0U;
+    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_NVM_DIR"));
+    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_KEY_DIR"));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteCounter(BLOCK, 1U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
+}
+
+/* 仕様の形：鍵 16 バイトと、全ビットを反転した 16 バイト。NvM の部品を使わずに書く */
+static void WriteKeyFile(const uint8_t *key, uint32_t length)
+{
+    static uint8_t record[TOO_LONG];
+    const char *path;
+    uint32_t i;
+    ssize_t written;
+    int file;
+
+    TEST_ASSERT_NOT_NULL(key);
+    path = Bench_KeyPath();
+    (void)memset(record, 0, TOO_LONG);
+    for (i = 0U; i < CSM_KEY_LENGTH; i++)
+    {
+        record[i] = key[i];
+        record[CSM_KEY_LENGTH + i] = (uint8_t)~key[i];
+    }
+    file = open(path, CREATE, OWNER_ONLY);
+    TEST_ASSERT_TRUE(file >= 0);
+    written = write(file, record, length);
+    TEST_ASSERT_EQUAL_INT64(length, written);
+    TEST_ASSERT_EQUAL_INT(0, close(file));
+}
+
+static void ReadKeyFile(uint8_t *record)
+{
+    const char *path;
+    ssize_t length;
+    int file;
+
+    TEST_ASSERT_NOT_NULL(record);
+    path = Bench_KeyPath();
+    file = open(path, O_RDONLY);
+    length = read(file, record, KEY_FILE_LENGTH);
+    (void)close(file); /* 読むだけなので、失う内容はない */
+    TEST_ASSERT_EQUAL_INT64(KEY_FILE_LENGTH, length);
+}
+
+/* 読める鍵が、前の鍵か新しい鍵のどちらかで、それが isNew のとおりか */
+static void ExpectStoredKey(bool isNew)
+{
+    static uint8_t key[CSM_KEY_LENGTH];
+
+    (void)memset(key, 0, CSM_KEY_LENGTH);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadKey(KEY, key));
+    if (isNew == true)
+    {
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(NewKey, key, CSM_KEY_LENGTH);
+    }
+    else
+    {
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(OldKey, key, CSM_KEY_LENGTH);
+    }
+}
+
+static void SWR031_store_calls_in_order(void)
+{
+    static uint8_t expected[KEY_FILE_LENGTH];
+    static uint8_t actual[KEY_FILE_LENGTH];
+
+    WriteKeyFile(NewKey, KEY_FILE_LENGTH);
+    ReadKeyFile(expected);
+    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+    Arm();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
+    Disarm();
+    TEST_ASSERT_EQUAL_STRING("open:ファイル write:ファイル fsync:ファイル close:ファイル rename:鍵 "
+                             "open:鍵のフォルダ fsync:鍵のフォルダ close:鍵のフォルダ ",
+                             Bench_Calls());
+    ReadKeyFile(actual);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, actual, KEY_FILE_LENGTH);
+}
+
+static void StoreNewKey(void)
+{
+    (void)NvM_WriteKey(KEY, NewKey); /* 途中で止まるので、戻らない */
+}
+
+static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
+{
+    uint32_t step;
+    bool isNew;
+
+    for (step = 1U; step <= KEY_STEPS; step++)
+    {
+        WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+        Bench_SetStopBefore(step);
+        Bench_SetStopAfter(NO_STEP);
+        Bench_StopInChild(StoreNewKey);
+        isNew = (step > RENAME_STEP);
+        ExpectStoredKey(isNew);
+
+        WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+        Bench_SetStopBefore(NO_STEP);
+        Bench_SetStopAfter(step);
+        Bench_StopInChild(StoreNewKey);
+        isNew = (step >= RENAME_STEP);
+        ExpectStoredKey(isNew);
+    }
+    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+    Bench_SetStopAfter(NO_STEP);
+    Bench_SetHalfWrite(true);
+    Bench_StopInChild(StoreNewKey);
+    ExpectStoredKey(false);
+    /* 途中のファイルが残っていても、次の更新は通る */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
+    ExpectStoredKey(true);
+}
+
+static void SWR031_failure_at_every_step_is_reported(void)
+{
+    uint32_t step;
+    bool isNew;
+
+    /* 最後（フォルダを閉じる）の失敗だけは、書き込みに関係しない */
+    for (step = 1U; step < KEY_STEPS; step++)
+    {
+        WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+        Bench_SetFailAt(step);
+        Arm();
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
+        Disarm();
+        isNew = (step > RENAME_STEP);
+        ExpectStoredKey(isNew);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
+        ExpectStoredKey(true);
+    }
+}
+
+static void SWR032_any_flipped_bit_is_detected(void)
+{
+    static uint8_t key[CSM_KEY_LENGTH];
+    const char *path;
+    uint32_t bit;
+
+    path = Bench_KeyPath();
+    for (bit = 0U; bit < FILE_BITS; bit++)
+    {
+        WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+        Bench_FlipBit(path, 0U, bit);
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
+    }
+    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+    ExpectStoredKey(false);
+}
+
+static void SWR032_missing_or_wrong_length_is_detected(void)
+{
+    static const uint32_t lengths[WRONG_LENGTHS] = {0U, 16U, 31U, TOO_LONG};
+    static uint8_t key[CSM_KEY_LENGTH];
+    const char *path;
+    uint32_t i;
+
+    path = Bench_KeyPath();
+    for (i = 0U; i < WRONG_LENGTHS; i++)
+    {
+        WriteKeyFile(OldKey, lengths[i]);
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
+    }
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
+}
+
+static void RunAll(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(SWR013_no_folder_setting_is_an_error);
+    RUN_TEST(SWR031_store_calls_in_order);
+    RUN_TEST(SWR031_stop_at_every_step_leaves_one_valid_key);
+    RUN_TEST(SWR031_failure_at_every_step_is_reported);
+    RUN_TEST(SWR032_any_flipped_bit_is_detected);
+    RUN_TEST(SWR032_missing_or_wrong_length_is_detected);
+}
+
+int main(void)
+{
+    int failed;
+    Std_ReturnType prepared;
+
+    failed = EXIT_FAILURE;
+    prepared = Bench_Prepare();
+    if (prepared == E_OK)
+    {
+        RunAll();
+        failed = UNITY_END();
+    }
+    else
+    {
+        (void)fputs("仮のフォルダを作れない\n", stderr); /* 終わりの番号でも分かる */
+    }
+    return failed;
+}

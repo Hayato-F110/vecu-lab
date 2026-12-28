@@ -7,6 +7,8 @@ import { gitCall } from "./git-call.mjs";
 import { readCommands, skipOptions, withoutPrefix } from "./shell-commands.mjs";
 import { isMove, nameOf } from "./work-place.mjs";
 
+// 見つけられない書き方（残るリスク）：timeout 60 gh pr create、gh -R 持ち主/名前 pr create、bash -c 'gh pr create …'。
+// ふだん使わない形なので、うっかりは防げる
 // コマンドの位置（行の頭か ; & | ( のあと）。前に付けた環境の指定（GH_PROMPT_DISABLED=1 など）も許す
 const AT_COMMAND = String.raw`(?:^|[;&|\n(]\s*)(?:[A-Za-z_]\w*=\S*\s+)*`;
 /** heredoc（<<'EOF' … EOF）と PowerShell のヒアストリング（@' … '@）の中身を取り除く（中の語をコマンドとみなさない） */

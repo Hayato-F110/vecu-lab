@@ -11,7 +11,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { HEADING, queuedMessagesOfThisTurn } from "./answer-in-final.mjs";
+import { HEADING, queuedMessagesOfThisTurn, short } from "./answer-in-final.mjs";
 import { readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
@@ -64,7 +64,6 @@ const main = async () => {
   if (isReadOnlyTool(input.tool_name)) return;
   const asks = findAnswerRequests(readFileSync(input.transcript_path, "utf8"));
   if (asks.length === 0) return;
-  const short = (q) => `- ${q.replace(/\s+/g, " ").slice(0, 80)}`;
   process.stderr.write(
     `止めました：作業の途中に、答えを求めるオーナーのメッセージが届いています：\n${asks.map(short).join("\n")}\n` +
       "答えに要る読み取り（Read・Grep・Jira の取得など）だけをして、作業を進める道具を呼ばずに、この回の返答を終えて答えてください" +

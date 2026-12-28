@@ -1,8 +1,15 @@
 # C の書き方の決まり（docs/standard/03-coding.md）の例外と、まだ直していない数。tools/c_rules.py が読む。
 # 生成した C は、ここに書かない。破っていたら、生成器（tools/vecugen/）を直す
 
+# どの ECU の生成したヘッダーで読むか。パスに ECU の名前がなく、最後の ECU（ecu_b）のものでは読めないファイルだけを書く
+ecus:
+  tests/unit/test_key_receiver.c: ecu_a
+  tests/unit/test_rte_a.c: ecu_a
+  tests/unit/test_speed_sender.c: ecu_a
+
 # 例外。{ file, function, rule, reason } で書く。理由のないもの・当てはまる所がなくなったものは、検査が落ちる
 exceptions: []
 
-# 手書きの C で、まだ直していない数（ファイル → 決まり → 数）。増えても減っても、検査が落ちる。直したら数を減らす
+# 手書きの C で、まだ直していない数（ファイル → 決まり → 数）。増えても減っても、検査が落ちる。
+# いまは 0。決まりを足したときに使う
 remaining: {}
