@@ -360,3 +360,21 @@ def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
     """同じ所の有無で決まる要求は、どちらの表でも同じ判定にする。"""
     found = {row["番号"]: row["判定"] for name in NAMES for row in read(FOLDER / f"{name}.csv")}
     assert len({found[number] for number in numbers}) == 1, {number: found[number] for number in numbers}
+
+
+@pytest.mark.parametrize(
+    "name, number, words",
+    [
+        # CAN の口の名前は、ないと既定の値で起動する（ほかの2つの環境変数と違う）
+        ("cert-c", "ENV04-C", ["vcan0"]),
+        # 「評価を行う」要求の番号を引く
+        ("iso-26262", "2-6.4.12", ["RQ-06-25", "RQ-06-27"]),
+        # 対象外にする理由と、別の行で「足りない」とした点のつながり
+        ("iso-26262", "6-7.4.11", ["9-7.4"]),
+        # 設計の部品へたどる表がある
+        ("iso-26262", "8-6.4.3.2", ["部品と要求とテストの対応の表"]),
+    ],
+)
+def test_reason_states_the_real_situation(name: str, number: str, words: list[str]) -> None:
+    (row,) = [row for row in read(FOLDER / f"{name}.csv") if row["番号"] == number]
+    assert [word for word in words if word not in row["満たし方・理由"]] == []
