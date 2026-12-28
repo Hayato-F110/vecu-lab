@@ -61,13 +61,17 @@ def read(name: str) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
-def source_of(number: str, sources: list[dict[str, str]]) -> dict[str, str]:
-    """番号の始まりが、いちばん長く合う出典を選ぶ。始まりは、空白で区切って複数書ける。空なら、どの番号にも合う。"""
+def source_of(row: dict[str, str], sources: list[dict[str, str]]) -> dict[str, str]:
+    """番号の始まりが、いちばん長く合う出典を選ぶ。始まりは、空白で区切って複数書ける。空なら、どの番号にも合う。
+
+    1つのシートに2つの規格があるとき（列「出どころ」）は、規格の名前が合う出典だけから選ぶ。
+    """
+    number, origin = row["番号"], row.get("出どころ", "")
     matched = [
         (len(start), i)
         for i, s in enumerate(sources)
         for start in s["番号の始まり"].split() or [""]
-        if number.startswith(start)
+        if s["規格と版"].startswith(origin) and number.startswith(start)
     ]
     if not matched:
         raise SystemExit(f"NG 出典がない番号：{number}")
@@ -123,8 +127,8 @@ def main() -> None:
     for sheet, name in SHEETS.items():
         mine = [s for s in sources if s["シート"] == sheet]
         rows = read(name)
-        found = [source_of(row["番号"], mine) for row in rows]
-        # 規格と版は、どの行も同じなので右に置き、番号と内容を先に見せる
+        found = [source_of(row, mine) for row in rows]
+        # 規格と版は、ほとんどの行で同じなので右に置き、番号と内容を先に見せる
         header = [*rows[0], "出典", "規格と版", "並び順"]
         out = [
             [*row.values(), s["出典"], s["規格と版"], i]
