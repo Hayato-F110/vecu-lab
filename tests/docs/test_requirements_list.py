@@ -1,0 +1,96 @@
+"""規格の要求の一覧（Excel）が、正本の CSV と同じ中身で、版と出典とフィルターを持つことを確かめる。"""
+
+import csv
+import re
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+import pytest
+
+FOLDER = Path(__file__).resolve().parents[2] / "docs" / "reference" / "requirements"
+BOOK = FOLDER / "requirements.xlsx"
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+# シートの名前と、正本の CSV と、要求の件数（件数は、出典の一覧と突き合わせた数）
+SHEETS = {
+    "IATF_16949": ("iatf-16949.csv", 103),
+    "ISO_26262": ("iso-26262.csv", 246),
+    "MISRA_C": ("misra-c.csv", 223),
+    "CERT_C": ("cert-c.csv", 305),
+    "ISO_SAE_21434": ("iso-sae-21434.csv", 118),
+    "Automotive_SPICE": ("automotive-spice.csv", 109),
+}
+OWN_WORDS = 49  # CERT C で、自分の要約を載せた番号
+DIFFERS_FROM_OFFICIAL = 8  # そのうち、公式の訳はあるが、英語版の今の内容と違うもの
+
+
+def read_csv(name: str) -> list[dict[str, str]]:
+    with (FOLDER / name).open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def read_book() -> dict[str, tuple[list[list[str]], str]]:
+    """シートごとに、行の文字と、フィルターの範囲を読む（Excel の部品を使わず、中の XML を読む）。"""
+    with zipfile.ZipFile(BOOK) as z:
+        top = ET.fromstring(z.read("xl/workbook.xml"))  # noqa: S314
+        names = [s.attrib["name"] for s in top.iterfind(".//m:sheet", NS)]
+        out = {}
+        for i, name in enumerate(names, 1):
+            root = ET.fromstring(z.read(f"xl/worksheets/sheet{i}.xml"))  # noqa: S314
+            found = root.find("m:autoFilter", NS)
+            rows = [
+                ["".join(x.text or "" for x in c.iterfind(".//m:t", NS)) for c in row.iterfind("m:c", NS)]
+                for row in root.iterfind(".//m:row", NS)
+            ]
+            out[name] = (rows, "" if found is None else found.attrib["ref"])
+    return out
+
+
+@pytest.fixture(scope="module")
+def book() -> dict[str, tuple[list[list[str]], str]]:
+    return read_book()
+
+
+def test_book_has_a_sheet_for_each_standard(book):
+    assert list(book) == ["版と出典", *SHEETS]
+
+
+@pytest.mark.parametrize("sheet", SHEETS)
+def test_sheet_equals_the_csv(book, sheet):
+    name, count = SHEETS[sheet]
+    source = read_csv(name)
+    assert len(source) == count
+    header, *rows = book[sheet][0]
+    keys = list(source[0])
+    assert header == ["規格と版", *keys, "出典", "出典の URL"]
+    assert [r[1 : 1 + len(keys)] for r in rows] == [list(s.values()) for s in source]
+
+
+@pytest.mark.parametrize("sheet", SHEETS)
+def test_each_row_has_edition_and_source(book, sheet):
+    editions = {r["規格と版"] for r in read_csv("sources.csv") if r["シート"] == sheet}
+    for row in book[sheet][0][1:]:
+        assert row[0] in editions
+        assert row[-2]
+        assert row[-1].startswith("https://")
+
+
+def test_all_sheets_have_a_filter_over_all_rows(book):
+    for name, (rows, ref) in book.items():
+        assert re.fullmatch(rf"A1:[A-Z]+{len(rows)}", ref), name
+
+
+@pytest.mark.parametrize("sheet", SHEETS)
+def test_numbers_are_unique_and_every_row_has_text(sheet):
+    rows = read_csv(SHEETS[sheet][0])
+    numbers = [r["番号"] for r in rows]
+    assert len(numbers) == len(set(numbers))
+    assert all(r["番号"] and r["節"] and r["内容"] for r in rows)
+
+
+def test_own_words_in_cert_c_say_why():
+    """公式の訳を載せていない番号は、理由が備考で分かる。"""
+    own = [r for r in read_csv("cert-c.csv") if r["文の出どころ"] != "公式の訳"]
+    assert len(own) == OWN_WORDS
+    assert all(r["備考"] for r in own)
+    assert sum(r["備考"].startswith("公式訳とは異なる") for r in own) == DIFFERS_FROM_OFFICIAL

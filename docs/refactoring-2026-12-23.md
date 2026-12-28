@@ -524,6 +524,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_no_keys.py` | なし | 線を超えた所がない |
 | `tests/docs/test_readable_source.py` | なし | 残すもの：番号・日付（試すもの・決まり） 8 |
 | `tests/docs/test_refactoring_results.py` | なし | 残すもの：期待の値・入力の列 1 |
+| `tests/docs/test_requirements_list.py` | — | 新しく作った。規格の要求の一覧（Excel）が、正本の CSV と同じことを確かめる |
 | `tests/fuzz/fuzz.h` | 4・16 | `fuzz_rx.c` から分けた。共有する宣言・型・定数だけを置く |
 | `tests/fuzz/fuzz_after.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`fuzz_check.c` から、模型を進めたあとに見る分を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/fuzz/fuzz_arrive.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`fuzz_model.c` から、フレームが届いたときに起きるはずのことを分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
@@ -694,6 +695,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/ide_setup.py` | 6 | — |
 | `tools/new_versions.py` | なし | 線を超えた所がない |
 | `tools/os_compare.sh` | なし | 線を超えた所がない |
+| `tools/requirements_xlsx.py` | — | 新しく作った。規格の要求の一覧を、CSV から Excel にする |
 
 ③ で直した、ほかの PR のファイル：
 
