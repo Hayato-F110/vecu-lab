@@ -24,7 +24,7 @@ flowchart LR
 | `guard-delete`・`guard-settings-stash`・`guard-no-verify` | 消す操作に確認を出す（リモートのブランチの削除は出さない。GitHub の画面や手元から戻せるため。残るリスク：手元にも PR にもないブランチは戻しにくい。`main` は GitHub の決まりで守る）。設定の退避・検査の飛ばしを止める |
 | `guard-commit`・`review-before-pr`・`guard-merge-head` | 検査なしのコミット、レビューなしの PR、テストした版と違うマージを止める |
 | `guard-jira-fields`・`guard-done-evidence` | 担当者・親・優先度・ポイント・期限・開始日の抜けと、スプリントへの投入、証拠の表なしの完了を止める |
-| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
+| `guard-long-foreground`・`guard-inline-backslash` | 長い処理を裏に回す（`/code-review` は、会話の本体で呼ぶと止め、裏の担当に任せる書き方を示す。検査をパイプにつなぐもの・`sleep` のくり返しは止める。裏で流すときも、上限のない `sleep` のくり返しは止める）。Windows で壊れる書き方を止める |
 | `format-and-lint` | 編集の直後に、C は clang-format、Python は ruff をかける |
 | `answer-first`・`answer-in-final` | 途中に届いた質問に、先に、最後の返答で答えさせる |
 | `japanese-reply`・`plain-terms`・`link-paths` | 日本語、用語の説明、開けるリンク |
@@ -33,7 +33,7 @@ flowchart LR
 
 `guard-long-foreground` が見つけられない、終わらない待ち：スクリプトのファイルの中のくり返し、`sleep` を使わない待ち、終わらないコマンドそのもの、二重引用の中の `$(…)` に書いたくり返し、`echo '…' | bash` でシェルに渡す文、`1`・`true` 以外のいつも真の条件の `for`。`while`・`until` は、中で回数を数えていても、`while read` でファイルを最後まで読むだけでも止める（`timeout` で包むか、`for` に書き直す）。表で流す `sh -c '…'` の中の待ちは、長い命令として裏へ回すときだけ見る。
 
-課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）。`state-file.mjs`（前に見たことの記録）は `leftover-changes` と `main-checkout-stale` が使う。`pr-command.mjs` は `review-before-pr`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
+課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取り）。`state-file.mjs`（前に見たことの記録）は `leftover-changes` と `main-checkout-stale` が使う。`pr-command.mjs` は `review-before-pr`、`background-reviews.mjs`（裏の担当に任せたレビューの読み取り。理由とテストの一覧は、部品の先頭の説明にある文書）は `review-before-pr` と `guard-long-foreground`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
 
 コマンドを読む Hook の部品：
 
