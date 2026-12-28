@@ -14,14 +14,14 @@ NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 # シートの名前と、正本の CSV と、要求の件数（件数は、出典の一覧と突き合わせた数）
 SHEETS = {
     "IATF_16949": ("iatf-16949.csv", 103),
-    "ISO_26262": ("iso-26262.csv", 246),
+    "ISO_26262": ("iso-26262.csv", 267),
     "MISRA_C": ("misra-c.csv", 223),
     "CERT_C": ("cert-c.csv", 305),
     "ISO_SAE_21434": ("iso-sae-21434.csv", 118),
     "Automotive_SPICE": ("automotive-spice.csv", 109),
 }
-OWN_WORDS = 49  # CERT C で、自分の要約を載せた番号
-DIFFERS_FROM_OFFICIAL = 8  # そのうち、公式の訳はあるが、英語版の今の内容と違うもの
+OWN_WORDS = 55  # CERT C で、自分の要約を載せた番号
+DIFFERS_FROM_OFFICIAL = 14  # そのうち、公式の訳はあるが、英語版の今の内容と違うもの
 
 
 def read_csv(name: str) -> list[dict[str, str]]:
@@ -68,11 +68,26 @@ def test_sheet_equals_the_csv(book, sheet):
 
 @pytest.mark.parametrize("sheet", SHEETS)
 def test_each_row_has_edition_and_source(book, sheet):
-    editions = {r["規格と版"] for r in read_csv("sources.csv") if r["シート"] == sheet}
+    """番号の始まりが、いちばん長く合う出典の、版・題名・URL が載っている。"""
+    sources = [r for r in read_csv("sources.csv") if r["シート"] == sheet]
     for row in book[sheet][0][1:]:
-        assert row[0] in editions
-        assert row[-2]
-        assert row[-1].startswith("https://")
+        matched = [s for s in sources if row[1].startswith(s["番号の始まり"])]
+        best = max(matched, key=lambda s: len(s["番号の始まり"]))
+        assert [row[0], *row[-2:]] == [best["規格と版"], best["出典"], best["URL"]]
+        assert best["URL"].startswith("https://")
+
+
+def test_first_sheet_equals_the_sources(book):
+    source = read_csv("sources.csv")
+    assert book["版と出典"][0] == [list(source[0]), *(list(s.values()) for s in source)]
+
+
+def test_numbers_are_attributed_to_the_document_that_was_read(book):
+    """同じ部でも、読んだ資料が違う番号は、違う出典になる。"""
+    found = {row[1]: row[-2] for row in book["ISO_26262"][0]}
+    assert "NVIDIA" in found["8-9.4.1.1"]
+    assert "SCADE" in found["8-表4-1a"]
+    assert "試し読み" in found["8-7.4"]
 
 
 def test_all_sheets_have_a_filter_over_all_rows(book):
