@@ -15,12 +15,16 @@
 | ブランチ | 作業場所 | 状態 |
 | --- | --- | --- |
 | `feature/DTE-55-hook-command-reading` | `.claude/worktrees/DTE-55` | push 済み。PR #86。片付ける前に、`tmp/map2/`（対応表の下書き）を元の場所の `tmp/` へ写す |
-| `feature/DTE-40-timing` | `.claude/worktrees/DTE-40` | 先頭 edf772e。コミット済み、**push していない**。レビュー（1回だけ）と全体の検査（`tmp/check1-DTE-40.txt`。最後の行が `exit=0` なら合格）が裏で動いていた。どちらも結果はまだ見ていない |
+| `feature/DTE-40-timing` | `.claude/worktrees/DTE-40` | 先頭 edf772e。コミット済み、**push していない**。レビューは終わり、指摘3件が未対応。全体の検査（`tmp/check1-DTE-40.txt`）は直す前の版なので、直したあとに流し直す |
 | `feature/DTE-32-mapping-tables` | `.claude/worktrees/DTE-32` | この引き継ぎだけコミット。対応表・点数・テストは**未コミット** |
 
 ### DTE-40 の続き
 
-- レビューの報告：元の場所の `.claude/agent-reports/` の `2026-12-28-1118-…a51a6a0e076f8f329.md`（中身は未確認）と、a2f4f7c3779b3cb5b のもの（まだなかった）。報告がないか途中で切れていたら、レビューをもう一度流す
+- **レビューは終わった（1回だけの回）。指摘3件、どれも未対応。3件とも直すのがおすすめ**。直すと「直しの証拠の表」が要り、マージはオーナーが決める。全文は元の場所の `.claude/agent-reports/`（a2f4f7c3779b3cb5b）にあるはず
+  1. 重い：`tests/timing/timing.c:263`・`:328`。「受け渡し」の「仕事をした呼び出し」に、`Challenge_OnStart`・`Challenge_OnChallenge` が数えられていない。公開する表の値が違う（全部の呼び出しの行・最大・結論は変わらない）。2つも `--wrap` で差し替えて（`CMakeLists.txt` も）印を付け、数え漏れで落ちるテスト（`ecu_a` で、仕事をした受け渡しの回数が鍵の書き込みの回数より多い）を先に書く。60秒の測定をやり直し、`docs/timing.md` と4つの CSV を直す
+  2. 軽い：`tools/timing.sh:22`。`TIMING_BUILD` に `/` で始まる場所を渡すと、必ず失敗する。先に `cd` と `pwd` で場所を決める
+  3. 中：`tests/timing/test_timing.py:73`。鍵の書き込みは3秒の測定で1回だけなので、混んだ CI で誤って落ちうる。「ほかは遅くない」は、回数が十分な行（例：10件以上）だけで見る
+  - 任意：`docs/test-plans/DTE-40.md:32` の「記録の配列は処理ごとに分け」は、実装（全部で1つ）と違う
 - PR の説明の下書き：`tmp/pr-DTE-40.md`。`@REVIEW@`・`@TESTS@`・`@IMPL@`（b8c5866）と、最後のコミット・ハッシュ・件数を埋める
 - 測定を Git Bash から流すときは `MSYS_NO_PATHCONV=1` を付ける（付けないと `/dev/shm` が Windows の場所に変わる）
 
