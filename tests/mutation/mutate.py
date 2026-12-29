@@ -178,23 +178,25 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
     "fuzz": ("ファジング ", "", fuzz_copy, {name: case[1] for name, case in FUZZ_MUTANTS.items()}),
 }
 
+# CI で同時に流す分の名前 → 一緒に流す、守りの確かめのほかの区分。かかる時間がそろうように分ける
+PARTS = {"1/3": ["gen"], "2/3": ["os", "audit"], "3/3": ["fuzz"]}
+
 
 def selected(argument: str) -> dict[str, list[str]]:
     """流すもの（区分 → 壊し方の名前）。空の名前は、何も壊さない版。
 
-    引数なしは全部。GROUPS の名前は、その区分だけ。1/2・2/2 は、CI で同時に流すための前と後の分。
+    引数なしは全部。GROUPS の名前は、その区分だけ。PARTS の名前は、CI で同時に流すための分。
     """
     groups = {group: [*expected] for group, (_, _, _, expected) in GROUPS.items()}
     if not argument:
         return groups
     if argument in groups:
         return {argument: groups[argument]}
-    # 似た壊し方は隣に並ぶので、1つおきに分けると、かかる時間がそろう
-    if argument == "1/2":
-        return {"guard": ["", *[*MUTANTS][0::2]], "gen": groups["gen"]}
-    if argument == "2/2":
-        del groups["gen"]
-        return {**groups, "guard": ["", *[*MUTANTS][1::2]]}
+    if argument in PARTS:
+        # 似た壊し方は隣に並ぶので、とびとびに分けると、かかる時間がそろう
+        first = [*PARTS].index(argument)
+        guards = {"guard": ["", *[*MUTANTS][first :: len(PARTS)]]}
+        return guards | {group: groups[group] for group in PARTS[argument]}
     raise ValueError(f"知らない引数：{argument}")
 
 
