@@ -59,12 +59,10 @@
 | bsw/platform/EcuM.c | PrepareOutput | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | `EcuMOutput_Init` が失敗したとき。開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareOutput | `(void)fprintf(stderr, "%s: 標準出力を、待たされない設定にできない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | Prepare | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareOutput` が失敗したときだけ通る。後ろの2つの `if` は、鍵や CAN の口の失敗で通っている |
-| bsw/platform/EcuM_Output.c | WriteLine | `fits = (length > 0) && ((size_t)length < LINE_LENGTH);` | 分岐 2/4 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
-| bsw/platform/EcuM_Output.c | WriteLine | `if (fits == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
-| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `isPipe = (error == 0) && S_ISFIFO(output.st_mode);` | 分岐 1/4 | 通らなくてよい | 標準出力を閉じたまま起動したとき。そのまま使い、書けない行は捨てる |
-| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `failed = failed \|\| (error < 0);` | 分岐 2/4 | 通らなくてよい | 開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
-| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if (failed == true)` | 分岐 1/2 | 通らなくてよい | 同上 |
-| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `result = E_NOT_OK;` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/EcuM_Output.c | WriteLine | `if (length < LINE_LENGTH)` | 分岐 1/2 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
+| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `isPipe = (error == 0) && S_ISFIFO(output.st_mode);` | 分岐 1/4 | 通らなくてよい | 標準出力を閉じたまま起動したとき。あとで開いた口が同じ番号になり、そこへ行を書きうる。閉じたままの起動は、あとの課題で直す |
+| bsw/platform/EcuM_Output.c | StopWaiting | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
+| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | WaitForInput | `arrived = (count > 0) && (input.revents != 0);` | 分岐 1/4 | 通らなくてよい | `ppoll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
 | bsw/platform/EcuM.c | AdvanceDeadline | `if (Deadline <= latest)` | 分岐 1/2 | 通らなくてよい | PC を起動してから約584年たったときだけ通る。足し算の上限の確かめ（C の決まり31） |
 | bsw/platform/EcuM.c | PrepareCan | `if (interfaceName == NULL)` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |

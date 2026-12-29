@@ -502,7 +502,12 @@ MUTANTS: dict[str, Change] = {
         "    ready = Prepare();\n",
         "    (void)signal(SIGPIPE, SIG_DFL);\n    ready = Prepare();\n    (void)signal(SIGPIPE, SIG_IGN);\n",
     ),
-    "SWR-044 読まれない出力で待つ": (ECUM_OUTPUT, "flags | O_NONBLOCK", "flags"),
+    "SWR-044 読まれない出力で待つ": (
+        ECUM_OUTPUT,
+        "(uint32_t)current | (uint32_t)O_NONBLOCK",
+        "(uint32_t)current",
+    ),
+    "SWR-044 切れた行の残りを書かない": (ECUM_OUTPUT, "sent += advanced;", "sent = end;"),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
