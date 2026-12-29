@@ -3,6 +3,7 @@
  */
 #include "EcuM.h"
 
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,7 @@ static bool PrepareCan(void);
 static bool PrepareSaving(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
+static Std_ReturnType StartOs(void);
 
 /* 標準出力は試験が読むもの。書けなくても、錠の動きは変えない */
 void EcuM_Flush(void)
@@ -372,12 +374,33 @@ static bool IsManual(char *const argv[])
     return manual;
 }
 
+/* OS を始め、終わりの合図まで動かす */
+static Std_ReturnType StartOs(void)
+{
+    Std_ReturnType result;
+
+    result = Os_Start(Run);
+    if (result != E_OK)
+    {
+        /* 書けなくても、終了コードで分かる */
+        (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);
+    }
+    else
+    {
+        /* 終わりの合図が来て、止まった */
+    }
+    return result;
+}
+
 Std_ReturnType EcuM_Run(char *const argv[])
 {
     Std_ReturnType result;
     bool ready;
 
     result = E_NOT_OK;
+    /* 出力の読み手がいなくなっても、終わらずに動き続ける（SWR-044）。起動の失敗の理由を書く前に設定する。
+     * 書き込みは失敗を返すだけになる。SIGPIPE に対しては失敗しないので、結果を見ない */
+    (void)signal(SIGPIPE, SIG_IGN);
     Running = true;
     Manual = false;
     if (argv != NULL)
@@ -391,17 +414,7 @@ Std_ReturnType EcuM_Run(char *const argv[])
     ready = Prepare();
     if (ready == true)
     {
-        result = Os_Start(Run);
-        ready = (result == E_OK);
-        if (ready == false)
-        {
-            /* 書けなくても、終了コードで分かる */
-            (void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);
-        }
-        else
-        {
-            /* 終わりの合図が来て、止まった */
-        }
+        result = StartOs();
     }
     else
     {
