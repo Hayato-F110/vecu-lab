@@ -15,6 +15,8 @@ SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
 ECUM_INPUT = "bsw/platform/EcuM_Input.c"
+ECUM_STANDARD = "bsw/platform/EcuM_Standard.c"
+ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
@@ -501,6 +503,52 @@ MUTANTS: dict[str, Change] = {
         "    ready = Prepare();\n",
         "    (void)signal(SIGPIPE, SIG_DFL);\n    ready = Prepare();\n    (void)signal(SIGPIPE, SIG_IGN);\n",
     ),
+    "SWR-044 読まれない出力で待つ": (
+        ECUM_OUTPUT,
+        "(uint32_t)current | (uint32_t)O_NONBLOCK",
+        "(uint32_t)current",
+    ),
+    "SWR-044 切れた行の残りを書かない": (ECUM_OUTPUT, "sent += advanced;", "sent = end;"),
+    "SWR-045 閉じた標準入力を埋めない": (
+        ECUM_STANDARD,
+        "number = STDIN_FILENO;",
+        "number = STDOUT_FILENO;",
+    ),
+    "SWR-045 閉じた標準出力と標準エラーを埋めない": (
+        ECUM_STANDARD,
+        "number < NUMBER_COUNT;",
+        "number < STDOUT_FILENO;",
+    ),
+    "SWR-046 残った仮のファイルを消さない": (
+        NVM_FILE,
+        "        ok = RemoveLeftover(path);\n",
+        "        (void)RemoveLeftover;\n",
+    ),
+    "SWR-046 すでにある仮のファイルに書く": (NVM_FILE, "O_CREAT | O_EXCL", "O_CREAT | O_TRUNC"),
+    "SWR-046 リンクをたどる": (NVM_FILE, "(O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)", "(O_NONBLOCK | O_CLOEXEC)"),
+    "SWR-046 名前付きパイプの相手を待つ": (
+        NVM_FILE,
+        "(O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)",
+        "(O_NOFOLLOW | O_CLOEXEC)",
+    ),
+    "SWR-046 ふつうのファイルかを見ない": (
+        NVM_FILE,
+        "(error == 0) && S_ISREG(status.st_mode)",
+        "(error == 0)",
+    ),
+    "SWR-015 行の中の値0の文字を見ない": (ECUM_INPUT, "        replaced = '?';\n", ""),
+    "SWR-015 時計を進める回数に上限を付けない": (
+        ECUM_INPUT,
+        "        ok = ok && (*count <= MAX_TICKS);\n",
+        "",
+    ),
+    "SWR-047 終わるときに鍵を消さない": (ECUM, "    Csm_DeInit();\n", ""),
+    "SWR-047 鍵の表を消さずに、数だけを戻す": (
+        CSM,
+        "        Crypto_Wipe(Slots[i].value, CSM_KEY_LENGTH);\n",
+        "",
+    ),
+    "SWR-047 異常終了の記録を取らせる": (ECUM, "SetVisibility(HIDDEN)", "SetVisibility(VISIBLE)"),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
@@ -715,17 +763,39 @@ MUTANTS: dict[str, Change] = {
             "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */\n"
         ),
     ),
-    "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_macro }})", ">= UINT32_MAX)"),
+    "SWR-007 ドアの入力に期限を付けない": (
+        YAML,
+        "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: door_state, initial: UNKNOWN }",
+    ),
+    "SWR-007 ドアの期限を1周期のばす": (
+        YAML,
+        "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: door_state, initial: UNKNOWN, max_age_ms: 210 }",
+    ),
+    "SWR-007 古くなったドアの値を固定しない": (
+        RTE,
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+        "        if ((value != NULL) && {{ 'true' if p.type == 'DoorState' else 'false' }})\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+    ),
+    "SWR-042 車速の古さを見ない": (
+        RTE,
+        ">= {{ p.max_age_macro }})",
+        '>= {{ "UINT32_MAX" if p.type == "VehicleSpeed" else p.max_age_macro }})',
+    ),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,
         ">= {{ p.max_age_macro }})",
-        "> {{ p.max_age_macro }})",
+        '{{ ">" if p.type == "VehicleSpeed" else ">=" }} {{ p.max_age_macro }})',
     ),
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if (value != NULL)\n        {\n            *value = {{ p.type | upper }}_{{ p.initial }};\n"
-        "            return E_OK;\n        }\n    }\n",
+        "        if ((value != NULL) && {{ 'true' if p.type == 'VehicleSpeed' else 'false' }})\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
     "SWR-042 最初の車速を 0 km/h にする": (
         RTE,
@@ -748,7 +818,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
         "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
-        '{{ "" if p.max_age_macro is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
+        '{{ "" if p.type == "VehicleSpeed" and p.signal is defined else '
+        '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
     "SWR-040 読めない車速の入力で、前の値を送る": (
         RTE,
@@ -1055,9 +1126,9 @@ MUTANTS: dict[str, Change] = {
         "ok = (wrong == 0U) || (record != NULL);",
     ),
     "SWR-013 欄を記憶装置に書き込まない": (
-        NVM_SLOT,
-        "synced = fsync(file);",
-        "synced = 0;",
+        NVM_FILE,
+        "flushed = fsync(file);",
+        "flushed = 0;",
     ),
     "SWR-024 頼まれた保存を残して止まる": (
         NVM,

@@ -14,6 +14,7 @@
 
 #include "Bsw_Cfg.h"
 #include "Dem.h"
+#include "EcuM_Output.h"
 #include "Os.h"
 #include "Rte_Cbk.h"
 
@@ -27,17 +28,20 @@
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
 #define TICK_COMMAND ("tick ")
 #define TICK_LENGTH (sizeof(TICK_COMMAND) - 1U)
+#define MAX_TICKS (10000U) /* 1行で進める回数の上限。これより大きいと、次の行を長い間読めない */
 
 static bool Running;
 static bool Manual;
 
 static bool ParseNumber(const char *text, unsigned long *value);
+static bool ParseTicks(const char *text, unsigned long *count);
 static uint8_t ParseIoValue(const char *text);
 static bool SetNamedIo(uint8_t ioIndex, const char *name, uint8_t value);
 static void SetIo(const char *name, uint8_t value);
 static void RunTicks(unsigned long count);
 static void HandleCommand(const char *line);
 static void HandleLine(const char *line);
+static char ReplaceZero(char letter);
 static void AddLetter(char letter);
 
 /* 10進の数だけでできた文字を読む。符号・余分な文字・型に入らない大きさは断る */
@@ -55,6 +59,24 @@ static bool ParseNumber(const char *text, unsigned long *value)
         ok = (*end == '\0') && (errno == 0);
         digit = isdigit((unsigned char)text[0]);
         ok = ok && (digit != 0);
+    }
+    else
+    {
+        /* 読むものがない */
+    }
+    return ok;
+}
+
+/* 時計を進める回数。上限を超える数は断る */
+static bool ParseTicks(const char *text, unsigned long *count)
+{
+    bool ok;
+
+    ok = (text != NULL) && (count != NULL);
+    if (ok == true)
+    {
+        ok = ParseNumber(text, count);
+        ok = ok && (*count <= MAX_TICKS);
     }
     else
     {
@@ -170,8 +192,7 @@ static void RunTicks(unsigned long count)
         EcuM_RunOneTick();
     }
     tick = Os_GetTick();
-    (void)printf("done %lu\n", (unsigned long)tick); /* 書けなくても、錠の動きは変えない */
-    EcuM_Flush();
+    EcuMOutput_Done(tick);
 }
 
 /* set でない行 */
@@ -196,7 +217,7 @@ static void HandleCommand(const char *line)
     }
     if (isTick == true)
     {
-        isTick = ParseNumber(&line[TICK_LENGTH], &count);
+        isTick = ParseTicks(&line[TICK_LENGTH], &count);
     }
     else
     {
@@ -253,6 +274,24 @@ static void HandleLine(const char *line)
     }
 }
 
+/* 値 0 の文字は文字列の終わりの印と同じなので、その後ろを読まずに受け入れてしまう。
+ * 別の文字に替えて、値として読めないようにする */
+static char ReplaceZero(char letter)
+{
+    char replaced;
+
+    replaced = letter;
+    if (letter == '\0')
+    {
+        replaced = '?';
+    }
+    else
+    {
+        /* ふつうの文字 */
+    }
+    return replaced;
+}
+
 /* 1文字を足す。行が終わったら動かす */
 static void AddLetter(char letter)
 {
@@ -267,7 +306,7 @@ static void AddLetter(char letter)
     }
     else if (used < LINE_END)
     {
-        line[used] = letter;
+        line[used] = ReplaceZero(letter);
         used++;
     }
     else

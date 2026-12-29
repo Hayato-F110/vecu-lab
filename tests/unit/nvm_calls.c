@@ -1,5 +1,5 @@
 /* ファイルを書く関数の差し替え（リンカーの --wrap）。nvm_bench.h の Arm から Bench_FolderSyncs までの中身。
- * 待たせる側は
+ * 開いているものの名前とリンクは nvm_files.c、待たせる側は
  * nvm_waits.c。保存のスレッドから呼ばれるものの作業用の変数は、スレッドごとに持つ（_Thread_local） */
 #include "nvm_calls.h"
 
@@ -40,10 +40,10 @@ int __real_close(int file);
 int __wrap_close(int file);
 int __real_rename(const char *from, const char *to);
 int __wrap_rename(const char *from, const char *to);
+int __real_unlink(const char *path);
+int __wrap_unlink(const char *path);
 
-static bool IsSameFile(struct stat status, const char *path);
-static bool IsFolder(struct stat status);
-static const char *Target(int file);
+static const char *NameOf(int file);
 static void Record(const char *call, const char *target);
 static bool FailsNow(void);
 static bool FailsIfArmed(void);
@@ -60,6 +60,7 @@ void Calls_Reset(void)
     HalfWrite = false;
     FolderSyncs = 0U;
     FolderSyncFails = false;
+    Files_Reset();
     Waits_Reset();
 }
 
@@ -112,59 +113,13 @@ uint32_t Bench_FolderSyncs(void)
 
 /* ---- 差し替えた関数の道具 ---- */
 
-static bool IsSameFile(struct stat status, const char *path)
-{
-    static _Thread_local struct stat other;
-    bool result;
-    int found;
-
-    TEST_ASSERT_NOT_NULL(path);
-    found = stat(path, &other);
-    result = (found == 0) && (other.st_ino == status.st_ino) && (other.st_dev == status.st_dev);
-    return result;
-}
-
-static bool IsFolder(struct stat status)
-{
-    bool result;
-
-    result = S_ISDIR(status.st_mode);
-    return result;
-}
-
-/* 開いているものの名前：鍵のフォルダ・カウンターのフォルダ・ふつうのファイル */
-static const char *Target(int file)
+static const char *NameOf(int file)
 {
     static _Thread_local struct stat status;
     const char *name;
-    const char *folder;
-    const char *keyFolder;
-    bool isFolder;
-    bool isKeyFolder;
-    bool isCounterFolder;
 
     TEST_ASSERT_EQUAL_INT(0, fstat(file, &status));
-    folder = Bench_Folder();
-    keyFolder = Bench_KeyFolder();
-    isFolder = IsFolder(status);
-    isKeyFolder = IsSameFile(status, keyFolder);
-    isCounterFolder = IsSameFile(status, folder);
-    if (isFolder == false)
-    {
-        name = "ファイル";
-    }
-    else if (isKeyFolder == true)
-    {
-        name = "鍵のフォルダ";
-    }
-    else if (isCounterFolder == true)
-    {
-        name = "カウンターのフォルダ";
-    }
-    else
-    {
-        name = "ほかのフォルダ";
-    }
+    name = Files_Name(status);
     return name;
 }
 
@@ -262,7 +217,7 @@ int __wrap_open(const char *path, int flags, ...)
     else if (Armed == true)
     {
         file = __real_open(path, flags, mode);
-        target = Target(file);
+        target = NameOf(file);
         Record("open", target);
         StopIfAfter();
     }
@@ -302,7 +257,7 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
         {
             const char *target;
 
-            target = Target(file);
+            target = NameOf(file);
             Record("write", target);
             result = __real_write(file, data, length);
             StopIfAfter();
@@ -375,7 +330,7 @@ static bool FolderSyncResult(int file)
 
     isOk = true;
     TEST_ASSERT_EQUAL_INT(0, fstat(file, &status));
-    isFolder = IsFolder(status);
+    isFolder = Files_IsFolder(status);
     if (isFolder == true)
     {
         Count_Up(&FolderSyncs);
@@ -402,7 +357,7 @@ int __wrap_fsync(int file)
 
         fails = FailsNow();
         isOk = isOk && (fails == false);
-        target = Target(file);
+        target = NameOf(file);
         Record("fsync", target);
         StopIfAfter();
     }
@@ -432,7 +387,7 @@ int __wrap_close(int file)
         const char *target;
 
         fails = FailsNow();
-        target = Target(file);
+        target = NameOf(file);
         Record("close", target);
         result = __real_close(file);
         if (fails == true)
@@ -482,5 +437,32 @@ int __wrap_rename(const char *from, const char *to)
             /* 失敗させる */
         }
     }
+    return result;
+}
+
+/* 消すのは、残っていた仮のファイルだけ。なければ、本物と同じ失敗（ENOENT）を返す */
+int __wrap_unlink(const char *path)
+{
+    int result;
+    bool fails;
+
+    TEST_ASSERT_NOT_NULL(path);
+    result = -1;
+    fails = FailsIfArmed();
+    if (Armed == false)
+    {
+        result = __real_unlink(path);
+    }
+    else if (fails == false)
+    {
+        Record("unlink", "仮");
+        result = __real_unlink(path);
+        StopIfAfter();
+    }
+    else
+    {
+        errno = EACCES; /* 失敗させる。「ファイルがない」（ENOENT）とは違う理由にする */
+    }
+    Files_PutLink(path);
     return result;
 }

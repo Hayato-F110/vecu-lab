@@ -22,6 +22,8 @@ from conftest import LOCKED, SPEED_PERIOD_TICKS, UNLOCKED, Bench, Ecu, press_and
         ("tick x", "COMMAND_INVALID"),
         ("tick -1", "COMMAND_INVALID"),  # 符号なしに直すと、とても大きい回数になる
         ("tick " + "9" * 30, "COMMAND_INVALID"),  # 型に入らない回数
+        ("tick 10001", "COMMAND_INVALID"),  # 上限を1つ超えた回数
+        (f"tick {2**64 - 1}", "COMMAND_INVALID"),  # 型には入るが、終わらない回数
         ("", "COMMAND_INVALID"),
         ("quit now", "COMMAND_INVALID"),
         ("quit" + " " * 300, "COMMAND_INVALID"),

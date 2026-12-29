@@ -1,6 +1,4 @@
-/* 起動と、PC の上の出力（標準出力）・時計。入力の行は EcuM_Input.c。
- * 出力の行：ready / io <名前> <値> <tick> / event <出来事> <対象> <tick> / done <tick>
- */
+/* 起動と、PC の上の時計。入力の行は EcuM_Input.c、出力の行は EcuM_Output.c */
 #include "EcuM.h"
 
 #include <signal.h>
@@ -11,6 +9,7 @@
 #include <time.h>
 
 #include <poll.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #include "BswM.h"
@@ -18,9 +17,9 @@
 #include "CanIf.h"
 #include "Challenge.h"
 #include "Csm.h"
-#include "Dem.h"
 #include "EcuM_Input.h"
-#include "IoHwAb.h"
+#include "EcuM_Output.h"
+#include "EcuM_Standard.h"
 #include "KeyM.h"
 #include "NvM.h"
 #include "NvM_Folder.h"
@@ -30,6 +29,8 @@
 
 #define NS_PER_MS (1000000U)
 #define NS_PER_S (1000000000U)
+#define HIDDEN (0UL) /* PR_SET_DUMPABLE の値。異常終了の記録を取らせず、中をのぞかせない */
+#define VISIBLE (1UL)
 #define OPTION_AT (1U) /* argv の中の、引数の位置。0 はプログラムの名前 */
 
 static bool Running;
@@ -41,59 +42,20 @@ static void WaitForInput(void);
 static void AdvanceDeadline(void);
 static void RunRealTime(void);
 static void Run(void);
+static bool PrepareStandard(void);
+static bool PrepareOutput(void);
+static bool SetVisibility(unsigned long visibility);
+static bool PrepareHiding(void);
 static bool PrepareKeys(void);
 static bool PrepareCounters(void);
+static bool PrepareStored(void);
 static bool PrepareCan(void);
 static bool PrepareSaving(void);
+static bool PrepareConsole(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
 static Std_ReturnType StartOs(void);
-
-/* 標準出力は試験が読むもの。書けなくても、錠の動きは変えない */
-void EcuM_Flush(void)
-{
-    (void)fflush(stdout); /* 同上 */
-}
-
-Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
-{
-    Std_ReturnType result;
-    uint32_t tick;
-
-    result = E_NOT_OK;
-    if (ioIndex < Bsw_Ecu.ioCount)
-    {
-        tick = Os_GetTick();
-        /* 書けないときの扱いは EcuM_Flush と同じ */
-        (void)printf("io %s %u %lu\n", Bsw_IoNames[ioIndex], (unsigned int)value, (unsigned long)tick);
-        EcuM_Flush();
-        result = E_OK;
-    }
-    else
-    {
-        /* 表にない番号。書き出さない */
-    }
-    return result;
-}
-
-void Dem_Report(const char *event, const char *source)
-{
-    uint32_t tick;
-    bool ready;
-
-    ready = (event != NULL) && (source != NULL);
-    if (ready == true)
-    {
-        tick = Os_GetTick();
-        /* 書けないときの扱いは EcuM_Flush と同じ */
-        (void)printf("event %s %s %lu\n", event, source, (unsigned long)tick);
-        EcuM_Flush();
-    }
-    else
-    {
-        /* 書くものがない */
-    }
-}
+static void Stop(void);
 
 void EcuM_RunOneTick(void)
 {
@@ -190,9 +152,7 @@ static void RunRealTime(void)
 /* OS が動き始めてから、終わりの合図まで */
 static void Run(void)
 {
-    /* 書けないときの扱いは EcuM_Flush と同じ */
-    (void)printf("ready\n");
-    EcuM_Flush();
+    EcuMOutput_Ready();
     Deadline = ReadClock();
     for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のスレッドだけ */
     {
@@ -319,6 +279,112 @@ static bool PrepareSaving(void)
     return ready;
 }
 
+/* 閉じた標準入力・標準出力・標準エラーを埋める。ほかのファイルや CAN の口を開く前に呼ぶ（SWR-045） */
+static bool PrepareStandard(void)
+{
+    bool ready;
+
+    ready = EcuMStandard_Fill();
+    if (ready == false)
+    {
+        (void)fprintf(stderr, "%s: 閉じた標準入出力を埋められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
+    }
+    else
+    {
+        /* 3つとも開いている */
+    }
+    return ready;
+}
+
+static bool PrepareOutput(void)
+{
+    Std_ReturnType result;
+    bool ready;
+
+    result = EcuMOutput_Init();
+    ready = (result == E_OK);
+    if (ready == false)
+    {
+        /* このまま動くと、読まれない出力に待たされて、施錠が止まりうる */
+        (void)fprintf(stderr, "%s: 標準出力を、待たされない設定にできない\n", Bsw_Ecu.name);
+    }
+    else
+    {
+        /* 使える */
+    }
+    return ready;
+}
+
+static bool SetVisibility(unsigned long visibility)
+{
+    int error;
+    bool ok;
+
+    error = prctl(PR_SET_DUMPABLE, visibility, 0UL, 0UL, 0UL);
+    ok = (error == 0);
+    return ok;
+}
+
+/* 鍵を読む前に、異常終了の記録（core）を取らせず、ほかのプロセスに中をのぞかせない設定にする（SWR-047）。
+ * 記録の大きさを 0 にする方法は、記録を別のプログラムに渡す PC では効かない */
+static bool PrepareHiding(void)
+{
+    bool ready;
+
+    ready = SetVisibility(HIDDEN);
+    if (ready == false)
+    {
+        (void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
+    }
+    else
+    {
+        /* 鍵を読んでよい */
+    }
+    return ready;
+}
+
+/* 保存した鍵とカウンター。鍵が正しいと分かってから、カウンターを読む */
+static bool PrepareStored(void)
+{
+    bool ready;
+
+    ready = PrepareHiding();
+    if (ready == true)
+    {
+        ready = PrepareKeys();
+    }
+    else
+    {
+        /* 理由は、失敗した所で出した。鍵を読まない */
+    }
+    if (ready == true)
+    {
+        ready = PrepareCounters();
+    }
+    else
+    {
+        /* 理由は、失敗した所で出した */
+    }
+    return ready;
+}
+
+/* 標準入力・標準出力・標準エラー。ほかのファイルや CAN の口を開く前に準備する */
+static bool PrepareConsole(void)
+{
+    bool ready;
+
+    ready = PrepareStandard();
+    if (ready == true)
+    {
+        ready = PrepareOutput();
+    }
+    else
+    {
+        /* 理由は、失敗した所で出した */
+    }
+    return ready;
+}
+
 /* 基本ソフトを、下の層が使えるようになった順に準備する。1つでも失敗したら、理由を標準エラーに出して false。
  * 標準エラーに書けなくても、終了コードで分かる */
 static bool Prepare(void)
@@ -327,10 +393,10 @@ static bool Prepare(void)
 
     BswM_Init();
     Rte_Start();
-    ready = PrepareKeys();
+    ready = PrepareConsole();
     if (ready == true)
     {
-        ready = PrepareCounters();
+        ready = PrepareStored();
     }
     else
     {
@@ -392,6 +458,15 @@ static Std_ReturnType StartOs(void)
     return result;
 }
 
+/* 後始末。保存が終わってから鍵を消す。鍵を持たなくなったら、のぞける設定に戻す。
+ * 戻さないと、終わりに動くメモリーの検査（試験のときだけ）が失敗する */
+static void Stop(void)
+{
+    NvM_Stop();
+    Csm_DeInit();
+    (void)SetVisibility(VISIBLE); /* 戻せなくても、このあと終わるだけ */
+}
+
 Std_ReturnType EcuM_Run(char *const argv[])
 {
     Std_ReturnType result;
@@ -420,6 +495,6 @@ Std_ReturnType EcuM_Run(char *const argv[])
     {
         /* 理由は、失敗した所で出した。OS を始めずに終わる */
     }
-    NvM_Stop();
+    Stop();
     return result;
 }

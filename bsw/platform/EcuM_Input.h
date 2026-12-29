@@ -9,7 +9,5 @@ bool EcuMInput_Read(bool manual);
 
 /* 1周期を動かす（EcuM.c） */
 void EcuM_RunOneTick(void);
-/* 標準出力に、書いた分を出し切る（EcuM.c） */
-void EcuM_Flush(void);
 
 #endif
