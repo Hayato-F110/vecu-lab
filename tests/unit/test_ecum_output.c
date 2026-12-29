@@ -33,14 +33,14 @@ static uint32_t FailFrom; /* この回数まで書けて、次から失敗する
 static bool Breaks;       /* 失敗のしかた：true なら -1、false なら 0 を返す */
 static size_t PartLength; /* 1回に書ける長さ */
 static size_t Room;       /* これより長い行は、1文字も書けない */
-static uint32_t Tick;
+static uint32_t CurrentTick;
 
 const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .ioCount = IO_COUNT};
 const char *const Bsw_IoNames[IO_COUNT] = {"door", "lock"};
 
 uint32_t Os_GetTick(void)
 {
-    return Tick;
+    return CurrentTick;
 }
 
 ssize_t __wrap_write(int file, const void *data, size_t length);
@@ -72,12 +72,14 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
 {
     ssize_t result;
     size_t size;
+    bool fits;
 
     TEST_ASSERT_EQUAL_INT(STDOUT_FILENO, file);
     TEST_ASSERT_NOT_NULL(data);
     TEST_ASSERT_TRUE(Calls < NO_LIMIT);
     result = 0;
-    if ((Calls < FailFrom) && (length <= Room))
+    fits = (Calls < FailFrom) && (length <= Room);
+    if (fits == true)
     {
         size = length;
         if (size > PartLength)
@@ -114,7 +116,7 @@ void setUp(void)
     Breaks = true;
     PartLength = WRITTEN_LENGTH;
     Room = WRITTEN_LENGTH;
-    Tick = 0U;
+    CurrentTick = 0U;
     result = EcuMOutput_Init(); /* 前のテストで書けなかった値を忘れる */
     TEST_ASSERT_EQUAL(E_OK, result);
 }
@@ -166,7 +168,7 @@ static void Decide(uint8_t ioIndex, uint8_t value, uint32_t tick)
 {
     Std_ReturnType result;
 
-    Tick = tick;
+    CurrentTick = tick;
     result = IoHwAb_Write(ioIndex, value);
     TEST_ASSERT_EQUAL(E_OK, result);
 }
@@ -178,7 +180,7 @@ static void SWR044_sends_only_the_latest_value(void)
     Decide(LOCK, 0U, FIRST_TICK);
     Decide(LOCK, 1U, SECOND_TICK);
     Room = WRITTEN_LENGTH;
-    Tick = LATE_TICK;
+    CurrentTick = LATE_TICK;
     EcuMOutput_MainFunction();
     TEST_ASSERT_EQUAL_STRING("io lock 1 20\n", Written);
 }

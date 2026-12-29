@@ -70,7 +70,7 @@ flowchart LR
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` |
 | SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` |
-| SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、標準出力（パイプ）が読まれずにいっぱいでも、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった行は失われてよい | SYS-002 | `test_output.py` の全部、`SWR044_*` |
+| SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、標準出力（パイプ）が読まれずにいっぱいでも、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった記録の行は失われてよい。書けなかった出力の値（錠への指示など）は、最後の値だけを、書けるようになったら、記録の行より先に出し直す | SYS-002 | `test_output.py` の全部、`SWR044_*` |
 
 ### 状態の図と表（SmartUnlock）
 

@@ -508,6 +508,23 @@ MUTANTS: dict[str, Change] = {
         "(uint32_t)current",
     ),
     "SWR-044 切れた行の残りを書かない": (ECUM_OUTPUT, "sent += advanced;", "sent = end;"),
+    "SWR-044 書けなかった値を覚えない": (
+        ECUM_OUTPUT,
+        "unsent->isWaiting = (ok == false);",
+        "unsent->isWaiting = false;",
+    ),
+    "SWR-044 毎周期の出し直しをしない": (ECUM, "    EcuMOutput_MainFunction();\n", ""),
+    "SWR-044 記録の行を、待っている値より先に書く": (
+        ECUM_OUTPUT,
+        "    ready = SendUnsent();\n",
+        "    ready = true;\n",
+        2,
+    ),
+    "SWR-044 書けた値を忘れない": (
+        ECUM_OUTPUT,
+        "unsent->isWaiting = (ok == false);",
+        "unsent->isWaiting = true;",
+    ),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",

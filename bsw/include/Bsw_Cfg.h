@@ -46,6 +46,7 @@ typedef struct
 
 #define BSW_MAX_MESSAGES (8U)
 #define BSW_MAX_PAYLOAD (40U)
+#define BSW_MAX_IO (255U) /* ioCount の型の最大値。番号は 0〜254 */
 
 extern const Bsw_EcuConfig Bsw_Ecu;
 extern const Bsw_MessageConfig Bsw_Messages[];

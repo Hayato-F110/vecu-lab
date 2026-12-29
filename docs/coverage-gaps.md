@@ -59,7 +59,7 @@
 | bsw/platform/EcuM.c | PrepareOutput | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | `EcuMOutput_Init` が失敗したとき。開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareOutput | `(void)fprintf(stderr, "%s: 標準出力を、待たされない設定にできない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | Prepare | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareOutput` が失敗したときだけ通る。後ろの2つの `if` は、鍵や CAN の口の失敗で通っている |
-| bsw/platform/EcuM_Output.c | WriteLine | `if (length < LINE_LENGTH)` | 分岐 1/2 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
+| bsw/platform/EcuM_Output.c | FitLength | `if (length < LINE_LENGTH)` | 分岐 1/2 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
 | bsw/platform/EcuM_Output.c | EcuMOutput_Init | `isPipe = (error == 0) && S_ISFIFO(output.st_mode);` | 分岐 1/4 | 通らなくてよい | 標準出力を閉じたまま起動したとき。あとで開いた口が同じ番号になり、そこへ行を書きうる。閉じたままの起動は、あとの課題で直す |
 | bsw/platform/EcuM_Output.c | StopWaiting | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 同上 |
