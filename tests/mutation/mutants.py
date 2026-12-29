@@ -1055,9 +1055,9 @@ MUTANTS: dict[str, Change] = {
         "ok = (wrong == 0U) || (record != NULL);",
     ),
     "SWR-013 欄を記憶装置に書き込まない": (
-        NVM_SLOT,
-        "synced = fsync(file);",
-        "synced = 0;",
+        NVM_FILE,
+        "flushed = fsync(file);",
+        "flushed = 0;",
     ),
     "SWR-024 頼まれた保存を残して止まる": (
         NVM,

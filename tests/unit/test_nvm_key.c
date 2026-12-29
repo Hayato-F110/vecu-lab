@@ -236,13 +236,15 @@ static void NewPath(char *path)
 {
     const char *stored;
     size_t length;
+    size_t stem;
 
     TEST_ASSERT_NOT_NULL(path);
     stored = Bench_KeyPath();
     length = strlen(stored);
     TEST_ASSERT_LESS_THAN_size_t(PATH_LENGTH, length);
+    stem = length - SUFFIX_LENGTH;
     (void)strcpy(path, stored);
-    (void)strcpy(&path[length - SUFFIX_LENGTH], ".new");
+    (void)strcpy(&path[stem], ".new");
 }
 
 /* 先に置かれた仮のファイルの権限のまま鍵を書くと、ほかの人が鍵を読める */
@@ -283,9 +285,9 @@ static void SWR046_does_not_open_existing_new_file(void)
     file = open(target, CREATE, OWNER_ONLY);
     TEST_ASSERT_TRUE(file >= 0);
     TEST_ASSERT_EQUAL_INT(0, close(file));
-    Bench_SetLinkBeforeCreate(target);
+    Bench_SetLinkAfterUnlink(target);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
-    Bench_SetLinkBeforeCreate(NULL);
+    Bench_SetLinkAfterUnlink(NULL);
     TEST_ASSERT_EQUAL_INT(0, stat(target, &status));
     TEST_ASSERT_EQUAL_INT64(0, status.st_size);
     ExpectStoredKey(false);

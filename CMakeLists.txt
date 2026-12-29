@@ -155,7 +155,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Standard.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
@@ -218,7 +218,7 @@ target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/incl
 
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
 foreach(name test_nvm test_nvm_key)
-  add_executable(${name} tests/unit/${name}.c tests/unit/nvm_bench.c tests/unit/nvm_calls.c tests/unit/nvm_waits.c
+  add_executable(${name} tests/unit/${name}.c tests/unit/nvm_bench.c tests/unit/nvm_calls.c tests/unit/nvm_files.c tests/unit/nvm_waits.c
     tests/unit/count.c
     bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   target_include_directories(${name} PRIVATE bsw/include)
@@ -271,6 +271,14 @@ target_include_directories(test_key_receiver PRIVATE ${GENERATED}/ecu_a bsw/incl
 add_executable(test_crypto tests/unit/test_crypto.c)
 target_link_libraries(test_crypto PRIVATE crypto)
 
+# 鍵の表の後始末。鍵を読む所は、テストの中の代役
+add_executable(test_csm tests/unit/test_csm.c tests/unit/count.c bsw/csm/Csm.c)
+target_include_directories(test_csm PRIVATE bsw/include)
+target_link_libraries(test_csm PRIVATE crypto)
+
+add_executable(test_ecum_standard tests/unit/test_ecum_standard.c bsw/platform/EcuM_Standard.c)
+target_include_directories(test_ecum_standard PRIVATE bsw/include bsw/platform)
+
 add_executable(test_bswm tests/unit/test_bswm.c bsw/bswm/BswM.c)
 target_include_directories(test_bswm PRIVATE bsw/include)
 
@@ -289,7 +297,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_bswm test_crypto test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_os test_os_limit test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

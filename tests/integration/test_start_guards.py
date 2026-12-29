@@ -131,10 +131,11 @@ def test_zero_byte_in_line_is_rejected(bench: Bench, door: Ecu, line: str, event
     door.tick()
     assert door.now == now + 1
     assert door.events == [event]
-    assert door.io["door_fault"] == (1 if event == "IO_INVALID" else 0)
+    # 故障は変わったときだけ出るので、一度も起きていなければ行がない
+    assert door.io.get("door_fault", 0) == (1 if event == "IO_INVALID" else 0)
     door.send("set door_state 0")
     press_and_unlock(bench.start("ecu_a"), door)
-    assert door.io["door_fault"] == 0
+    assert door.io.get("door_fault", 0) == 0
     assert door.io["lock_command"] == UNLOCKED
 
 

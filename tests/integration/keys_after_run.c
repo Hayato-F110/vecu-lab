@@ -23,6 +23,7 @@ static bool IsKeyUsable(void)
     static Csm_AeadInput in;
     static Csm_AeadOutput out;
     Std_ReturnType result;
+    bool usable;
 
     in.nonce = nonce;
     in.aad = nonce;
@@ -32,7 +33,8 @@ static bool IsKeyUsable(void)
     out.data = data;
     out.tag = tag;
     result = Csm_AeadEncrypt(Bsw_Messages[0].keyId, in, out);
-    return result == E_OK;
+    usable = (result == E_OK);
+    return usable;
 }
 
 int main(int argc, char *argv[])
@@ -42,7 +44,15 @@ int main(int argc, char *argv[])
     int code;
 
     (void)argc; /* argv は NULL で終わるので、数は要らない */
-    result = EcuM_Run(argv);
+    result = E_NOT_OK;
+    if (argv != NULL)
+    {
+        result = EcuM_Run(argv);
+    }
+    else
+    {
+        /* 起きない。引数がなくても、argv はある */
+    }
     usable = IsKeyUsable();
     code = EXIT_FAILURE;
     if (usable == true)
