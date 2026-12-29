@@ -49,7 +49,7 @@ flowchart LR
 | `ecus.*.swcs.params` | 調整する値（10秒など）。名前が `_MS` で終わる時間は、Runnable の周期の倍数にする | 時間は、その長さに Runnable を呼ぶ回数（`SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT` など）。ほかの値は、そのままの定数 |
 | `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）・`signal`（CAN）・`mode`（BSW への知らせ）のどれか1つにつなぐ。`io` の口は、1つの ECU に1つ以上、受ける口は9つまで。受ける・送るを合わせて255まで。大文字にすると定数の名前が重なる io・信号・型の値・期限のある口は断る | `Rte_Receive_*` などの関数 |
 | `ecus.*.swcs.ports.initial` | `state` を受ける口の、はじめの値。まだ何も届いていないときに読むと、これが返る。必ず書く | RTE の変数のはじめの値 |
-| `ecus.*.swcs.ports.max_age_ms` | CAN で受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。Runnable の周期の倍数にする。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |
+| `ecus.*.swcs.ports.max_age_ms` | CAN か模擬の入力（`io`）から受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。Runnable の周期の倍数で、周期より長くする（同じ長さだと、模擬の入力の値は、最初に読むときにもう古い）。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |
 | `ecus.*.swcs.ports.mode` | `vehicle_motion` だけ。SWC が車の状態を BSW に知らせる口（SWR-036）。`state` の出力の口に書く。型の値は `UNKNOWN: 0`・`MOVING: 1`・`STOPPED: 2` だけ（BSW の `BSWM_MOTION_*` と同じ）。鍵の更新を受ける ECU に、ちょうど1つ要る | `BswM_SetVehicleMotion` を呼ぶ `Rte_Write_*` |
 
 名前（型・Runnable・口・io・信号など）は、C の名前になる。次の名前は、理由を付けて断る。

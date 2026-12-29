@@ -260,6 +260,11 @@ def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_VEHICLESPEED (30U)" in files["Rte.c"]
 
 
+def test_door_limit_comes_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-007：200 ms（10 ms の周期で 20 回）。値を YAML から読まずに確かめる。"""
+    assert "#define MAX_AGE_TICKS_SMARTUNLOCK_DOORINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
+
+
 def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
     """SWR-036：2つの ECU の「走行中」は、どちらも 5 km/h から。値を YAML から読まずに確かめる。"""
     for ecu, swc in [("ecu_a", "SPEEDSENDER"), ("ecu_b", "SMARTUNLOCK")]:

@@ -16,6 +16,7 @@ static struct stat Before[NUMBER_COUNT];
 static struct stat After[NUMBER_COUNT];
 static struct stat Null;
 
+static bool IsChosen(uint32_t closed, uint32_t number);
 static bool IsOpenAsBefore(uint32_t number);
 static bool IsNull(uint32_t number);
 static bool LooksRight(uint32_t closed);
@@ -29,6 +30,17 @@ void setUp(void)
 
 void tearDown(void)
 {
+}
+
+/* closed の小さい桁から順に、0番・1番・2番を閉じる */
+static bool IsChosen(uint32_t closed, uint32_t number)
+{
+    uint32_t bits;
+    bool chosen;
+
+    bits = closed >> number;
+    chosen = ((bits & 1U) != 0U);
+    return chosen;
 }
 
 /* 開いていた番号は、前と同じファイルのままか */
@@ -48,15 +60,12 @@ static bool IsNull(uint32_t number)
     return null;
 }
 
-/* closed の、小さい桁から順に、0番・1番・2番を閉じたか */
 static bool LooksRight(uint32_t closed)
 {
     uint32_t i;
-    uint32_t bits;
     bool ok;
 
     ok = true;
-    bits = closed;
     for (i = 0U; i < NUMBER_COUNT; i++)
     {
         int error;
@@ -64,7 +73,7 @@ static bool LooksRight(uint32_t closed)
         bool same;
 
         error = fstat((int)i, &After[i]);
-        isClosed = ((bits & 1U) != 0U);
+        isClosed = IsChosen(closed, i);
         if (isClosed == true)
         {
             same = IsNull(i);
@@ -74,7 +83,6 @@ static bool LooksRight(uint32_t closed)
             same = IsOpenAsBefore(i);
         }
         ok = ok && same && (error == 0);
-        bits >>= 1U;
     }
     return ok;
 }
@@ -82,18 +90,16 @@ static bool LooksRight(uint32_t closed)
 static bool Close(uint32_t closed)
 {
     uint32_t i;
-    uint32_t bits;
     bool ok;
 
     ok = true;
-    bits = closed;
     for (i = 0U; i < NUMBER_COUNT; i++)
     {
         int error;
         bool isClosed;
 
         error = fstat((int)i, &Before[i]);
-        isClosed = ((bits & 1U) != 0U);
+        isClosed = IsChosen(closed, i);
         ok = ok && (error == 0);
         if (isClosed == true)
         {
@@ -104,7 +110,6 @@ static bool Close(uint32_t closed)
         {
             /* 開いたままにする */
         }
-        bits >>= 1U;
     }
     return ok;
 }

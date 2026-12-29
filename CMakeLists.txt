@@ -155,7 +155,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Standard.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
@@ -164,9 +164,9 @@ endforeach()
 # 終わったあとに鍵が残っていないかを見る、試験用の入口。main.c だけを替える
 get_target_property(sources ecu_b SOURCES)
 list(REMOVE_ITEM sources ecu_b/main.c)
-add_executable(keys_after_run tests/integration/keys_after_run.c ${sources})
+add_executable(keys_after_run tests/integration/keys_after_run.c tests/unit/csm_use.c ${sources})
 add_dependencies(keys_after_run generate)
-target_include_directories(keys_after_run PRIVATE ${GENERATED}/ecu_b bsw/include)
+target_include_directories(keys_after_run PRIVATE ${GENERATED}/ecu_b bsw/include tests/unit)
 target_link_libraries(keys_after_run PRIVATE vecu_options crypto os pthread)
 
 # ---- 処理時間を測る専用の ECU ----
@@ -227,6 +227,11 @@ foreach(name test_nvm test_nvm_key)
     -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=unlink,--wrap=sem_wait,--wrap=pthread_join)
 endforeach()
 
+# 標準出力への書き出し。write を、少しずつしか書けない代役に替える
+add_executable(test_ecum_output tests/unit/test_ecum_output.c tests/unit/count.c bsw/platform/EcuM_Output.c)
+target_include_directories(test_ecum_output PRIVATE bsw/include)
+target_link_options(test_ecum_output PRIVATE -Wl,--wrap=write)
+
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
 foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
   string(REPLACE "_66ms" "" source ${name})
@@ -272,7 +277,7 @@ add_executable(test_crypto tests/unit/test_crypto.c)
 target_link_libraries(test_crypto PRIVATE crypto)
 
 # 鍵の表の後始末。鍵を読む所は、テストの中の代役
-add_executable(test_csm tests/unit/test_csm.c tests/unit/count.c bsw/csm/Csm.c)
+add_executable(test_csm tests/unit/test_csm.c tests/unit/count.c tests/unit/csm_use.c bsw/csm/Csm.c)
 target_include_directories(test_csm PRIVATE bsw/include)
 target_link_libraries(test_csm PRIVATE crypto)
 
@@ -297,7 +302,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_os test_os_limit test_ecum_output test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

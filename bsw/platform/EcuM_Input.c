@@ -14,6 +14,7 @@
 
 #include "Bsw_Cfg.h"
 #include "Dem.h"
+#include "EcuM_Output.h"
 #include "Os.h"
 #include "Rte_Cbk.h"
 
@@ -191,8 +192,7 @@ static void RunTicks(unsigned long count)
         EcuM_RunOneTick();
     }
     tick = Os_GetTick();
-    (void)printf("done %lu\n", (unsigned long)tick); /* 書けなくても、錠の動きは変えない */
-    EcuM_Flush();
+    EcuMOutput_Done(tick);
 }
 
 /* set でない行 */
