@@ -6,7 +6,15 @@
 
 #define SHORT_LENGTH (8U)
 #define LONG_LENGTH (24U) /* 鍵の更新の中身の長さ */
-#define FILLED (0xAAU)
+#define KEY_BYTE (0x11U)
+#define NONCE_BYTE (0x22U)
+#define PLAIN_BYTE (0x33U)
+#define FILLED (0xAAU) /* 復号の前に、出力を埋めておく値 */
+#define LENGTHS (2U)
+#define KEY_SIZE (sizeof(Key))
+#define NONCE_SIZE (sizeof(Nonce))
+#define PLAIN_SIZE (sizeof(Plain))
+#define OUTPUT_SIZE (sizeof(Output))
 
 static uint8_t Key[CSM_KEY_LENGTH];
 static uint8_t Nonce[CSM_NONCE_LENGTH];
@@ -15,54 +23,25 @@ static uint8_t Cipher[LONG_LENGTH];
 static uint8_t Tag[CSM_TAG_LENGTH];
 static uint8_t Output[LONG_LENGTH + 1U];
 static Csm_AeadInput Input; /* 復号の入力。Seal が作る */
-static bool LeavesGarbage;  /* 失敗した復号が、出力に何かを残す */
-
-/* wolfSSL の復号を、失敗して中身を残すものに替える（リンカーの --wrap で差し替える）。
- * 資料では、失敗した出力の中身は決まっていない。今の版は 0 で消すので、本物だけでは、消す処理を確かめられない */
-int __real_wc_AesGcmDecrypt(void *aes, uint8_t *output, const uint8_t *input, uint32_t length, const uint8_t *nonce,
-                            uint32_t nonceLength, const uint8_t *tag, uint32_t tagLength, const uint8_t *aad,
-                            uint32_t aadLength);
-int __wrap_wc_AesGcmDecrypt(void *aes, uint8_t *output, const uint8_t *input, uint32_t length, const uint8_t *nonce,
-                            uint32_t nonceLength, const uint8_t *tag, uint32_t tagLength, const uint8_t *aad,
-                            uint32_t aadLength);
 
 static void Seal(uint32_t length);
 static void CheckCleared(uint32_t length);
 static void SWR010_failed_decrypt_clears_output(void);
-static void SWR010_garbage_of_failed_decrypt_is_cleared(void);
+static void SWR010_refused_decrypt_clears_output(void);
 static void SWR010_missing_key_clears_output(void);
 static void SWR010_nothing_to_clear(void);
 static void SWR010_valid_decrypt_keeps_plaintext(void);
 
 void setUp(void)
 {
-    (void)memset(Key, 0x11, sizeof(Key));
-    (void)memset(Nonce, 0x22, sizeof(Nonce));
-    (void)memset(Plain, 0x33, sizeof(Plain));
-    (void)memset(Output, (int)FILLED, sizeof(Output));
-    LeavesGarbage = false;
+    (void)memset(Key, KEY_BYTE, KEY_SIZE);
+    (void)memset(Nonce, NONCE_BYTE, NONCE_SIZE);
+    (void)memset(Plain, PLAIN_BYTE, PLAIN_SIZE);
+    (void)memset(Output, FILLED, OUTPUT_SIZE);
 }
 
 void tearDown(void)
 {
-}
-
-int __wrap_wc_AesGcmDecrypt(void *aes, uint8_t *output, const uint8_t *input, uint32_t length, const uint8_t *nonce,
-                            uint32_t nonceLength, const uint8_t *tag, uint32_t tagLength, const uint8_t *aad,
-                            uint32_t aadLength)
-{
-    int error;
-
-    error = __real_wc_AesGcmDecrypt(aes, output, input, length, nonce, nonceLength, tag, tagLength, aad, aadLength);
-    if (LeavesGarbage == true)
-    {
-        (void)memset(output, 0x5A, length);
-    }
-    else
-    {
-        /* 本物の結果のまま */
-    }
-    return error;
 }
 
 /* 正しい暗号文と認証タグを作り、復号の入力にする */
@@ -92,10 +71,10 @@ static void CheckCleared(uint32_t length)
 
 static void SWR010_failed_decrypt_clears_output(void)
 {
-    static const uint32_t lengths[] = {SHORT_LENGTH, LONG_LENGTH};
+    static const uint32_t lengths[LENGTHS] = {SHORT_LENGTH, LONG_LENGTH};
     uint32_t i;
 
-    for (i = 0U; i < (sizeof(lengths) / sizeof(lengths[0])); i++)
+    for (i = 0U; i < LENGTHS; i++)
     {
         setUp();
         Seal(lengths[i]);
@@ -105,11 +84,11 @@ static void SWR010_failed_decrypt_clears_output(void)
     }
 }
 
-static void SWR010_garbage_of_failed_decrypt_is_cleared(void)
+/* 確かめる前に断られたとき、wolfSSL は出力に触らない。前の中身が残らないこと */
+static void SWR010_refused_decrypt_clears_output(void)
 {
     Seal(LONG_LENGTH);
-    Tag[0] ^= 1U;
-    LeavesGarbage = true;
+    Input.tag = NULL;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Crypto_Decrypt(Key, Input, Output));
     CheckCleared(LONG_LENGTH);
 }
@@ -144,7 +123,7 @@ int main(void)
 
     UNITY_BEGIN();
     RUN_TEST(SWR010_failed_decrypt_clears_output);
-    RUN_TEST(SWR010_garbage_of_failed_decrypt_is_cleared);
+    RUN_TEST(SWR010_refused_decrypt_clears_output);
     RUN_TEST(SWR010_missing_key_clears_output);
     RUN_TEST(SWR010_nothing_to_clear);
     RUN_TEST(SWR010_valid_decrypt_keeps_plaintext);

@@ -13,6 +13,7 @@
 
 static bool Begin(Aes *aes, const uint8_t *key);
 static void End(Aes *aes);
+static void Clear(uint8_t *output, uint32_t length);
 
 /* 鍵を入れて、使える状態にする。true のときだけ、使い終わったら End を呼び、中身を消す */
 static bool Begin(Aes *aes, const uint8_t *key)
@@ -59,6 +60,19 @@ static void End(Aes *aes)
     {
         wc_AesFree(aes);
         explicit_bzero(aes, AES_LENGTH);
+    }
+    else
+    {
+        /* 消すものがない */
+    }
+}
+
+/* 失敗した復号の出力を消す。wolfSSL の資料では、失敗した出力の中身は決まっていない */
+static void Clear(uint8_t *output, uint32_t length)
+{
+    if (output != NULL)
+    {
+        explicit_bzero(output, length);
     }
     else
     {
@@ -140,7 +154,8 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *out
     }
     else
     {
-        /* 認証に失敗したか、確かめられない */
+        /* 認証に失敗したか、確かめられない。認証に通っていない平文を残さない */
+        Clear(output, in.inputLength);
     }
     return result;
 }

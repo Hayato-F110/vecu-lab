@@ -9,7 +9,7 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 ```mermaid
 flowchart LR
     y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019・023"]:::main
-    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005"]:::main
+    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005<br/>SWR-044"]:::main
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022・024"]:::main
@@ -39,10 +39,10 @@ flowchart LR
 | Challenge（問いの管理） | `bsw/challenge/` | SWR-020〜023・SWR-041 | `test_challenge.c`・`test_challenge_sender.c` | `test_challenge.py` |
 | KeyM（鍵の更新） | `bsw/keym/` | SWR-030・SWR-031・SWR-033・SWR-034・SWR-036・SWR-037 | `test_keym.c`・`test_keym_init.c` | `test_key_update.py`・`test_update_motion.py`・`test_same_key.py` |
 | BswM（車の状態） | `bsw/bswm/` | SWR-036 | `test_bswm.c` | `test_update_motion.py` |
-| Csm・Crypto（鍵と暗号の計算） | `bsw/csm/`・`bsw/crypto/` | SWR-010・SWR-011・SWR-020（乱数）・SWR-032・SWR-037（鍵を比べる） | 専用のものはない（SecPdu と KeyM のテストで、本物を使う） | `test_attacks.py`・`test_same_key.py` |
+| Csm・Crypto（鍵と暗号の計算） | `bsw/csm/`・`bsw/crypto/` | SWR-010・SWR-011・SWR-020（乱数）・SWR-032・SWR-037（鍵を比べる） | `test_crypto.c`。ほかは、SecPdu と KeyM のテストで本物を使う | `test_attacks.py`・`test_same_key.py` |
 | NvM（保存） | `bsw/platform/NvM` | SWR-013・SWR-014・SWR-024・SWR-031・SWR-032 | `test_nvm.c`・`test_nvm_key.c` | `test_slow_save.py`・`test_key_update.py` |
 | CanIf（CAN の口） | `bsw/platform/CanIf.c` | SWR-015（CAN ID と種類）・SWR-016・SWR-019 | なし（本物の口が要る） | `test_attacks.py`・`test_smart_unlock_e2e.py` |
-| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-018・SWR-019・SWR-032・SWR-037（起動しない） | なし（プロセスごと動かす） | `test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
+| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-018・SWR-019・SWR-032・SWR-037（起動しない）・SWR-044 | なし（プロセスごと動かす） | `test_output.py`・`test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
 | Os（周期） | `bsw/os/`・`bsw/os_freertos/` | SWR-003（10秒の数え方） | `test_os.c`・`test_os_limit.c` | `test_os_version.py` |
 | ECU の入口 | `ecu_a/main.c`・`ecu_b/main.c` | なし（`EcuM_Run` を呼ぶだけ） | なし | `test_smart_unlock_e2e.py` |
 | 更新の道具（ECU の外） | `tests/integration/key_tool.py` | SWR-035 | なし | `test_key_update.py` |
@@ -69,6 +69,7 @@ flowchart LR
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` |
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` |
+| SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった行は失われてよい | SYS-002 | `test_output.py` の全部 |
 
 ### 状態の図と表（SmartUnlock）
 
@@ -128,7 +129,7 @@ flowchart TB
 
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
-| SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
+| SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す。復号に失敗した出力は 0 で消す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
 | SWR-011 | フレームのどの1ビットが変わっても断る | SYS-005 | `SWR011_*`、`test_tampering` |
 | SWR-012 | 最後に受け入れたカウンター（保存を待っている分を含む）以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。値は2つの欄に交互に書き、途中で止まっても、前の値か新しい値のどちらかを読む。読むときは、壊れていない欄の大きいほうを使う。鍵の更新のカウンターは、両方の欄に書いてから渡す。保存できない・両方の欄が壊れている・読めない・保存先のフォルダがない・設定（メッセージの数）が上限を超えるときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`、`test_too_long_nvm_path_stops_start`、`test_message_limit.c` |

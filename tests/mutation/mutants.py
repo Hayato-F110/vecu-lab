@@ -57,6 +57,7 @@ MUTANTS: dict[str, Change] = {
         "        result = Crypto_Decrypt(key, in, output);\n",
         ("        (void)Crypto_Decrypt(key, in, output);\n        result = E_OK;\n"),
     ),
+    "SWR-010 復号に失敗した出力を消さない": (CRYPTO, "        Clear(output, in.inputLength);\n", ""),
     "SWR-011 AAD に CAN ID を入れない": (
         BIND,
         "SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);",
@@ -493,6 +494,12 @@ MUTANTS: dict[str, Change] = {
         HELD,
         "result = KeyM_OnUpdate(messageIndex, counter, payload);",
         "(void)counter;\n        result = Rte_OnMessage(messageIndex, payload);",
+    ),
+    "SWR-044 出力の読み手がいないと終わる": (ECUM, "    (void)signal(SIGPIPE, SIG_IGN);\n", ""),
+    "SWR-044 起動の準備の間は設定しない": (
+        ECUM,
+        "    ready = Prepare();\n",
+        "    (void)signal(SIGPIPE, SIG_DFL);\n    ready = Prepare();\n    (void)signal(SIGPIPE, SIG_IGN);\n",
     ),
     "SWR-037 起動のときに比べない": (
         ECUM,

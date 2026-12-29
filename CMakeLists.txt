@@ -262,8 +262,6 @@ target_include_directories(test_key_receiver PRIVATE ${GENERATED}/ecu_a bsw/incl
 
 add_executable(test_crypto tests/unit/test_crypto.c)
 target_link_libraries(test_crypto PRIVATE crypto)
-# 失敗したときに中身を残す復号を、試すため
-target_link_options(test_crypto PRIVATE -Wl,--wrap=wc_AesGcmDecrypt)
 
 add_executable(test_bswm tests/unit/test_bswm.c bsw/bswm/BswM.c)
 target_include_directories(test_bswm PRIVATE bsw/include)
