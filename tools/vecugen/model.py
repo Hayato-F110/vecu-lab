@@ -399,8 +399,8 @@ def _check_bsw_only(config: Config) -> list[str]:
 def _check_max_age(where: str, port: Config, types: Config, runnables: list[Config]) -> list[str]:
     """受け取ってから時間がたった値を「分からない」にする口。AUTOSAR の aliveTimeout に当たる。"""
     problems = []
-    if (port["direction"], port["kind"]) != ("in", "state") or "signal" not in port:
-        problems.append(f"{where}：max_age_ms は、CAN から状態を受ける口だけに書く")
+    if (port["direction"], port["kind"]) != ("in", "state"):
+        problems.append(f"{where}：max_age_ms は、CAN か io から状態を受ける口だけに書く")
     if port["type"] in types and "UNKNOWN" not in types[port["type"]]["values"]:
         problems.append(f"{where}：max_age_ms を書く口の型 {port['type']} に UNKNOWN が要る")
     if port.get("initial") != "UNKNOWN":
@@ -410,6 +410,12 @@ def _check_max_age(where: str, port: Config, types: Config, runnables: list[Conf
         f"{where}：max_age_ms が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
         for r in runnables
         if port["max_age_ms"] % r["period_ms"] != 0
+    ]
+    # io の値は周期の合間に届くので、最初に読むときには、もう1周期たっている
+    problems += [
+        f"{where}：max_age_ms は、{r['name']} の周期 {r['period_ms']} ms より長くする"
+        for r in runnables
+        if port["max_age_ms"] <= r["period_ms"]
     ]
     return problems
 

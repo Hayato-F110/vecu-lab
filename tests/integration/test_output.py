@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import BUILD, UPDATE_KEY_NAMES, Bench, protect
+from conftest import BUILD, SENSOR_PERIOD_TICKS, UPDATE_KEY_NAMES, Bench, protect
 
 RELOCK_TICKS = 1000
 TIMEOUT = 20
@@ -28,6 +28,7 @@ class PipedEcu:
         os.mkfifo(path)
         self.path = path
         self.now = 0
+        self.door: str | None = None  # 模擬のドアのセンサーが、送り直す行（SWR-007）
         self._text = b""
         self._reader: int | None = None
         self.open()
@@ -82,6 +83,16 @@ class PipedEcu:
             time.sleep(0.001)
 
     def tick(self, count: int = 1) -> None:
+        """時計を進める。ドアのセンサーがあれば、途中でもドアの値を送り直す。"""
+        left = count
+        while left > 0:
+            step = left if self.door is None else min(left, SENSOR_PERIOD_TICKS)
+            if self.door is not None:
+                self.send(self.door)
+            self._tick_once(step)
+            left -= step
+
+    def _tick_once(self, count: int) -> None:
         """時計を進め、終わるまで待つ。読み手がいないときは done の行を読めない。
 
         ECU は、読んだ行を片付けてから次を読む。続けて送った「tick 0」が読まれたら、前の行は終わっている
@@ -122,7 +133,7 @@ def start(bench: Bench, tmp_path: Path) -> Iterator[Start]:
 def unlocked_door(bench: Bench, start: Start) -> tuple[PipedEcu, int]:
     """解錠した ecu_b と、解錠した周期。"""
     door = start("ecu_b")
-    door.send("set door_state 0")
+    door.door = "set door_state 0"
     door.tick()
     bench.unlock(door)  # type: ignore[arg-type]  # 使うのは tick だけ
     return door, door.now

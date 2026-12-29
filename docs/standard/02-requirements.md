@@ -11,7 +11,7 @@ flowchart LR
     y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019・023"]:::main
     y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005<br/>SWR-044"]:::main
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
-    y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002・006"]:::main
+    y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002<br/>SWR-006・007"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022・024"]:::main
     y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜037"]:::main
     y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
@@ -34,7 +34,7 @@ flowchart LR
 | KeyReceiver（キー受付） | `ecu_a/swc/KeyReceiver.c` | SWR-001 | `test_key_receiver.c` | `test_smart_unlock_e2e.py` |
 | SpeedSender（車速の送信） | `ecu_a/swc/SpeedSender.c` | SWR-036（車の状態の知らせ）・SWR-040 | `test_speed_sender.c` | `test_vehicle_speed.py` |
 | SmartUnlock（解錠と再施錠） | `ecu_b/swc/SmartUnlock.c` | SWR-002〜006・SWR-036（車の状態の知らせ）・SWR-043 | `test_smart_unlock.c`・`test_smart_unlock_speed.c` | `test_smart_unlock_e2e.py`・`test_vehicle_speed.py` |
-| RTE（生成するつなぎ） | `tools/vecugen/` | SWR-015（値の範囲）・SWR-042（古い値） | `test_rte.c`・`test_rte_a.c` | `test_vehicle_speed.py` |
+| RTE（生成するつなぎ） | `tools/vecugen/` | SWR-015（値の範囲）・SWR-007・SWR-042（古い値） | `test_rte.c`・`test_rte_a.c` | `test_smart_unlock_e2e.py`・`test_vehicle_speed.py` |
 | SecPdu（組み立てと再送の検知） | `bsw/secpdu/` | SWR-010〜015・SWR-021・SWR-024・SWR-033・SWR-036・SWR-041 | `test_secpdu.c`・`test_parse.c`・`test_held.c`・`test_held_sender.c`・`test_held_tick.c`・`test_held_update.c`・`test_message_limit.c` | `test_attacks.py`・`test_challenge.py`・`test_slow_save.py` |
 | Challenge（問いの管理） | `bsw/challenge/` | SWR-020〜023・SWR-041 | `test_challenge.c`・`test_challenge_sender.c` | `test_challenge.py` |
 | KeyM（鍵の更新） | `bsw/keym/` | SWR-030・SWR-031・SWR-033・SWR-034・SWR-036・SWR-037 | `test_keym.c`・`test_keym_init.c` | `test_key_update.py`・`test_update_motion.py`・`test_same_key.py` |
@@ -54,7 +54,7 @@ flowchart LR
 | SYS-001 | キーの操作で、ドアを解錠する（SYS-007 で断るときを除く） | `test_key_press_unlocks_door_and_relocks_after_10s` |
 | SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する | 同上、`test_relocks_after_10s_in_real_time` |
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
-| SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed` |
+| SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed`、`test_does_not_lock_after_door_input_stops` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
 | SYS-006 | 解錠用の鍵を、正規の道具だけが、停車中にだけ、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py`・`test_update_motion.py` の全部、`test_same_key.py` |
 | SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、キーの操作で解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
@@ -69,6 +69,7 @@ flowchart LR
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` |
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` |
+| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` |
 | SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった行は失われてよい | SYS-002 | `test_output.py` の全部 |
 
 ### 状態の図と表（SmartUnlock）
