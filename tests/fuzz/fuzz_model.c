@@ -254,7 +254,7 @@ bool Fuzz_ExpectSend(Sending what)
 bool Fuzz_IsIssued(uint8_t command)
 {
     bool result;
-    const Exchange *exchange;
+    const ExchangeState *exchange;
     const World *world;
 
     world = Fuzz_GetWorld();
@@ -266,7 +266,7 @@ bool Fuzz_IsIssued(uint8_t command)
 bool Fuzz_IsWaiting(uint8_t command)
 {
     bool result;
-    const Exchange *exchange;
+    const ExchangeState *exchange;
     const World *world;
 
     world = Fuzz_GetWorld();
@@ -306,7 +306,7 @@ void Fuzz_SawBoth(bool (*isActive)(uint8_t command), const char *name)
 void Fuzz_ForgetExchanges(void)
 {
     const FuzzSetup *setup;
-    Exchange *exchange;
+    ExchangeState *exchange;
     uint8_t i;
 
     setup = Fuzz_GetSetup();

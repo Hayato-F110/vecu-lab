@@ -5,27 +5,27 @@
 #include "BswM.h"
 #include "fuzz_check.h"
 
-#define PENDING_SIZE (sizeof(Pending))
+#define PENDING_SIZE (sizeof(PendingFrame))
 
 const Judgement Fuzz_NoFrame = {.verdict = NO_FRAME, .index = BSW_MAX_MESSAGES};
 
-static const Pending *FindDeliverable(Judgement judged, uint8_t index);
+static const PendingFrame *FindDeliverable(Judgement judged, uint8_t index);
 static bool IsAnswerable(uint8_t command, uint8_t challengeIndex);
 static void CheckSource(Judgement judged, Item item);
 static void CheckAnswer(Judgement judged, const Item *item, uint8_t sent);
-static void CheckKeyContent(const Pending *update, const Item *item);
+static void CheckKeyContent(const PendingFrame *update, const Item *item);
 static void CheckKeyMotion(uint8_t arrivedMotion, uint64_t counter);
 static void CheckIssued(void);
 static void CheckSending(Judgement judged, const Item *item, bool keyStored);
-static void CheckItem(Verdict verdict, Item item);
-static const Pending *CopyUpdate(Judgement judged);
+static void CheckItem(FuzzVerdict verdict, Item item);
+static const PendingFrame *CopyUpdate(Judgement judged);
 
 /* 本物が渡してよいフレーム：保存待ちの列にあるか、いま届いて認証に通ったもの。なければ NULL */
-static const Pending *FindDeliverable(Judgement judged, uint8_t index)
+static const PendingFrame *FindDeliverable(Judgement judged, uint8_t index)
 {
-    static Pending arriving;
+    static PendingFrame arriving;
     const Model *model;
-    const Pending *found;
+    const PendingFrame *found;
     bool arrives;
 
     model = Fuzz_GetModel();
@@ -60,7 +60,7 @@ static const Pending *FindDeliverable(Judgement judged, uint8_t index)
 static bool IsAnswerable(uint8_t command, uint8_t challengeIndex)
 {
     const Model *model;
-    const Pending *held;
+    const PendingFrame *held;
     bool result;
 
     model = Fuzz_GetModel();
@@ -81,7 +81,7 @@ static bool IsAnswerable(uint8_t command, uint8_t challengeIndex)
 static void CheckSource(Judgement judged, Item item)
 {
     const FuzzSetup *setup;
-    const Pending *source;
+    const PendingFrame *source;
     uint8_t from;
 
     setup = Fuzz_GetSetup();
@@ -113,7 +113,7 @@ static void CheckSource(Judgement judged, Item item)
 static void CheckAnswer(Judgement judged, const Item *item, uint8_t sent)
 {
     static uint8_t payload[BSW_MAX_PAYLOAD];
-    const Pending *challenge;
+    const PendingFrame *challenge;
     SealInput with;
     bool ok;
     bool given;
@@ -146,7 +146,7 @@ static void CheckAnswer(Judgement judged, const Item *item, uint8_t sent)
 }
 
 /* F-6：保存した鍵は、更新の中身と同じ。更新がなければ、update は全部 0 で、中身の確かめに通らない */
-static void CheckKeyContent(const Pending *update, const Item *item)
+static void CheckKeyContent(const PendingFrame *update, const Item *item)
 {
     const FuzzSetup *setup;
     int difference;
@@ -203,7 +203,7 @@ static void CheckKeyMotion(uint8_t arrivedMotion, uint64_t counter)
 static void CheckIssued(void)
 {
     const ItemList *actual;
-    const Pending *pending;
+    const PendingFrame *pending;
     uint32_t i;
     uint32_t count;
     uint8_t index;
@@ -273,7 +273,7 @@ static void CheckSending(Judgement judged, const Item *item, bool keyStored)
 }
 
 /* 起きたこと1つだけで決まるもの */
-static void CheckItem(Verdict verdict, Item item)
+static void CheckItem(FuzzVerdict verdict, Item item)
 {
     bool rejected;
     bool isBack;
@@ -299,11 +299,11 @@ static void CheckItem(Verdict verdict, Item item)
 }
 
 /* 届いている、鍵の更新の写し。なければ、全部 0 */
-static const Pending *CopyUpdate(Judgement judged)
+static const PendingFrame *CopyUpdate(Judgement judged)
 {
-    static Pending update;
+    static PendingFrame update;
     const FuzzSetup *setup;
-    const Pending *found;
+    const PendingFrame *found;
 
     setup = Fuzz_GetSetup();
     /* FindDeliverable は同じ置き場を使い回すので、更新の中身は写しておく */
@@ -323,7 +323,7 @@ static const Pending *CopyUpdate(Judgement judged)
 void Fuzz_CheckBefore(Judgement judged)
 {
     const ItemList *actual;
-    const Pending *update;
+    const PendingFrame *update;
     const Item *item;
     uint32_t i;
     uint32_t count;

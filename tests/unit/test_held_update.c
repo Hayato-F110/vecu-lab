@@ -146,8 +146,8 @@ static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void)
 /* 走行中に送り直された鍵の更新を録っておき、停車してから流しても、起動し直しても通らない */
 static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
 {
-    Frame first;
-    Frame retry;
+    TestFrame first;
+    TestFrame retry;
 
     first = CraftUpdate();
     retry = CraftUpdate();
@@ -177,8 +177,8 @@ static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
 /* 捨てた番号の保存に失敗しても、動いている間は、流されたら断る */
 static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
 {
-    Frame first;
-    Frame retry;
+    TestFrame first;
+    TestFrame retry;
 
     first = CraftUpdate();
     retry = CraftUpdate();

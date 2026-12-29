@@ -17,7 +17,7 @@
 #define VALUE_SIZE (sizeof(uint64_t))
 
 static atomic_ullong HeldValue;
-static atomic_bool Holding;
+static atomic_bool HoldRequested;
 static atomic_bool LateWake;
 
 int __real_sem_wait(sem_t *semaphore);
@@ -29,19 +29,19 @@ static void WaitWhileHeld(uint64_t value);
 
 void Waits_Reset(void)
 {
-    atomic_store(&Holding, false);
+    atomic_store(&HoldRequested, false);
     atomic_store(&LateWake, false);
 }
 
 void Bench_Hold(uint64_t value)
 {
     atomic_store(&HeldValue, value);
-    atomic_store(&Holding, true);
+    atomic_store(&HoldRequested, true);
 }
 
 void Bench_Release(void)
 {
-    atomic_store(&Holding, false);
+    atomic_store(&HoldRequested, false);
 }
 
 void Bench_WakeLate(void)
@@ -60,7 +60,7 @@ static void WaitWhileHeld(uint64_t value)
     for (i = 0U; i < MAX_WAITS; i++)
     {
         held = atomic_load(&HeldValue);
-        holding = atomic_load(&Holding);
+        holding = atomic_load(&HoldRequested);
         holding = holding && (held == value);
         if (holding == true)
         {

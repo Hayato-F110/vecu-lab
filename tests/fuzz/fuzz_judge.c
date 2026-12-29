@@ -6,8 +6,8 @@
 #define JUDGEMENT_SIZE (sizeof(Judgement))
 
 static SealInput SealingOf(uint8_t index);
-static Verdict JudgeTag(const struct canfd_frame *frame, Judgement *judged);
-static Verdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged);
+static FuzzVerdict JudgeTag(const struct canfd_frame *frame, Judgement *judged);
+static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged);
 
 /* このメッセージを、いま守るはずの鍵と問い */
 static SealInput SealingOf(uint8_t index)
@@ -31,10 +31,10 @@ static SealInput SealingOf(uint8_t index)
     return with;
 }
 
-static Verdict JudgeTag(const struct canfd_frame *frame, Judgement *judged)
+static FuzzVerdict JudgeTag(const struct canfd_frame *frame, Judgement *judged)
 {
     SealInput with;
-    Verdict verdict;
+    FuzzVerdict verdict;
     bool opened;
     bool given;
 
@@ -55,9 +55,9 @@ static Verdict JudgeTag(const struct canfd_frame *frame, Judgement *judged)
 }
 
 /* 知っている CAN ID のフレーム */
-static Verdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged)
+static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged)
 {
-    Verdict verdict;
+    FuzzVerdict verdict;
     uint64_t last;
     uint8_t length;
     bool lacksChallenge;
@@ -89,7 +89,7 @@ static Verdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged)
     return verdict;
 }
 
-Judgement Fuzz_Judge(const Incoming *incoming)
+Judgement Fuzz_Judge(const IncomingFrame *incoming)
 {
     static Judgement judged;
     bool whole;

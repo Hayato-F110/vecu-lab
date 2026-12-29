@@ -34,7 +34,7 @@
 #define OPTION_AT (1U) /* argv の中の、引数の位置。0 はプログラムの名前 */
 
 static bool Running;
-static bool Manual;
+static bool ManualMode;
 static uint64_t Deadline; /* 次の周期を始める時刻（ns）。CLOCK_MONOTONIC の値 */
 
 static uint64_t ReadClock(void);
@@ -103,7 +103,7 @@ static void WaitForInput(void)
     arrived = (count > 0) && (input.revents != 0);
     if (arrived == true)
     {
-        Running = EcuMInput_Read(Manual);
+        Running = EcuMInput_Read(ManualMode);
     }
     else
     {
@@ -160,9 +160,9 @@ static void Run(void)
         {
             break; /* 終わるのは PC の試験だけ。実機は、電源が切れるまで動く */
         }
-        else if (Manual == true)
+        else if (ManualMode == true)
         {
-            Running = EcuMInput_Read(Manual);
+            Running = EcuMInput_Read(ManualMode);
         }
         else
         {
@@ -259,7 +259,7 @@ static bool PrepareSaving(void)
     bool ready;
 
     result = E_OK;
-    if (Manual == false)
+    if (ManualMode == false)
     {
         result = NvM_Start();
     }
@@ -477,10 +477,10 @@ Std_ReturnType EcuM_Run(char *const argv[])
      * 書き込みは失敗を返すだけになる。SIGPIPE に対しては失敗しないので、結果を見ない */
     (void)signal(SIGPIPE, SIG_IGN);
     Running = true;
-    Manual = false;
+    ManualMode = false;
     if (argv != NULL)
     {
-        Manual = IsManual(argv);
+        ManualMode = IsManual(argv);
     }
     else
     {

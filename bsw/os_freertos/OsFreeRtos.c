@@ -18,7 +18,7 @@
 
 static TaskHandle_t BodyTask;
 static TaskHandle_t Tasks[OS_MAX_TASKS];
-static void (*Body)(void);
+static void (*RegisteredBody)(void);
 static bool BodyDone;
 
 static void RunnableLoop(void *parameter);
@@ -84,7 +84,7 @@ static void RunBody(void *parameter)
     ready = ContinueInterruptedCalls();
     if (ready == true)
     {
-        Body();
+        RegisteredBody();
         BodyDone = true;
     }
     else
@@ -101,7 +101,7 @@ Std_ReturnType Os_Start(void (*body)(void))
 
     result = E_NOT_OK;
     ready = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);
-    Body = body;
+    RegisteredBody = body;
     if (ready == true)
     {
         ready = CreateTasks();

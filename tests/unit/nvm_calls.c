@@ -19,7 +19,7 @@
 #define CALLS_LENGTH (256U)
 
 static bool Armed;
-static uint32_t Step;
+static uint32_t StepCount;
 static uint32_t FailAt;
 static uint32_t StopBefore;
 static uint32_t StopAfter;
@@ -66,7 +66,7 @@ void Calls_Reset(void)
 
 void Arm(void)
 {
-    Step = 0U;
+    StepCount = 0U;
     Calls[0] = '\0';
     Armed = true;
 }
@@ -143,8 +143,8 @@ static bool FailsNow(void)
 {
     bool result;
 
-    Count_Up(&Step);
-    if (Step == StopBefore)
+    Count_Up(&StepCount);
+    if (StepCount == StopBefore)
     {
         _exit(0);
     }
@@ -152,7 +152,7 @@ static bool FailsNow(void)
     {
         /* ここでは止めない */
     }
-    result = (Step == FailAt);
+    result = (StepCount == FailAt);
     return result;
 }
 
@@ -175,7 +175,7 @@ static bool FailsIfArmed(void)
 
 static void StopIfAfter(void)
 {
-    if (Step == StopAfter)
+    if (StepCount == StopAfter)
     {
         _exit(0);
     }

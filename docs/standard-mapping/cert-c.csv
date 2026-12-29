@@ -136,7 +136,7 @@ PRE12-C,安全でないマクロを定義しない,一部,docs/standard/03-codin
 PRE13-C,あらかじめ定義された標準マクロで準拠規格やバージョンを確認する,一部,docs/standard/03-coding.md#検査,C11 で作ることは CMake で決めているが、コードの中では版を確かめていない
 DCL00-C,不変(immutable)オブジェクトは const 修飾する,満たす,docs/standard/03-coding.md#書き方の決まり41個,決まり6で、書き換えない表に const を付ける。道具が見る
 DCL01-C,サブスコープで変数名を再利用しない,満たす,docs/standard/03-coding.md#検査,内側で同じ名前を使うと、警告（-Wshadow）を誤りとして止める
-DCL02-C,視覚的に区別できる識別子を使う,一部,docs/standard/03-coding.md#cc11,l と 1 のような、見間違えやすい名前は、読んだ範囲にない。確かめる検査も決まりもない
+DCL02-C,視覚的に区別できる識別子を使う,一部,docs/standard/03-coding.md#書き方の決まり41個,大文字と小文字だけが違う名前は、決まり49で道具が断る。l と 1 のような形の似た文字は、読んだ範囲にないだけで、見る検査はない
 DCL03-C,定数式の値をテストするには静的アサートを使う,足りない,docs/standard/03-coding.md#cc11,定数どうしの関係を、コンパイルのときに確かめていない。上限の一部を Python のテストで見るだけ
 DCL04-C,ひとつの宣言で2つ以上の変数を宣言しない,満たす,docs/standard/03-coding.md#検査,1つの宣言に、変数は1つ
 DCL05-C,typedef による型定義ではポインタ型を避ける,満たす,docs/standard/03-coding.md#検査,ポインターを隠す typedef がない

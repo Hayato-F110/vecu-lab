@@ -94,7 +94,7 @@ static void SWR002_unlocks_on_request(void)
 static void SWR002_ignores_request_none(void)
 {
     Steps(1U);
-    Request(KEYREQUEST_NONE);
+    SendRequest(KEYREQUEST_NONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
