@@ -101,7 +101,7 @@ DATE = re.compile(
 TRACE = re.compile(rf"\b[A-Z][A-Z\d]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
 # 残すもの：標準でたどれる番号（docs/standard/05-process.md）、外の規格・脆弱性の番号、記録の文書の名前
 KEPT = re.compile(
-    r"\b(?:SWR|SYS|SG|DD|AS|DS|TS|AP|DEV|RK|CVE|OSV|PYSEC|AES|UTF|GPL|ISO|SHA|R\d\d|C)-\d+"
+    r"\b(?:SWR|SYS|SG|HE|DD|AS|DS|TS|AP|DEV|RK|CVE|OSV|PYSEC|AES|UTF|GPL|ISO|SHA|R\d\d|C)-\d+"
     r"|docs/(?:test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md",
     re.ASCII,
 )
