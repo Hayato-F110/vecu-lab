@@ -57,7 +57,7 @@ MUTANTS: dict[str, Change] = {
         "        result = Crypto_Decrypt(key, in, output);\n",
         ("        (void)Crypto_Decrypt(key, in, output);\n        result = E_OK;\n"),
     ),
-    "SWR-010 復号に失敗した出力を消さない": (CRYPTO, "        Clear(output, in.inputLength);\n", ""),
+    "SWR-010 復号に失敗した出力を消さない": (CRYPTO, "Clear(output, in.inputLength);", "Clear(output, 0U);"),
     "SWR-011 AAD に CAN ID を入れない": (
         BIND,
         "SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);",

@@ -129,7 +129,7 @@ flowchart TB
 
 | ID | 要求 | 上位 | テスト |
 | --- | --- | --- | --- |
-| SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す。復号に失敗した出力は 0 で消す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
+| SWR-010 | 要求を AES-128-GCM で暗号化し、認証に通ったものだけを RTE へ渡す。`Crypto_Decrypt` が失敗したときは、出力を 0 で消す | SYS-005 | `SWR010_*`、`test_spoofing_without_key`、`test_plaintext_command` |
 | SWR-011 | フレームのどの1ビットが変わっても断る | SYS-005 | `SWR011_*`、`test_tampering` |
 | SWR-012 | 最後に受け入れたカウンター（保存を待っている分を含む）以下のフレームを断る。断ったときは、錠とタイマーを変えない。認証に通る前に断ったときは、カウンターも変えない（認証に通ったあとに値の範囲で断ったときは、カウンターだけ進める） | SYS-005 | `SWR012_*`、`test_replay*` |
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。値は2つの欄に交互に書き、途中で止まっても、前の値か新しい値のどちらかを読む。読むときは、壊れていない欄の大きいほうを使う。鍵の更新のカウンターは、両方の欄に書いてから渡す。保存できない・両方の欄が壊れている・読めない・保存先のフォルダがない・設定（メッセージの数）が上限を超えるときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`、`test_too_long_nvm_path_stops_start`、`test_message_limit.c` |
