@@ -23,6 +23,8 @@ void Bench_SetStopBefore(uint32_t step); /* この番号の呼び出しの直前
 void Bench_SetStopAfter(uint32_t step);  /* 直後で終わらせる */
 void Bench_SetHalfWrite(bool half);      /* 書き込みの途中で終わらせる */
 void Bench_SetFolderSyncFails(bool fails);
+/* 新しいファイルを作る直前に、その名前へ、target を指すリンクを置く。NULL なら置かない */
+void Bench_SetLinkBeforeCreate(const char *target);
 const char *Bench_Calls(void); /* 呼んだ順の、関数と対象 */
 uint32_t Bench_FolderSyncs(void);
 

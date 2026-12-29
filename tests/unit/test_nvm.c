@@ -1,7 +1,8 @@
-/* カウンターの保存の単体テスト（SWR-013・SWR-014・SWR-024）。差し替えは nvm_bench.h */
+/* カウンターの保存の単体テスト（SWR-013・SWR-014・SWR-024・SWR-046）。差し替えは nvm_bench.h */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "NvM.h"
@@ -33,6 +34,7 @@
 #define FIRST_OF_MANY (80U)
 #define AFTER_MANY (280U)
 #define LAST (300U)
+#define PATH_LENGTH (128U)
 
 static void WriteSlots(uint64_t first, uint64_t second);
 static uint64_t SlotValue(off_t offset);
@@ -54,6 +56,7 @@ static void SWR014_both_slots_survive_one_broken_slot(void);
 static void SWR013_failure_at_every_step_keeps_a_valid_slot(void);
 static void SWR013_stop_at_every_step_leaves_old_or_new(void);
 static void SWR024_saves_in_background_independently(void);
+static void SWR046_does_not_write_through_link(void);
 static void RunAll(void);
 
 void setUp(void)
@@ -371,6 +374,36 @@ static void SWR024_saves_in_background_independently(void)
     TEST_ASSERT_EQUAL_UINT64(LAST, Stored());
 }
 
+/* 動いている間に、保存先が別のファイルへのリンクや、名前付きパイプに替わった */
+static void SWR046_does_not_write_through_link(void)
+{
+    static char target[PATH_LENGTH];
+    const char *path;
+    const char *folder;
+    int length;
+
+    WriteSlots(NEWER, OLDER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    path = Bench_CounterPath();
+    folder = Bench_Folder();
+    length = snprintf(target, PATH_LENGTH, "%s/target", folder);
+    TEST_ASSERT_GREATER_THAN_INT(0, length);
+    TEST_ASSERT_EQUAL_INT(0, rename(path, target));
+    TEST_ASSERT_EQUAL_INT(0, symlink(target, path));
+    RequestNext();
+    TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+    TEST_ASSERT_EQUAL_INT(0, mkfifo(path, OWNER_ONLY));
+    RequestNext();
+    TEST_ASSERT_EQUAL_INT(NVM_FAILED, NvM_GetStatus(BLOCK));
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+    TEST_ASSERT_EQUAL_INT(0, rename(target, path));
+    TEST_ASSERT_EQUAL_UINT64(NEWER, SlotValue(FIRST_AT));
+    TEST_ASSERT_EQUAL_UINT64(OLDER, SlotValue(SECOND_AT));
+    RequestNext(); /* ふつうのファイルに戻れば、保存できる */
+    TEST_ASSERT_EQUAL_UINT64(NEXT, Stored());
+}
+
 static void RunAll(void)
 {
     UNITY_BEGIN();
@@ -387,6 +420,7 @@ static void RunAll(void)
     RUN_TEST(SWR013_failure_at_every_step_keeps_a_valid_slot);
     RUN_TEST(SWR013_stop_at_every_step_leaves_old_or_new);
     RUN_TEST(SWR024_saves_in_background_independently);
+    RUN_TEST(SWR046_does_not_write_through_link);
 }
 
 int main(void)

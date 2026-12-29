@@ -27,6 +27,7 @@ static bool HalfWrite;
 static char Calls[CALLS_LENGTH];
 static uint32_t FolderSyncs;
 static bool FolderSyncFails;
+static const char *LinkTarget;
 
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...);
@@ -40,6 +41,8 @@ int __real_close(int file);
 int __wrap_close(int file);
 int __real_rename(const char *from, const char *to);
 int __wrap_rename(const char *from, const char *to);
+int __real_unlink(const char *path);
+int __wrap_unlink(const char *path);
 
 static bool IsSameFile(struct stat status, const char *path);
 static bool IsFolder(struct stat status);
@@ -50,6 +53,7 @@ static bool FailsIfArmed(void);
 static void StopIfAfter(void);
 static const char *SlotName(uint64_t offset);
 static bool FolderSyncResult(int file);
+static void PutLink(const char *path);
 
 void Calls_Reset(void)
 {
@@ -60,6 +64,7 @@ void Calls_Reset(void)
     HalfWrite = false;
     FolderSyncs = 0U;
     FolderSyncFails = false;
+    LinkTarget = NULL;
     Waits_Reset();
 }
 
@@ -98,6 +103,11 @@ void Bench_SetHalfWrite(bool half)
 void Bench_SetFolderSyncFails(bool fails)
 {
     FolderSyncFails = fails;
+}
+
+void Bench_SetLinkBeforeCreate(const char *target)
+{
+    LinkTarget = target;
 }
 
 const char *Bench_Calls(void)
@@ -230,6 +240,19 @@ static void StopIfAfter(void)
     }
 }
 
+/* 頼まれていれば、これから作るファイルの名前に、リンクを置く */
+static void PutLink(const char *path)
+{
+    if (LinkTarget != NULL)
+    {
+        TEST_ASSERT_EQUAL_INT(0, symlink(LinkTarget, path));
+    }
+    else
+    {
+        /* 頼まれていない */
+    }
+}
+
 /* ---- 差し替えた関数 ---- */
 
 int __wrap_open(const char *path, int flags, ...)
@@ -247,6 +270,7 @@ int __wrap_open(const char *path, int flags, ...)
     if (creates != 0U)
     {
         mode = va_arg(arguments, unsigned int);
+        PutLink(path);
     }
     else
     {
@@ -481,6 +505,32 @@ int __wrap_rename(const char *from, const char *to)
         {
             /* 失敗させる */
         }
+    }
+    return result;
+}
+
+/* 消すのは、残っていた仮のファイルだけ。なければ、本物と同じ失敗（ENOENT）を返す */
+int __wrap_unlink(const char *path)
+{
+    int result;
+    bool fails;
+
+    TEST_ASSERT_NOT_NULL(path);
+    result = -1;
+    fails = FailsIfArmed();
+    if (Armed == false)
+    {
+        result = __real_unlink(path);
+    }
+    else if (fails == false)
+    {
+        Record("unlink", "仮");
+        result = __real_unlink(path);
+        StopIfAfter();
+    }
+    else
+    {
+        errno = EACCES; /* 失敗させる。「ファイルがない」（ENOENT）とは違う理由にする */
     }
     return result;
 }

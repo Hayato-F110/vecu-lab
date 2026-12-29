@@ -161,6 +161,14 @@ foreach(ecu ecu_a ecu_b)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
 endforeach()
 
+# 終わったあとに鍵が残っていないかを見る、試験用の入口。main.c だけを替える
+get_target_property(sources ecu_b SOURCES)
+list(REMOVE_ITEM sources ecu_b/main.c)
+add_executable(keys_after_run tests/integration/keys_after_run.c ${sources})
+add_dependencies(keys_after_run generate)
+target_include_directories(keys_after_run PRIVATE ${GENERATED}/ecu_b bsw/include)
+target_link_libraries(keys_after_run PRIVATE vecu_options crypto os pthread)
+
 # ---- 処理時間を測る専用の ECU ----
 if(VECU_TIMING)
   foreach(ecu ecu_a ecu_b)
@@ -216,7 +224,7 @@ foreach(name test_nvm test_nvm_key)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE pthread)
   target_link_options(${name} PRIVATE
-    -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=sem_wait,--wrap=pthread_join)
+    -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=unlink,--wrap=sem_wait,--wrap=pthread_join)
 endforeach()
 
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
