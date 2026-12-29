@@ -2,6 +2,7 @@
 
 import os
 import re
+import socket
 import subprocess
 import time
 
@@ -13,6 +14,7 @@ SECONDS = 30
 PER_SECOND = 100
 LINES = 6000  # 出力は 64 KB より大きく、入力は 64 KB より小さい
 STALL_SECONDS = 3
+EVENT = re.compile(r"event COMMAND_INVALID stdin \d+")  # 最後の数字は時計の値
 
 
 @pytest.mark.parametrize("ecu", ["ecu_a", "ecu_b"])
@@ -26,30 +28,57 @@ def test_tested_binary_has_expected_os(ecu: str) -> None:
 def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
     """1 ms ごとの合図が、待たされている書き出しを中断しても、出来事が1つも欠けない。
 
-    読み手を止めると、パイプ（64 KB）があふれて ECU の書き出しが待たされる。合図で中断されるのは、その間だけ
+    パイプのほか（端末など）への書き出しは、読まれるまで待つ。端末の代わりに、ソケットを使う。
+    合図で中断されるのは、待たされている間だけなので、読み手を止める
     """
+    reader, writer = socket.socketpair()
     ecu = subprocess.Popen(
         [str(BUILD / "ecu_b")],
         stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
+        stdout=writer,
         env=bench.env("ecu_b"),
     )
+    writer.close()
     try:
         assert ecu.stdin is not None
         ecu.stdin.write(b"unknown\n" * LINES + b"quit\n")
         ecu.stdin.flush()
         time.sleep(STALL_SECONDS)
         assert ecu.poll() is None  # 書き出しを待たされている
-        output, _ = ecu.communicate(timeout=60)
+        reader.settimeout(60)
+        output = b"".join(iter(lambda: reader.recv(65536), b""))
+        ecu.wait(timeout=60)
     finally:
         ecu.kill()
+        ecu.communicate()
+        reader.close()
     lines = output.decode().splitlines()
-    # 最後の数字は時計の値。行の形も見るので、途中で切れた行があっても落ちる
-    events = [line for line in lines if re.fullmatch(r"event COMMAND_INVALID stdin \d+", line)]
+    # 行の形も見るので、途中で切れた行があっても落ちる
+    events = [line for line in lines if EVENT.fullmatch(line)]
     assert len(events) == LINES
     # ドアの状態を入れていないので、異常の知らせが1回出る
     assert [line for line in lines if line not in events] == ["ready", "io door_fault 1 1"]
     assert ecu.returncode == 0
+
+
+def test_unread_pipe_does_not_stop_ecu(bench: Bench) -> None:
+    """パイプへの出力は、読まれなくても待たない（SWR-044）。書けない行は捨て、残った行は切れていない。"""
+    ecu = subprocess.Popen(
+        [str(BUILD / "ecu_b")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=bench.env("ecu_b")
+    )
+    try:
+        assert ecu.stdin is not None
+        ecu.stdin.write(b"unknown\n" * LINES + b"quit\n")
+        ecu.stdin.flush()
+        assert ecu.wait(timeout=20) == 0  # 1行も読まないうちに、最後まで動く
+        output, _ = ecu.communicate()
+    finally:
+        ecu.kill()
+    lines = output.decode().splitlines()
+    events = [line for line in lines if EVENT.fullmatch(line)]
+    assert 0 < len(events) < LINES
+    # ドアの状態を入れていないので、異常の知らせが1回出る。いっぱいのあとなら、捨てられる
+    assert {*lines} - {*events} <= {"ready", "io door_fault 1 1"}
 
 
 @pytest.mark.skipif(VERSION != "freertos", reason="OS の時計の合図があるのは、FreeRTOS の版だけ")

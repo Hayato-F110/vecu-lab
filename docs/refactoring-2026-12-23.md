@@ -460,6 +460,8 @@ PR が終わるたびに、見たファイルを全部書く。
 | `bsw/platform/EcuM.c` | 4・10・11・14・15・16 | — |
 | `bsw/platform/EcuM_Input.c` | — | C の決まり41個に合わせる PR で、`EcuM.c` から分けた。標準入力の行の読み取りだけ |
 | `bsw/platform/EcuM_Input.h` | — | C の決まり41個に合わせる PR で、`EcuM.c` から分けた |
+| `bsw/platform/EcuM_Output.c` | なし | `EcuM.c` から、標準出力への書き出しを分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `bsw/platform/EcuM_Output.h` | なし | 同上 |
 | `bsw/platform/NvM.c` | 4・6・7・10・11・14・16 | — |
 | `bsw/platform/NvM_File.c` | — | この PR で、`NvM.c` から分けた。ファイルの読み書きだけ |
 | `bsw/platform/NvM_File.h` | — | この PR で、`NvM.c` から分けた |
@@ -679,6 +681,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/unit/test_nvm.c` | 1・11・16 | 残すもの：長さ（一続きの処理・1つの対象） 1・期待の値・入力の列 31 |
 | `tests/unit/test_nvm_key.c` | 4・5 | C の決まりをテストの C に当てる PR で足した。`test_nvm.c` から、鍵の保存を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/unit/test_os.c` | なし | 残すもの：期待の値・入力の列 8 |
+| `tests/unit/test_ecum_output.c` | なし | 標準出力への書き出しの単体テスト。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/unit/test_os_limit.c` | なし | 線を超えた所がない |
 | `tests/unit/test_parse.c` | 6・16 | 残すもの：期待の値・入力の列 7 |
 | `tests/unit/test_rte.c` | 6・16 | 残すもの：似た並び（代役・準備） 1・期待の値・入力の列 39 |
