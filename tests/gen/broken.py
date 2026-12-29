@@ -310,15 +310,19 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     # 値の期限：古い値を使い続けないための設定。意味のない口に書いたら、効いていると誤解する
     "期限を、送る口に書いた": (
         lambda c: port(c, "ecu_b", "LockOutput").update(max_age_ms=500),
-        "LockOutput：max_age_ms は、CAN から状態を受ける口だけに書く",
+        "LockOutput：max_age_ms は、CAN か io から状態を受ける口だけに書く",
     ),
     "期限を、出来事の口に書いた": (
         lambda c: port(c, "ecu_b", "UnlockRequest").update(max_age_ms=500),
-        "UnlockRequest：max_age_ms は、CAN から状態を受ける口だけに書く",
+        "UnlockRequest：max_age_ms は、CAN か io から状態を受ける口だけに書く",
     ),
-    "期限を、io の口に書いた": (
-        lambda c: port(c, "ecu_b", "DoorInput").update(max_age_ms=500),
-        "DoorInput：max_age_ms は、CAN から状態を受ける口だけに書く",
+    "期限を、io の出来事の口に書いた": (
+        lambda c: port(c, "ecu_a", "KeyInput").update(max_age_ms=500),
+        "KeyInput：max_age_ms は、CAN か io から状態を受ける口だけに書く",
+    ),
+    "io の口の期限が、周期の倍数でない": (
+        lambda c: port(c, "ecu_b", "DoorInput").update(max_age_ms=205),
+        "DoorInput：max_age_ms が、SmartUnlock_Step の周期 10 ms の倍数でない",
     ),
     "期限があるのに、型に UNKNOWN がない": (
         lambda c: (

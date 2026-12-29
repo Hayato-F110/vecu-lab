@@ -20,6 +20,7 @@
 #define NOT_SET (0xEEU) /* どの名前の値とも違う値 */
 #define MOTIONS (4U)
 
+static uint32_t Tick;
 static uint32_t Transmits;
 static uint8_t SentIndex;
 static uint8_t SentPayload[BSW_MAX_PAYLOAD];
@@ -32,14 +33,12 @@ static void SWR015_send_failure_is_returned(void);
 static void SWR015_input_goes_to_its_own_port(void);
 static void SWR015_undefined_key_operation_is_not_delivered(void);
 static void SWR015_ecu_a_takes_nothing_from_can(void);
+static void SWR042_state_without_max_age_does_not_expire(void);
 static void SWR036_motion_reaches_bsw(void);
 
 uint32_t Os_GetTick(void)
 {
-    uint32_t tick;
-
-    tick = 0U;
-    return tick;
+    return Tick;
 }
 
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
@@ -58,6 +57,7 @@ void BswM_SetVehicleMotion(uint8_t motion)
 
 void setUp(void)
 {
+    Tick = 0U;
     Transmits = 0U;
     TransmitResult = E_OK;
     Rte_Start();
@@ -144,6 +144,18 @@ static void SWR015_ecu_a_takes_nothing_from_can(void)
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
 }
 
+/* 期限を書かない口の値は、届かなくても残る */
+static void SWR042_state_without_max_age_does_not_expire(void)
+{
+    static VehicleSpeed_t speed;
+
+    speed = 0U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, SOME_SPEED));
+    Tick = 1000000U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
+    TEST_ASSERT_EQUAL_UINT8(SOME_SPEED, speed);
+}
+
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
 static void SWR036_motion_reaches_bsw(void)
 {
@@ -170,6 +182,7 @@ int main(void)
     RUN_TEST(SWR015_input_goes_to_its_own_port);
     RUN_TEST(SWR015_undefined_key_operation_is_not_delivered);
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
+    RUN_TEST(SWR042_state_without_max_age_does_not_expire);
     RUN_TEST(SWR036_motion_reaches_bsw);
     failed = UNITY_END();
     return failed;

@@ -36,7 +36,10 @@ static void SWR042_expires_exactly_at_max_age(void);
 static void SWR042_tick_wraparound(void);
 static void SWR042_expired_value_never_revives(void);
 static void SWR042_range_boundaries(void);
-static void SWR042_other_state_does_not_expire(void);
+static uint8_t ReadDoor(void);
+static void SWR007_door_expires_exactly_at_max_age(void);
+static void SWR007_door_tick_wraparound(void);
+static void SWR007_expired_door_never_revives(void);
 static void SWR015_undefined_output_is_not_written(void);
 static void SWR015_output_goes_to_its_own_place(void);
 static void SWR015_output_failure_is_returned(void);
@@ -217,16 +220,47 @@ static void SWR042_range_boundaries(void)
     }
 }
 
-static void SWR042_other_state_does_not_expire(void)
+static uint8_t ReadDoor(void)
 {
     static DoorState_t door;
 
-    door = DOORSTATE_UNKNOWN;
+    door = DOORSTATE_OPEN;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
+    return door;
+}
+
+/* 200 ms は、10 ms の周期で 20 回。値を設定から読まずに書く */
+static void SWR007_door_expires_exactly_at_max_age(void)
+{
     Tick = 7000U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
-    Tick = 1000000U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
-    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, door);
+    Tick = 7019U;
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED)); /* 同じ値でも数え直す */
+    Tick = 7038U;
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
+    Tick = 7039U;
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
+}
+
+static void SWR007_door_tick_wraparound(void)
+{
+    Tick = UINT32_MAX - 9U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
+    Tick = 9U; /* 19 回あと */
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
+    Tick = 10U;
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
+}
+
+static void SWR007_expired_door_never_revives(void)
+{
+    Tick = 5000U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
+    Tick = 5020U;
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
+    Tick = 5000U; /* 時計が丸一周した（約497日） */
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
 }
 
 /* 決まりにない値は、錠・記録の出力に届かない */
@@ -364,7 +398,9 @@ int main(void)
     RUN_TEST(SWR042_tick_wraparound);
     RUN_TEST(SWR042_expired_value_never_revives);
     RUN_TEST(SWR042_range_boundaries);
-    RUN_TEST(SWR042_other_state_does_not_expire);
+    RUN_TEST(SWR007_door_expires_exactly_at_max_age);
+    RUN_TEST(SWR007_door_tick_wraparound);
+    RUN_TEST(SWR007_expired_door_never_revives);
     RUN_TEST(SWR042_lost_message_becomes_unknown);
     RUN_TEST(SWR002_request_is_not_erased_by_following_none);
     RUN_TEST(SWR015_null_is_refused);
