@@ -1,8 +1,9 @@
-/* 鍵の保存の単体テスト（SWR-013・SWR-031・SWR-032）。差し替えは nvm_bench.h */
+/* 鍵の保存の単体テスト（SWR-013・SWR-031・SWR-032・SWR-046）。差し替えは nvm_bench.h */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "Csm_Types.h"
@@ -15,11 +16,15 @@
 #define KEY_FILE_LENGTH (32U)
 #define TOO_LONG (KEY_FILE_LENGTH + 1U)
 #define FILE_BITS (KEY_FILE_LENGTH * 8U)
-#define KEY_STEPS (8U)   /* 鍵の保存で OS を呼ぶ回数。最後は、フォルダを閉じる */
-#define RENAME_STEP (5U) /* そのうち、名前の置き換え。ここから新しい鍵になる */
+#define KEY_STEPS (9U)   /* 鍵の保存で OS を呼ぶ回数。最後は、フォルダを閉じる */
+#define RENAME_STEP (6U) /* そのうち、名前の置き換え。ここから新しい鍵になる */
 #define WRONG_LENGTHS (4U)
 #define OWNER_ONLY (0600)
 #define CREATE (O_WRONLY | O_CREAT | O_TRUNC)
+#define FOR_EVERYONE (0666)
+#define PERMISSION_BITS (0777U)
+#define PATH_LENGTH (128U)
+#define SUFFIX_LENGTH (4U)
 
 static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
 static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
@@ -34,6 +39,9 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void);
 static void SWR031_failure_at_every_step_is_reported(void);
 static void SWR032_any_flipped_bit_is_detected(void);
 static void SWR032_missing_or_wrong_length_is_detected(void);
+static void NewPath(char *path);
+static void SWR046_new_file_is_always_private(void);
+static void SWR046_does_not_open_existing_new_file(void);
 static void RunAll(void);
 
 void setUp(void)
@@ -126,7 +134,7 @@ static void SWR031_store_calls_in_order(void)
     Arm();
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
     Disarm();
-    TEST_ASSERT_EQUAL_STRING("open:ファイル write:ファイル fsync:ファイル close:ファイル rename:鍵 "
+    TEST_ASSERT_EQUAL_STRING("unlink:仮 open:ファイル write:ファイル fsync:ファイル close:ファイル rename:鍵 "
                              "open:鍵のフォルダ fsync:鍵のフォルダ close:鍵のフォルダ ",
                              Bench_Calls());
     ReadKeyFile(actual);
@@ -223,6 +231,73 @@ static void SWR032_missing_or_wrong_length_is_detected(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
 }
 
+/* 仮のファイルの名前：保存先の「.bin」を「.new」に替えたもの */
+static void NewPath(char *path)
+{
+    const char *stored;
+    size_t length;
+    size_t stem;
+
+    TEST_ASSERT_NOT_NULL(path);
+    stored = Bench_KeyPath();
+    length = strlen(stored);
+    TEST_ASSERT_LESS_THAN_size_t(PATH_LENGTH, length);
+    stem = length - SUFFIX_LENGTH;
+    (void)strcpy(path, stored);
+    (void)strcpy(&path[stem], ".new");
+}
+
+/* 先に置かれた仮のファイルの権限のまま鍵を書くと、ほかの人が鍵を読める */
+static void SWR046_new_file_is_always_private(void)
+{
+    static char path[PATH_LENGTH];
+    static struct stat status;
+    const char *stored;
+    int file;
+
+    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+    NewPath(path);
+    file = open(path, CREATE, OWNER_ONLY);
+    TEST_ASSERT_TRUE(file >= 0);
+    TEST_ASSERT_EQUAL_INT(0, fchmod(file, FOR_EVERYONE));
+    TEST_ASSERT_EQUAL_INT(0, close(file));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
+    stored = Bench_KeyPath();
+    TEST_ASSERT_EQUAL_INT(0, stat(stored, &status));
+    TEST_ASSERT_EQUAL_UINT32(OWNER_ONLY, status.st_mode & PERMISSION_BITS);
+    ExpectStoredKey(true);
+}
+
+/* 消してから開くまでの間に、リンクを置かれた。リンクの先に、鍵を書かない */
+static void SWR046_does_not_open_existing_new_file(void)
+{
+    static char target[PATH_LENGTH];
+    static char path[PATH_LENGTH];
+    static struct stat status;
+    const char *folder;
+    int length;
+    int file;
+
+    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+    folder = Bench_KeyFolder();
+    length = snprintf(target, PATH_LENGTH, "%s/target", folder);
+    TEST_ASSERT_GREATER_THAN_INT(0, length);
+    file = open(target, CREATE, OWNER_ONLY);
+    TEST_ASSERT_TRUE(file >= 0);
+    TEST_ASSERT_EQUAL_INT(0, close(file));
+    Bench_SetLinkAfterUnlink(target);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
+    Bench_SetLinkAfterUnlink(NULL);
+    TEST_ASSERT_EQUAL_INT(0, stat(target, &status));
+    TEST_ASSERT_EQUAL_INT64(0, status.st_size);
+    ExpectStoredKey(false);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey)); /* 残ったリンクは、次の保存が消す */
+    ExpectStoredKey(true);
+    NewPath(path);
+    TEST_ASSERT_EQUAL_INT(-1, lstat(path, &status));
+    TEST_ASSERT_EQUAL_INT(0, unlink(target));
+}
+
 static void RunAll(void)
 {
     UNITY_BEGIN();
@@ -232,6 +307,8 @@ static void RunAll(void)
     RUN_TEST(SWR031_failure_at_every_step_is_reported);
     RUN_TEST(SWR032_any_flipped_bit_is_detected);
     RUN_TEST(SWR032_missing_or_wrong_length_is_detected);
+    RUN_TEST(SWR046_new_file_is_always_private);
+    RUN_TEST(SWR046_does_not_open_existing_new_file);
 }
 
 int main(void)
