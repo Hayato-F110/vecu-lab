@@ -183,7 +183,7 @@ ecus:
           # 要求 SWR-042：最後に受け取ってから max_age_ms たったら UNKNOWN になる
           - { name: VehicleSpeed, direction: in, kind: state, type: VehicleSpeed, signal: VehicleSpeed.speed, initial: UNKNOWN, max_age_ms: 500 }
           - { name: UnlockDenied, direction: out, kind: event, type: UnlockDenied, io: unlock_denied }
-          # 要求 SWR-007：センサーは 50 ms ごとに送る。3回続けて抜けても使い、200 ms 届かなければ UNKNOWN になる
+          # 要求 SWR-007：センサーは 50 ms ごとに送る。2回続けて抜けても使い、200 ms 届かなければ UNKNOWN になる
           - { name: DoorInput, direction: in, kind: state, type: DoorState, io: door_state, initial: UNKNOWN, max_age_ms: 200 }
           - { name: LockOutput, direction: out, kind: state, type: LockCommand, io: lock_command }
           - { name: DoorFault, direction: out, kind: state, type: FaultState, io: door_fault }

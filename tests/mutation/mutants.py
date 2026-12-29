@@ -718,17 +718,29 @@ MUTANTS: dict[str, Change] = {
         "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
         "io: door_state, initial: UNKNOWN, max_age_ms: 210 }",
     ),
-    "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_macro }})", ">= UINT32_MAX)"),
+    "SWR-007 古くなったドアの値を固定しない": (
+        RTE,
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+        "        if ((value != NULL) && {{ 'true' if p.type == 'DoorState' else 'false' }})\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+    ),
+    "SWR-042 車速の古さを見ない": (
+        RTE,
+        ">= {{ p.max_age_macro }})",
+        '>= {{ "UINT32_MAX" if p.type == "VehicleSpeed" else p.max_age_macro }})',
+    ),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,
         ">= {{ p.max_age_macro }})",
-        "> {{ p.max_age_macro }})",
+        '{{ ">" if p.type == "VehicleSpeed" else ">=" }} {{ p.max_age_macro }})',
     ),
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if (value != NULL)\n        {\n            *value = {{ p.type | upper }}_{{ p.initial }};\n"
-        "            return E_OK;\n        }\n    }\n",
+        "        if ((value != NULL) && {{ 'true' if p.type == 'VehicleSpeed' else 'false' }})\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
     "SWR-042 最初の車速を 0 km/h にする": (
         RTE,
@@ -751,7 +763,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
         "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
-        '{{ "" if p.max_age_macro is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
+        '{{ "" if p.type == "VehicleSpeed" and p.signal is defined else '
+        '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
     "SWR-040 読めない車速の入力で、前の値を送る": (
         RTE,

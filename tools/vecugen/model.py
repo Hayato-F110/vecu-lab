@@ -411,6 +411,12 @@ def _check_max_age(where: str, port: Config, types: Config, runnables: list[Conf
         for r in runnables
         if port["max_age_ms"] % r["period_ms"] != 0
     ]
+    # io の値は周期の合間に届くので、最初に読むときには、もう1周期たっている
+    problems += [
+        f"{where}：max_age_ms は、{r['name']} の周期 {r['period_ms']} ms より長くする"
+        for r in runnables
+        if port["max_age_ms"] <= r["period_ms"]
+    ]
     return problems
 
 

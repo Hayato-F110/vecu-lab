@@ -107,6 +107,19 @@ def test_locks_when_door_input_is_fresh(bench: Bench, door: Ecu, age: int, expec
     assert door.io["lock_command"] == expected
 
 
+@pytest.mark.parametrize(("gap", "faults"), [(15, []), (20, [1, 0])])
+def test_missed_door_inputs(door: Ecu, gap: int, faults: list[int]) -> None:
+    """SWR-007：50 ms ごとの送信が2回続けて抜けても使う。3回なら、1周期だけ「分からない」になる。"""
+    door.stop_sensor()
+    door.send("set door_state 0")
+    door.tick()
+    before = len(door.io_log)
+    door.tick(gap - 1)
+    door.send("set door_state 0")
+    door.tick()
+    assert door.io_log[before:] == [("door_fault", value) for value in faults]
+
+
 def test_door_input_recovers(bench: Bench, door: Ecu) -> None:
     """SWR-007：10秒の前に入力が戻れば、故障が消え、ちょうど10秒で施錠する。"""
     press_and_unlock(bench.start("ecu_a"), door)
@@ -264,7 +277,9 @@ def test_relocks_after_10s_in_real_time(bench: Bench, flooded: bool) -> None:
     tick = SYSTEM["tick_ms"] / 1000
     assert (relocked - unlocked) * tick == pytest.approx(10.0)
     assert -0.2 <= elapsed - (relocked - first) * tick <= 0.5
-    assert ecu_b.io["door_fault"] == 0  # 送り直しが続く間は、「分からない」にならない
+    # 送り直しが続く間は、途中でも「分からない」にならない。最初の施錠の前の故障は、起動の直後のもの
+    after_start = ecu_b.io_log[ecu_b.io_log.index(("lock_command", LOCKED)) :]
+    assert ("door_fault", 1) not in after_start
 
 
 @pytest.mark.realtime

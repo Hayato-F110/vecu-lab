@@ -324,6 +324,10 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         lambda c: port(c, "ecu_b", "DoorInput").update(max_age_ms=205),
         "DoorInput：max_age_ms が、SmartUnlock_Step の周期 10 ms の倍数でない",
     ),
+    "ドアの期限が周期と同じ": (
+        lambda c: port(c, "ecu_b", "DoorInput").update(max_age_ms=10),
+        "DoorInput：max_age_ms は、SmartUnlock_Step の周期 10 ms より長くする",
+    ),
     "期限があるのに、型に UNKNOWN がない": (
         lambda c: (
             value_type(c, "VehicleSpeed").update(values={"LOST": 254}),

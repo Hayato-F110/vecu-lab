@@ -34,7 +34,7 @@ flowchart LR
 | KeyReceiver（キー受付） | `ecu_a/swc/KeyReceiver.c` | SWR-001 | `test_key_receiver.c` | `test_smart_unlock_e2e.py` |
 | SpeedSender（車速の送信） | `ecu_a/swc/SpeedSender.c` | SWR-036（車の状態の知らせ）・SWR-040 | `test_speed_sender.c` | `test_vehicle_speed.py` |
 | SmartUnlock（解錠と再施錠） | `ecu_b/swc/SmartUnlock.c` | SWR-002〜006・SWR-036（車の状態の知らせ）・SWR-043 | `test_smart_unlock.c`・`test_smart_unlock_speed.c` | `test_smart_unlock_e2e.py`・`test_vehicle_speed.py` |
-| RTE（生成するつなぎ） | `tools/vecugen/` | SWR-015（値の範囲）・SWR-007・SWR-042（古い値） | `test_rte.c`・`test_rte_a.c` | `test_vehicle_speed.py` |
+| RTE（生成するつなぎ） | `tools/vecugen/` | SWR-015（値の範囲）・SWR-007・SWR-042（古い値） | `test_rte.c`・`test_rte_a.c` | `test_smart_unlock_e2e.py`・`test_vehicle_speed.py` |
 | SecPdu（組み立てと再送の検知） | `bsw/secpdu/` | SWR-010〜015・SWR-021・SWR-024・SWR-033・SWR-036・SWR-041 | `test_secpdu.c`・`test_parse.c`・`test_held.c`・`test_held_sender.c`・`test_held_tick.c`・`test_held_update.c`・`test_message_limit.c` | `test_attacks.py`・`test_challenge.py`・`test_slow_save.py` |
 | Challenge（問いの管理） | `bsw/challenge/` | SWR-020〜023・SWR-041 | `test_challenge.c`・`test_challenge_sender.c` | `test_challenge.py` |
 | KeyM（鍵の更新） | `bsw/keym/` | SWR-030・SWR-031・SWR-033・SWR-034・SWR-036・SWR-037 | `test_keym.c`・`test_keym_init.c` | `test_key_update.py`・`test_update_motion.py`・`test_same_key.py` |
@@ -69,7 +69,7 @@ flowchart LR
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` |
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` |
-| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` |
+| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` |
 
 ### 状態の図と表（SmartUnlock）
 
