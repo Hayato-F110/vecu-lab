@@ -530,6 +530,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_refactoring_results.py` | なし | 残すもの：期待の値・入力の列 1 |
 | `tests/docs/test_requirements_list.py` | — | 新しく作った。規格の要求の一覧（Excel）が、正本の CSV と同じことを確かめる |
 | `tests/docs/test_safety_goals.py` | — | 新しく作った。危険の分析の値と、安全の目標から要求・テストまでのつながりを確かめる |
+| `tests/docs/test_security_goals.py` | — | 新しく作った。サイバーセキュリティの目標と突き合わせの記録に、抜けがないことを確かめる |
 | `tests/docs/test_standard_mapping.py` | — | 新しく作った。標準と規格の対応表に、抜け・切れた場所・合わない件数がないことを確かめる |
 | `tests/fuzz/fuzz.h` | 4・16 | `fuzz_rx.c` から分けた。共有する宣言・型・定数だけを置く |
 | `tests/fuzz/fuzz_after.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`fuzz_check.c` から、模型を進めたあとに見る分を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
@@ -827,6 +828,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/os-selection.md` | 6 | — |
 | `docs/project-risks.md` | — | 規格との対応表の抜けを埋めるときに足した。進め方のリスクの一覧。読んで決める観点の判定は、まだ受けていない |
 | `docs/refactoring-2026-12-23.md` | 2・6・8 | — |
+| `docs/reviews/security-trace.md` | — | 新しく作った。脅威・要求・テストの突き合わせの記録 |
 | `docs/standard-mapping/README.md` | 2 | 新しく作った。標準と規格の対応表の読み方と、件数 |
 | `docs/standard-mapping/automotive-spice.csv` | なし | 新しく作った。Automotive SPICE との対応表 |
 | `docs/standard-mapping/cert-c.csv` | なし | 新しく作った。CERT C との対応表 |
@@ -847,6 +849,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/timing/freertos/ecu_b.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
 | `docs/timing/own/ecu_a.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
 | `docs/timing/own/ecu_b.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
+| `docs/tool-versions.md` | — | 新しく作った。イメージに入った道具の版 |
 
 ### あとから足した7個の結果
 
