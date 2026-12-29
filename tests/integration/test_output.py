@@ -2,7 +2,7 @@
 
 出力は試験が読むもので、錠の動きを決めない。何もしないと、読み手のいない出力に書いたときは、合図（SIGPIPE）で
 プロセスが終わり、読まれずにいっぱいになった出力に書いたときは、読まれるまで待たされる。どちらも施錠されない
-（docs/test-plans/DTE-59.md・DTE-72.md）。
+（docs/test-plans/DTE-59.md、docs/test-plans/DTE-72.md）。
 """
 
 import array
@@ -258,7 +258,7 @@ def test_relocks_while_output_is_not_read(bench: Bench, start: Start) -> None:
     door.advance(RELOCK_TICKS - 1)
     lines = door.drain()
     assert [line for line in lines if not LINE.fullmatch(line)] == []
-    assert "event COMMAND_INVALID" in lines[-1]  # いっぱいになるまで書いた
+    assert 0 < sum("COMMAND_INVALID" in line for line in lines) < FILL_LINES  # いっぱいになり、捨てた
     door.send("tick 1")
     assert door.wait_for("io lock_command") == f"io lock_command 0 {unlocked + RELOCK_TICKS}"
     assert door.end() == 0
@@ -278,7 +278,7 @@ def test_requests_are_judged_while_output_is_not_read(bench: Bench, start: Start
         if i % 50 == 0:
             door.advance(1)
     door.advance(again + RELOCK_TICKS - 1 - door.now)
-    assert any("AUTH" in line or "event" in line for line in door.drain())
+    assert 0 < sum("AUTH_FAILED" in line for line in door.drain()) < FILL_LINES
     door.send("tick 1")
     assert door.wait_for("io lock_command") == f"io lock_command 0 {again + RELOCK_TICKS}"
     assert door.end() == 0

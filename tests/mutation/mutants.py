@@ -15,6 +15,7 @@ SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
 ECUM_INPUT = "bsw/platform/EcuM_Input.c"
+ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
@@ -501,6 +502,7 @@ MUTANTS: dict[str, Change] = {
         "    ready = Prepare();\n",
         "    (void)signal(SIGPIPE, SIG_DFL);\n    ready = Prepare();\n    (void)signal(SIGPIPE, SIG_IGN);\n",
     ),
+    "SWR-044 読まれない出力で待つ": (ECUM_OUTPUT, "flags | O_NONBLOCK", "flags"),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",

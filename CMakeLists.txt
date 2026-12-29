@@ -155,7 +155,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Output.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める

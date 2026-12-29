@@ -1,6 +1,4 @@
-/* 起動と、PC の上の出力（標準出力）・時計。入力の行は EcuM_Input.c。
- * 出力の行：ready / io <名前> <値> <tick> / event <出来事> <対象> <tick> / done <tick>
- */
+/* 起動と、PC の上の時計。入力の行は EcuM_Input.c、出力の行は EcuM_Output.c */
 #include "EcuM.h"
 
 #include <signal.h>
@@ -18,9 +16,8 @@
 #include "CanIf.h"
 #include "Challenge.h"
 #include "Csm.h"
-#include "Dem.h"
 #include "EcuM_Input.h"
-#include "IoHwAb.h"
+#include "EcuM_Output.h"
 #include "KeyM.h"
 #include "NvM.h"
 #include "NvM_Folder.h"
@@ -41,59 +38,15 @@ static void WaitForInput(void);
 static void AdvanceDeadline(void);
 static void RunRealTime(void);
 static void Run(void);
+static bool PrepareOutput(void);
 static bool PrepareKeys(void);
 static bool PrepareCounters(void);
+static bool PrepareStored(void);
 static bool PrepareCan(void);
 static bool PrepareSaving(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
 static Std_ReturnType StartOs(void);
-
-/* 標準出力は試験が読むもの。書けなくても、錠の動きは変えない */
-void EcuM_Flush(void)
-{
-    (void)fflush(stdout); /* 同上 */
-}
-
-Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
-{
-    Std_ReturnType result;
-    uint32_t tick;
-
-    result = E_NOT_OK;
-    if (ioIndex < Bsw_Ecu.ioCount)
-    {
-        tick = Os_GetTick();
-        /* 書けないときの扱いは EcuM_Flush と同じ */
-        (void)printf("io %s %u %lu\n", Bsw_IoNames[ioIndex], (unsigned int)value, (unsigned long)tick);
-        EcuM_Flush();
-        result = E_OK;
-    }
-    else
-    {
-        /* 表にない番号。書き出さない */
-    }
-    return result;
-}
-
-void Dem_Report(const char *event, const char *source)
-{
-    uint32_t tick;
-    bool ready;
-
-    ready = (event != NULL) && (source != NULL);
-    if (ready == true)
-    {
-        tick = Os_GetTick();
-        /* 書けないときの扱いは EcuM_Flush と同じ */
-        (void)printf("event %s %s %lu\n", event, source, (unsigned long)tick);
-        EcuM_Flush();
-    }
-    else
-    {
-        /* 書くものがない */
-    }
-}
 
 void EcuM_RunOneTick(void)
 {
@@ -190,9 +143,7 @@ static void RunRealTime(void)
 /* OS が動き始めてから、終わりの合図まで */
 static void Run(void)
 {
-    /* 書けないときの扱いは EcuM_Flush と同じ */
-    (void)printf("ready\n");
-    EcuM_Flush();
+    EcuMOutput_Ready();
     Deadline = ReadClock();
     for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のスレッドだけ */
     {
@@ -319,6 +270,42 @@ static bool PrepareSaving(void)
     return ready;
 }
 
+static bool PrepareOutput(void)
+{
+    Std_ReturnType result;
+    bool ready;
+
+    result = EcuMOutput_Init();
+    ready = (result == E_OK);
+    if (ready == false)
+    {
+        /* このまま動くと、読まれない出力に待たされて、施錠が止まりうる */
+        (void)fprintf(stderr, "%s: 標準出力を、待たされない設定にできない\n", Bsw_Ecu.name);
+    }
+    else
+    {
+        /* 使える */
+    }
+    return ready;
+}
+
+/* 保存した鍵とカウンター。鍵が正しいと分かってから、カウンターを読む */
+static bool PrepareStored(void)
+{
+    bool ready;
+
+    ready = PrepareKeys();
+    if (ready == true)
+    {
+        ready = PrepareCounters();
+    }
+    else
+    {
+        /* 理由は、失敗した所で出した */
+    }
+    return ready;
+}
+
 /* 基本ソフトを、下の層が使えるようになった順に準備する。1つでも失敗したら、理由を標準エラーに出して false。
  * 標準エラーに書けなくても、終了コードで分かる */
 static bool Prepare(void)
@@ -327,10 +314,10 @@ static bool Prepare(void)
 
     BswM_Init();
     Rte_Start();
-    ready = PrepareKeys();
+    ready = PrepareOutput();
     if (ready == true)
     {
-        ready = PrepareCounters();
+        ready = PrepareStored();
     }
     else
     {
