@@ -153,8 +153,7 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *out
     }
     else
     {
-        /* 認証に失敗したか、確かめられない。認証に通っていない平文を残さない。
-         * wolfSSL の資料では、失敗した出力の中身は決まっていない */
+        /* 認証に通っていない平文を残さない。wolfSSL は、失敗した出力の中身を決めていない */
         Crypto_Wipe(output, in.inputLength);
     }
     return result;

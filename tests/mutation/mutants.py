@@ -15,6 +15,7 @@ SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
 ECUM_INPUT = "bsw/platform/EcuM_Input.c"
+ECUM_MEMORY = "bsw/platform/EcuM_Memory.c"
 ECUM_STANDARD = "bsw/platform/EcuM_Standard.c"
 ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 NVM = "bsw/platform/NvM.c"
@@ -59,7 +60,11 @@ MUTANTS: dict[str, Change] = {
         "        result = Crypto_Decrypt(key, in, output);\n",
         ("        (void)Crypto_Decrypt(key, in, output);\n        result = E_OK;\n"),
     ),
-    "SWR-010 復号に失敗した出力を消さない": (CRYPTO, "Clear(output, in.inputLength);", "Clear(output, 0U);"),
+    "SWR-010 復号に失敗した出力を消さない": (
+        CRYPTO,
+        "Crypto_Wipe(output, in.inputLength);",
+        "Crypto_Wipe(output, 0U);",
+    ),
     "SWR-011 AAD に CAN ID を入れない": (
         BIND,
         "SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);",
@@ -543,12 +548,18 @@ MUTANTS: dict[str, Change] = {
         "",
     ),
     "SWR-047 終わるときに鍵を消さない": (ECUM, "    Csm_DeInit();\n", ""),
+    "SWR-047 終わるときに、待っている中身を消さない": (ECUM, "    SecPdu_DeInit();\n", ""),
+    "SWR-047 待つ列を空にするだけで、中身を消さない": (
+        HELD,
+        "    SecPdu_Wipe((uint8_t *)Held, HELD_LENGTH);\n",
+        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { Held[i].active = false; }\n",
+    ),
     "SWR-047 鍵の表を消さずに、数だけを戻す": (
         CSM,
         "        Crypto_Wipe(Slots[i].value, CSM_KEY_LENGTH);\n",
         "",
     ),
-    "SWR-047 異常終了の記録を取らせる": (ECUM, "SetVisibility(HIDDEN)", "SetVisibility(VISIBLE)"),
+    "SWR-047 異常終了の記録を取らせる": (ECUM_MEMORY, "SetVisibility(HIDDEN)", "SetVisibility(VISIBLE)"),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",

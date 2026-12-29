@@ -116,6 +116,12 @@ Std_ReturnType SecPdu_Init(void)
     return result;
 }
 
+void SecPdu_DeInit(void)
+{
+    Initialized = false;
+    SecPduHeld_Init();
+}
+
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result;

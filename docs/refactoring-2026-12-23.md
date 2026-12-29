@@ -462,6 +462,8 @@ PR が終わるたびに、見たファイルを全部書く。
 | `bsw/platform/EcuM_Input.h` | — | C の決まり41個に合わせる PR で、`EcuM.c` から分けた |
 | `bsw/platform/EcuM_Output.c` | なし | `EcuM.c` から、標準出力への書き出しを分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `bsw/platform/EcuM_Output.h` | なし | 同上 |
+| `bsw/platform/EcuM_Memory.c` | なし | `EcuM.c` から、メモリーの中を見せない設定を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `bsw/platform/EcuM_Memory.h` | なし | 同上 |
 | `bsw/platform/EcuM_Standard.c` | なし | 閉じた標準入出力を埋める所。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `bsw/platform/EcuM_Standard.h` | なし | 同上 |
 | `bsw/platform/NvM.c` | 4・6・7・10・11・14・16 | — |

@@ -1,5 +1,6 @@
 /* ECU が終わったあとに、鍵が残っていないかを見る入口（test_start_guards.py）。
  * ecu_b の main.c の代わりに使う。
+ * 保存を待っている中身を消す処理（SecPdu_DeInit）が呼ばれたかも、行で知らせる。
  * 終わりの番号は、鍵が残っていれば LEFT_KEY。そうでなければ、本物の入口と同じ */
 #include <stddef.h>
 #include <stdio.h>
@@ -11,6 +12,16 @@
 #include "csm_use.h"
 
 #define LEFT_KEY (3)
+
+void __wrap_SecPdu_DeInit(void);
+void __real_SecPdu_DeInit(void);
+
+/* 呼ばれたことを知らせてから、本物を呼ぶ（リンカーの --wrap で差し替える） */
+void __wrap_SecPdu_DeInit(void)
+{
+    (void)puts("待っている中身：消す"); /* 書けなければ、テストが落ちる */
+    __real_SecPdu_DeInit();
+}
 
 int main(int argc, char *argv[])
 {

@@ -186,4 +186,5 @@ def test_keys_are_gone_after_run(bench: Bench, has_can: bool, code: int, said: s
     output = (result.stdout + result.stderr).decode()
     assert said in output
     assert "鍵：使えない" in output
+    assert "待っている中身：消す" in output
     assert result.returncode == code
