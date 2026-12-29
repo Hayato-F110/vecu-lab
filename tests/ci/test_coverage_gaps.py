@@ -42,7 +42,7 @@ def report(
 def test_lists_missed_lines_and_branches(tmp_path: Path) -> None:
     """通っていない行と、一部だけ通った分岐が、ファイル・行・数で並ぶ。"""
     result = report(tmp_path, [line(2, 5, (5, 0)), line(3, 0)])
-    assert result.returncode == 0
+    assert result.returncode == 1
     assert "| bsw/a.c:2 | `if (x)` | 分岐 1/2 | 未仕分け |" in result.stdout
     assert "| bsw/a.c:3 | `y();` | 行 | 未仕分け |" in result.stdout
     assert "未仕分け：2 件" in result.stdout
@@ -83,7 +83,7 @@ def test_marks_unsorted_and_stale(tmp_path: Path) -> None:
 def test_sort_covers_only_the_decided_gap(tmp_path: Path, lines: list[dict[str, Any]], unsorted: int) -> None:
     """仕分けは、決めたときの関数・通っていない数にだけ効く。広がったら「未仕分け」に戻る。"""
     result = report(tmp_path, lines, "| bsw/a.c | f | `if (x)` | 分岐 1/2 | 通らなくてよい | 二重の守り |\n")
-    assert result.returncode == 0
+    assert result.returncode == min(unsorted, 1)  # 仕分けていない所があれば、検査を落とす
     assert f"未仕分け：{unsorted} 件" in result.stdout
 
 
@@ -95,6 +95,15 @@ def test_one_row_covers_one_place(tmp_path: Path) -> None:
         folder = tmp_path / str(count)
         folder.mkdir()
         assert f"未仕分け：{unsorted} 件" in report(folder, lines, row * count).stdout
+
+
+def test_list_is_shown_even_when_check_fails() -> None:
+    """落ちるときも、一覧を画面と CI の表に出してから落ちる。"""
+    script = (ROOT / "tools/coverage.sh").read_text(encoding="utf-8")
+    order = ["|| result=$?", 'cat "$CMAKE_DIR/gaps.md"\n', '>> "$CMAKE_DIR/coverage.md"', 'exit "$result"']
+    places = [script.find(words) for words in order]
+    assert -1 not in places
+    assert places == sorted(places)
 
 
 @pytest.mark.parametrize("data", ["", "{}", '{"files": []}', '{"files": [{"file": "bsw/a.c"}]}', "[]"])

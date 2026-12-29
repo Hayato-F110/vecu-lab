@@ -1,6 +1,6 @@
 #!/bin/sh
 # テストが通った行と分岐の割合を測る。コンテナの中で流す：docker compose run --rm dev sh tools/coverage.sh
-# 普段の検査（tools/check.sh）とは別のフォルダに、数える仕組みを入れてビルドする。割合が低くても落とさない。
+# 普段の検査（tools/check.sh）とは別のフォルダに、数える仕組みを入れてビルドする。割合が低くても落とさない。仕分けていない所があれば落とす。
 set -eu
 cd "$(dirname "$0")/.."
 export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
@@ -22,6 +22,9 @@ gcovr --root . \
   --txt-metric line --txt-metric branch --txt - --markdown "$CMAKE_DIR/coverage.md" --json "$CMAKE_DIR/coverage.json" \
   --print-summary "$CMAKE_DIR"
 
-# 通っていない行と分岐の一覧を、CI の画面に出す表に足す。仕分け（docs/coverage-gaps.md）にない所は「未仕分け」と出る
-python tools/coverage_gaps.py "$CMAKE_DIR/coverage.json" docs/coverage-gaps.md > "$CMAKE_DIR/gaps.md"
+# 通っていない行と分岐の一覧を、CI の画面に出す表に足す。仕分け（docs/coverage-gaps.md）にない所は「未仕分け」と出て、最後に落とす
+result=0
+python tools/coverage_gaps.py "$CMAKE_DIR/coverage.json" docs/coverage-gaps.md > "$CMAKE_DIR/gaps.md" || result=$?
+cat "$CMAKE_DIR/gaps.md"
 cat "$CMAKE_DIR/gaps.md" >> "$CMAKE_DIR/coverage.md"
+exit "$result"
