@@ -144,6 +144,10 @@ Std_ReturnType EcuMOutput_Init(void)
     return result;
 }
 
+void EcuMOutput_MainFunction(void)
+{
+}
+
 void EcuMOutput_Ready(void)
 {
     int length;

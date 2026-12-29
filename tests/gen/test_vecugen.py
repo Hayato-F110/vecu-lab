@@ -174,6 +174,12 @@ def test_limits_match_the_standard() -> None:
         assert sentence in text
 
 
+def test_io_limit_matches_c_code() -> None:
+    """生成器の上限が C の配列より大きいと、書けなかった出力の値を、配列の外に覚える（SWR-044）。"""
+    header = (ROOT / "bsw/include/Bsw_Cfg.h").read_text(encoding="utf-8")
+    assert f"#define BSW_MAX_IO ({MAX_IO}U)" in header
+
+
 def test_payload_limit_matches_c_code() -> None:
     """設定で許す長さが C の配列より大きいと、RTE が配列の外に書く。"""
     header = (ROOT / "bsw/include/Bsw_Cfg.h").read_text(encoding="utf-8")

@@ -1,5 +1,5 @@
-/* 標準出力への書き出し：途中までしか書けなかった行の残りを書くことと、書けないときにあきらめること（SWR-044）。
- * パイプでは途中で切れないので、動かす試験（tests/integration/test_output.py）では起こせない */
+/* 標準出力への書き出し（SWR-044）：途中までしか書けなかった行の残りを書くこと、書けないときにあきらめること、
+ * 書けなかった出力の値を出し直すこと。途中で切れる行は、パイプでは起きないので、動かす試験では起こせない */
 #include <string.h>
 
 #include <sys/types.h>
@@ -7,31 +7,40 @@
 
 #include "../../bsw/platform/EcuM_Output.h"
 #include "Bsw_Cfg.h"
+#include "IoHwAb.h"
 #include "Os.h"
 #include "Std_Types.h"
 #include "count.h"
 #include "unity.h"
 
-#define WRITTEN_LENGTH (64U)
+#define WRITTEN_LENGTH (128U)
 #define PART (3U)
 #define NO_LIMIT (100U)
 #define TICK (1234U)
 #define ONE_PART_AND_FAILURE (2U) /* 1回書けて、次に失敗するときの回数 */
+#define DOOR (0U)
+#define LOCK (1U)
+#define IO_COUNT (2U)
+#define SHORT_LINE (8U) /* done の行は入り、io の行は入らない長さ */
+#define FIRST_TICK (10U)
+#define SECOND_TICK (20U)
+#define LATE_TICK (30U)
 
 static char Written[WRITTEN_LENGTH]; /* 書けた文字 */
 static size_t WrittenLength;
 static uint32_t Calls;
 static uint32_t FailFrom; /* この回数まで書けて、次から失敗する */
 static bool Breaks;       /* 失敗のしかた：true なら -1、false なら 0 を返す */
+static size_t PartLength; /* 1回に書ける長さ */
+static size_t Room;       /* これより長い行は、1文字も書けない */
+static uint32_t Tick;
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x"};
-const char *const Bsw_IoNames[1] = {"door"};
+const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .ioCount = IO_COUNT};
+const char *const Bsw_IoNames[IO_COUNT] = {"door", "lock"};
 
 uint32_t Os_GetTick(void)
 {
-    static uint32_t tick; /* いつも 0 */
-
-    return tick;
+    return Tick;
 }
 
 ssize_t __wrap_write(int file, const void *data, size_t length);
@@ -58,7 +67,7 @@ static void Keep(const char *data, size_t size)
     }
 }
 
-/* 1回に3文字までしか書けない口。端末は、書き出しの途中で合図が来ると、書けた分だけの長さを返す */
+/* 1回に PartLength 文字までしか書けない口。端末は、書き出しの途中で合図が来ると、書けた分だけの長さを返す */
 ssize_t __wrap_write(int file, const void *data, size_t length)
 {
     ssize_t result;
@@ -68,12 +77,12 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
     TEST_ASSERT_NOT_NULL(data);
     TEST_ASSERT_TRUE(Calls < NO_LIMIT);
     result = 0;
-    if (Calls < FailFrom)
+    if ((Calls < FailFrom) && (length <= Room))
     {
         size = length;
-        if (size > PART)
+        if (size > PartLength)
         {
-            size = PART;
+            size = PartLength;
         }
         else
         {
@@ -96,11 +105,18 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
 
 void setUp(void)
 {
+    Std_ReturnType result;
+
     (void)memset(Written, 0, WRITTEN_LENGTH);
     WrittenLength = 0U;
     Calls = 0U;
     FailFrom = NO_LIMIT;
     Breaks = true;
+    PartLength = WRITTEN_LENGTH;
+    Room = WRITTEN_LENGTH;
+    Tick = 0U;
+    result = EcuMOutput_Init(); /* 前のテストで書けなかった値を忘れる */
+    TEST_ASSERT_EQUAL(E_OK, result);
 }
 
 void tearDown(void)
@@ -110,9 +126,18 @@ void tearDown(void)
 static void SWR044_writes_the_rest_of_a_cut_line(void);
 static void SWR044_gives_up_when_output_fails(void);
 static void SWR044_gives_up_when_nothing_is_written(void);
+static void SWR044_sends_only_the_latest_value(void);
+static void SWR044_forgets_the_old_value_when_a_new_one_is_sent(void);
+static void SWR044_records_wait_for_the_value(void);
+static void SWR044_sends_a_cut_value_again(void);
+static void SWR044_does_not_repeat_a_sent_value(void);
+static void SWR044_stops_at_the_first_failure(void);
+static void SWR044_keeps_each_output(void);
+static void Decide(uint8_t ioIndex, uint8_t value, uint32_t tick);
 
 static void SWR044_writes_the_rest_of_a_cut_line(void)
 {
+    PartLength = PART;
     EcuMOutput_Done(TICK);
     EcuMOutput_Ready();
     TEST_ASSERT_EQUAL_STRING("done 1234\nready\n", Written);
@@ -121,6 +146,7 @@ static void SWR044_writes_the_rest_of_a_cut_line(void)
 /* 書けない出力を待ち続けると、施錠が止まる */
 static void SWR044_gives_up_when_output_fails(void)
 {
+    PartLength = PART;
     FailFrom = 1U;
     EcuMOutput_Done(TICK);
     TEST_ASSERT_EQUAL_UINT32(ONE_PART_AND_FAILURE, Calls);
@@ -135,6 +161,95 @@ static void SWR044_gives_up_when_nothing_is_written(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Calls);
 }
 
+/* tick の時に、io の値を決める */
+static void Decide(uint8_t ioIndex, uint8_t value, uint32_t tick)
+{
+    Std_ReturnType result;
+
+    Tick = tick;
+    result = IoHwAb_Write(ioIndex, value);
+    TEST_ASSERT_EQUAL(E_OK, result);
+}
+
+/* 途中の値は届かなくてよいが、最後の値は届く。周期の数字は、値を決めた時のもの */
+static void SWR044_sends_only_the_latest_value(void)
+{
+    Room = 0U;
+    Decide(LOCK, 0U, FIRST_TICK);
+    Decide(LOCK, 1U, SECOND_TICK);
+    Room = WRITTEN_LENGTH;
+    Tick = LATE_TICK;
+    EcuMOutput_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("io lock 1 20\n", Written);
+}
+
+/* 古い値をあとから出し直すと、逆の指示になる */
+static void SWR044_forgets_the_old_value_when_a_new_one_is_sent(void)
+{
+    Room = 0U;
+    Decide(LOCK, 0U, FIRST_TICK);
+    Room = WRITTEN_LENGTH;
+    Decide(LOCK, 1U, SECOND_TICK);
+    EcuMOutput_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("io lock 1 20\n", Written);
+}
+
+/* 空いた場所を短い記録の行が先に埋めると、指示がいつまでも届かない */
+static void SWR044_records_wait_for_the_value(void)
+{
+    Room = SHORT_LINE;
+    Decide(LOCK, 0U, FIRST_TICK);
+    EcuMOutput_Done(1U);
+    TEST_ASSERT_EQUAL_STRING("", Written);
+    Room = WRITTEN_LENGTH;
+    EcuMOutput_Done(2U);
+    TEST_ASSERT_EQUAL_STRING("io lock 0 10\ndone 2\n", Written);
+}
+
+static void SWR044_sends_a_cut_value_again(void)
+{
+    PartLength = PART;
+    FailFrom = 1U;
+    Decide(LOCK, 0U, FIRST_TICK);
+    TEST_ASSERT_EQUAL_STRING("io ", Written);
+    FailFrom = NO_LIMIT;
+    EcuMOutput_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("io io lock 0 10\n", Written);
+}
+
+static void SWR044_does_not_repeat_a_sent_value(void)
+{
+    Decide(DOOR, 1U, FIRST_TICK);
+    EcuMOutput_MainFunction();
+    Room = 0U;
+    Decide(LOCK, 0U, SECOND_TICK);
+    Room = WRITTEN_LENGTH;
+    EcuMOutput_MainFunction();
+    EcuMOutput_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("io door 1 10\nio lock 0 20\n", Written);
+}
+
+/* 書けない出力に、残った数だけ書こうとすると、1周期が長くなる */
+static void SWR044_stops_at_the_first_failure(void)
+{
+    Room = 0U;
+    Decide(DOOR, 1U, FIRST_TICK);
+    Decide(LOCK, 0U, FIRST_TICK);
+    Calls = 0U;
+    EcuMOutput_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1U, Calls);
+}
+
+static void SWR044_keeps_each_output(void)
+{
+    Room = 0U;
+    Decide(LOCK, 0U, FIRST_TICK);
+    Decide(DOOR, 1U, SECOND_TICK);
+    Room = WRITTEN_LENGTH;
+    EcuMOutput_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("io door 1 20\nio lock 0 10\n", Written);
+}
+
 int main(void)
 {
     int failed;
@@ -143,6 +258,13 @@ int main(void)
     RUN_TEST(SWR044_writes_the_rest_of_a_cut_line);
     RUN_TEST(SWR044_gives_up_when_output_fails);
     RUN_TEST(SWR044_gives_up_when_nothing_is_written);
+    RUN_TEST(SWR044_sends_only_the_latest_value);
+    RUN_TEST(SWR044_forgets_the_old_value_when_a_new_one_is_sent);
+    RUN_TEST(SWR044_records_wait_for_the_value);
+    RUN_TEST(SWR044_sends_a_cut_value_again);
+    RUN_TEST(SWR044_does_not_repeat_a_sent_value);
+    RUN_TEST(SWR044_stops_at_the_first_failure);
+    RUN_TEST(SWR044_keeps_each_output);
     failed = UNITY_END();
     return failed;
 }
