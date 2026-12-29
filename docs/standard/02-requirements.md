@@ -57,19 +57,19 @@ flowchart LR
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed`、`test_does_not_lock_after_door_input_stops` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
 | SYS-006 | 解錠用の鍵を、正規の道具だけが、停車中にだけ、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py`・`test_update_motion.py` の全部、`test_same_key.py` |
-| SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、キーの操作で解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
+| SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
 
 ## ソフトウェアの要求：SWC（SWR-001〜）
 
 | ID | 要求 | 上位 | テスト | 安全の目標 | ASIL |
 | --- | --- | --- | --- | --- | --- |
 | SWR-001 | `KeyReceiver` は、キーの操作1回につき、解錠の手順（SWR-020〜023）を1回始める。同じ周期に「要求なし」が続いても、操作を失わない | SYS-001 | `test_key_press_unlocks_door_and_relocks_after_10s`、`test_key_input_is_not_erased_by_following_none`、`SWR001_*` | — | — |
-| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、SWR-043 で断るときを除き、どの状態でも解錠する | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` | SG-001・SG-003 | B |
-| SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない | SYS-002 | `SWR003_*` | SG-003 | B |
-| SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` | SG-001 | A |
+| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、SWR-043 で断るときを除き、どの状態でも解錠する。確かめた要求がなければ、解錠しない | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` | SG-001・SG-003・SG-004 | B |
+| SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない | SYS-002 | `SWR003_*` | SG-001・SG-003 | B |
+| SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` | SG-001 | B |
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` | — | — |
-| SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` | SG-001 | A |
-| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` | SG-001 | A |
+| SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` | SG-001 | B |
+| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` | SG-001 | B |
 | SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、標準出力（パイプ）が読まれずにいっぱいでも、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった行は失われてよい | SYS-002 | `test_output.py` の全部、`SWR044_*` | SG-003 | B |
 
 ### 状態の図と表（SmartUnlock）
@@ -144,7 +144,7 @@ flowchart TB
 | SWR-021 | `ecu_b` は、有効な問いがあり、その問いを認証の計算に含めた要求（解錠の要求と車速）だけを受け入れる。問いは、送ってから 200 ms の間だけ有効で（200 ms ちょうどは無効。時計の値が一周しても、有効に戻らない）、認証に通った要求1回で使い終わる（保存や値の範囲で断ったときも）。認証に通る前に断った要求では、問いを変えない。電源を入れ直すと無効になる | SYS-005 | `SWR021_*`、`test_held_frame_*`、`test_old_response_is_rejected_under_new_challenge`、`test_command_without_challenge`、`test_challenge_window_is_200ms` | SG-004 | B |
 | SWR-022 | `ecu_a` は、自分のキー操作・車速の送信から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` | SG-004 | B |
 | SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作（車速は、その回の送信）をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` | SG-004 | B |
-| SWR-024 | カウンターの保存を待つ間も、周期を止めない。認証に通ったフレームは保存できるまで渡さずに持ち、**届いた順に**渡す。持つのはメッセージごとに1つで、待つ間に届いた次のフレームは捨て、1回だけ `NVM_BUSY` を記録する。捨てたフレームのカウンターも覚えて保存し、あとで流されても断る（カウンターを保存する前に電源が切れた場合を除く。`06-safety-and-security.md` の「残るリスク」）。届いてから 200 ms 以上たって保存できたときは、カウンターだけを進め、渡さずに `NVM_LATE` を記録する。車速を、遅れて捨てたとき・待つ間に次の車速を捨てたときは、新しい値があったと分かっているので、SWC の車速を「分からない」にする | SYS-001・SYS-002・SYS-005 | `SWR024_*`、`test_slow_save.py` の全部 | SG-003 | B |
+| SWR-024 | カウンターの保存を待つ間も、周期を止めない。認証に通ったフレームは保存できるまで渡さずに持ち、**届いた順に**渡す。持つのはメッセージごとに1つで、待つ間に届いた次のフレームは捨て、1回だけ `NVM_BUSY` を記録する。捨てたフレームのカウンターも覚えて保存し、あとで流されても断る（カウンターを保存する前に電源が切れた場合を除く。`06-safety-and-security.md` の「残るリスク」）。届いてから 200 ms 以上たって保存できたときは、カウンターだけを進め、渡さずに `NVM_LATE` を記録する。車速を、遅れて捨てたとき・待つ間に次の車速を捨てたときは、新しい値があったと分かっているので、SWC の車速を「分からない」にする | SYS-001・SYS-002・SYS-005 | `SWR024_*`、`test_slow_save.py` の全部 | SG-003・SG-004 | B |
 
 ## ソフトウェアの要求：車速（SWR-040〜）
 
