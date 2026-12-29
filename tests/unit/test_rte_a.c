@@ -19,6 +19,7 @@
 #define SOME_SPEED (77U)
 #define NOT_SET (0xEEU) /* どの名前の値とも違う値 */
 #define MOTIONS (4U)
+#define MUCH_LATER (1000000U) /* 周期の数。約2時間46分 */
 
 static uint32_t Tick;
 static uint32_t Transmits;
@@ -151,7 +152,7 @@ static void SWR042_state_without_max_age_does_not_expire(void)
 
     speed = 0U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, SOME_SPEED));
-    Tick = 1000000U;
+    Tick = MUCH_LATER;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(SOME_SPEED, speed);
 }

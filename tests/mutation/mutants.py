@@ -708,6 +708,16 @@ MUTANTS: dict[str, Change] = {
             "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */\n"
         ),
     ),
+    "SWR-007 ドアの入力に期限を付けない": (
+        YAML,
+        "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: door_state, initial: UNKNOWN }",
+    ),
+    "SWR-007 ドアの期限を1周期のばす": (
+        YAML,
+        "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: door_state, initial: UNKNOWN, max_age_ms: 210 }",
+    ),
     "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_macro }})", ">= UINT32_MAX)"),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,

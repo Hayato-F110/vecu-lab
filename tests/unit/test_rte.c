@@ -19,6 +19,10 @@
 #define VALID_SPEEDS (5U) /* 見本の数 */
 #define INVALID_SPEEDS (4U)
 #define MOTIONS (4U)
+#define DOOR_MAX_AGE (20U) /* 200 ms は、10 ms の周期で 20 回。設定から読まずに書く */
+#define SOME_TICK (7000U)
+#define LAST_VALID_AGE (DOOR_MAX_AGE - 1U)
+#define SECOND_TICK (SOME_TICK + LAST_VALID_AGE)
 #define NO_SUCH_INDEX (200U) /* 設定にない番号 */
 
 static uint32_t Tick;
@@ -229,37 +233,36 @@ static uint8_t ReadDoor(void)
     return door;
 }
 
-/* 200 ms は、10 ms の周期で 20 回。値を設定から読まずに書く */
 static void SWR007_door_expires_exactly_at_max_age(void)
 {
-    Tick = 7000U;
+    Tick = SOME_TICK;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
-    Tick = 7019U;
+    Tick = SECOND_TICK;
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED)); /* 同じ値でも数え直す */
-    Tick = 7038U;
+    Tick = SECOND_TICK + LAST_VALID_AGE;
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
-    Tick = 7039U;
+    Tick = SECOND_TICK + DOOR_MAX_AGE;
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
 }
 
 static void SWR007_door_tick_wraparound(void)
 {
-    Tick = UINT32_MAX - 9U;
+    Tick = UINT32_MAX;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
-    Tick = 9U; /* 19 回あと */
+    Tick = LAST_VALID_AGE - 1U; /* 19 回あと。最大値の次は 0 */
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
-    Tick = 10U;
+    Tick = LAST_VALID_AGE;
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
 }
 
 static void SWR007_expired_door_never_revives(void)
 {
-    Tick = 5000U;
+    Tick = SOME_TICK;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
-    Tick = 5020U;
+    Tick = SOME_TICK + DOOR_MAX_AGE;
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
-    Tick = 5000U; /* 時計が丸一周した（約497日） */
+    Tick = SOME_TICK; /* 時計が丸一周した（約497日） */
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
 }
 
