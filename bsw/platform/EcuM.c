@@ -9,7 +9,6 @@
 #include <time.h>
 
 #include <poll.h>
-#include <sys/prctl.h>
 #include <unistd.h>
 
 #include "BswM.h"
@@ -18,6 +17,7 @@
 #include "Challenge.h"
 #include "Csm.h"
 #include "EcuM_Input.h"
+#include "EcuM_Memory.h"
 #include "EcuM_Output.h"
 #include "EcuM_Standard.h"
 #include "KeyM.h"
@@ -29,8 +29,6 @@
 
 #define NS_PER_MS (1000000U)
 #define NS_PER_S (1000000000U)
-#define HIDDEN (0UL) /* PR_SET_DUMPABLE の値。異常終了の記録を取らせず、中をのぞかせない */
-#define VISIBLE (1UL)
 #define OPTION_AT (1U) /* argv の中の、引数の位置。0 はプログラムの名前 */
 
 static bool Running;
@@ -44,7 +42,6 @@ static void RunRealTime(void);
 static void Run(void);
 static bool PrepareStandard(void);
 static bool PrepareOutput(void);
-static bool SetVisibility(unsigned long visibility);
 static bool PrepareHiding(void);
 static bool PrepareKeys(void);
 static bool PrepareCounters(void);
@@ -315,23 +312,12 @@ static bool PrepareOutput(void)
     return ready;
 }
 
-static bool SetVisibility(unsigned long visibility)
-{
-    int error;
-    bool ok;
-
-    error = prctl(PR_SET_DUMPABLE, visibility, 0UL, 0UL, 0UL);
-    ok = (error == 0);
-    return ok;
-}
-
-/* 鍵を読む前に、異常終了の記録（core）を取らせず、ほかのプロセスに中をのぞかせない設定にする（SWR-047）。
- * 記録の大きさを 0 にする方法は、記録を別のプログラムに渡す PC では効かない */
+/* 鍵を読む前に、メモリーの中を見せない設定にする（SWR-047） */
 static bool PrepareHiding(void)
 {
     bool ready;
 
-    ready = SetVisibility(HIDDEN);
+    ready = EcuMMemory_Hide();
     if (ready == false)
     {
         (void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
@@ -463,8 +449,9 @@ static Std_ReturnType StartOs(void)
 static void Stop(void)
 {
     NvM_Stop();
+    SecPdu_DeInit();
     Csm_DeInit();
-    (void)SetVisibility(VISIBLE); /* 戻せなくても、このあと終わるだけ */
+    EcuMMemory_Show();
 }
 
 Std_ReturnType EcuM_Run(char *const argv[])

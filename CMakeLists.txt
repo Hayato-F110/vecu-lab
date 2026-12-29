@@ -155,7 +155,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
@@ -168,6 +168,8 @@ add_executable(keys_after_run tests/integration/keys_after_run.c tests/unit/csm_
 add_dependencies(keys_after_run generate)
 target_include_directories(keys_after_run PRIVATE ${GENERATED}/ecu_b bsw/include tests/unit)
 target_link_libraries(keys_after_run PRIVATE vecu_options crypto os pthread)
+# 終わるときに呼ばれたかを見る
+target_link_options(keys_after_run PRIVATE -Wl,--wrap=SecPdu_DeInit)
 
 # ---- 処理時間を測る専用の ECU ----
 if(VECU_TIMING)
@@ -251,6 +253,8 @@ endforeach()
 foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender)
   target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_config.c)
 endforeach()
+# 待つ列の場所を知るため、中身を消す関数を差し替える
+target_link_options(test_held_update PRIVATE -Wl,--wrap=SecPdu_Wipe)
 target_sources(test_keym PRIVATE tests/unit/keym_config.c)
 target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U)
 # 問いのテストの、差し替えと道具。乱数の失敗を試すため、__wrap_Crypto_Random に差し替える

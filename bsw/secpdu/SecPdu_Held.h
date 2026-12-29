@@ -5,7 +5,7 @@
 
 #include "Std_Types.h"
 
-/* 起動のとき、列を空にする */
+/* 起動と終わりのとき、列を空にし、中身を消す */
 void SecPduHeld_Init(void);
 /* 起動のとき、保存してあったカウンターを入れる */
 void SecPduHeld_SetCounter(uint8_t messageIndex, uint64_t counter);

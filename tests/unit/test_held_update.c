@@ -1,9 +1,11 @@
-/* 保存を待つ間の、鍵の更新（SWR-012・SWR-033・SWR-036） */
+/* 保存を待つ間の、鍵の更新（SWR-012・SWR-033・SWR-036・SWR-047） */
 #include <string.h>
 
 #include "BswM.h"
+#include "Csm_Types.h"
 #include "SecPdu.h"
 #include "Std_Types.h"
+#include "count.h"
 #include "held_bench.h"
 #include "unity.h"
 
@@ -13,6 +15,11 @@
 /* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
 static const uint8_t ToSwc[TO_SWC] = {SPEED, B_CMD};
 
+static const uint8_t *Wiped; /* 消された中で、いちばん長い場所。待つ列の全部に当たる */
+static uint32_t WipedLength;
+
+void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length);
+static bool HoldsNewKey(void);
 static void ReceiveToSwc(uint8_t index);
 static void SWR033_replaced_key_drops_held_frames(void);
 static void SWR036_must_be_stopped_at_arrival_and_after_save(void);
@@ -20,6 +27,7 @@ static void SWR036_update_waits_for_speed_delivered_before_it(void);
 static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void);
 static void SWR012_update_dropped_while_saving_cannot_be_replayed(void);
 static void SWR012_dropped_update_is_refused_even_if_not_saved(void);
+static void SWR047_held_key_is_wiped_at_end(void);
 
 void setUp(void)
 {
@@ -28,6 +36,46 @@ void setUp(void)
 
 void tearDown(void)
 {
+}
+
+/* 消す場所を控えてから、消す（リンカーの --wrap で差し替える） */
+void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length)
+{
+    TEST_ASSERT_NOT_NULL(data);
+    if (length > WipedLength)
+    {
+        Wiped = data;
+        WipedLength = length;
+    }
+    else
+    {
+        /* 1つのフレームの中身だけ */
+    }
+    (void)memset(data, 0, length);
+}
+
+/* 待つ列のどこかに、新しい鍵のバイトが鍵の長さだけ続いているか */
+static bool HoldsNewKey(void)
+{
+    uint32_t i;
+    static uint32_t run;
+    bool found;
+
+    run = 0U;
+    found = false;
+    for (i = 0U; i < WipedLength; i++)
+    {
+        if (Wiped[i] == NEW_FILL)
+        {
+            Count_Up(&run);
+        }
+        else
+        {
+            run = 0U;
+        }
+        found = found || (run >= CSM_KEY_LENGTH);
+    }
+    return found;
 }
 
 static void ReceiveToSwc(uint8_t index)
@@ -198,6 +246,19 @@ static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
     ExpectNewUpdatePasses();
 }
 
+/* 保存を待つ間に終わると、復号した新しい鍵が、消されないままメモリーに残る */
+static void SWR047_held_key_is_wiped_at_end(void)
+{
+    ReceiveUpdate();
+    Complete(UPDATE, true);          /* 終わるときは、保存が終わるのを待ってから消す（EcuM.c の Stop） */
+    TEST_ASSERT_TRUE(HoldsNewKey()); /* 控えた場所が、本当に待つ列か */
+    SecPdu_DeInit();
+    TEST_ASSERT_FALSE(HoldsNewKey());
+    Start(); /* 起動し直せば、正規の更新も要求も通る */
+    ExpectNewUpdatePasses();
+    AssertStillUnlocks();
+}
+
 int main(void)
 {
     int failed;
@@ -209,6 +270,7 @@ int main(void)
     RUN_TEST(SWR036_update_arriving_in_same_tick_as_delivery_waits);
     RUN_TEST(SWR012_update_dropped_while_saving_cannot_be_replayed);
     RUN_TEST(SWR012_dropped_update_is_refused_even_if_not_saved);
+    RUN_TEST(SWR047_held_key_is_wiped_at_end);
     failed = UNITY_END();
     return failed;
 }
