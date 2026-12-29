@@ -14,9 +14,19 @@ ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "docs/standard-mapping"
 LIST = ROOT / "docs/reference/requirements"
 STANDARD = ROOT / "docs/standard"
-NAMES = ["iso-sae-21434", "automotive-spice"]
-VERDICTS = ["満たす", "一部", "足りない", "対象外"]
-OUT = "対象外"
+NAMES = ["iso-sae-21434", "automotive-spice", "iatf-16949", "iso-26262", "misra-c", "cert-c"]
+VERDICTS = ["満たす", "一部", "足りない", "対象外", "判定できない"]
+# 件数の移り変わりの表での、規格の名前
+SHORT = {
+    "iso-sae-21434": "ISO/SAE 21434",
+    "automotive-spice": "Automotive SPICE",
+    "iatf-16949": "IATF 16949・ISO 9001",
+    "iso-26262": "ISO 26262",
+    "misra-c": "MISRA C",
+    "cert-c": "CERT C",
+}
+# 標準の場所を書かない判定。「判定できない」は、要求の中身が公開資料で分からないもの
+NO_PLACE = ["対象外", "判定できない"]
 # 成果物の、章ごとの数（公開の VDA の見解書で数えた）
 WORK_PRODUCTS = {
     "05": 5,
@@ -79,7 +89,8 @@ def test_every_row_has_verdict_place_and_reason(name: str) -> None:
     for row in read(FOLDER / f"{name}.csv"):
         assert row["判定"] in VERDICTS, row
         assert row["満たし方・理由"], row
-        assert bool(row["標準の記載箇所"]) == (row["判定"] != OUT), row
+        assert not re.search("要判断|要確認|TODO|未定(?!義)", row["満たし方・理由"]), row
+        assert bool(row["標準の記載箇所"]) == (row["判定"] not in NO_PLACE), row
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -114,7 +125,11 @@ def test_counts_in_readme_are_the_real_ones(name: str) -> None:
     count = Counter(row["判定"] for row in rows)
     text = (FOLDER / "README.md").read_text(encoding="utf-8")
     (cells,) = table(text, rf"\[[^\]]+\]\({name}\.csv\)")
-    assert [int(cell) for cell in cells[1:6]] == [len(rows), *(count[verdict] for verdict in VERDICTS)]
+    now = [count[verdict] for verdict in VERDICTS]
+    assert [int(cell) for cell in cells[1:7]] == [len(rows), *now]
+    # 「足りない所を減らした結果」の表の「今」も、同じ数にする
+    history = [cells for cells in table(text, ".+") if cells[0] == SHORT[name] and cells[1] == "今"]
+    assert [[int(cell) for cell in cells[2:7]] for cells in history] == [now]
 
 
 def test_what_is_missing_is_explained_in_readme() -> None:
@@ -122,14 +137,25 @@ def test_what_is_missing_is_explained_in_readme() -> None:
     missing = [
         row["番号"] for name in NAMES for row in read(FOLDER / f"{name}.csv") if row["判定"] == "足りない"
     ]
-    assert [number for number in missing if number not in text] == []
+    assert missing
+    # 番号の一部だけが合う場合（2-6.4.5 と 2-6.4.5.1）は、書いたとみなさない
+    assert [n for n in missing if not re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-]|\.\d)", text)] == []
+
+
+def test_only_unreadable_requirements_are_left_unjudged() -> None:
+    """「判定できない」は、一覧で「未確認」の要求だけ。ほかの要求の判定を、先送りにしていない。"""
+    unread = {row["番号"] for row in read(LIST / "iso-26262.csv") if row["確かさ"] == "未確認"}
+    for name in NAMES:
+        left = {row["番号"] for row in read(FOLDER / f"{name}.csv") if row["判定"] == "判定できない"}
+        assert left == (unread if name == "iso-26262" else set()), name
 
 
 def test_readme_says_it_is_a_self_assessment() -> None:
     text = (FOLDER / "README.md").read_text(encoding="utf-8")
     assert "自己評価" in text
     assert "準拠していることを意味しない" in text
-    files = [text, *((FOLDER / f"{name}.csv").read_text(encoding="utf-8") for name in NAMES)]
+    # 列「内容」は規格の要求の文（供給者に認証を求める、など）なので、自分のことを書く欄だけを見る
+    files = [text, *(row["満たし方・理由"] for name in NAMES for row in read(FOLDER / f"{name}.csv"))]
     claims = re.compile(r"(?:準拠し(?:た|ている)|認証を(?:受けた|取得))(?!ことを意味しない|と|わけ)")
     assert [found for file in files for found in claims.findall(file)] == []
 
@@ -307,14 +333,48 @@ def test_unlocking_is_also_judged_while_moving() -> None:
         # 日程など、プロジェクトのリスクの一覧
         {"MAN.5.BP2", "MAN.5.BP3", "MAN.5.BP4"},
         # 決まった間隔での、リスクの見直し
-        {"MAN.5.BP1", "MAN.5.BP6"},
+        {"MAN.5.BP1", "MAN.5.BP6", "6.1"},
         # 確かめ終わった版の組に付ける名前（タグ）
-        {"RQ-06-12", "SUP.8.BP5", "SUP.8.BP7"},
+        {"RQ-06-12", "SUP.8.BP5", "SUP.8.BP7", "8.3.6.1", "2-6.4.6.9", "8-7.4"},
         # 外の部品の分析
-        {"RQ-06-17", "RQ-06-21", "REU.2.BP2"},
+        {"RQ-06-17", "RQ-06-21", "REU.2.BP2", "8.4.1", "2-6.4.4", "6-7.4.7", "8-12.4.2"},
+        # 拡張機能を知らせる、コンパイラーの設定
+        {"Dir 1.2", "Rule 1.1", "MSC40-C"},
+        # 中を見せない型の宣言
+        {"Dir 4.8", "DCL12-C"},
+        # 関数の形のマクロを使わない決まり
+        {"Dir 4.9", "PRE00-C"},
+        # 役割に見合う力の、一覧と確かめ
+        {"RQ-05-07", "7.2", "7.2.1", "2-5.4.4", "2-5.4.4.1"},
+        # MISRA C と CERT C で、同じ点を見る決まり
+        {"Rule 5.1", "DCL23-C"},
+        {"Rule 9.1", "EXP33-C"},
+        {"Rule 10.1", "INT13-C"},
+        {"Rule 10.6", "INT18-C"},
+        {"Rule 18.1", "ARR30-C"},
+        {"Rule 18.6", "DCL30-C"},
+        {"Rule 21.18", "ARR38-C"},
     ],
 )
 def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
     """同じ所の有無で決まる要求は、どちらの表でも同じ判定にする。"""
     found = {row["番号"]: row["判定"] for name in NAMES for row in read(FOLDER / f"{name}.csv")}
     assert len({found[number] for number in numbers}) == 1, {number: found[number] for number in numbers}
+
+
+@pytest.mark.parametrize(
+    "name, number, words",
+    [
+        # CAN の口の名前は、ないと既定の値で起動する（ほかの2つの環境変数と違う）
+        ("cert-c", "ENV04-C", ["vcan0"]),
+        # 「評価を行う」要求の番号を引く
+        ("iso-26262", "2-6.4.12", ["RQ-06-25", "RQ-06-27"]),
+        # 対象外にする理由と、別の行で「足りない」とした点のつながり
+        ("iso-26262", "6-7.4.11", ["9-7.4"]),
+        # 設計の部品へたどる表がある
+        ("iso-26262", "8-6.4.3.2", ["部品と要求とテストの対応の表"]),
+    ],
+)
+def test_reason_states_the_real_situation(name: str, number: str, words: list[str]) -> None:
+    (row,) = [row for row in read(FOLDER / f"{name}.csv") if row["番号"] == number]
+    assert [word for word in words if word not in row["満たし方・理由"]] == []

@@ -25,9 +25,6 @@
 | bsw/crypto/Crypto.c | Crypto_Encrypt | `if (key != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/crypto/Crypto.c | Crypto_Encrypt | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | wolfSSL の準備の失敗（メモリー不足など）。起こすには、wolfSSL を差し替える仕組みが要る。失敗したら、暗号化も復号もせずに断る |
 | bsw/crypto/Crypto.c | Crypto_Encrypt | `if (error == 0)` | 分岐 1/2 | 通らなくてよい | 暗号化の計算の失敗と、準備の失敗。起こすには、wolfSSL を差し替える仕組みが要る。失敗したら、暗号化も復号もせずに断る |
-| bsw/crypto/Crypto.c | Crypto_Decrypt | `ready = (key != NULL) && (output != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/crypto/Crypto.c | Crypto_Decrypt | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
-| bsw/crypto/Crypto.c | Crypto_Decrypt | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (output != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (error == 0)` | 分岐 1/2 | 通らなくてよい | OS の乱数を読めないか、乱数を作れないとき。起こすには、wolfSSL を差し替える仕組みが要る。乱数を作れないと問いを出さないことは、`test_challenge.c` で確かめている |
 | bsw/crypto/Crypto.c | Crypto_Random | `if (error == 0)` | 分岐 1/2 | 通らなくてよい | OS の乱数を読めないか、乱数を作れないとき。起こすには、wolfSSL を差し替える仕組みが要る。乱数を作れないと問いを出さないことは、`test_challenge.c` で確かめている |
