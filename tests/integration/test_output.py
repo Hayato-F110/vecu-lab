@@ -12,12 +12,13 @@ import re
 import secrets
 import subprocess
 import termios
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import BUILD, UPDATE_KEY_NAMES, Bench, protect
+from conftest import BUILD, SENSOR_PERIOD_S, SENSOR_PERIOD_TICKS, UPDATE_KEY_NAMES, Bench, protect
 
 RELOCK_TICKS = 1000
 REAL_TICK_S = 0.03  # 本当の時計のときの1回の待ち。10 ms の周期を、余裕を見て3つ分
@@ -38,6 +39,7 @@ class PipedEcu:
         os.mkfifo(path)
         self.path = path
         self.now = 0
+        self.door: str | None = None  # 模擬のドアのセンサーが、送り直す行（SWR-007）
         self._text = b""
         self._reader: int | None = None
         self.open()
@@ -52,6 +54,21 @@ class PipedEcu:
             env=bench.env(name),
         )
         os.close(writer)
+        self._ending = threading.Event()
+        self._sensor = threading.Thread(target=self._repeat_door, daemon=True)
+        if not manual:
+            self._sensor.start()
+
+    def _repeat_door(self) -> None:
+        """本当の時計のときの、ドアのセンサー。終わりの合図まで、同じ値を送り続ける。"""
+        while not self._ending.wait(SENSOR_PERIOD_S):
+            if self.door is not None:
+                self.send(self.door)
+
+    def stop_sensor(self) -> None:
+        self._ending.set()
+        if not self.manual:
+            self._sensor.join()
 
     def open(self) -> None:
         self._reader = os.open(self.path, os.O_RDONLY | os.O_NONBLOCK)
@@ -121,20 +138,32 @@ class PipedEcu:
 
     def tick(self, count: int = 1) -> None:
         """時計を進め、終わるまで待つ。本当の時計では、時間がたつのを待つだけ。"""
-        if not self.manual:
-            time.sleep(REAL_TICK_S * count)
-        elif self._reader is None:
-            self.advance(count)
+        if self.manual:
+            self._in_steps(count, self._advance_once if self._reader is None else self._tick_once)
         else:
-            self.send(f"tick {count}")
-            self.now += count
-            self.wait_for(f"done {self.now}")
+            time.sleep(REAL_TICK_S * count)
 
     def advance(self, count: int) -> None:
-        """出力を読まずに時計を進める。done の行は見ない。
+        """出力を読まずに時計を進める。done の行は見ない。"""
+        self._in_steps(count, self._advance_once)
 
-        ECU は、読んだ行を片付けてから次を読む。続けて送った「tick 0」が読まれたら、前の行は終わっている
-        """
+    def _in_steps(self, count: int, run: Callable[[int], None]) -> None:
+        """ドアのセンサーがあれば、途中でもドアの値を送り直しながら進める。"""
+        left = count
+        while left > 0:
+            step = left if self.door is None else min(left, SENSOR_PERIOD_TICKS)
+            if self.door is not None:
+                self.send(self.door)
+            run(step)
+            left -= step
+
+    def _tick_once(self, count: int) -> None:
+        self.send(f"tick {count}")
+        self.now += count
+        self.wait_for(f"done {self.now}")
+
+    def _advance_once(self, count: int) -> None:
+        """ECU は、行を片付けてから次を読む。続けて送った「tick 0」が読まれたら、前の行は終わっている。"""
         self.send(f"tick {count}")
         self.now += count
         for _ in range(2):
@@ -143,6 +172,7 @@ class PipedEcu:
         self._wait_until_read()
 
     def end(self) -> int:
+        self.stop_sensor()
         self.send("quit")
         return self.process.wait(timeout=TIMEOUT)
 
@@ -161,6 +191,7 @@ def start(bench: Bench, tmp_path: Path) -> Iterator[Start]:
 
     yield make
     for ecu in ecus:
+        ecu.stop_sensor()
         ecu.process.kill()
         ecu.process.communicate()
         ecu.close()
@@ -169,7 +200,7 @@ def start(bench: Bench, tmp_path: Path) -> Iterator[Start]:
 def unlocked_door(bench: Bench, start: Start) -> tuple[PipedEcu, int]:
     """解錠した ecu_b と、解錠した周期。"""
     door = start("ecu_b")
-    door.send("set door_state 0")
+    door.door = "set door_state 0"
     door.tick()
     bench.unlock(door)  # type: ignore[arg-type]  # 使うのは tick だけ
     return door, door.now
@@ -297,7 +328,7 @@ def test_keeps_time_while_output_is_not_read_for_15s(bench: Bench, start: Start)
     """本当の時計で、15秒読まないままでも、CAN の開始の合図に問いを返し、10秒で施錠する。"""
     door = start("ecu_b", manual=False)
     door.wait_for("ready")
-    door.send("set door_state 0")
+    door.door = "set door_state 0"
     door.wait_for("io lock_command 0")
     bench.unlock(door)  # type: ignore[arg-type]
     unlocked = int(door.wait_for("io lock_command 1").split()[-1])
