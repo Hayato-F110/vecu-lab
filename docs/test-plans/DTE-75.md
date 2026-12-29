@@ -14,7 +14,7 @@ Jira の課題：DTE-75
 | 同じファイルの、行を作る前 | 届いていない値を先に書く。まだ残っていれば、`event`・`done` の行は捨て、`io` の値は覚える。1行のバッファを共有するので、行を作ったあとには出し直さない（作った行が上書きされるため） |
 | `EcuMOutput_MainFunction`（新しい） | 届いていない値を書く。`EcuM_RunOneTick` の最後に、毎周期1回呼ぶ |
 | `EcuMOutput_Init` | 覚えた値を全部消す |
-| `bsw/include/Bsw_Cfg.h` | 出力の数の上限 `BSW_MAX_IO`（255）を足す。生成器の `MAX_IO` と同じ値であることを、生成器のテストで確かめる |
+| `bsw/platform/EcuM_Output.c` | 出力の数の上限 `MAX_IO`（255）を足す。生成器の `MAX_IO` と同じ値であることを、生成器のテストで確かめる |
 | `docs/standard/02-requirements.md` | SWR-044 の「書けなかった行は失われてよい」を「記録の行は失われてよい」に直し、「書けなかった出力の値は、最後の値だけを、書けるようになったら出し直す」を足す |
 | `docs/standard/06-safety-and-security.md` | 「残るリスク」の行を、今の動きに合わせる |
 
@@ -49,7 +49,7 @@ Jira の課題：DTE-75
 | 届いたあとは、くり返さない | `SWR044_does_not_repeat_a_sent_value` | なし |
 | 出し直しも書けなければ、1回だけ試して戻る。2つ残っていても、2つ目は試さない | `SWR044_stops_at_the_first_failure` | なし |
 | 2つの出力が書けなかったら、両方が届く | `SWR044_keeps_each_output` | なし |
-| `BSW_MAX_IO` が、生成器の上限と同じ | `tests/gen/test_vecugen.py` | なし |
+| `EcuM_Output.c` の `MAX_IO` が、生成器の上限と同じ | `tests/gen/test_vecugen.py` | なし |
 
 新しい入口（CAN のメッセージ・入力）は足さない。
 

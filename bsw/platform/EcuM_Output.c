@@ -19,6 +19,7 @@
 /* 1行の長さ。4096 バイト（Linux の PIPE_BUF）以下なら、
  * パイプには全部書けるか、1文字も書かれないかのどちらか */
 #define LINE_LENGTH (128U)
+#define MAX_IO (255U) /* ioCount の型の最大値。番号は 0〜254 */
 
 /* まだ書けていない出力の値 */
 typedef struct
@@ -29,7 +30,7 @@ typedef struct
 } UnsentValue;
 
 static char Line[LINE_LENGTH];
-static UnsentValue WaitingValues[BSW_MAX_IO]; /* 出力の番号ごと */
+static UnsentValue WaitingValues[MAX_IO]; /* 出力の番号ごと */
 
 static size_t WriteOnce(size_t sent, size_t end);
 static size_t FitLength(size_t length);
@@ -161,7 +162,7 @@ static void ForgetUnsent(void)
 {
     uint32_t i;
 
-    for (i = 0U; i < BSW_MAX_IO; i++)
+    for (i = 0U; i < MAX_IO; i++)
     {
         WaitingValues[i].isWaiting = false;
     }
