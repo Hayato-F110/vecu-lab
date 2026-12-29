@@ -539,8 +539,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-015 行の中の値0の文字を見ない": (ECUM_INPUT, "        replaced = '?';\n", ""),
     "SWR-015 時計を進める回数に上限を付けない": (
         ECUM_INPUT,
-        "isTick && (count <= MAX_TICKS)",
-        "isTick && (count <= (unsigned long)-1)",
+        "        ok = ok && (*count <= MAX_TICKS);\n",
+        "",
     ),
     "SWR-047 終わるときに鍵を消さない": (ECUM, "    Csm_DeInit();\n", ""),
     "SWR-047 鍵の表を消さずに、数だけを戻す": (
