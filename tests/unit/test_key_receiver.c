@@ -3,6 +3,8 @@
 #include "count.h"
 #include "unity.h"
 
+#define UNDEFINED_OPERATION 2U /* 「解錠」の次の、決まっていない値 */
+
 static Std_ReturnType Result;
 static KeyRequest_t Input;
 static uint32_t Sent;
@@ -42,11 +44,15 @@ static void SWR001_unlock_operation_is_sent_once(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Sent);
 }
 
-/* 「操作なし」は、RTE が渡してきても送らない */
+/* 「操作なし」と、決まっていない値は、RTE が渡してきても送らない */
 static void SWR001_other_value_is_not_sent(void)
 {
     Result = E_OK;
     Input = KEYREQUEST_NONE;
+    KeyReceiver_Step();
+    Input = UNDEFINED_OPERATION;
+    KeyReceiver_Step();
+    Input = UINT8_MAX;
     KeyReceiver_Step();
     TEST_ASSERT_EQUAL_UINT32(0U, Sent);
 }

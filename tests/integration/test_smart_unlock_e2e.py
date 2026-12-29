@@ -220,6 +220,18 @@ def test_reports_and_recovers_when_can_goes_down(bench: Bench, door: Ecu) -> Non
     assert door.io["lock_command"] == UNLOCKED
 
 
+def test_relocks_after_10s_while_can_is_down(bench: Bench, door: Ecu) -> None:
+    """SYS-002：解錠のあとで CAN が切れても、10秒で施錠する。"""
+    bench.unlock(door)
+    assert door.io["lock_command"] == UNLOCKED
+    bench.link("set", bench.channel, "down")
+    door.tick(999)
+    assert door.io["lock_command"] == UNLOCKED
+    door.tick(1)
+    assert door.io["lock_command"] == LOCKED
+    assert door.events == ["CAN_READ_FAILED"]
+
+
 def test_reopens_when_can_interface_is_recreated(bench: Bench, door: Ecu) -> None:
     """SWR-019：CAN の口が消えて作り直されたら、開き直す。"""
     bench.link("del", bench.channel)
