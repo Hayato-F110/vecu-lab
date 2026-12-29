@@ -17,6 +17,7 @@ ASIL_TABLE = {
     "S3": {"E1": "QM QM A", "E2": "QM A B", "E3": "A B C", "E4": "B C D"},
 }
 LEVELS = ["QM", "A", "B", "C", "D"]
+NO_INJURY = "S0"  # けががないので、E・C・ASIL を決めない
 NOTHING = ("", "—")
 
 
@@ -70,7 +71,8 @@ def test_every_event_has_values_and_reasons() -> None:
     assert reasons().keys() == events().keys()
     for number, cells in events().items():
         assert len(cells) == 8, number
-        assert [cell for cell in cells if cell in NOTHING] == [], number
+        needed = cells[:4] + cells[7:] if cells[3] == NO_INJURY else cells
+        assert [cell for cell in needed if cell in NOTHING] == [], number
     for number, cells in reasons().items():
         assert len(cells) == 3, number
         assert [cell for cell in cells if cell in NOTHING] == [], number
@@ -78,6 +80,9 @@ def test_every_event_has_values_and_reasons() -> None:
 
 def test_asil_follows_severity_exposure_controllability() -> None:
     for number, (_, _, _, severity, exposure, control, asil, _) in events().items():
+        if severity == NO_INJURY:
+            assert [exposure, control, asil] == ["—"] * 3, number
+            continue
         column = ["C1", "C2", "C3"].index(control)
         assert asil == ASIL_TABLE[severity][exposure].split()[column], number
 
@@ -91,7 +96,8 @@ def test_goals_and_events_are_linked() -> None:
 def test_goal_has_the_highest_asil_of_its_events() -> None:
     """ほかの目標から引き継ぐ目標は、引き継ぐ元の番号を書き、その高いほうにする。"""
     for goal, (_, asil, basis, state) in goals().items():
-        mine = [cells[6] for cells in events().values() if goal in ids(cells[7], "SG")]
+        rated = [cells for cells in events().values() if cells[3] != NO_INJURY]
+        mine = [cells[6] for cells in rated if goal in ids(cells[7], "SG")]
         inherited = [goals()[other][1] for other in ids(basis, "SG") - {goal}]
         assert asil == highest(mine + inherited), goal
         assert basis not in NOTHING, goal

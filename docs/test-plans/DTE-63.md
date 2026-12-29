@@ -17,6 +17,9 @@ Jira の課題：DTE-63
 | `tests/docs/test_safety_goals.py`（新しい） | 値と、つながりを確かめる |
 
 - 値と、SG-003 が高いほうの ASIL を引き継ぐこと、許される時間は、オーナーが確かめた（2026-12-29）
+- 子どもを車に残して離れる場面（HE-006）を足した（オーナーの決定、2026-12-29）。予想できる誤った使い方で、暑さなどで命に関わる。安全の目標は SG-002 で、ASIL は A から B に上がる。このシステムには守りがないので、残るリスクに書く
+- 開いたドアを施錠する場面（HE-001）は、けがのない締め出し（S0）とする（オーナーの決定、2026-12-29）。「閉めたドアが錠に当たって体を打つ」は、車で起こると確かめられなかったため。S0 の行は E・C・ASIL を付けず、テストもそれを確かめる
+- SG-004 の文は「走行中に、解錠しない」とする。キーの操作だけでなく、ソフトウェアの誤りによる解錠も含めるため
 - S・E・C から ASIL を決める表は、3つの公開資料の36マスが一致した。規格の本文では確かめていない
 
 ## 3. 完了条件とテストの対応
@@ -35,7 +38,7 @@ Jira の課題：DTE-63
 | 確かめること | テスト |
 | --- | --- |
 | 危険な出来事のどれにも、場面・誤った動き・けが・S・E・C・ASIL・目標と、3つの値の理由がある | `test_every_event_has_values_and_reasons` |
-| ASIL が、S・E・C の表と同じ | `test_asil_follows_severity_exposure_controllability` |
+| ASIL が、S・E・C の表と同じ。S0 の行には E・C・ASIL がない | `test_asil_follows_severity_exposure_controllability` |
 | 目標のどれにも危険な出来事があり、その逆もある | `test_goals_and_events_are_linked` |
 | 目標の ASIL は、危険な出来事と、引き継ぐ元の目標のうち、いちばん高いもの。安全な状態がある | `test_goal_has_the_highest_asil_of_its_events` |
 | 目標の側と要求の側の、つながりが同じ | `test_goals_and_requirements_are_linked_both_ways` |
