@@ -541,6 +541,11 @@ MUTANTS: dict[str, Change] = {
         "(error == 0) && S_ISREG(status.st_mode)",
         "(error == 0)",
     ),
+    "SWR-046 ふつうのファイルでないものを、工場出荷の状態とみなす": (
+        NVM_FILE,
+        "失うものはない */\n            result = E_NOT_OK;\n",
+        "失うものはない */\n            result = E_NO_DATA;\n",
+    ),
     "SWR-015 行の中の値0の文字を見ない": (ECUM_INPUT, "        replaced = '?';\n", ""),
     "SWR-015 時計を進める回数に上限を付けない": (
         ECUM_INPUT,

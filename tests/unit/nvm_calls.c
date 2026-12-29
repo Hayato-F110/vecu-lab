@@ -404,6 +404,7 @@ int __wrap_close(int file)
     {
         result = __real_close(file);
     }
+    errno = ENOENT; /* 成功した関数も、errno を変えてよい。閉じたあとの値を頼る誤りを見つける */
     return result;
 }
 

@@ -57,6 +57,7 @@ static void SWR013_failure_at_every_step_keeps_a_valid_slot(void);
 static void SWR013_stop_at_every_step_leaves_old_or_new(void);
 static void SWR024_saves_in_background_independently(void);
 static void SWR046_does_not_write_through_link(void);
+static void SWR046_pipe_is_not_factory_state(void);
 static void RunAll(void);
 
 void setUp(void)
@@ -374,6 +375,24 @@ static void SWR024_saves_in_background_independently(void)
     TEST_ASSERT_EQUAL_UINT64(LAST, Stored());
 }
 
+/* 工場出荷の状態とみなすと、カウンターが 0 に戻り、再送を受け入れる */
+static void SWR046_pipe_is_not_factory_state(void)
+{
+    static uint64_t value;
+    const char *path;
+
+    value = 0U;
+    path = Bench_CounterPath();
+    WriteSlots(NEWER, OLDER);
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, NvM_ReadCounter(BLOCK, &value));
+    TEST_ASSERT_EQUAL_INT(0, mkfifo(path, OWNER_ONLY));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+    WriteSlots(NEWER, OLDER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+}
+
 /* 動いている間に、保存先が別のファイルへのリンクや、名前付きパイプに替わった */
 static void SWR046_does_not_write_through_link(void)
 {
@@ -421,6 +440,7 @@ static void RunAll(void)
     RUN_TEST(SWR013_stop_at_every_step_leaves_old_or_new);
     RUN_TEST(SWR024_saves_in_background_independently);
     RUN_TEST(SWR046_does_not_write_through_link);
+    RUN_TEST(SWR046_pipe_is_not_factory_state);
 }
 
 int main(void)
