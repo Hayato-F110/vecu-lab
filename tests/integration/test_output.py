@@ -420,26 +420,6 @@ def test_lock_command_is_sent_again_after_reader_returns(bench: Bench, start: St
     assert door.end() == 0
 
 
-def test_lost_command_is_sent_every_tick(bench: Bench, start: Start) -> None:
-    """記録の行が出ない間も、毎周期の出し直しで届く。10秒待たないので、守りを外す確かめでも流れる。"""
-    door = start("ecu_b", manual=False)
-    door.wait_for("ready")
-    door.door = "set door_state 0"
-    door.wait_for("io lock_command 0")
-    door.stall()
-    door.settle()
-    door.fill()
-    full = door.unread()
-    bench.unlock(door)  # type: ignore[arg-type]
-    time.sleep(0.5)
-    assert door.unread() == full  # 解錠の指示は、書けていない
-    lines = door.drain()
-    time.sleep(0.5)
-    found = [line for line in lock_lines(lines + door.drain()) if line.startswith("io lock_command 1")]
-    assert len(found) == 1
-    assert door.end() == 0
-
-
 @pytest.mark.realtime
 def test_lost_lock_command_is_sent_again_in_real_time(bench: Bench, start: Start) -> None:
     """本当の時計では、記録の行が出ない間も、毎周期の出し直しで届く。"""

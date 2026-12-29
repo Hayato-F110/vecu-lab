@@ -42,7 +42,7 @@ flowchart LR
 | Csm・Crypto（鍵と暗号の計算） | `bsw/csm/`・`bsw/crypto/` | SWR-010・SWR-011・SWR-020（乱数）・SWR-032・SWR-037（鍵を比べる） | `test_crypto.c`。ほかは、SecPdu と KeyM のテストで本物を使う | `test_attacks.py`・`test_same_key.py` |
 | NvM（保存） | `bsw/platform/NvM` | SWR-013・SWR-014・SWR-024・SWR-031・SWR-032 | `test_nvm.c`・`test_nvm_key.c` | `test_slow_save.py`・`test_key_update.py` |
 | CanIf（CAN の口） | `bsw/platform/CanIf.c` | SWR-015（CAN ID と種類）・SWR-016・SWR-019 | なし（本物の口が要る） | `test_attacks.py`・`test_smart_unlock_e2e.py` |
-| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-018・SWR-019・SWR-032・SWR-037（起動しない）・SWR-044 | `test_ecum_output.c`（書き出しだけ。ほかはプロセスごと動かす） | `test_output.py`・`test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
+| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-018・SWR-019・SWR-032・SWR-037（起動しない）・SWR-044 | `test_ecum_output.c`・`test_ecum_tick.c`（書き出しと、1周期に呼ぶ順番だけ。ほかはプロセスごと動かす） | `test_output.py`・`test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
 | Os（周期） | `bsw/os/`・`bsw/os_freertos/` | SWR-003（10秒の数え方） | `test_os.c`・`test_os_limit.c` | `test_os_version.py` |
 | ECU の入口 | `ecu_a/main.c`・`ecu_b/main.c` | なし（`EcuM_Run` を呼ぶだけ） | なし | `test_smart_unlock_e2e.py` |
 | 更新の道具（ECU の外） | `tests/integration/key_tool.py` | SWR-035 | なし | `test_key_update.py` |

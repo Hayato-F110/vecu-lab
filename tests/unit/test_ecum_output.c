@@ -201,11 +201,11 @@ static void SWR044_records_wait_for_the_value(void)
 {
     Room = SHORT_LINE;
     Decide(LOCK, 0U, FIRST_TICK);
-    EcuMOutput_Done(1U);
+    EcuMOutput_Done(FIRST_TICK);
     TEST_ASSERT_EQUAL_STRING("", Written);
     Room = WRITTEN_LENGTH;
-    EcuMOutput_Done(2U);
-    TEST_ASSERT_EQUAL_STRING("io lock 0 10\ndone 2\n", Written);
+    EcuMOutput_Done(SECOND_TICK);
+    TEST_ASSERT_EQUAL_STRING("io lock 0 10\ndone 20\n", Written);
 }
 
 static void SWR044_sends_a_cut_value_again(void)
