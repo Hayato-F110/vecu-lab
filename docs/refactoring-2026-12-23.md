@@ -529,6 +529,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_readable_source.py` | なし | 残すもの：番号・日付（試すもの・決まり） 8 |
 | `tests/docs/test_refactoring_results.py` | なし | 残すもの：期待の値・入力の列 1 |
 | `tests/docs/test_requirements_list.py` | — | 新しく作った。規格の要求の一覧（Excel）が、正本の CSV と同じことを確かめる |
+| `tests/docs/test_safety_analysis.py` | — | 新しく作った。部品ごとの故障の分析に、抜けと、行き先のない故障がないことを確かめる |
 | `tests/docs/test_safety_goals.py` | — | 新しく作った。危険の分析の値と、安全の目標から要求・テストまでのつながりを確かめる |
 | `tests/docs/test_standard_mapping.py` | — | 新しく作った。標準と規格の対応表に、抜け・切れた場所・合わない件数がないことを確かめる |
 | `tests/fuzz/fuzz.h` | 4・16 | `fuzz_rx.c` から分けた。共有する宣言・型・定数だけを置く |
@@ -779,6 +780,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/coverage-gaps.md` | 2 | — |
 | `docs/design-decisions.md` | なし | 線を超えた所がない |
 | `docs/design/build-and-test.md` | 6 | — |
+| `docs/design/safety-analysis.md` | — | 新しく作った。部品ごとの故障の分析 |
 | `docs/design/safety-and-faults.md` | 6 | 手書きの C を直したときに、抜粋を合わせた |
 | `docs/design/secure-communication.md` | 6 | — |
 | `docs/diagrams/README.md` | なし | 線を超えた所がない |
