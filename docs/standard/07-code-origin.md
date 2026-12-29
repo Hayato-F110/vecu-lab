@@ -66,7 +66,7 @@ Simulink が生成した C（[tests/model/generated/](../../tests/model/generate
 | `apt` で入れる道具（gcc・cmake・cppcheck・clang・rustc など。ライセンスは道具ごとに違い、gcc・cppcheck・make は GPL） | ビルド・静的解析・ファジング・Rust との比較 | イメージの `/usr/` | **固定していない**。イメージを作り直した日の版になる。`rustc` だけは 1.85.1 に固定し、Debian の修正版は受け入れる | イメージの作り直しで変わる | Dockerfile の `apt-get install` の行 |
 | Linux の追加の部品（`linux-modules-extra`。仮想 CAN の `vcan` が入っている。GPL-2.0） | CI の仮想 CAN | GitHub の実行環境に `vcan` がないときだけ取る | **固定していない**（実行環境の Linux の版に合わせる） | 実行環境と一緒に変わる | `.github/workflows/ci.yml` の「vcan を読み込む」の段 |
 | GitHub のアクション（checkout・setup-node・setup-uv。どれも MIT） | CI | GitHub が実行のたびに取る | コミットの番号 | PR が自動で作られる | `.github/workflows/` の呼び出し |
-| Node.js（MIT。中の部品は別の条件） | CI の Hook のテスト | GitHub の実行環境が取る | 大きい版（26）だけ | 小さい版は自動で変わる | `.github/workflows/ci.yml` の `node-version` |
+| Node.js（MIT。中の部品は別の条件） | CI の Hook のテスト（オーナーの PC でも、入れてある版で Hook を動かす） | GitHub の実行環境が取る | 大きい版（26）だけ | 小さい版は自動で変わる | `.github/workflows/ci.yml` の `node-version` |
 | Trivy（イメージの脆弱性の検査。Apache-2.0） | CI | CI が実行のたびに取る | 版＋ハッシュ（SHA-256） | 手作業 | `.github/workflows/audit.yml` |
 | スクラムガイド 2020 の写し（CC BY-SA 4.0） | 進め方の根拠 | [docs/reference/scrum-guide/](../reference/scrum-guide/README.md)（**リポジトリの中**） | 2020年版 | しない | なし |
 | SEI CERT C Coding Standard の写し（本文 CC BY 4.0、コードの例 MIT） | C のコードを決まりと照らす | [docs/reference/cert-c/](../reference/cert-c/README.md)（**リポジトリの中**） | コミットの番号 | 手作業 | [README](../reference/cert-c/README.md) だけ |
@@ -91,7 +91,7 @@ Simulink が生成した C（[tests/model/generated/](../../tests/model/generate
 | FreeRTOS | 大 | [OS の比較](../os-comparison.md)の「RTOS の選定理由」（作ったあとに整理した） | 同じ結合テストを、自作の OS と両方の版に流す。周期のずれも測った | Linux 版で、実機の動きではない |
 | wolfSSL | 大 | AES-128-GCM と乱数があり、組込み向けで、暗号の計算だけを取り出せる。ほかの部品と比べた記録はない | 別の実装（Python の `cryptography`）と、暗号化と復号の結果を突き合わせる。公式の資料との突き合わせは下 | 部品の中身は調べていない。脆弱性は毎週調べる |
 | Unity | 中 | C だけで書かれ、ECU と同じコンパイラーで動く | 守りを1つずつ外すと、テストが落ちる（`tests/mutation/`）。公式の資料との突き合わせは下 | 保存の裏の処理の中で確かめに失敗したときの動きは、資料に書いていない |
-| Python の部品 | 中 | 暗号と CAN を、ECU とは別の作りで試せる | 本物の ECU と、暗号の結果が合う。版とハッシュは `uv.lock` | 公式の資料と突き合わせたのは、暗号（`cryptography`）と CAN（`python-can`）だけ（下） |
+| Python の部品 | 中 | 暗号と CAN を、ECU とは別の作りで試せる | 本物の ECU と、暗号の結果が合う。版とハッシュは `uv.lock` | 公式の資料と突き合わせたのは、暗号（`cryptography`）と CAN（`python-can`）だけ（下）。ECU に入る C を作る3つ（Jinja2・PyYAML・jsonschema）は、していない |
 | hatchling | 小 | 生成器を入れるときに使う道具 | 生成器のテストが通る | 版を固定していない |
 | もとになるイメージ | 中 | 公式のイメージで、中身のハッシュで固定できる | 毎週、脆弱性を調べる | 固定した日より新しい直しは、PR を入れるまで入らない |
 | `apt` で入れる道具 | 中 | Debian の公式の配布で、費用がかからない | わざと誤りを入れると、検査が落ちる（`tests/ci/`・`tests/mutation/`） | 版を固定していない。検査の道具の認定は受けていない |
@@ -132,11 +132,13 @@ Simulink が生成した C（[tests/model/generated/](../../tests/model/generate
 | 鍵は 128・192・256 ビット。認証の値は 16 バイトで、暗号文の後ろに付く | 128 ビット。ECU のフレームも、暗号文の後ろに 16 バイト | 合う |
 | 同じ鍵で、nonce（1回しか使わない値）を使い回さない | カウンターから作り、更新の道具は送る前に保存する（SWR-035） | 合う |
 | 復号に失敗したら、例外で知らせる | 更新の道具は、例外を受けて断る。試験では、そのまま不合格になる | 合う |
-| メモリーの中の鍵を、部品は消さない | 更新の道具も、消していない | **足りない所**。架空の鍵なので残す。実物の鍵を扱うなら、道具を作り直す |
+| メモリーの中の鍵を、部品は消さない | 更新の道具も、消していない | **足りない所**。架空の鍵なので残す（[残るリスク](06-safety-and-security.md#残るリスク)に書いた） |
 | CAN FD の設定に失敗しても、例外にせず、表示するだけ | `fd=True` で開く | FD のフレームを受けられず、テストが落ちるので気づける |
 | 受け取りの待ち行列があふれたときのことは、書いていない | 大量のフレームを送るテストがある | 試験の側の取りこぼしは、見分けられない |
 
-**残りの Python の部品**（pytest・ruff・mypy など）は、書き方とテストの結果を見る道具で、ECU の動きに触らない。わざと誤りを入れると落ちることで確かめ、資料との突き合わせはしない。
+**ECU に入る C を作る Python の部品**（Jinja2・PyYAML・jsonschema）は、資料と突き合わせていない。生成器が、設定を読み（PyYAML）、確かめ（jsonschema）、RTE と設定の表を書き出す（Jinja2）ので、誤ると、値の範囲や期限の守りが変わりうる。できた C を、生成器のテスト（`tests/gen/`）・静的解析・RTE の単体テスト・つないで動かすテストで確かめて、補っている。
+
+**そのほかの Python の部品**（pytest・ruff・mypy など）は、書き方とテストの結果を見る道具で、ECU に入るものを作らない。わざと誤りを入れると落ちることで確かめ、資料との突き合わせはしない。
 
 **考えられた使い方との違い**（再利用で変わること）：
 
