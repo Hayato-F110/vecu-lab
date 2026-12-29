@@ -15,6 +15,7 @@ SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
 ECUM_INPUT = "bsw/platform/EcuM_Input.c"
+ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
@@ -57,6 +58,7 @@ MUTANTS: dict[str, Change] = {
         "        result = Crypto_Decrypt(key, in, output);\n",
         ("        (void)Crypto_Decrypt(key, in, output);\n        result = E_OK;\n"),
     ),
+    "SWR-010 復号に失敗した出力を消さない": (CRYPTO, "Clear(output, in.inputLength);", "Clear(output, 0U);"),
     "SWR-011 AAD に CAN ID を入れない": (
         BIND,
         "SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);",
@@ -494,6 +496,18 @@ MUTANTS: dict[str, Change] = {
         "result = KeyM_OnUpdate(messageIndex, counter, payload);",
         "(void)counter;\n        result = Rte_OnMessage(messageIndex, payload);",
     ),
+    "SWR-044 出力の読み手がいないと終わる": (ECUM, "    (void)signal(SIGPIPE, SIG_IGN);\n", ""),
+    "SWR-044 起動の準備の間は設定しない": (
+        ECUM,
+        "    ready = Prepare();\n",
+        "    (void)signal(SIGPIPE, SIG_DFL);\n    ready = Prepare();\n    (void)signal(SIGPIPE, SIG_IGN);\n",
+    ),
+    "SWR-044 読まれない出力で待つ": (
+        ECUM_OUTPUT,
+        "(uint32_t)current | (uint32_t)O_NONBLOCK",
+        "(uint32_t)current",
+    ),
+    "SWR-044 切れた行の残りを書かない": (ECUM_OUTPUT, "sent += advanced;", "sent = end;"),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
@@ -708,17 +722,39 @@ MUTANTS: dict[str, Change] = {
             "    (void)Rte_Write_SmartUnlock_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */\n"
         ),
     ),
-    "SWR-042 車速の古さを見ない": (RTE, ">= {{ p.max_age_macro }})", ">= UINT32_MAX)"),
+    "SWR-007 ドアの入力に期限を付けない": (
+        YAML,
+        "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: door_state, initial: UNKNOWN }",
+    ),
+    "SWR-007 ドアの期限を1周期のばす": (
+        YAML,
+        "io: door_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: door_state, initial: UNKNOWN, max_age_ms: 210 }",
+    ),
+    "SWR-007 古くなったドアの値を固定しない": (
+        RTE,
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+        "        if ((value != NULL) && {{ 'true' if p.type == 'DoorState' else 'false' }})\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
+    ),
+    "SWR-042 車速の古さを見ない": (
+        RTE,
+        ">= {{ p.max_age_macro }})",
+        '>= {{ "UINT32_MAX" if p.type == "VehicleSpeed" else p.max_age_macro }})',
+    ),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,
         ">= {{ p.max_age_macro }})",
-        "> {{ p.max_age_macro }})",
+        '{{ ">" if p.type == "VehicleSpeed" else ">=" }} {{ p.max_age_macro }})',
     ),
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if (value != NULL)\n        {\n            *value = {{ p.type | upper }}_{{ p.initial }};\n"
-        "            return E_OK;\n        }\n    }\n",
+        "        if ((value != NULL) && {{ 'true' if p.type == 'VehicleSpeed' else 'false' }})\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
     "SWR-042 最初の車速を 0 km/h にする": (
         RTE,
@@ -741,7 +777,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
         "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
-        '{{ "" if p.max_age_macro is defined else "Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
+        '{{ "" if p.type == "VehicleSpeed" and p.signal is defined else '
+        '"Buffer_" ~ p.id ~ " = " ~ p.type | upper ~ "_UNKNOWN;" }}',
     ),
     "SWR-040 読めない車速の入力で、前の値を送る": (
         RTE,

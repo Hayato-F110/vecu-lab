@@ -27,8 +27,8 @@ modules:
   - name: 起動と周期の処理
     files: [bsw/platform/EcuM*, bsw/include/EcuM.h, bsw/include/IoHwAb.h, bsw/include/Dem.h]
     # 全部の部品を準備して、周期ごとに呼ぶ役なので、どの層も見える。Crypto.h だけは Csm に任せる
-    may_use: [EcuM.h, EcuM_Input.h, IoHwAb.h, Dem.h, Os.h, Rte_Cbk.h, SecPdu.h, Challenge.h, KeyM.h, BswM.h, Csm.h, NvM.h, NvM_Folder.h, CanIf.h]
-    outside: [poll.h, unistd.h]
+    may_use: [EcuM.h, EcuM_Input.h, EcuM_Output.h, IoHwAb.h, Dem.h, Os.h, Rte_Cbk.h, SecPdu.h, Challenge.h, KeyM.h, BswM.h, Csm.h, NvM.h, NvM_Folder.h, CanIf.h]
+    outside: [fcntl.h, poll.h, sys/stat.h, unistd.h]
   - name: SecPdu（暗号化・認証・再送の検知）
     files: [bsw/secpdu/*, bsw/include/SecPdu.h]
     may_use: [SecPdu.h, SecPdu_*.h, Challenge.h, KeyM.h, Rte_Cbk.h, Csm.h, Csm_Types.h, NvM.h, CanIf.h, Dem.h, Os.h]
@@ -85,7 +85,7 @@ standard:
   assert.h: [assert]
   ctype.h: [isdigit]
   errno.h: [errno, EAGAIN, EINTR, ENODEV, ENOENT]
-  signal.h: [sigaction, sigfillset, sigset_t, SIGALRM, SA_RESTART, SIG_BLOCK, SIG_SETMASK, pthread_sigmask]
+  signal.h: [sigaction, sigfillset, sigset_t, SIGALRM, SA_RESTART, SIG_BLOCK, SIG_SETMASK, pthread_sigmask, signal(), SIGPIPE, SIG_IGN]
   stdatomic.h: [atomic_*]
   stdbool.h: [bool, "true", "false"]
   stddef.h: ["NULL", size_t]
@@ -95,14 +95,15 @@ standard:
   string.h: [memcpy, memset, memcmp, strcmp, strlen, strnlen, explicit_bzero]
   time.h: [clock_gettime, timespec, CLOCK_MONOTONIC]
 outside:
-  fcntl.h: [open(), O_*]
+  fcntl.h: [open(), fcntl(), O_*, F_GETFL, F_SETFL]
   poll.h: [poll(), pollfd, POLLIN]
   pthread.h: [pthread_t, pthread_create, pthread_join]
   semaphore.h: [sem_*]
-  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, ssize_t, off_t, usleep]
+  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, STDOUT_FILENO, ssize_t, off_t, usleep]
   net/if.h: [ifreq, IFNAMSIZ]
   sanitizer/asan_interface.h: [__asan_*]
   sys/ioctl.h: [ioctl]
+  sys/stat.h: [fstat(), S_ISFIFO]
   sys/socket.h: [socket(), bind(), setsockopt(), sockaddr, SOCK_*, PF_CAN, AF_CAN]
   linux/can.h: [canfd_frame, sockaddr_can, CANFD_*, CAN_RAW]
   linux/can/raw.h: [SOL_CAN_RAW, CAN_RAW_*]

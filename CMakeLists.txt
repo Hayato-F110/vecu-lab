@@ -155,7 +155,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Output.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
@@ -219,6 +219,11 @@ foreach(name test_nvm test_nvm_key)
     -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=sem_wait,--wrap=pthread_join)
 endforeach()
 
+# 標準出力への書き出し。write を、少しずつしか書けない代役に替える
+add_executable(test_ecum_output tests/unit/test_ecum_output.c tests/unit/count.c bsw/platform/EcuM_Output.c)
+target_include_directories(test_ecum_output PRIVATE bsw/include)
+target_link_options(test_ecum_output PRIVATE -Wl,--wrap=write)
+
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
 foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
   string(REPLACE "_66ms" "" source ${name})
@@ -260,6 +265,9 @@ add_executable(test_key_receiver tests/unit/test_key_receiver.c tests/unit/count
 add_dependencies(test_key_receiver generate)
 target_include_directories(test_key_receiver PRIVATE ${GENERATED}/ecu_a bsw/include)
 
+add_executable(test_crypto tests/unit/test_crypto.c)
+target_link_libraries(test_crypto PRIVATE crypto)
+
 add_executable(test_bswm tests/unit/test_bswm.c bsw/bswm/BswM.c)
 target_include_directories(test_bswm PRIVATE bsw/include)
 
@@ -278,7 +286,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_bswm test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_os test_os_limit test_ecum_output test_bswm test_crypto test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

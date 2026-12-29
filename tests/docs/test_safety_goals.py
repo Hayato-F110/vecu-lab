@@ -19,15 +19,19 @@ ASIL_TABLE = {
 LEVELS = ["QM", "A", "B", "C", "D"]
 NO_INJURY = "S0"  # けががないので、E・C・ASIL を決めない
 NOTHING = ("", "—")
+# 表の列。先頭の番号の列は除く
+EVENT_COLUMNS = ("場面", "誤った動き", "けが", "S", "E", "C", "ASIL", "安全の目標")
+REASON_COLUMNS = ("S の理由", "E の理由", "C の理由")
+REQUIREMENT_COLUMNS = ("要求", "上位", "テスト", "安全の目標", "ASIL")
 
 
 def events() -> dict[str, list[str]]:
-    """場面・誤った動き・けが・S・E・C・ASIL・安全の目標。"""
+    """列は EVENT_COLUMNS。"""
     return tara("危険な出来事", r"HE-\d{3}")
 
 
 def reasons() -> dict[str, list[str]]:
-    """S・E・C の理由。"""
+    """列は REASON_COLUMNS。"""
     return tara("値の理由", r"HE-\d{3}")
 
 
@@ -42,7 +46,7 @@ def chains() -> dict[str, list[str]]:
 
 
 def requirements() -> dict[str, list[str]]:
-    """02 の、廃止していないソフトウェアの要求：要求・上位・テスト・安全の目標・ASIL。"""
+    """02 の、廃止していないソフトウェアの要求。列は REQUIREMENT_COLUMNS。"""
     text = (STANDARD / "02-requirements.md").read_text(encoding="utf-8")
     rows = {cells[0]: cells[1:] for cells in table(text, r"SWR-\d{3}")}
     return {number: cells for number, cells in rows.items() if not cells[0].startswith("廃止")}
@@ -70,11 +74,11 @@ def broken_links(
 def test_every_event_has_values_and_reasons() -> None:
     assert reasons().keys() == events().keys()
     for number, cells in events().items():
-        assert len(cells) == 8, number
+        assert len(cells) == len(EVENT_COLUMNS), number
         needed = cells[:4] + cells[7:] if cells[3] == NO_INJURY else cells
         assert [cell for cell in needed if cell in NOTHING] == [], number
     for number, cells in reasons().items():
-        assert len(cells) == 3, number
+        assert len(cells) == len(REASON_COLUMNS), number
         assert [cell for cell in cells if cell in NOTHING] == [], number
 
 
@@ -128,7 +132,7 @@ def test_goal_without_requirement_says_why() -> None:
 
 def test_requirement_has_the_highest_asil_of_its_goals() -> None:
     for number, cells in requirements().items():
-        assert len(cells) == 5, number
+        assert len(cells) == len(REQUIREMENT_COLUMNS), number
         levels = [goals()[goal][1] for goal in ids(cells[3], "SG")]
         assert cells[4] == (highest(levels) if levels else "—"), number
 
