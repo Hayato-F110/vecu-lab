@@ -111,6 +111,9 @@ class Checker:
                 if self.is_own(at.file):
                     self.found.add(Violation(name_of(at.file), at.line, node.get("name", ""), rule))
             program.add(source, node, promised=outside)
+        self.found |= {
+            named(violation) for violation in c_rules_files.confusing_names(own) if self.is_own(violation[0])
+        }
         # マクロだけのヘッダーは、構文の木に出てこない。フォルダにあるヘッダーを、全部読む
         headers = {str(header) for folder in self.own for header in folder.glob("*.h")}
         for file in {source} | headers:

@@ -1,11 +1,11 @@
 番号,内容,判定,標準の記載箇所,満たし方・理由
-Dir 1.1,結果が処理系ごとの動作に左右されるときは、その動作を文書に書き、理解しておく,一部,docs/standard/03-coding.md#cc11,整数の幅などは Std_Types.h で決める。処理系ごとの動作に頼る所の一覧はない
+Dir 1.1,結果が処理系ごとの動作に左右されるときは、その動作を文書に書き、理解しておく,満たす,docs/standard/03-coding.md#頼っている前提,整数の幅などは Std_Types.h で決める。ほかに頼っている、コンパイラーと OS の動作は一覧に書いた
 Dir 1.2,言語の拡張機能を使うのは、できるだけ少なくする,一部,docs/standard/03-coding.md#検査,範囲の中では __attribute__ などを使わない。cppcheck が、拡張の一部（?: の省略など）を見る。拡張を知らせるコンパイラーの設定（-pedantic）はない
 Dir 2.1,全部のソースが、コンパイルの誤りなしで通る,満たす,docs/standard/03-coding.md#検査,警告も誤りとして扱い、CI で毎回ビルドする
 Dir 3.1,全部のコードを、文書にした要求へたどれるようにする,一部,docs/standard/05-process.md#id-の体系,要求とテストの対応の表と、部品ごとの表がある。コードのコメントに要求の番号を書いたファイルと、書いていないファイル（Os.c・Csm.c など）がある
 Dir 4.1,実行中の失敗を、できるだけ減らす,満たす,docs/standard/03-coding.md#検査,静的解析・ASan・UBSan・ファジング・範囲の確かめを使う
-Dir 4.2,アセンブリ言語を使った所は、文書に書く,一部,docs/standard/03-coding.md#misra-c-の扱い,アセンブリ言語を使っていない（範囲の C と生成した C を検索して0件。毎回確かめる検査はない）
-Dir 4.3,アセンブリ言語は、1か所に閉じ込めて分ける,一部,docs/standard/03-coding.md#misra-c-の扱い,アセンブリ言語を使っていない（範囲の C と生成した C を検索して0件。毎回確かめる検査はない）
+Dir 4.2,アセンブリ言語を使った所は、文書に書く,対象外,,範囲の中で、アセンブリ言語を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Dir 4.3,アセンブリ言語は、1か所に閉じ込めて分ける,対象外,,範囲の中で、アセンブリ言語を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Dir 4.4,コードをコメントにして残さない,一部,docs/standard/03-coding.md#検査,コメントにしたコードは、読んだ範囲で0件。見つける検査も決まりもない
 Dir 4.5,同じ範囲で見える名前は、見た目が紛らわしくないようにする,足りない,docs/standard/03-coding.md#書き方の決まり41個,大文字と小文字だけが違う名前が6組ある（例：BswM.c の Motion と motion）。紛らわしい名前を見る検査も決まりもない。大文字と小文字の違いも対象に入ると読んだ（自分の知識。未確認）
 Dir 4.6,基本の整数の型でなく、大きさと符号が分かる型の名前を使う,満たす,docs/standard/03-coding.md#書き方の決まり41個,uint8_t などを Std_Types.h から使う。決まり27が、符号ありの int などを断る。unsigned int は断らないが、使っている所は0件。int は、シグナルの設定の戻り値を受ける1か所だけ
@@ -17,7 +17,7 @@ Dir 4.11,ライブラリの関数に渡す値が正しいことを確かめる,�
 Dir 4.12,メモリを動的に確保しない,満たす,docs/standard/03-coding.md#書き方の決まり41個,決まり13で、動的なメモリーを使わない。道具が確かめる
 Dir 4.13,資源を扱う関数は、正しい順番で呼ぶ,一部,docs/standard/03-coding.md#検査,範囲の中に、ファイルなどの資源を扱う関数はない。扱うのは範囲の外の bsw/platform で、cppcheck の一般の検査が、閉じ忘れなどを見る
 Dir 4.14,外から受け取った値が正しいことを確かめる,満たす,docs/standard/03-coding.md#cc11,外から来た長さ・値・認証を確かめてから使う。攻撃のテストとファジングで見る
-Dir 4.15,浮動小数点の計算で、無限大や NaN（数でない値）が気づかれずに生まれないようにする,一部,docs/standard/03-coding.md#misra-c-の扱い,浮動小数点を使っていない（範囲の C と生成した C を検索して0件。毎回確かめる検査はない）
+Dir 4.15,浮動小数点の計算で、無限大や NaN（数でない値）が気づかれずに生まれないようにする,対象外,,範囲の中で、浮動小数点を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Dir 5.1,スレッドの間で、データの取り合いを起こさない,一部,docs/standard/03-coding.md#検査,保存のスレッドは範囲の外の bsw/platform。ThreadSanitizer（同時の読み書きを見つける道具）は手で流しただけで、CI では流していない
 Dir 5.2,スレッドの間で、互いに待ち続ける状態を起こさない,一部,docs/standard/03-coding.md#検査,保存のスレッドは範囲の外の bsw/platform。止まらずに動くことは、結合テストで見る。待ち合いだけを見る検査はない
 Dir 5.3,スレッドを動的に作らない,一部,docs/standard/03-coding.md#misra-c-の扱い,保存のスレッドは、頼みごと1つに1本、最大8本を起動のあとに作る（範囲の外の bsw/platform）。FreeRTOS の版のタスクは、起動のときだけ作る
@@ -25,7 +25,7 @@ Rule 1.1,標準 C の文法と制約に違反せず、処理系の上限を超�
 Rule 1.3,未定義の動作と、結果に響く未規定の動作を起こさない,一部,docs/standard/03-coding.md#misra-c-の扱い,ASan・UBSan（実行中に誤りを見つける仕組み）・cppcheck の一般の検査・ファジングで見る。すべての未定義の動作は見つけられない
 Rule 1.4,新しく入ったばかりの言語の機能を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 1.5,廃止される予定の言語の機能を使わない,一部,docs/standard/03-coding.md#検査,引数の欄が空の宣言（廃止予定の書き方）は、cppcheck の 8.2 が断り、0件。ほかの廃止予定の機能は、一覧で確かめていない
-Rule 2.1,たどり着けないコードを置かない,一部,docs/standard/03-coding.md#misra-c-の扱い,いつも同じ結果になる条件が残る（SecPdu.c と KeyM.c の、二重の NULL の確かめ）。残す理由は docs/coverage-gaps.md に書いた
+Rule 2.1,たどり着けないコードを置かない,満たす,docs/standard/03-coding.md#逸脱の一覧,二重の NULL の確かめは残す。逸脱は DEV-006 に理由を書き、通らない道は docs/coverage-gaps.md に1つずつ書いた
 Rule 2.2,実行しても結果が変わらないコードを置かない,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の指摘は0件。ただし道具が見るのは、0を足すなどの一部だけ。失敗に備えて先に入れる安全側の値が、あとで必ず上書きされる所があり、書き方の決まりに理由がない
 Rule 2.3,使わない型の宣言を置かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 2.4,使わないタグの宣言を置かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -47,14 +47,14 @@ Rule 5.7,タグの名前は、ほかで使わない,満たす,docs/standard/03-c
 Rule 5.8,外部に見える変数・関数の名前は、ほかで使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 5.9,ファイルの中だけで見える変数・関数の名前は、ほかで使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 5.10,標準で予約された名前を宣言しない,一部,docs/standard/03-coding.md#misra-c-の扱い,_ で始まる名前は、範囲に0件。cppcheck が見るのは、関数と _BUILTIN_ の一部だけ
-Rule 6.1,ビットフィールドは、合う型（unsigned int・signed int・_Bool など）で宣言する,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 6.2,1ビットの名前つきビットフィールドを、符号つきにしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 6.3,ビットフィールドを、共用体のメンバにしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,共用体（union）を使わない。cppcheck の 19.2 が、毎回断る
+Rule 6.1,ビットフィールドは、合う型（unsigned int・signed int・_Bool など）で宣言する,対象外,,範囲の中で、ビットフィールドを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 6.2,1ビットの名前つきビットフィールドを、符号つきにしない,対象外,,範囲の中で、ビットフィールドを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 6.3,ビットフィールドを、共用体のメンバにしない,対象外,,範囲の中で、共用体（union）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 7.1,8進の定数を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 7.2,符号なしの型で表される整数の定数には、u か U を付ける,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 7.3,定数の後ろに、小文字の l を付けない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 7.4,文字列の定数は、const を付けた char へのポインタだけに入れる,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 7.5,整数の定数を作るマクロには、正しい形の引数を渡す,一部,docs/standard/03-coding.md#misra-c-の扱い,整数の定数を作るマクロを使っていない（範囲の C と生成した C を検索して0件。毎回確かめる検査はない）
+Rule 7.5,整数の定数を作るマクロには、正しい形の引数を渡す,対象外,,範囲の中で、整数の定数を作るマクロを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 7.6,小さい幅の、整数の定数を作るマクロを使わない,一部,docs/standard/03-coding.md#misra-c-の扱い,整数の定数を作るマクロを使っていない（範囲の C と生成した C を検索して0件。毎回確かめる検査はない）
 Rule 8.1,型を省かずに書く,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 8.2,関数の型は、引数の名前まで書いた形で宣言する,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -68,11 +68,11 @@ Rule 8.9,1つの関数だけで使う変数は、その関数の中で定義す�
 Rule 8.10,inline の関数には static を付ける,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 8.11,外部に見える配列を宣言するときは、大きさを書く,満たす,docs/standard/03-coding.md#逸脱の一覧,cppcheck の MISRA の検査で見る。逸脱は DEV-001 に理由を書く
 Rule 8.12,列挙の中で、値を書かずに決まる定数は、ほかと同じ値にしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 8.13,指す先を変えないポインタには、const を付ける,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の一般の検査で見る。OsFreeRtos.c の1か所で止めているが、逸脱の一覧に書いていない
+Rule 8.13,指す先を変えないポインタには、const を付ける,満たす,docs/standard/03-coding.md#逸脱の一覧,cppcheck の一般の検査で見る。逸脱は DEV-007 に理由を書く
 Rule 8.14,restrict を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 8.15,配置の境界を書く変数は、全部の宣言で同じ境界にする,満たす,docs/standard/03-coding.md#misra-c-の扱い,配置の境界の指定（_Alignas）を使わない。cppcheck の 1.4 と、取り込みの検査が毎回断る
-Rule 8.16,配置の境界に、0 を書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,配置の境界の指定（_Alignas）を使わない。cppcheck の 1.4 と、取り込みの検査が毎回断る
-Rule 8.17,1つの宣言に、配置の境界の指定を2つ以上書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,配置の境界の指定（_Alignas）を使わない。cppcheck の 1.4 と、取り込みの検査が毎回断る
+Rule 8.15,配置の境界を書く変数は、全部の宣言で同じ境界にする,対象外,,範囲の中で、配置の境界の指定（_Alignas）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 8.16,配置の境界に、0 を書かない,対象外,,範囲の中で、配置の境界の指定（_Alignas）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 8.17,1つの宣言に、配置の境界の指定を2つ以上書かない,対象外,,範囲の中で、配置の境界の指定（_Alignas）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 8.18,ヘッダーに、初期値のない仮の定義を置かない,満たす,docs/standard/03-coding.md#書き方の決まり41個,決まり3で、ヘッダーに変数の本体を書かない。初期値のないものも、道具が断る
 Rule 8.19,ソースファイルに、外部の宣言（extern）を書かない,一部,docs/standard/03-coding.md#書き方の決まり41個,extern は、ヘッダーだけに書いている。確かめる検査はない
 Rule 9.1,関数の中の変数は、値を入れる前に読まない,一部,docs/standard/03-coding.md#misra-c-の扱い,初期値のない変数は、gcc の警告と cppcheck の一般の検査で見る。全部は見つけられない
@@ -81,13 +81,13 @@ Rule 9.3,配列の初期値を、一部だけ書くことをしない,満たす,
 Rule 9.4,同じ要素を、2回以上初期化しない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 9.5,要素を指定して配列を初期化するときは、配列の大きさを書く,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 9.6,入れ子の要素を指定した初期化に、指定のない初期値を混ぜない,一部,docs/standard/03-coding.md#検査,メンバーを名前で追う初期化（.a.b =）は0件。書き方の混ざりを見る検査はない
-Rule 9.7,アトミックな変数は、使う前に正しく初期化する,一部,docs/standard/03-coding.md#misra-c-の扱い,アトミックな型を使っていない（検索で0件）。検査が見るのは _Atomic の語だけで、stdatomic.h の atomic_int などは見つけない
-Rule 10.1,演算の相手に、合わない種類の型を使わない（例：真偽の値を足し算する、符号付きの値をビット演算する）,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の指摘は0件。ただし OsFreeRtos.c に、符号つきの int へのビット演算が1か所ある（型は OS が決めている）。道具は |= を見ない
+Rule 9.7,アトミックな変数は、使う前に正しく初期化する,対象外,,範囲の中で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 10.1,演算の相手に、合わない種類の型を使わない（例：真偽の値を足し算する、符号付きの値をビット演算する）,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の指摘は0件。道具は |= を見ないので、範囲の C を読んで、符号つきの値のビット演算がないことを確かめた
 Rule 10.2,文字の型を、足し算・引き算で不適切に使わない（例：文字どうしを足す）,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 10.3,値を、より狭い型や、種類の違う型の変数に入れない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 10.4,2つの値の計算では、両方の型の種類を同じにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 10.5,値を、合わない種類の型へキャストしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 10.6,複合式（演算子で組んだ式）の結果を、より広い型の変数に入れない,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の指摘は0件。ただし SecPdu_Parse.c に、8ビットどうしの足し算を32ビットの変数に入れる所が1つある（道具とは型の見方が違う。規格の本文では未確認）
+Rule 10.6,複合式（演算子で組んだ式）の結果を、より広い型の変数に入れない,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の指摘は0件。道具と型の見方が違う所は、読んで、足す前に32ビットにそろえた。続けて見つける検査はない
 Rule 10.7,複合式（演算子で組んだ式）の結果を別の計算に使うとき、相手をより広い型にしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 10.8,複合式（演算子で組んだ式）の結果を、違う種類の型や、より広い型へキャストしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 11.1,関数へのポインタと、ほかの型の間で変換しない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -98,27 +98,27 @@ Rule 11.5,void へのポインタを、ほかの型へのポインタに変換�
 Rule 11.6,void へのポインタと数の型の間で、キャストしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 11.8,変換で、指す先の const・volatile・_Atomic を外さない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 11.9,空のポインタを表すときは、NULL だけを使う,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 11.10,void に _Atomic を付けない,一部,docs/standard/03-coding.md#misra-c-の扱い,アトミックな型を使っていない（検索で0件）。検査が見るのは _Atomic の語だけで、stdatomic.h の atomic_int などは見つけない
+Rule 11.10,void に _Atomic を付けない,対象外,,範囲の中で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 11.11,ポインタが空かを、NULL と書かずに比べることをしない,満たす,docs/standard/03-coding.md#書き方の決まり41個,決まり38で、if と for の条件は NULL と比べて書く。道具が確かめる。変数に受ける式は、読んで確かめた
 Rule 12.1,演算の順番を、かっこではっきりさせる,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.2,シフトする数は、0 以上で、型のビット数より小さくする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.3,コンマ演算子を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.4,定数の計算で、符号なしの桁あふれを起こさない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.5,配列の形で書いた引数に、sizeof を使わない,満たす,docs/standard/03-coding.md#検査,gcc の警告（配列の形の引数への sizeof）を誤りとして扱う
-Rule 12.6,アトミックな構造体・共用体のメンバを、直接読み書きしない,一部,docs/standard/03-coding.md#misra-c-の扱い,アトミックな型を使っていない（検索で0件）。検査が見るのは _Atomic の語だけで、stdatomic.h の atomic_int などは見つけない
+Rule 12.6,アトミックな構造体・共用体のメンバを、直接読み書きしない,対象外,,範囲の中で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 13.1,初期値の並びに、値を変える処理を書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 13.2,計算の順番が変わっても、結果が同じになるように書く,満たす,docs/standard/03-coding.md#書き方の決まり41個,決まり39・40で、1つの式に、値を変えるものを2つ入れず、関数の呼び出しを混ぜない。道具が確かめ、gcc の警告（-Wsequence-point）も見る
 Rule 13.3,++ や -- を含む式に、ほかの値を変える処理を混ぜない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 13.4,代入の結果を、値として使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 13.5,&& と || の右側に、値を変える処理を書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 13.6,sizeof の中に、値を変えるかもしれない式を書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 14.1,くり返しの数え役に、浮動小数点を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
+Rule 14.1,くり返しの数え役に、浮動小数点を使わない,対象外,,範囲の中で、浮動小数点を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 14.2,for は、決まった形で書く（例：数える変数を1つにし、くり返しの中で書きかえない）,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 14.3,条件の式を、いつも同じ結果にしない,一部,docs/standard/03-coding.md#misra-c-の扱い,いつも同じ結果になる条件が残る（SecPdu.c と KeyM.c の、二重の NULL の確かめ）。残す理由は docs/coverage-gaps.md に書いた
+Rule 14.3,条件の式を、いつも同じ結果にしない,満たす,docs/standard/03-coding.md#逸脱の一覧,二重の NULL の確かめは残す。逸脱は DEV-006 に理由を書き、通らない道は docs/coverage-gaps.md に1つずつ書いた
 Rule 14.4,if とくり返しの条件は、真偽の型にする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 15.1,goto を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 15.2,goto で飛ぶ先は、同じ関数の後ろにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 15.3,goto で飛ぶ先は、同じブロックか、それを囲むブロックにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
+Rule 15.2,goto で飛ぶ先は、同じ関数の後ろにする,対象外,,範囲の中で、gotoを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 15.3,goto で飛ぶ先は、同じブロックか、それを囲むブロックにする,対象外,,範囲の中で、gotoを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 15.4,1つのくり返しを抜ける break・goto は、1つまでにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 15.5,関数の出口は、最後の1か所にする（この版では、守ることを求めない分類）,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 15.6,くり返しと条件の中身は、波かっこで囲む,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -134,13 +134,13 @@ Rule 17.1,可変の引数の標準ヘッダー（stdarg.h）を使わない,満�
 Rule 17.2,関数が、自分自身を直接・間接に呼ばない,満たす,docs/standard/03-coding.md#書き方の決まり41個,自分を呼ぶ関数は、1つのファイルの中は cppcheck、ファイルをまたぐものは決まり11の道具が断る
 Rule 17.3,宣言していない関数を呼ばない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 17.4,値を返す関数は、全部の出口で値を返す,満たす,docs/standard/03-coding.md#書き方の決まり41個,決まり20（return は最後に1つ）と、gcc の警告（-Wreturn-type）で止める
-Rule 17.5,配列を受け取る引数には、足りる大きさの配列を渡す,一部,docs/standard/03-coding.md#misra-c-の扱い,大きさを書いた配列の引数は、範囲に0件。使わないという決まりはない
+Rule 17.5,配列を受け取る引数には、足りる大きさの配列を渡す,対象外,,範囲の中で、大きさを書いた配列の引数を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 17.7,関数が返した値を、使うか、捨てることを明示する,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 17.8,引数の値を、関数の中で書きかえない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 17.9,戻らないと宣言した関数から、戻らない,満たす,docs/standard/03-coding.md#misra-c-の扱い,戻らない関数の宣言（_Noreturn）を使わない。cppcheck の 1.4 と、取り込みの検査が毎回断る
-Rule 17.10,戻らないと宣言した関数は、返す型を void にする,満たす,docs/standard/03-coding.md#misra-c-の扱い,戻らない関数の宣言（_Noreturn）を使わない。cppcheck の 1.4 と、取り込みの検査が毎回断る
-Rule 17.11,戻らない関数には、戻らないという宣言を付ける,一部,docs/standard/03-coding.md#misra-c-の扱い,範囲の中では、FreeRTOS の版の RunnableLoop が戻らないが、戻らないという宣言を付けていない
-Rule 17.12,関数の名前は、& を付けるか、かっこを付けて使う,足りない,docs/standard/03-coding.md#書き方の決まり41個,関数の名前を & なしで値として渡す所が3か所ある（OsFreeRtos.c に2、生成する Bsw_Cfg.c に1）。見る検査も決まりもない
+Rule 17.9,戻らないと宣言した関数から、戻らない,対象外,,範囲の中で、戻らない関数の宣言（_Noreturn）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 17.10,戻らないと宣言した関数は、返す型を void にする,対象外,,範囲の中で、戻らない関数の宣言（_Noreturn）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 17.11,戻らない関数には、戻らないという宣言を付ける,満たす,docs/standard/03-coding.md#逸脱の一覧,戻らない関数は、FreeRTOS の版の RunnableLoop だけ。逸脱は DEV-008 に理由を書く
+Rule 17.12,関数の名前は、& を付けるか、かっこを付けて使う,一部,docs/standard/03-coding.md#書き方の決まり41個,範囲の C と生成した C では、関数の名前を & を付けて渡す。見る検査はない
 Rule 17.13,関数の型に、const などの修飾を付けない,一部,docs/standard/03-coding.md#検査,関数の型に名前を付ける宣言は0件。型への修飾を見る検査はない
 Rule 18.1,ポインタの足し引きの結果は、同じ配列の中を指すようにする,一部,docs/standard/03-coding.md#misra-c-の扱い,決まり29で長さを確かめ、ASan とファジングでも見る。メッセージの番号は、呼ぶ側だけが確かめる関数がある（SecPdu_Held.c など）
 Rule 18.2,ポインタどうしの引き算は、同じ配列の中だけで行う,満たす,docs/standard/03-coding.md#misra-c-の扱い,ポインターの引き算を使わない。cppcheck の 18.4 が全部断る
@@ -154,7 +154,7 @@ Rule 18.9,すぐに消える一時的な値の配列を、ポインタとして�
 Rule 18.10,大きさが実行中に決まる配列へのポインタを使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,大きさが実行中に決まる配列は、cppcheck の 18.8 が断る。それへのポインターは、範囲に0件
 Rule 19.1,重なり合う場所の間で、代入やコピーをしない,一部,docs/standard/03-coding.md#misra-c-の扱い,memcpy・memset を使う所は、読んで、別の変数で大きさも足りると確かめた。ASan が実行中に見る。前もって全部を見る検査はない
 Rule 19.2,共用体（union）を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 19.3,共用体のメンバは、値を入れてからでないと読まない,満たす,docs/standard/03-coding.md#misra-c-の扱い,共用体（union）を使わない。cppcheck の 19.2 が、毎回断る
+Rule 19.3,共用体のメンバは、値を入れてからでないと読まない,対象外,,範囲の中で、共用体（union）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 20.1,#include の前には、前処理の命令かコメントだけを置く,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 20.2,ヘッダーの名前に、引用符・逆斜線・コメントの記号を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 20.3,"#include の後ろは、<名前> か ""名前"" の形にする",満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -165,8 +165,8 @@ Rule 20.7,マクロの引数を広げた式は、かっこなどで区切る,満
 Rule 20.8,#if と #elif の条件は、0 か 1 になるようにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 20.9,#if と #elif の条件に使う名前は、先に定義しておく,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 20.10,マクロの # と ## を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 20.11,# を付けた引数のすぐ後ろに、## を置かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 20.12,# や ## に使う引数で、さらに広がるものを、ほかの使い方と混ぜない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
+Rule 20.11,# を付けた引数のすぐ後ろに、## を置かない,対象外,,範囲の中で、マクロの # と ##を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 20.12,# や ## に使う引数で、さらに広がるものを、ほかの使い方と混ぜない,対象外,,範囲の中で、マクロの # と ##を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 20.13,# で始まる行は、正しい前処理の命令にする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 20.14,#else・#elif・#endif は、対になる #if と同じファイルに置く,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 20.15,標準で予約された名前に、#define・#undef を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,予約された名前の #define と #undef は、cppcheck が古い番号（21.1）で断る。範囲に0件
@@ -180,45 +180,45 @@ Rule 21.9,標準の探索と並べ替え（bsearch・qsort）を使わない,満
 Rule 21.10,標準の時刻と日付の関数を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 21.11,型に応じて変わる数学のヘッダー（tgmath.h）を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 21.12,浮動小数点の環境のヘッダー（fenv.h）を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 21.13,文字を調べる関数（ctype.h）には、unsigned char で表せる値か EOF を渡す,一部,docs/standard/03-coding.md#misra-c-の扱い,ctype.h の関数は、範囲に0件。使わないという決まりはない
-Rule 21.14,文字列を memcmp で比べない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
+Rule 21.13,文字を調べる関数（ctype.h）には、unsigned char で表せる値か EOF を渡す,対象外,,範囲の中で、文字を調べる関数（ctype.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 21.14,文字列を memcmp で比べない,対象外,,範囲の中で、memcmpを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 21.15,memcpy・memmove・memcmp には、互いに合う型のポインタを渡す,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 21.16,memcmp で比べるのは、ポインタ・整数・真偽・列挙の型だけにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 21.17,文字列の関数（string.h）で、配列の外を読み書きしない,一部,docs/standard/03-coding.md#misra-c-の扱い,str で始まる文字列の関数は、範囲に0件。使わないという決まりはない
+Rule 21.16,memcmp で比べるのは、ポインタ・整数・真偽・列挙の型だけにする,対象外,,範囲の中で、memcmpを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 21.17,文字列の関数（string.h）で、配列の外を読み書きしない,対象外,,範囲の中で、str で始まる文字列の関数を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 21.18,string.h の関数に渡す大きさは、正しい値にする,一部,docs/standard/03-coding.md#misra-c-の扱い,memcpy・memset を使う所は、読んで、別の変数で大きさも足りると確かめた。ASan が実行中に見る。前もって全部を見る検査はない
-Rule 21.19,getenv などが返すポインタの指す先を、書きかえない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 21.20,asctime・getenv などが返したポインタは、同じ関数を次に呼んだあとに使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
+Rule 21.19,getenv などが返すポインタの指す先を、書きかえない,対象外,,範囲の中で、getenv などの、ポインタを返す環境の関数を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 21.20,asctime・getenv などが返したポインタは、同じ関数を次に呼んだあとに使わない,対象外,,範囲の中で、getenv などの、ポインタを返す環境の関数を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 21.21,ほかのプログラムを動かす標準関数（system）を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 21.22,tgmath.h のマクロには、合う種類の型の値を渡す,満たす,docs/standard/03-coding.md#misra-c-の扱い,tgmath.h を使わない。cppcheck の 21.11 と、取り込みの検査が毎回断る
-Rule 21.23,tgmath.h の複数の引数を取るマクロには、同じ型の値を渡す,満たす,docs/standard/03-coding.md#misra-c-の扱い,tgmath.h を使わない。cppcheck の 21.11 と、取り込みの検査が毎回断る
+Rule 21.22,tgmath.h のマクロには、合う種類の型の値を渡す,対象外,,範囲の中で、tgmath.h のマクロを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 21.23,tgmath.h の複数の引数を取るマクロには、同じ型の値を渡す,対象外,,範囲の中で、tgmath.h のマクロを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 21.24,標準の乱数の関数（rand・srand）を使わない,一部,docs/standard/03-coding.md#misra-c-の扱い,標準の乱数（rand）を使っていない（範囲の C と生成した C を検索して0件。毎回確かめる検査はない）。stdlib.h は取り込みを許している
-Rule 21.25,メモリの同期は、いちばん厳しい順番の指定で行う,一部,docs/standard/03-coding.md#misra-c-の扱い,アトミックな型を使っていない（検索で0件）。検査が見るのは _Atomic の語だけで、stdatomic.h の atomic_int などは見つけない
-Rule 21.26,時間切れつきのロックは、それに対応した種類のミューテックスだけに使う,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.1,標準関数で得た資源は、必ず自分で解放する,満たす,docs/standard/03-coding.md#misra-c-の扱い,範囲の中で、ファイルの関数と malloc・free を使わない。cppcheck の 21.3・21.6 と決まり13が、毎回断る
-Rule 22.2,標準関数で確保したメモリだけを解放する,満たす,docs/standard/03-coding.md#misra-c-の扱い,範囲の中で、ファイルの関数と malloc・free を使わない。cppcheck の 21.3・21.6 と決まり13が、毎回断る
-Rule 22.3,同じファイルを、読む用と書く用に同時に開かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,範囲の中で、ファイルの関数と malloc・free を使わない。cppcheck の 21.3・21.6 と決まり13が、毎回断る
-Rule 22.4,読む用に開いたファイルに、書き込まない,満たす,docs/standard/03-coding.md#misra-c-の扱い,範囲の中で、ファイルの関数と malloc・free を使わない。cppcheck の 21.3・21.6 と決まり13が、毎回断る
-Rule 22.5,FILE へのポインタの、指す先を直接見ない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 22.6,閉じたファイルのポインタを使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,範囲の中で、ファイルの関数と malloc・free を使わない。cppcheck の 21.3・21.6 と決まり13が、毎回断る
-Rule 22.7,EOF と比べるのは、標準関数が返した値そのものだけにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 22.8,errno を設定する関数を呼ぶ前に、errno を 0 にする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 22.9,errno を設定する関数を呼んだあとに、errno を確かめる,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 22.10,errno を確かめるのは、直前に呼んだのが errno を設定する関数のときだけにする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 22.11,終わりを待った・切り離したスレッドを、もう一度待たない・切り離さない,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.12,スレッドや同期の部品は、標準関数だけで扱う,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.13,スレッドや同期の部品は、使う間ずっと残る場所に置く,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.14,同期の部品は、使う前に初期化する,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.15,同期の部品は、使う全部のスレッドが終わるまで壊さない,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.16,ロックしたミューテックスは、同じスレッドで必ず外す,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.17,ロックしていないミューテックスを、外したり、待ちに使ったりしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.18,重ねてロックできない種類のミューテックスを、重ねてロックしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.19,1つの条件変数は、1つのミューテックスだけと組にする,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 22.20,スレッドごとの記憶のポインタは、使う前に作る,満たす,docs/standard/03-coding.md#misra-c-の扱い,C の標準のスレッドを使わない。threads.h は許した取り込みの一覧になく、取り込むと検査が落ちる
-Rule 23.1,型ごとの選択（_Generic）は、マクロの中だけで使う,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.2,マクロの外の _Generic の条件に、値を変えるかもしれない式を書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.3,_Generic には、default でない選択肢を1つ以上置く,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.4,_Generic の選択肢には、選ばれることのある型を書く,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.5,_Generic の結果を、ポインタの暗黙の変換に頼らない,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.6,_Generic の条件の式は、型の種類と標準の型を合わせる,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.7,マクロの中の _Generic は、引数を1回だけ計算する,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
-Rule 23.8,_Generic の default は、最初か最後に置く,満たす,docs/standard/03-coding.md#misra-c-の扱い,_Generic を使わない。cppcheck の 1.4 が、毎回断る
+Rule 21.25,メモリの同期は、いちばん厳しい順番の指定で行う,対象外,,範囲の中で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 21.26,時間切れつきのロックは、それに対応した種類のミューテックスだけに使う,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.1,標準関数で得た資源は、必ず自分で解放する,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.2,標準関数で確保したメモリだけを解放する,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.3,同じファイルを、読む用と書く用に同時に開かない,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.4,読む用に開いたファイルに、書き込まない,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.5,FILE へのポインタの、指す先を直接見ない,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.6,閉じたファイルのポインタを使わない,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.7,EOF と比べるのは、標準関数が返した値そのものだけにする,対象外,,範囲の中で、ファイルの関数と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.8,errno を設定する関数を呼ぶ前に、errno を 0 にする,対象外,,範囲の中で、errnoを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.9,errno を設定する関数を呼んだあとに、errno を確かめる,対象外,,範囲の中で、errnoを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.10,errno を確かめるのは、直前に呼んだのが errno を設定する関数のときだけにする,対象外,,範囲の中で、errnoを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.11,終わりを待った・切り離したスレッドを、もう一度待たない・切り離さない,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.12,スレッドや同期の部品は、標準関数だけで扱う,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.13,スレッドや同期の部品は、使う間ずっと残る場所に置く,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.14,同期の部品は、使う前に初期化する,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.15,同期の部品は、使う全部のスレッドが終わるまで壊さない,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.16,ロックしたミューテックスは、同じスレッドで必ず外す,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.17,ロックしていないミューテックスを、外したり、待ちに使ったりしない,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.18,重ねてロックできない種類のミューテックスを、重ねてロックしない,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.19,1つの条件変数は、1つのミューテックスだけと組にする,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 22.20,スレッドごとの記憶のポインタは、使う前に作る,対象外,,範囲の中で、C の標準のスレッド（threads.h）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.1,型ごとの選択（_Generic）は、マクロの中だけで使う,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.2,マクロの外の _Generic の条件に、値を変えるかもしれない式を書かない,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.3,_Generic には、default でない選択肢を1つ以上置く,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.4,_Generic の選択肢には、選ばれることのある型を書く,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.5,_Generic の結果を、ポインタの暗黙の変換に頼らない,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.6,_Generic の条件の式は、型の種類と標準の型を合わせる,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.7,マクロの中の _Generic は、引数を1回だけ計算する,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
+Rule 23.8,_Generic の default は、最初か最後に置く,対象外,,範囲の中で、型ごとの選択（_Generic）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
