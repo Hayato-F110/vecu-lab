@@ -49,11 +49,19 @@ def port_function(swc: str, port: Config) -> str:
 
 
 def declared(config: Config, ecu_name: str) -> list[str]:
-    """生成した Rte.h が宣言する名前の全部（型・Runnable・口の関数と、その引数）。定数は macros が返す。"""
+    """生成した RTE の名前のうち、設定で変わるもの（型・Runnable・口の関数）と、引数の value。
+
+    Rte.c の中だけの名前は、受ける口ごとに Buffer_ だけを入れる。Store_ などは、頭が違うだけで同じ組になる。
+    定数は macros が返す。
+    """
     swcs = config["ecus"][ecu_name]["swcs"]
     found = [f"{t['name']}_t" for t in config["types"]]
     found += [r["name"] for s in swcs for r in s["runnables"]]
     found += [port_function(s["name"], p) for s in swcs for p in s["ports"]]
+    # 状態の口と出来事の口は、関数の名前（Rte_Read_・Rte_Receive_）では比べられない
+    found += [
+        f"Buffer_{port_id(s['name'], p['name'])}" for s in swcs for p in s["ports"] if p["direction"] == "in"
+    ]
     return [*found, "value"]
 
 

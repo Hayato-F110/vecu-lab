@@ -50,6 +50,18 @@ def _second_port(name: str) -> Callable[[Config], None]:
     return change
 
 
+def _state_and_event(state: str, event: str) -> Callable[[Config], None]:
+    """ecu_b に、io から受ける状態の口と、出来事の口を足す。"""
+
+    def change(c: Config) -> None:
+        base = {"direction": "in", "io": "extra_state"}
+        door = {**base, "name": state, "kind": "state", "type": "DoorState", "initial": "UNKNOWN"}
+        key = {**base, "name": event, "kind": "event", "type": "KeyRequest", "io": "extra_event"}
+        first_swc(c, "ecu_b")["ports"] += [door, key]
+
+    return change
+
+
 def _param(swc: str, name: str) -> Callable[[Config], None]:
     return lambda c: first_swc(c, "ecu_b").update(name=swc, params=[{"name": name, "value": 1}])
 
@@ -80,6 +92,12 @@ UNUSABLE: dict[str, tuple[Callable[[Config], Any], str, str]] = {
     "2つの口": (
         _second_port("lockoutput"),
         "Rte_Write_SmartUnlock_LockOutput と Rte_Write_SmartUnlock_lockoutput",
+        CASE_ONLY,
+    ),
+    # 関数の名前は Rte_Read_… と Rte_Receive_… で違うが、Rte.c の中の変数の名前は違わない
+    "状態の口と、出来事の口": (
+        _state_and_event("Extra", "extra"),
+        "Buffer_SmartUnlock_Extra と Buffer_SmartUnlock_extra",
         CASE_ONLY,
     ),
     "Runnable に改行": (_runnable("Step\n"), "runnables", NEW_LINE),
@@ -122,6 +140,7 @@ def test_unusable_name_is_rejected_with_reason(name: str, config: Config, tmp_pa
         _second_runnable("Steps"),
         _second_port("LockOutputs"),
         _type("Doors"),
+        _state_and_event("Extra", "Extras"),
     ],
 )
 def test_similar_name_is_accepted(change: Callable[[Config], None], config: Config, tmp_path: Any) -> None:
