@@ -61,10 +61,11 @@ static bool ContinueInterruptedCalls(void)
     int error;
     bool done;
 
+    flags = (uint32_t)SA_RESTART;
     error = sigaction(SIGALRM, NULL, &action);
     if (error == 0)
     {
-        flags = (uint32_t)action.sa_flags | (uint32_t)SA_RESTART;
+        flags |= (uint32_t)action.sa_flags;
         action.sa_flags = (int)flags;
         error = sigaction(SIGALRM, &action, NULL);
     }
