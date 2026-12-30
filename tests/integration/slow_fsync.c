@@ -19,7 +19,7 @@
 #define MAX_TRIES (1000U)   /* 合図で中断されたときに、残りを待ち直す回数の上限 */
 
 static void Stop(void);
-static uint32_t Milliseconds(void);
+static uint32_t ReadDelay(void);
 static struct timespec ToTime(uint32_t milliseconds);
 
 /* 遅くならないまま、試験が合格になることを防ぐ */
@@ -29,7 +29,7 @@ static void Stop(void)
     abort();
 }
 
-static uint32_t Milliseconds(void)
+static uint32_t ReadDelay(void)
 {
     static _Thread_local char text[TEXT_LENGTH];
     const char *path;
@@ -94,7 +94,7 @@ int fsync(int file)
     int slept;
     int result;
 
-    milliseconds = Milliseconds();
+    milliseconds = ReadDelay();
     rest = ToTime(milliseconds);
     slept = -1;
     for (tries = 0U; tries < MAX_TRIES; tries++)

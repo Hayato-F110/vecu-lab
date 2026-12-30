@@ -29,7 +29,7 @@ typedef struct
     uint8_t data[UPDATE_FRAME];
     uint32_t length;
     uint32_t index;
-} Frame;
+} TestFrame;
 
 extern const uint8_t One[LENGTH];
 extern const uint8_t Zero[LENGTH];
@@ -68,15 +68,15 @@ void Complete(uint8_t index, bool ok);
 void NextTick(void);
 
 /* 次のカウンターで、問いを使わないフレームを作る */
-Frame Craft(uint8_t index, const uint8_t *payload);
-void Receive(Frame frame);
+TestFrame Craft(uint8_t index, const uint8_t *payload);
+void Receive(TestFrame frame);
 void ReceiveNew(uint8_t index, const uint8_t *payload);
 /* 開始の合図を受けさせ、出てきた問いを読む */
 void IssueChallenge(uint8_t *challenge);
 /* 問いを使った解錠の要求を受けさせる。ReceiveCommand は、問いを出させる所から */
 void ReceiveAnswer(const uint8_t *challenge);
 void ReceiveCommand(void);
-Frame CraftUpdate(void);
+TestFrame CraftUpdate(void);
 void ReceiveUpdate(void);
 void Press(void);
 /* 断ったあとでも、新しい正規の更新・要求は通る */

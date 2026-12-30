@@ -12,6 +12,7 @@ from vecugen.reserved import BSW_NAMES, C_WORDS
 Config = dict[str, Any]
 C_WORD = "C の言葉"
 BSW_NAME = "BSW の名前"
+CASE_ONLY = "大文字と小文字だけが違う"
 NEW_LINE = "does not match"  # スキーマの形の誤り。どの欄かも一緒に出る
 
 
@@ -26,6 +27,37 @@ def _type(name: str, value: str = "FIRST") -> Callable[[Config], None]:
         c["types"].append({"name": name, "base": "uint8", "values": {value: 0}})
         output = {**port(c, "ecu_b", "LockOutput"), "name": "Extra", "io": "extra", "type": name}
         first_swc(c, "ecu_b")["ports"].append(output)
+
+    return change
+
+
+def _second_runnable(name: str) -> Callable[[Config], None]:
+    """ecu_b の Runnable を2つにする。1つ目は Step。"""
+
+    def change(c: Config) -> None:
+        runnables = first_swc(c, "ecu_b")["runnables"]
+        runnables[0].update(name="Step")
+        runnables.append({**runnables[0], "name": name})
+
+    return change
+
+
+def _second_port(name: str) -> Callable[[Config], None]:
+    def change(c: Config) -> None:
+        output = {**port(c, "ecu_b", "LockOutput"), "name": name, "io": "extra"}
+        first_swc(c, "ecu_b")["ports"].append(output)
+
+    return change
+
+
+def _state_and_event(state: str, event: str) -> Callable[[Config], None]:
+    """ecu_b に、io から受ける状態の口と、出来事の口を足す。"""
+
+    def change(c: Config) -> None:
+        base = {"direction": "in", "io": "extra_state"}
+        door = {**base, "name": state, "kind": "state", "type": "DoorState", "initial": "UNKNOWN"}
+        key = {**base, "name": event, "kind": "event", "type": "KeyRequest", "io": "extra_event"}
+        first_swc(c, "ecu_b")["ports"] += [door, key]
 
     return change
 
@@ -52,6 +84,22 @@ UNUSABLE: dict[str, tuple[Callable[[Config], Any], str, str]] = {
     "型の値が BSW の定数": (_type("E", "OK"), "定数 E_OK", BSW_NAME),
     "型の値が、大文字にすると BSW の列挙の値": (_type("Nvm", "BUSY"), "定数 NVM_BUSY", BSW_NAME),
     "SWC の値が BSW の定数": (_param("Bsw", "MAX_MESSAGES"), "定数 BSW_MAX_MESSAGES", BSW_NAME),
+    # 生成した C は手で直せないので、C の決まり49で落ちる名前は、設定の段階で断る
+    "2つの Runnable": (_second_runnable("step"), "Step と step", CASE_ONLY),
+    "Runnable と、生成した関数の引数 value": (_runnable("Value"), "Value と value は", CASE_ONLY),
+    "Runnable と、型に _t を付けた名前": (_runnable("doorstate_t"), "DoorState_t と doorstate_t", CASE_ONLY),
+    "2つの型": (_type("doorstate"), "DoorState_t と doorstate_t", CASE_ONLY),
+    "2つの口": (
+        _second_port("lockoutput"),
+        "Rte_Write_SmartUnlock_LockOutput と Rte_Write_SmartUnlock_lockoutput",
+        CASE_ONLY,
+    ),
+    # 関数の名前は Rte_Read_… と Rte_Receive_… で違うが、Rte.c の中の変数の名前は違わない
+    "状態の口と、出来事の口": (
+        _state_and_event("Extra", "extra"),
+        "Buffer_SmartUnlock_Extra と Buffer_SmartUnlock_extra",
+        CASE_ONLY,
+    ),
     "Runnable に改行": (_runnable("Step\n"), "runnables", NEW_LINE),
     "型に改行": (_type("Extra\n"), "types", NEW_LINE),
     "型の値に改行": (_type("Extra", "FIRST\n"), "types", NEW_LINE),
@@ -89,6 +137,10 @@ def test_unusable_name_is_rejected_with_reason(name: str, config: Config, tmp_pa
         _type("Unit"),
         _type("E", "OKAY"),
         _param("Bsw", "MAX_SPEED"),
+        _second_runnable("Steps"),
+        _second_port("LockOutputs"),
+        _type("Doors"),
+        _state_and_event("Extra", "Extras"),
     ],
 )
 def test_similar_name_is_accepted(change: Callable[[Config], None], config: Config, tmp_path: Any) -> None:

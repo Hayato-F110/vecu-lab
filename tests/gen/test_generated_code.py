@@ -21,7 +21,7 @@ from variants import VARIANTS
 from vecugen import generate
 from vecugen.generate import render, write_all
 from vecugen.model import MAX_INPUTS, ConfigError, load
-from vecugen.names import macros, port_id
+from vecugen.names import declared, macros, port_id
 
 ECUS = 2
 # 1つの ECU につき、Rte.c・Bsw_Cfg.c と、Rte.h を作る
@@ -170,6 +170,29 @@ def test_macro_list_matches_generated_code(config: dict[str, Any]) -> None:
     for ecu in config["ecus"]:
         text = "".join(render(config, ecu).values())
         assert sorted(re.findall(r"^#define (\w+)", text, re.MULTILINE)) == sorted(macros(config, ecu))
+
+
+def test_declared_names_cover_the_generated_header(config: dict[str, Any]) -> None:
+    """大文字と小文字だけの違いを比べる一覧（vecugen/names.py）に、Rte.h が宣言する名前の抜けがない。"""
+    for ecu in config["ecus"]:
+        header = render(config, ecu)["Rte.h"]
+        found = set(re.findall(r"^typedef \w+ (\w+);", header, re.MULTILINE))
+        found |= set(re.findall(r"^\w+ (\w+)\(", header, re.MULTILINE))
+        found |= set(re.findall(r"(\w+)\);$", header, re.MULTILINE)) - {"void"}
+        assert "value" in found
+        assert found <= set(declared(config, ecu))
+
+
+def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> None:
+    """Rte.c の中だけの名前は、決まった頭に、型か受ける口の名前を付けたもの。それも一覧にある。"""
+    for ecu in config["ecus"]:
+        source = render(config, ecu)["Rte.c"]
+        names = set(re.findall(r"^static [\w ]+ (\w+)[;(]", source, re.MULTILINE))
+        listed = set(declared(config, ecu))
+        for name in names:
+            head, _, rest = name.partition("_")
+            assert head in {"IsValid", "Store", "Buffer", "Fresh", "ReceivedTick"}, name
+            assert (f"{rest}_t" if head == "IsValid" else f"Buffer_{rest}") in listed, name
 
 
 def only_ports(c: dict[str, Any], key: str) -> None:

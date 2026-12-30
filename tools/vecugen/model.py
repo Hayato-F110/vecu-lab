@@ -18,7 +18,7 @@ BSW_MAX_MESSAGES = 8
 OS_MAX_TASKS = 8
 # io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの上限を超えないようにする
 MAX_INPUTS = 9
-# io につなぐ口の上限。番号と数が uint8_t に収まる
+# io につなぐ口の上限。番号と数が uint8_t に収まる。bsw/platform/EcuM_Output.c の MAX_IO と同じ値
 MAX_IO = 255
 # カウンターの保存を待つ上限。これより長くかかったフレームは渡さない（SWR-024）
 HOLD_LIMIT_MS = 200
@@ -80,6 +80,17 @@ def _duplicates(label: str, values: Iterable[Any]) -> list[str]:
         if value in seen:
             problems.append(f"{label} {value} が重なっている")
         seen.add(value)
+    return problems
+
+
+def _case_only(label: str, declared: Iterable[str]) -> list[str]:
+    """大文字と小文字だけが違う名前の組。生成した C が決まり49で落ち、手では直せないので、先に断る。"""
+    seen: dict[str, str] = {}
+    problems = []
+    for name in declared:
+        first = seen.setdefault(name.lower(), name)
+        if first != name:
+            problems.append(f"{label} の C の名前 {first} と {name} は、大文字と小文字だけが違う")
     return problems
 
 
@@ -228,6 +239,7 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
     # 1つの信号を2つの口につないだときの重なりは、上の「信号のつなぎ先」で見つけている
     macros = names.macros(config, ecu_name)
     problems += _duplicates(f"{ecu_name} の C の定数", macros)
+    problems += _case_only(ecu_name, names.declared(config, ecu_name))
     for name in runnables:
         problems += _reserved(f"{ecu_name}：Runnable {name}", name)
     for name in macros:

@@ -12,6 +12,7 @@ argument-hint: "<課題キー 例: DTE-7>"
 - 作業場所（`.claude/worktrees/<名前>`）のフォルダ名は、課題キーにする（例：`DTE-19`）。前の課題の作業場所を、ブランチを切り替えて使い回すときは、先に `git worktree move` でフォルダ名もその課題のキーに変える（フォルダ名とブランチの課題が違うと、取り違えやすいため）
 - 作業場所を作る（`git worktree add`）前に、`pwd` で今いる場所がリポジトリの根（元の場所）かを確かめる。ほかの作業場所の中から作らない（作業場所の中に作業場所ができるため。Hook では止めていない）
 - `docs/standard/02-requirements.md` の関係する要求と、`docs/standard/06-safety-and-security.md` の関係する危険・脅威
+- **新しい入口（CAN のメッセージ・入力）や、新しく守る情報を足すなら、設計案の前に**、`docs/standard/06-safety-and-security.md` の脅威の分析（TARA）に行を足す（資産・損害・脅威・攻撃の道筋・リスクの値・対処）。設計のあとに書くと、守りの抜けに気づくのが遅れるため
 - 使う技術の最新の公式ドキュメント（版は `pyproject.toml`・`docker/Dockerfile` の版に合わせる）。出典を控える
 
 ## 2. 設計案（Plan モード）

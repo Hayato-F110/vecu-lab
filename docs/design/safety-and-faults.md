@@ -71,3 +71,75 @@ else
 **落ちるテスト**：`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`。鍵については `test_broken_key_stops_start`。
 
 **車載でいうと**：NvM のブロックの CRC が合わないとき、守りに関わる値だけは ROM の既定の値で補わない。
+
+## SWR-007 ドアの入力が止まったら「分からない」とみなす
+
+**判断**：ドアの開閉の値に、200 ms の使用期限を付ける。期限までに新しい値が届かなければ「分からない」とし、自動で施錠しない。
+
+期限は [system.yaml](../../config/system.yaml) に書く。
+
+```yaml
+# 要求 SWR-007：センサーは 50 ms ごとに送る。2回続けて抜けても使い、200 ms 届かなければ UNKNOWN になる
+- { name: DoorInput, direction: in, kind: state, type: DoorState, io: door_state, initial: UNKNOWN, max_age_ms: 200 }
+```
+
+コードは、この設定から生成する。ひな形は [Rte.c.j2](../../tools/vecugen/templates/Rte.c.j2)。`{{ }}` の所に、設定の名前と値が入る。ドアでは、最後の行が `DOORSTATE_UNKNOWN` になる。
+
+```jinja
+age = now - ReceivedTick_{{ p.id }};
+if (age >= {{ p.max_age_macro }})
+{
+    /* 古い値を信じ続けない。書き換えておくので、時計が一周しても生き返らない */
+    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
+}
+```
+
+**採らなかったら**：ドアが閉まっているときにセンサーの線が切れると、ECU は最後に届いた「閉」を信じ続ける。そのあとドアが開いても気づかず、解錠から10秒で、開いたドアを施錠する。「範囲外の値は分からないとする」だけでは防げない。値が届かないので、範囲を見る処理が動かないため。
+
+**代わりに受け入れたこと**：
+
+- 解錠のあとに入力が止まると、施錠されないまま残る。`DoorFault` で故障を出し、手で施錠してもらう
+- 入力が止まってから 200 ms の間は、最後の値を使う。期限を短くすると、送信が1〜2回抜けただけで故障になる
+
+**落ちるテスト**：`test_does_not_lock_after_door_input_stops`、`SWR007_door_expires_exactly_at_max_age`、`SWR007_expired_door_never_revives`（時計が一周しても、古い値が戻らない）。
+
+**車載でいうと**：受信の期限の監視（AUTOSAR の COM の deadline monitoring）で、途絶したら信号を無効の値に替えるのと同じ。
+
+**規格との対応**：ISO 26262 の「故障に気づいて、決めた時間のうちに安全な側へ移る」に当たる。セキュリティでは、車速の期限（DD-009）と同じ考え方。
+
+## SWR-044 出力が読まれなくても、ECU を止めない
+
+**判断**：標準出力の読み手がいない、または読まれずにいっぱいのときは、待たずにその行を捨てる。施錠と CAN の処理を優先する。錠への指示など、出力の値だけは、最後の値を覚えて、書けるようになったら出し直す。
+
+コードは [EcuM_Output.c](../../bsw/platform/EcuM_Output.c) と [EcuM.c](../../bsw/platform/EcuM.c)。
+
+```c
+advanced = WriteOnce(sent, end);
+sent += advanced;
+if (advanced == 0U)
+{
+    end = 0U; /* 書けない残りは捨てる。待つと、施錠と CAN の処理が止まる */
+    ok = false;
+}
+```
+
+```c
+/* 出力の読み手がいなくなっても、終わらずに動き続ける（SWR-044）。起動の失敗の理由を書く前に設定する。
+ * 書き込みは失敗を返すだけになる。SIGPIPE に対しては失敗しないので、結果を見ない */
+(void)signal(SIGPIPE, SIG_IGN);
+```
+
+**採らなかったら**：起きることが2つある。
+
+- 読み手がいなくなったとき：Linux は、読み手のいないパイプに書いたプログラムを終わらせる。ログを読む側が落ちただけで ECU も終わり、解錠したドアが施錠されない
+- 読まれずにたまったとき：書き出しの関数が、空きができるまで戻らない。認証に通らないフレームを大量に流すと、断った記録の行でパイプがいっぱいになる。攻撃者は、鍵を持たずに10秒の施錠を遅らせられる
+
+出し直しを採らなかったら：いっぱいの間に来た施錠の指示が失われる。ECU の中は施錠、錠の模擬は解錠のまま、次の操作まで食い違う
+
+**代わりに受け入れたこと**：記録の行は失われる。出力の値は、途中の値と、読まれないまま終わったときの値が届かない（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。待たない設定にするのはパイプだけで、端末の表示が止まると、書き出しで待たされる。
+
+**落ちるテスト**：`test_relocks_while_output_has_no_reader`、`test_relocks_while_output_is_not_read`、`test_requests_are_judged_while_output_is_not_read`。出し直しは `test_lost_lock_command_is_sent_again`、`test_lock_command_goes_before_records`。
+
+**車載でいうと**：診断やトレースの送信バッファがいっぱいでも、本来の機能のタスクを待たせない設計と同じ。
+
+**ISO/SAE 21434 との対応**：可用性（使いたいときに使えること）への攻撃。守りの記録そのものが、機能を止める入口になる例。

@@ -30,6 +30,7 @@ flowchart LR
 | [05-process.md](05-process.md) | 課題の進め方、ID、チェックリスト、不具合と変更の扱い |
 | [06-safety-and-security.md](06-safety-and-security.md) | 危険と脅威の分析、安全とセキュリティがぶつかるときの決め方 |
 | [07-code-origin.md](07-code-origin.md) | 自分で書いたコード・生成したコード・外の部品の見分け方。版の管理と、リファクタリングの対象 |
+| [08-security-plan.md](08-security-plan.md) | サイバーセキュリティの活動の計画（だれが・いつ・何を残すか）、部品が関わるかの判断、省いた活動とその理由 |
 
 ## 最初の1時間でやること
 

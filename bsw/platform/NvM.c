@@ -23,28 +23,28 @@ typedef struct
     atomic_int status; /* NvM_Status。2つのスレッドが同時に触るのは、ここだけ */
     sem_t wake;
     pthread_t worker;
-} Job;
+} SaveJob;
 
-static Job Jobs[BSW_MAX_MESSAGES];
+static SaveJob Jobs[BSW_MAX_MESSAGES];
 static uint32_t JobCount;
 static uint32_t WorkerCount;
 static bool Background;
-static atomic_bool Stopping;
+static atomic_bool StopRequested;
 
-static Job *FindJob(uint16_t blockId);
+static SaveJob *FindJob(uint16_t blockId);
 static uint32_t CountSlots(bool both);
-static void SetStatus(Job *job, bool ok);
-static void Save(Job *job);
+static void SetStatus(SaveJob *job, bool ok);
+static void Save(SaveJob *job);
 static void *Work(void *parameter);
-static void StartSave(Job *job);
+static void StartSave(SaveJob *job);
 static bool StartWorker(uint32_t index);
 static bool StartWorkers(void);
 
 /* 番号の頼みごとを探す。なければ作る。足りなければ NULL */
-static Job *FindJob(uint16_t blockId)
+static SaveJob *FindJob(uint16_t blockId)
 {
     uint32_t i;
-    Job *found;
+    SaveJob *found;
     bool canAdd;
 
     found = NULL;
@@ -81,7 +81,7 @@ static Job *FindJob(uint16_t blockId)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
-    Job *job;
+    SaveJob *job;
     Std_ReturnType result;
     bool usable;
 
@@ -116,7 +116,7 @@ static uint32_t CountSlots(bool both)
     return count;
 }
 
-static void SetStatus(Job *job, bool ok)
+static void SetStatus(SaveJob *job, bool ok)
 {
     if (job == NULL)
     {
@@ -132,7 +132,7 @@ static void SetStatus(Job *job, bool ok)
     }
 }
 
-static void Save(Job *job)
+static void Save(SaveJob *job)
 {
     uint32_t i;
     uint32_t count;
@@ -167,7 +167,7 @@ static void Save(Job *job)
 /* 保存のスレッド。止める合図が来るまで、頼まれるたびに保存する */
 static void *Work(void *parameter)
 {
-    Job *job;
+    SaveJob *job;
     bool stop;
 
     job = parameter;
@@ -199,7 +199,7 @@ static void *Work(void *parameter)
             /* 頼みごとのない合図（止める合図など） */
         }
         /* 頼まれた保存を残して止まらない。止める合図を先に見る（逆だと、間に頼まれた分を見落とす） */
-        stopping = atomic_load(&Stopping);
+        stopping = atomic_load(&StopRequested);
         status = (NvM_Status)atomic_load(&job->status);
         stop = stopping && (status != NVM_BUSY);
     }
@@ -207,7 +207,7 @@ static void *Work(void *parameter)
 }
 
 /* 裏の処理が動いていれば起こし、動いていなければ、その場で保存する */
-static void StartSave(Job *job)
+static void StartSave(SaveJob *job)
 {
     int posted;
 
@@ -235,7 +235,7 @@ static void StartSave(Job *job)
 
 void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
 {
-    Job *job;
+    SaveJob *job;
     NvM_Status status;
 
     job = FindJob(blockId);
@@ -263,7 +263,7 @@ void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
 
 NvM_Status NvM_GetStatus(uint16_t blockId)
 {
-    Job *job;
+    SaveJob *job;
     NvM_Status status;
 
     job = FindJob(blockId);
@@ -344,7 +344,7 @@ Std_ReturnType NvM_Start(void)
     filled = sigfillset(&all);
     masked = pthread_sigmask(SIG_BLOCK, &all, &before);
     ok = (filled == 0) && (masked == 0);
-    atomic_store(&Stopping, false);
+    atomic_store(&StopRequested, false);
     if (ok == true)
     {
         ok = StartWorkers();
@@ -372,7 +372,7 @@ void NvM_Stop(void)
 {
     uint32_t i;
 
-    atomic_store(&Stopping, true);
+    atomic_store(&StopRequested, true);
     for (i = 0U; i < WorkerCount; i++)
     {
         (void)sem_post(&Jobs[i].wake);            /* 失敗は、数の上限を超えたときだけ。1回しか足さない */

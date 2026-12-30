@@ -27,7 +27,7 @@
 
 static uint32_t Tick;
 static uint32_t IoWrites;
-static uint8_t IoIndex;
+static uint8_t WrittenIo;
 static uint8_t IoValue;
 
 static void SWR002_request_is_not_erased_by_following_none(void);
@@ -63,17 +63,17 @@ static Std_ReturnType IoResult;
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
-    IoIndex = ioIndex;
+    WrittenIo = ioIndex;
     IoValue = value;
     Count_Up(&IoWrites);
     return IoResult;
 }
 
-static uint8_t Motion;
+static uint8_t SavedMotion;
 
 void BswM_SetVehicleMotion(uint8_t motion)
 {
-    Motion = motion;
+    SavedMotion = motion;
 }
 
 void setUp(void)
@@ -283,15 +283,15 @@ static void SWR015_undefined_output_is_not_written(void)
 static void SWR015_output_goes_to_its_own_place(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_UNLOCK));
-    TEST_ASSERT_EQUAL_UINT8(LOCK_COMMAND, IoIndex);
+    TEST_ASSERT_EQUAL_UINT8(LOCK_COMMAND, WrittenIo);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, IoValue);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK));
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, IoValue);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_DoorFault(FAULTSTATE_ACTIVE));
-    TEST_ASSERT_EQUAL_UINT8(DOOR_FAULT, IoIndex);
+    TEST_ASSERT_EQUAL_UINT8(DOOR_FAULT, WrittenIo);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, IoValue);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN));
-    TEST_ASSERT_EQUAL_UINT8(UNLOCK_DENIED, IoIndex);
+    TEST_ASSERT_EQUAL_UINT8(UNLOCK_DENIED, WrittenIo);
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, IoValue);
 }
 
@@ -384,9 +384,9 @@ static void SWR036_motion_reaches_bsw(void)
 
     for (i = 0U; i < MOTIONS; i++)
     {
-        Motion = 0xEEU;
+        SavedMotion = 0xEEU;
         TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_VehicleMotion(motions[i]));
-        TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
+        TEST_ASSERT_EQUAL_UINT8(motions[i], SavedMotion);
     }
 }
 

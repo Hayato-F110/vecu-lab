@@ -7,17 +7,24 @@
 #include <stdlib.h>
 
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "Bsw_Cfg.h"
 
 #define OWNER_ONLY (0600) /* ファイルの権限：持ち主だけが読み書きできる */
 #define OPEN_FOLDER (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-#define OPEN_TO_READ (O_RDONLY | O_CLOEXEC)
-#define OPEN_NEW (O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC)
+/* リンクをたどらない。名前付きパイプの相手を待たない（ふつうのファイルの読み書きは、変わらない） */
+#define OPEN_SAFELY (O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+/* すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
+#define OPEN_NEW (O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC)
 
-static bool Sync(int folder, bool sync);
+static bool SyncFolder(int folder, bool sync);
+static bool IsRegular(int file);
+static Std_ReturnType OpenResult(bool opened);
+static Std_ReturnType OpenRegular(const char *path, uint32_t access, int *file);
 static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length);
+static bool RemoveLeftover(const char *path);
 static bool WriteAll(const char *path, const uint8_t *record, size_t length);
 static bool Rename(const char *from, const char *to, const char *variable);
 
@@ -44,7 +51,7 @@ bool NvMFile_MakePath(char *path, NvM_FileName name, const char *suffix)
 }
 
 /* sync なら、記憶装置まで書き込む */
-static bool Sync(int folder, bool sync)
+static bool SyncFolder(int folder, bool sync)
 {
     int synced;
     bool ok;
@@ -90,7 +97,7 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
     ok = (folder >= 0);
     if (ok == true)
     {
-        ok = Sync(folder, sync);
+        ok = SyncFolder(folder, sync);
         (void)close(folder); /* 読むために開いただけ。失敗しても、書いた値は変わらない */
     }
     else
@@ -98,6 +105,80 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
         /* フォルダを開けない */
     }
     return ok;
+}
+
+static bool IsRegular(int file)
+{
+    static _Thread_local struct stat status; /* 保存のスレッドからも呼ばれる */
+    int error;
+    bool regular;
+
+    error = fstat(file, &status);
+    regular = (error == 0) && S_ISREG(status.st_mode);
+    return regular;
+}
+
+/* open の結果。ファイルがなければ E_NO_DATA。
+ * errno は、成功した関数も変えてよいので、open のすぐあとに呼ぶ */
+static Std_ReturnType OpenResult(bool opened)
+{
+    Std_ReturnType result;
+
+    result = E_NOT_OK; /* リンクか、開けない */
+    if (opened == true)
+    {
+        result = E_OK;
+    }
+    else if (errno == ENOENT)
+    {
+        result = E_NO_DATA;
+    }
+    else
+    {
+        /* 上で入れた値のまま */
+    }
+    return result;
+}
+
+/* ふつうのファイルだけを開き、番号を file に書く。リンク・名前付きパイプ・フォルダなどは開かない。
+ * access は O_RDONLY か O_WRONLY。ファイルがなければ E_NO_DATA */
+static Std_ReturnType OpenRegular(const char *path, uint32_t access, int *file)
+{
+    uint32_t flags;
+    Std_ReturnType result;
+    bool ok;
+
+    result = E_NOT_OK;
+    ok = (path != NULL) && (file != NULL);
+    if (ok == true)
+    {
+        flags = access | (uint32_t)OPEN_SAFELY;
+        *file = open(path, (int)flags);
+        ok = (*file >= 0);
+        result = OpenResult(ok);
+    }
+    else
+    {
+        /* 名前か、番号を書く所がない */
+    }
+    if (ok == true)
+    {
+        ok = IsRegular(*file);
+        if (ok == false)
+        {
+            (void)close(*file); /* 何も書いていない。失敗しても、失うものはない */
+            result = E_NOT_OK;
+        }
+        else
+        {
+            /* 呼ぶ側が閉じる */
+        }
+    }
+    else
+    {
+        /* 開けなかった */
+    }
+    return result;
 }
 
 static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length)
@@ -134,36 +215,84 @@ static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length)
 /* ちょうど length バイトのファイルだけを受け入れる */
 Std_ReturnType NvMFile_ReadExact(const char *path, uint8_t *data, size_t length)
 {
+    static int file;
     Std_ReturnType result;
-    int file;
     bool ok;
 
     result = E_NOT_OK;
-    errno = 0;
-    file = -1;
     ok = (path != NULL) && (data != NULL);
     if (ok == true)
     {
-        file = open(path, OPEN_TO_READ);
+        result = OpenRegular(path, (uint32_t)O_RDONLY, &file);
     }
     else
     {
         /* 読む場所がない */
     }
-    if (file >= 0)
+    if (result == E_OK)
     {
         result = ReadAll(file, data, length);
         (void)close(file); /* 読むために開いただけ。失敗しても、読めた値は正しい */
     }
-    else if (errno == ENOENT)
+    else
     {
-        result = E_NO_DATA;
+        /* ファイルがないか、開けないか、ふつうのファイルではない */
+    }
+    return result;
+}
+
+/* ふつうのファイルの一部に上書きし、記憶装置まで書き込む */
+bool NvMFile_Overwrite(const char *path, NvM_FilePart part)
+{
+    static _Thread_local int file; /* 同上 */
+    ssize_t size;
+    int flushed;
+    int closed;
+    Std_ReturnType opened;
+    bool ok;
+
+    ok = (path != NULL) && (part.data != NULL);
+    if (ok == true)
+    {
+        opened = OpenRegular(path, (uint32_t)O_WRONLY, &file);
+        ok = (opened == E_OK);
     }
     else
     {
-        /* ファイルはあるが、開けない */
+        /* 書くものがない */
     }
-    return result;
+    if (ok == true)
+    {
+        size = pwrite(file, part.data, part.length, (off_t)part.at);
+        flushed = fsync(file);
+        closed = close(file);
+        ok = (size == (ssize_t)part.length) && (flushed == 0) && (closed == 0);
+    }
+    else
+    {
+        /* ファイルを開けないか、ふつうのファイルではない。書かずに失敗にする */
+    }
+    return ok;
+}
+
+/* 前の保存が途中で止まって残った、仮のファイルを消す。消さないと、次から新しく作れず、保存がずっと失敗する */
+static bool RemoveLeftover(const char *path)
+{
+    int removed;
+    bool ok;
+
+    ok = false;
+    if (path != NULL)
+    {
+        errno = 0;
+        removed = unlink(path); /* リンクなら、リンクだけを消す。フォルダは消さず、失敗になる */
+        ok = (removed == 0) || (errno == ENOENT);
+    }
+    else
+    {
+        /* 名前がない */
+    }
+    return ok;
 }
 
 /* 仮のファイルに書き、記憶装置まで書き込む */
@@ -179,11 +308,19 @@ static bool WriteAll(const char *path, const uint8_t *record, size_t length)
     ok = (path != NULL) && (record != NULL);
     if (ok == true)
     {
-        file = open(path, OPEN_NEW, OWNER_ONLY);
+        ok = RemoveLeftover(path);
     }
     else
     {
         /* 書くものがない */
+    }
+    if (ok == true)
+    {
+        file = open(path, OPEN_NEW, OWNER_ONLY);
+    }
+    else
+    {
+        /* 残った仮のファイルを消せない */
     }
     ok = (file >= 0);
     if (ok == true)

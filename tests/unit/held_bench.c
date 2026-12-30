@@ -54,7 +54,7 @@ static char Events[TEXT_LENGTH];
 static uint64_t NextCounter;
 
 static void Append(char *list, const char *text);
-static Frame Make(uint8_t index, const uint8_t *key, Frame_Message message);
+static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message);
 
 /* 起きたことの列（TEXT_LENGTH 文字）の後ろに足す */
 static void Append(char *list, const char *text)
@@ -353,9 +353,9 @@ void NextTick(void)
 }
 
 /* message の、番号と長さは index の設定から、カウンターは次の値を入れる */
-static Frame Make(uint8_t index, const uint8_t *key, Frame_Message message)
+static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message)
 {
-    static Frame frame;
+    static TestFrame frame;
     Frame_Message next;
 
     TEST_ASSERT_NOT_NULL(key);
@@ -369,9 +369,9 @@ static Frame Make(uint8_t index, const uint8_t *key, Frame_Message message)
     return frame;
 }
 
-Frame Craft(uint8_t index, const uint8_t *payload)
+TestFrame Craft(uint8_t index, const uint8_t *payload)
 {
-    Frame frame;
+    TestFrame frame;
     Frame_Message message;
     uint8_t keyId;
 
@@ -383,9 +383,9 @@ Frame Craft(uint8_t index, const uint8_t *payload)
     return frame;
 }
 
-void Receive(Frame frame)
+void Receive(TestFrame frame)
 {
-    static Frame given;
+    static TestFrame given;
     uint8_t length;
 
     given = frame;
@@ -395,7 +395,7 @@ void Receive(Frame frame)
 
 void ReceiveNew(uint8_t index, const uint8_t *payload)
 {
-    Frame frame;
+    TestFrame frame;
 
     TEST_ASSERT_NOT_NULL(payload);
     frame = Craft(index, payload);
@@ -423,7 +423,7 @@ void IssueChallenge(uint8_t *challenge)
 
 void ReceiveAnswer(const uint8_t *challenge)
 {
-    Frame frame;
+    TestFrame frame;
     Frame_Message message;
 
     TEST_ASSERT_NOT_NULL(challenge);
@@ -441,9 +441,9 @@ void ReceiveCommand(void)
     ReceiveAnswer(challenge);
 }
 
-Frame CraftUpdate(void)
+TestFrame CraftUpdate(void)
 {
-    Frame result;
+    TestFrame result;
     static uint8_t payload[KEYM_UPDATE_LENGTH];
 
     (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
@@ -455,7 +455,7 @@ Frame CraftUpdate(void)
 
 void ReceiveUpdate(void)
 {
-    Frame update;
+    TestFrame update;
 
     update = CraftUpdate();
     Receive(update);

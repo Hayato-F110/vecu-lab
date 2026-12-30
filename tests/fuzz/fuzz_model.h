@@ -18,7 +18,7 @@ typedef struct
     bool arrived; /* 問いは時間内に届いた。保存を待っている */
     uint32_t waitingTick;
     uint8_t waitingPayload[BSW_MAX_PAYLOAD];
-} Exchange;
+} ExchangeState;
 
 /* フレームの判定。模型の状態は変えない */
 typedef enum
@@ -30,11 +30,11 @@ typedef enum
     REJECT_AUTH,
     ACCEPT,
     NO_FRAME /* フレーム以外の操作 */
-} Verdict;
+} FuzzVerdict;
 
 typedef struct
 {
-    Verdict verdict;
+    FuzzVerdict verdict;
     uint8_t index;
     uint64_t counter;
     uint8_t payload[BSW_MAX_PAYLOAD];
@@ -50,9 +50,8 @@ typedef struct
     uint8_t motion;   /* 届いた時点の、車の状態 */
     bool fails;
     bool dropped; /* 捨てたフレームの番号だけを保存している */
-    bool keyReplaced;
     bool busyReported;
-} Pending;
+} PendingFrame;
 
 typedef struct
 {
@@ -71,8 +70,8 @@ typedef struct
     /* CAN の口 */
     bool open;
     bool readFailed;
-    Exchange exchange[BSW_MAX_MESSAGES];
-    Pending queue[BSW_MAX_MESSAGES];
+    ExchangeState exchange[BSW_MAX_MESSAGES];
+    PendingFrame queue[BSW_MAX_MESSAGES];
     uint32_t queueCount;
     uint32_t acceptedCount;
     struct canfd_frame accepted[SLOTS]; /* 再送の攻撃に使う、通ったフレーム */
@@ -114,26 +113,27 @@ void Fuzz_ForgetExchanges(void); /* 全部の組の、問いと待ちを捨て�
 bool Fuzz_IsUpdateValid(const uint8_t *payload);
 
 /* ---- fuzz_judge.c：届いたフレームの判定 ---- */
-Judgement Fuzz_Judge(const Incoming *incoming);
+Judgement Fuzz_Judge(const IncomingFrame *incoming);
 /* 断られた理由が、鍵が前のものだったことだけか（前の鍵でなら、開封できるか） */
 bool Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame);
 
 /* ---- fuzz_deliver.c：保存が終わったフレームの受け渡し ---- */
-void Fuzz_ExpectDelivery(const Pending *pending);
+void Fuzz_ExpectDelivery(const PendingFrame *pending);
 
 /* ---- fuzz_queue.c：保存を待つ列 ---- */
-const Pending *Fuzz_FindPending(uint8_t index);
+const PendingFrame *Fuzz_FindPending(uint8_t index);
 /* 新しいフレームは、これより大きい番号でなければならない（SWR-012） */
 uint64_t Fuzz_LastCounter(uint8_t index);
-void Fuzz_SettlePending(Pending pending);
+void Fuzz_SettlePending(PendingFrame pending);
 void Fuzz_SettleQueue(void); /* この周期に保存が終わる分を片付ける */
 /* 保存が終わった分を、届いた順に片付ける。先頭が終わっていなければ、後ろも待つ */
 void Fuzz_ExpectDrain(void);
 /* 番号の保存を頼み、列の最後に並べる。dropped は、捨てたフレームの番号だけの保存 */
 void Fuzz_ExpectHold(Judgement judged, bool dropped);
 void Fuzz_DropNewer(Judgement judged);
+void Fuzz_ExpectReplaced(uint8_t keyId);
 
 /* ---- fuzz_arrive.c：フレームが届いたとき ---- */
-void Fuzz_ExpectFrame(const Incoming *incoming, Judgement judged);
+void Fuzz_ExpectFrame(const IncomingFrame *incoming, Judgement judged);
 
 #endif
