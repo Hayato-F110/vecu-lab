@@ -7,7 +7,7 @@
 **判断**：CAN FD の 32 バイトに、カウンター 8・暗号文 8・認証タグ（改ざんを見つけるための値）16 を、削らずに入れる。
 
 ```c
-expected = (uint32_t)SECPDU_OVERHEAD + table.entries[index].payloadLength;
+expected = (uint32_t)table.entries[index].payloadLength + SECPDU_OVERHEAD;
 if (frame.length != expected)
 {
     result->status = SECPDU_PARSE_BAD_LENGTH;
