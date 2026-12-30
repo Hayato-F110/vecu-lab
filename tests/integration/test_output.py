@@ -89,6 +89,25 @@ class PipedEcu:
         for _ in range(FILL_LINES):
             self.send("unknown")
 
+    def fill(self) -> None:
+        """いっぱいのパイプの、残ったすき間も空の行で埋める。短い行も書けなくする。"""
+        writer = os.open(self.path, os.O_WRONLY | os.O_NONBLOCK)
+        try:
+            for _ in range(SMALL_PIPE):
+                os.write(writer, b"\n")
+        except BlockingIOError:
+            return
+        finally:
+            os.close(writer)
+        raise AssertionError("パイプがいっぱいにならない")
+
+    def settle(self) -> None:
+        """送った行が、全部片付くまで待つ。ドアの値の行は、出力に何も書かない。"""
+        assert self.door is not None
+        for _ in range(2):
+            self.send(self.door)
+            self._wait_until_read()
+
     def unread(self) -> int:
         """ECU が書いて、まだ読んでいない量。"""
         assert self._reader is not None
@@ -347,4 +366,76 @@ def test_keeps_time_while_output_is_not_read_for_15s(bench: Bench, start: Start)
     assert time.monotonic() - begin == pytest.approx(10.0, abs=0.3)
     time.sleep(begin + 15 - time.monotonic())
     assert door.drain()[-1] == f"io lock_command 0 {unlocked + RELOCK_TICKS}"
+    assert door.end() == 0
+
+
+def lock_lines(lines: list[str]) -> list[str]:
+    return [line for line in lines if line.startswith("io lock_command")]
+
+
+def relocked_while_full(bench: Bench, start: Start) -> tuple[PipedEcu, str]:
+    """いっぱいのまま10秒を過ぎた ecu_b と、届くはずの施錠の指示。"""
+    door, unlocked = unlocked_door(bench, start)
+    door.stall()
+    door.advance(RELOCK_TICKS + 100)
+    door.settle()
+    return door, f"io lock_command 0 {unlocked + RELOCK_TICKS}"
+
+
+def test_lost_lock_command_is_sent_again(bench: Bench, start: Start) -> None:
+    """捨てられた施錠の指示が、読まれるようになったら、施錠した周期の数字で1回だけ届く。"""
+    door, locked = relocked_while_full(bench, start)
+    assert locked not in door.drain()  # 本当に捨てられた
+    door.advance(3)
+    door.settle()
+    assert lock_lines(door.drain()) == [locked]
+    bench.unlock(door, counter=2000)  # type: ignore[arg-type]
+    assert door.end() == 0
+
+
+def test_lock_command_goes_before_records(bench: Bench, start: Start) -> None:
+    """時計が進まなくても、次の記録の行より先に届く。続く記録の行は、壊れていない。"""
+    door, locked = relocked_while_full(bench, start)
+    door.drain()
+    door.resize(LARGE_PIPE)
+    for _ in range(FILL_LINES):
+        door.send("unknown")
+    door.settle()
+    first, *records = door.drain()
+    assert first == locked
+    assert len(records) == FILL_LINES
+    assert [line for line in records if "COMMAND_INVALID" not in line or not LINE.fullmatch(line)] == []
+    assert door.end() == 0
+
+
+def test_lock_command_is_sent_again_after_reader_returns(bench: Bench, start: Start) -> None:
+    door, unlocked = unlocked_door(bench, start)
+    door.close()
+    door.tick(RELOCK_TICKS + 100)
+    door.settle()
+    door.open()
+    door.advance(3)
+    door.settle()
+    assert lock_lines(door.drain()) == [f"io lock_command 0 {unlocked + RELOCK_TICKS}"]
+    assert door.end() == 0
+
+
+@pytest.mark.realtime
+def test_lost_lock_command_is_sent_again_in_real_time(bench: Bench, start: Start) -> None:
+    """本当の時計では、記録の行が出ない間も、毎周期の出し直しで届く。"""
+    door = start("ecu_b", manual=False)
+    door.wait_for("ready")
+    door.door = "set door_state 0"
+    door.wait_for("io lock_command 0")
+    bench.unlock(door)  # type: ignore[arg-type]
+    unlocked = int(door.wait_for("io lock_command 1").split()[-1])
+    door.stall()
+    door.settle()
+    door.fill()
+    full = door.unread()
+    time.sleep(11)
+    assert door.unread() == full  # 施錠の指示は、書けていない
+    lines = door.drain()
+    time.sleep(0.5)
+    assert lock_lines(lines + door.drain()) == [f"io lock_command 0 {unlocked + RELOCK_TICKS}"]
     assert door.end() == 0

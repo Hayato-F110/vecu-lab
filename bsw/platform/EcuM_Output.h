@@ -7,6 +7,9 @@
 /* 読まれなくても待たされないようにする。書き始める前に1回だけ呼ぶ */
 Std_ReturnType EcuMOutput_Init(void);
 
+/* 書けなかった出力の値を、書けるようになったら書く。毎周期の最後に呼ぶ */
+void EcuMOutput_MainFunction(void);
+
 void EcuMOutput_Ready(void);
 void EcuMOutput_Done(uint32_t tick);
 

@@ -162,9 +162,9 @@ foreach(ecu ecu_a ecu_b)
 endforeach()
 
 # 終わったあとに鍵が残っていないかを見る、試験用の入口。main.c だけを替える
-get_target_property(sources ecu_b SOURCES)
-list(REMOVE_ITEM sources ecu_b/main.c)
-add_executable(keys_after_run tests/integration/keys_after_run.c tests/unit/csm_use.c ${sources})
+get_target_property(ecu_b_sources ecu_b SOURCES)
+list(REMOVE_ITEM ecu_b_sources ecu_b/main.c)
+add_executable(keys_after_run tests/integration/keys_after_run.c tests/unit/csm_use.c ${ecu_b_sources})
 add_dependencies(keys_after_run generate)
 target_include_directories(keys_after_run PRIVATE ${GENERATED}/ecu_b bsw/include tests/unit)
 target_link_libraries(keys_after_run PRIVATE vecu_options crypto os pthread)
@@ -233,6 +233,14 @@ endforeach()
 add_executable(test_ecum_output tests/unit/test_ecum_output.c tests/unit/count.c bsw/platform/EcuM_Output.c)
 target_include_directories(test_ecum_output PRIVATE bsw/include)
 target_link_options(test_ecum_output PRIVATE -Wl,--wrap=write)
+
+# 1周期の処理。ecu_b の全部をつなぎ、1周期に呼ぶ相手だけを差し替える
+add_executable(test_ecum_tick tests/unit/test_ecum_tick.c tests/unit/count.c ${ecu_b_sources})
+add_dependencies(test_ecum_tick generate)
+target_include_directories(test_ecum_tick PRIVATE ${GENERATED}/ecu_b bsw/include bsw/platform)
+target_link_libraries(test_ecum_tick PRIVATE crypto os pthread)
+target_link_options(test_ecum_tick PRIVATE
+  -Wl,--wrap=Os_AdvanceTick,--wrap=SecPdu_MainFunction,--wrap=CanIf_MainFunction,--wrap=Challenge_MainFunction,--wrap=Os_RunTick,--wrap=EcuMOutput_MainFunction)
 
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
 foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
@@ -306,7 +314,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_ecum_output test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
