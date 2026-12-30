@@ -34,6 +34,7 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void);
 static void SWR036_update_waits_for_speed_delivered_before_it(void);
 static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void);
 static void SWR036_update_after_late_speed_waits(void);
+static void SWR036_late_update_ahead_of_late_speed_is_dropped(void);
 static void SWR036_expired_update_never_revives(void);
 static void SWR012_update_dropped_while_saving_cannot_be_replayed(void);
 static void SWR012_dropped_update_is_refused_even_if_not_saved(void);
@@ -288,6 +289,28 @@ static void SWR036_update_after_late_speed_waits(void)
     ExpectNewUpdatePasses();
 }
 
+/* 更新が車速より前に並び、同じ周期に両方の期限が来たら、更新の保存が終わっていても、両方捨てる */
+static void SWR036_late_update_ahead_of_late_speed_is_dropped(void)
+{
+    const char *events;
+
+    ReceiveUpdate();
+    ReceiveNew(SPEED, One);
+    Bench_MoveClock(LIMIT_LESS_1);
+    Complete(UPDATE, true);
+    NextTick();
+    events = Bench_Events();
+    TEST_ASSERT_NOT_NULL(strstr(events, "NVM_LATE:UPDATE "));
+    TEST_ASSERT_NOT_NULL(strstr(events, "NVM_LATE:SPEED "));
+    TEST_ASSERT_NULL(strstr(events, "KEY_UPDATED"));
+    TEST_ASSERT_EQUAL_STRING("?", Bench_Delivered());
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
+    Complete(SPEED, true);
+    NextTick();
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    ExpectNewUpdatePasses();
+}
+
 /* 保存を待つ間に時計が一周しても、古い更新で鍵を替えない */
 static void SWR036_expired_update_never_revives(void)
 {
@@ -399,6 +422,7 @@ int main(void)
     RUN_TEST(SWR036_update_waits_for_speed_delivered_before_it);
     RUN_TEST(SWR036_update_arriving_in_same_tick_as_delivery_waits);
     RUN_TEST(SWR036_update_after_late_speed_waits);
+    RUN_TEST(SWR036_late_update_ahead_of_late_speed_is_dropped);
     RUN_TEST(SWR036_expired_update_never_revives);
     RUN_TEST(SWR012_update_dropped_while_saving_cannot_be_replayed);
     RUN_TEST(SWR012_dropped_update_is_refused_even_if_not_saved);

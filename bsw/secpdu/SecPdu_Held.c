@@ -415,6 +415,8 @@ void SecPdu_MainFunction(void)
     }
 }
 
+/* 捨てたことを SWC に伝えない（TellLost）。車速の鍵は替えられないため。替えられるようにするなら、伝えること
+ */
 void SecPdu_DropHeld(uint8_t keyId)
 {
     uint8_t i;

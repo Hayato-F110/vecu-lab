@@ -101,6 +101,7 @@ Jira の課題：DTE-78。設計案はオーナーが承認した（2026-12-30�
 | 期限切れで捨てたあとに鍵が替わっても、`KEY_REPLACED` は出ない | `SWR033_already_dropped_frame_is_reported_once`（同上） | なし |
 | 鍵が替わって捨てたあとに保存に失敗しても、同じ番号を断る。新しいフレームは通る | `SWR033_replaced_frame_is_refused_even_if_not_saved`（同上） | なし |
 | 遅れた車速の番号の保存が終わった周期に鍵の更新が重なっても、前の「停車中」で替えない（SWR-036）。**今の動きが変わらないことの確認**で、直す前も通る | `SWR036_update_after_late_speed_waits`（同上） | なし |
+| 鍵の更新が車速より前に並び、同じ周期に両方の期限が来たら、更新の保存が終わっていても、両方捨てる。鍵は替わらない（セキュリティの確認の提案） | `SWR036_late_update_ahead_of_late_speed_is_dropped`（同上） | なし |
 | 送り手：問いが時間内に届き、保存が 200 ms を超えたら、その周期に「届かなかった」とみなし、操作を `CHALLENGE_TIMEOUT` で終える。そのあと保存が終わっても答えない | `SWR023_late_challenge_times_out`（`test_held_sender.c`） | なし |
 | 問いの保存に失敗したら、操作は時間切れになる | 今ある `SWR023_lost_challenge_times_out` を直す：失敗を 200 ms の前に片付けてから時計を進める（今の書き方だと、期限の判定が先になり、記録に `NVM_LATE` が増えて落ちる） | なし |
 | 時間内に届いた問いには、保存の分で 200 ms を過ぎても答える | 今ある `SWR022_judges_time_at_arrival` | なし |
