@@ -37,9 +37,9 @@ static uint32_t DeliveredTick;
 
 static Std_ReturnType Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
 static bool IsForSwc(uint8_t messageIndex);
-static void Discard(uint8_t messageIndex, const char *reason);
+static void Discard(uint8_t messageIndex);
 static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped);
-static void Drop(uint8_t messageIndex, const char *reason);
+static void Drop(uint8_t messageIndex);
 static void DropLate(void);
 static void Release(uint8_t messageIndex);
 static void Reject(uint8_t messageIndex);
@@ -124,20 +124,12 @@ static bool IsForSwc(uint8_t messageIndex)
     return forSwc;
 }
 
-/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える */
-static void Discard(uint8_t messageIndex, const char *reason)
+/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える。理由は、呼ぶ側が先に記録する */
+static void Discard(uint8_t messageIndex)
 {
     const Bsw_MessageConfig *message;
 
     message = &Bsw_Messages[messageIndex];
-    if (reason != NULL)
-    {
-        Dem_Report(reason, message->name);
-    }
-    else
-    {
-        Dem_Report("UNKNOWN", message->name); /* 起きない。呼ぶ側は、いつも理由を渡す */
-    }
     if (message->role == BSW_ROLE_CHALLENGE)
     {
         Challenge_OnLost(message->commandIndex);
@@ -176,12 +168,12 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
 }
 
 /* 待っているフレームを、その場で捨てる。番号の保存は続ける（流されても断れるように） */
-static void Drop(uint8_t messageIndex, const char *reason)
+static void Drop(uint8_t messageIndex)
 {
     HeldFrame *held;
 
     held = &HeldFrames[messageIndex];
-    Discard(messageIndex, reason);
+    Discard(messageIndex);
     SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);
     held->dropped = true;
 }
@@ -203,7 +195,8 @@ static void DropLate(void)
         late = HeldFrames[i].active && (!HeldFrames[i].dropped) && (waited >= Bsw_Ecu.holdLimitTicks);
         if (late == true)
         {
-            Drop(i, "NVM_LATE");
+            Dem_Report("NVM_LATE", Bsw_Messages[i].name);
+            Drop(i);
             TellLost(i, true);
         }
         else
@@ -246,7 +239,8 @@ static void Reject(uint8_t messageIndex)
     const HeldFrame *held;
 
     held = &HeldFrames[messageIndex];
-    Discard(messageIndex, "NVM_WRITE_FAILED");
+    Dem_Report("NVM_WRITE_FAILED", Bsw_Messages[messageIndex].name);
+    Discard(messageIndex);
     if (held->dropped == true)
     {
         AcceptedCounters[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
@@ -415,8 +409,7 @@ void SecPdu_MainFunction(void)
     }
 }
 
-/* 捨てたことを SWC に伝えない（TellLost）。車速の鍵は替えられないため。替えられるようにするなら、伝えること
- */
+/* 捨てたことを SWC に伝えない。車速の鍵は替えられないため。替えられるようにするなら、TellLost で伝える */
 void SecPdu_DropHeld(uint8_t keyId)
 {
     uint8_t i;
@@ -428,7 +421,8 @@ void SecPdu_DropHeld(uint8_t keyId)
         affected = HeldFrames[i].active && (!HeldFrames[i].dropped) && (Bsw_Messages[i].keyId == keyId);
         if (affected == true)
         {
-            Drop(i, "KEY_REPLACED");
+            Dem_Report("KEY_REPLACED", Bsw_Messages[i].name);
+            Drop(i);
         }
         else
         {

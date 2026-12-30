@@ -28,7 +28,7 @@ Jira の課題：DTE-78。設計案はオーナーが承認した（2026-12-30�
 
 | 場所 | 変えること |
 | --- | --- |
-| `bsw/secpdu/SecPdu_Held.c` | ① `Drop(番号, 理由)` を作る：理由を記録し、中身を消し、`dropped` にする ② `SecPdu_MainFunction` の最初に、待っている**全部の**フレームのうち、まだ捨てていないもので、200 ms（`holdLimitTicks`）以上たったものを `NVM_LATE` で捨てる。車速なら、SWC の車速をその場で「分からない」にする ③ `SecPdu_DropHeld`（鍵の交換）も、印を付ける代わりに、その場で `KEY_REPLACED` で捨てる。すでに捨てたもの（番号だけの枠）は飛ばす ④ `Release` から時刻の判定と、鍵の交換の判定と、戻り値を消す。`keyReplaced` の欄も消す |
+| `bsw/secpdu/SecPdu_Held.c` | ① `Drop(番号)` を作る：中身を消し（理由は、呼ぶ側が先に記録する）、`dropped` にする ② `SecPdu_MainFunction` の最初に、待っている**全部の**フレームのうち、まだ捨てていないもので、200 ms（`holdLimitTicks`）以上たったものを `NVM_LATE` で捨てる。車速なら、SWC の車速をその場で「分からない」にする ③ `SecPdu_DropHeld`（鍵の交換）も、印を付ける代わりに、その場で `KEY_REPLACED` で捨てる。すでに捨てたもの（番号だけの枠）は飛ばす ④ `Release` から時刻の判定と、鍵の交換の判定と、戻り値を消す。`keyReplaced` の欄も消す |
 | `bsw/keym/KeyM.c` | `SecPdu_DropHeld` を、`KEY_UPDATED` の記録のあとに呼ぶ（記録の並びを、今と同じ「替えた → 捨てた」に保つ） |
 | `bsw/os/Os.c`・`bsw/challenge/Challenge.c` | コメントの例外を消す。コードは変えない |
 | `02-requirements.md` | SWR-024・SWR-033 の文と、受信の流れの図（下の「変わる動き」）。SWR-036 の「捨てた周期」は「捨てたフレームの番号の保存が終わった周期」と書く |
