@@ -5,7 +5,7 @@
 #include "EcuM_Output.h"
 
 #include <stddef.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 
 #include <fcntl.h>
 #include <sys/stat.h>

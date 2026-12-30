@@ -1,6 +1,5 @@
 /* 不揮発メモリーの真似のうち、カウンターのファイルの形と読み書き。同じ形の欄が2つあり、古いほうへ上書きする。
- * いつ書くかは NvM.c、ファイルの読み書きは NvM_File.c、置き場所を示す環境変数の名前は NvM_Folder.h。
- * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」） */
+ * いつ書くかは NvM.c、ファイルの読み書きは NvM_File.c、置き場所を示す環境変数の名前は NvM_Folder.h。 */
 #include "NvM_Slot.h"
 
 #include <stddef.h>
@@ -57,6 +56,7 @@ static void MakeRecord(uint8_t *record, uint64_t value)
 static bool ReadRecord(const uint8_t *record, uint64_t *value)
 {
     uint32_t i;
+    uint32_t shift;
     uint8_t wrong;
     bool ok;
 
@@ -67,7 +67,8 @@ static bool ReadRecord(const uint8_t *record, uint64_t *value)
         *value = 0U;
         for (i = 0U; i < INVERTED_AT; i++)
         {
-            *value |= (uint64_t)record[i] << (BITS_PER_BYTE * i);
+            shift = BITS_PER_BYTE * i;
+            *value |= (uint64_t)record[i] << shift;
             wrong |= (uint8_t)(record[i] ^ record[INVERTED_AT + i] ^ BYTE_MASK);
         }
         ok = (wrong == 0U);

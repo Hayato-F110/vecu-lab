@@ -12,8 +12,8 @@ typedef enum
 
 static State Current; /* 0 の STATE_INIT から始まる */
 static uint32_t ElapsedTicks;
-/* DEV-003：単体テストが戻せるように、ファイルの範囲に置く */
-/* cppcheck-suppress misra-c2012-8.9 */
+/* 単体テストが戻せるように、ファイルの範囲に置く */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
 static FaultState_t Fault; /* 0 の FAULTSTATE_NONE から始まる */
 
 static void Unlock(DoorState_t door);
