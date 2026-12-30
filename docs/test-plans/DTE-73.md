@@ -72,6 +72,10 @@ C の決まりは、文字の形で数えたおおまかな数。続きの行を
 | 決まり38・42〜48を破る見本を、決まりごとに見つける。守っている見本は通す | `tests/ci/test_c_rules_samples_forms.py`・`test_c_rules_samples_files.py` に足す |
 | 48：計算・`sizeof`・引数・`{ }` のある `#define` を見つける。直値1つは通す | 同じ |
 | 47：戻し忘れ、`return` のあとに戻したもの、一部の変数だけ戻したものを見つける | 同じ |
+| 道具が見つけない、文字の付いた8進の定数（`010U`）が、コードにない | `tests/docs/test_standard_mapping.py` の `test_no_octal_constant_in_the_code`・`test_octal_constant_is_found` |
+| 名前の重なりの検査が、列挙型の名前も見る（大文字と小文字だけ違う名前） | `tests/ci/test_c_rules_samples_files.py` の「列挙型と変数が、大文字と小文字だけ違う」 |
+| 生成器の試験が使う「BSW の中の名前」が、今の BSW にある（名前が変わっても、何もぶつけないまま合格しない） | `tests/gen/test_generated_code.py` の `test_names_said_to_be_inside_bsw_are_there` |
+| 保存のファイルの作り直し（`NvM_File.c` の `WriteAndClose`）で、守り（すでにあれば失敗・書き込みの確かめ）が変わっていない | 今ある保存の単体・結合テストと、守りを外す確かめ |
 | 手書きの C・テストの C・生成した C で、違反が0件 | `tools/check.sh` の `c-rules` |
 | 動きが変わっていない | 単体・結合・攻撃・守りを外す確かめの全部（2つの OS） |
 
