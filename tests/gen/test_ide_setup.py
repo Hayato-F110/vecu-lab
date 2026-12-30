@@ -182,7 +182,8 @@ def test_every_c_file_finds_its_headers_in_the_copy(tmp_path: Path) -> None:
         for name in ("bsw", "ecu_a", "ecu_b", "tests/unit", "tests/model")
         for path in (ROOT / name).rglob("*.c")
     }
-    assert listed == written
+    # slow_fsync.c は、CMake でなくテストが自分でビルドするので、一覧に載らない
+    assert listed == written | {"tests/integration/keys_after_run.c"}
 
 
 @pytest.mark.only_in_image

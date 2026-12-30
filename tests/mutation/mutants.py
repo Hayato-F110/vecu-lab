@@ -15,6 +15,8 @@ SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
 ECUM_INPUT = "bsw/platform/EcuM_Input.c"
+ECUM_MEMORY = "bsw/platform/EcuM_Memory.c"
+ECUM_STANDARD = "bsw/platform/EcuM_Standard.c"
 ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
@@ -58,7 +60,11 @@ MUTANTS: dict[str, Change] = {
         "        result = Crypto_Decrypt(key, in, output);\n",
         ("        (void)Crypto_Decrypt(key, in, output);\n        result = E_OK;\n"),
     ),
-    "SWR-010 復号に失敗した出力を消さない": (CRYPTO, "Clear(output, in.inputLength);", "Clear(output, 0U);"),
+    "SWR-010 復号に失敗した出力を消さない": (
+        CRYPTO,
+        "Crypto_Wipe(output, in.inputLength);",
+        "Crypto_Wipe(output, 0U);",
+    ),
     "SWR-011 AAD に CAN ID を入れない": (
         BIND,
         "SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);",
@@ -508,6 +514,57 @@ MUTANTS: dict[str, Change] = {
         "(uint32_t)current",
     ),
     "SWR-044 切れた行の残りを書かない": (ECUM_OUTPUT, "sent += advanced;", "sent = end;"),
+    "SWR-045 閉じた標準入力を埋めない": (
+        ECUM_STANDARD,
+        "number = STDIN_FILENO;",
+        "number = STDOUT_FILENO;",
+    ),
+    "SWR-045 閉じた標準出力と標準エラーを埋めない": (
+        ECUM_STANDARD,
+        "number < NUMBER_COUNT;",
+        "number < STDOUT_FILENO;",
+    ),
+    "SWR-046 残った仮のファイルを消さない": (
+        NVM_FILE,
+        "        ok = RemoveLeftover(path);\n",
+        "        (void)RemoveLeftover;\n",
+    ),
+    "SWR-046 すでにある仮のファイルに書く": (NVM_FILE, "O_CREAT | O_EXCL", "O_CREAT | O_TRUNC"),
+    "SWR-046 リンクをたどる": (NVM_FILE, "(O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)", "(O_NONBLOCK | O_CLOEXEC)"),
+    "SWR-046 名前付きパイプの相手を待つ": (
+        NVM_FILE,
+        "(O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)",
+        "(O_NOFOLLOW | O_CLOEXEC)",
+    ),
+    "SWR-046 ふつうのファイルかを見ない": (
+        NVM_FILE,
+        "(error == 0) && S_ISREG(status.st_mode)",
+        "(error == 0)",
+    ),
+    "SWR-046 ふつうのファイルでないものを、工場出荷の状態とみなす": (
+        NVM_FILE,
+        "失うものはない */\n            result = E_NOT_OK;\n",
+        "失うものはない */\n            result = E_NO_DATA;\n",
+    ),
+    "SWR-015 行の中の値0の文字を見ない": (ECUM_INPUT, "        replaced = '?';\n", ""),
+    "SWR-015 時計を進める回数に上限を付けない": (
+        ECUM_INPUT,
+        "        ok = ok && (*count <= MAX_TICKS);\n",
+        "",
+    ),
+    "SWR-047 終わるときに鍵を消さない": (ECUM, "    Csm_DeInit();\n", ""),
+    "SWR-047 終わるときに、待っている中身を消さない": (ECUM, "    SecPdu_DeInit();\n", ""),
+    "SWR-047 待つ列を空にするだけで、中身を消さない": (
+        HELD,
+        "    SecPdu_Wipe((uint8_t *)Held, HELD_LENGTH);\n",
+        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { Held[i].active = false; }\n",
+    ),
+    "SWR-047 鍵の表を消さずに、数だけを戻す": (
+        CSM,
+        "        Crypto_Wipe(Slots[i].value, CSM_KEY_LENGTH);\n",
+        "",
+    ),
+    "SWR-047 異常終了の記録を取らせる": (ECUM_MEMORY, "SetVisibility(HIDDEN)", "SetVisibility(VISIBLE)"),
     "SWR-037 起動のときに比べない": (
         ECUM,
         "result = KeyM_Init(&first, &second);",
@@ -1085,9 +1142,9 @@ MUTANTS: dict[str, Change] = {
         "ok = (wrong == 0U) || (record != NULL);",
     ),
     "SWR-013 欄を記憶装置に書き込まない": (
-        NVM_SLOT,
-        "synced = fsync(file);",
-        "synced = 0;",
+        NVM_FILE,
+        "flushed = fsync(file);",
+        "flushed = 0;",
     ),
     "SWR-024 頼まれた保存を残して止まる": (
         NVM,
