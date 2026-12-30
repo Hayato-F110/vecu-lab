@@ -1592,7 +1592,7 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
     "FreeRTOS 時計の合図で中断された書き出しを続けない": (
         "freertos",
         "落ちた",
-        ((OS_FREERTOS, "(uint32_t)action.sa_flags | (uint32_t)SA_RESTART", "(uint32_t)action.sa_flags"),),
+        ((OS_FREERTOS, "flags = (uint32_t)SA_RESTART;", "flags = 0U;"),),
     ),
     "FreeRTOS 周期を1つずらす": ("freertos", "落ちた", (SHIFTED_PERIOD,)),
     "自作 処理の数の上限を見ない": (

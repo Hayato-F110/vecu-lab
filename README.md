@@ -186,7 +186,7 @@ flowchart LR
 - 新しい入口を足すときは、攻撃の入力を断るテストを、同じ PR に入れる
 - 鍵はリポジトリに入れない。試験の鍵も、試験のたびに作る
 
-守り方と残るリスクは [docs/standard/06-safety-and-security.md](docs/standard/06-safety-and-security.md)、脆弱性の報告は [SECURITY.md](SECURITY.md)。学習用で、実際の車両に使うことは想定していません。
+守り方と残るリスクは [docs/standard/06-safety-and-security.md](docs/standard/06-safety-and-security.md)、脆弱性の報告は [SECURITY.md](SECURITY.md)。学習用で、実際の車両に使うことは想定していません。独立したセキュリティの評価も受けていません。製品に使うなら、使う人が、脅威の分析と評価をやり直してください。
 
 ## 費用
 
