@@ -556,8 +556,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-047 終わるときに、待っている中身を消さない": (ECUM, "    SecPdu_DeInit();\n", ""),
     "SWR-047 待つ列を空にするだけで、中身を消さない": (
         HELD,
-        "    SecPdu_Wipe((uint8_t *)Held, HELD_LENGTH);\n",
-        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { Held[i].active = false; }\n",
+        "    SecPdu_Wipe((uint8_t *)HeldFrames, HELD_LENGTH);\n",
+        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { HeldFrames[i].active = false; }\n",
     ),
     "SWR-047 鍵の表を消さずに、数だけを戻す": (
         CSM,
