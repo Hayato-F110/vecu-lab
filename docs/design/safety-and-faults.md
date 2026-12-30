@@ -109,7 +109,7 @@ if (age >= {{ p.max_age_macro }})
 
 ## SWR-044 出力が読まれなくても、ECU を止めない
 
-**判断**：標準出力の読み手がいない、または読まれずにいっぱいのときは、待たずにその行を捨てる。施錠と CAN の処理を優先する。
+**判断**：標準出力の読み手がいない、または読まれずにいっぱいのときは、待たずにその行を捨てる。施錠と CAN の処理を優先する。錠への指示など、出力の値だけは、最後の値を覚えて、書けるようになったら出し直す。
 
 コードは [EcuM_Output.c](../../bsw/platform/EcuM_Output.c) と [EcuM.c](../../bsw/platform/EcuM.c)。
 
@@ -119,6 +119,7 @@ sent += advanced;
 if (advanced == 0U)
 {
     end = 0U; /* 書けない残りは捨てる。待つと、施錠と CAN の処理が止まる */
+    ok = false;
 }
 ```
 
@@ -133,9 +134,11 @@ if (advanced == 0U)
 - 読み手がいなくなったとき：Linux は、読み手のいないパイプに書いたプログラムを終わらせる。ログを読む側が落ちただけで ECU も終わり、解錠したドアが施錠されない
 - 読まれずにたまったとき：書き出しの関数が、空きができるまで戻らない。認証に通らないフレームを大量に流すと、断った記録の行でパイプがいっぱいになる。攻撃者は、鍵を持たずに10秒の施錠を遅らせられる
 
-**代わりに受け入れたこと**：捨てた行は失われる。錠への指示の行も、いっぱいの間は捨てられうる（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。待たない設定にするのはパイプだけで、端末の表示が止まると、書き出しで待たされる。
+出し直しを採らなかったら：いっぱいの間に来た施錠の指示が失われる。ECU の中は施錠、錠の模擬は解錠のまま、次の操作まで食い違う
 
-**落ちるテスト**：`test_relocks_while_output_has_no_reader`、`test_relocks_while_output_is_not_read`、`test_requests_are_judged_while_output_is_not_read`。
+**代わりに受け入れたこと**：記録の行は失われる。出力の値は、途中の値と、読まれないまま終わったときの値が届かない（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。待たない設定にするのはパイプだけで、端末の表示が止まると、書き出しで待たされる。
+
+**落ちるテスト**：`test_relocks_while_output_has_no_reader`、`test_relocks_while_output_is_not_read`、`test_requests_are_judged_while_output_is_not_read`。出し直しは `test_lost_lock_command_is_sent_again`、`test_lock_command_goes_before_records`。
 
 **車載でいうと**：診断やトレースの送信バッファがいっぱいでも、本来の機能のタスクを待たせない設計と同じ。
 

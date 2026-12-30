@@ -54,8 +54,7 @@
 | bsw/platform/CanIf.c | ReadFrame | `isFd = (size == (ssize_t)CANFD_MTU) && (frame.len <= CANFD_MAX_DLEN);` | 分岐 1/4 | 通らなくてよい | カーネルが 64 バイトを超える長さを断るので、届かない。配列の外を読まないための二重の守り |
 | bsw/platform/CanIf.c | ReadFrame | `empty = (size == 0) \|\| (errno == EAGAIN) \|\| (errno == EINTR);` | 分岐 2/6 | 通らなくてよい | CAN のソケットは、長さ 0 の読み取りを返さない。返したときに無限に読まないための守り。割り込みで戻ったとき（`EINTR`）も、届いていないときと同じ扱い |
 | bsw/platform/EcuM_Output.c | IoHwAb_Write | `if (ioIndex < Bsw_Ecu.ioCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
-| bsw/platform/EcuM_Output.c | Dem_Report | `ready = (event != NULL) && (source != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/EcuM_Output.c | Dem_Report | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/EcuM_Output.c | Dem_Report | `ready = ready && (event != NULL) && (source != NULL);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Standard.c | EcuMStandard_Fill | `isClosed = ok && (state < 0);` | 分岐 1/4 | 通らなくてよい | `/dev/null` を開けないとき。起こすには差し替えの仕組みが要る。起きたら、CAN の口が標準入力になりうる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareStandard | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | `/dev/null` を開けないとき。起こすには差し替えの仕組みが要る。起きたら、CAN の口が標準入力になりうる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareStandard | `(void)fprintf(stderr, "%s: 閉じた標準入出力を埋められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 同上 |
