@@ -18,7 +18,7 @@ BSW_MAX_MESSAGES = 8
 OS_MAX_TASKS = 8
 # io から受ける口の上限。RTE の振り分けの複雑さ（分かれ道の数＋1）が、C の決まりの上限を超えないようにする
 MAX_INPUTS = 9
-# io につなぐ口の上限。番号と数が uint8_t に収まる
+# io につなぐ口の上限。番号と数が uint8_t に収まる。bsw/platform/EcuM_Output.c の MAX_IO と同じ値
 MAX_IO = 255
 # カウンターの保存を待つ上限。これより長くかかったフレームは渡さない（SWR-024）
 HOLD_LIMIT_MS = 200
