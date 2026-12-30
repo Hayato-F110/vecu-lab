@@ -1019,13 +1019,33 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 遅れたフレームも渡す": (
         HELD,
-        "else if (waited >= Bsw_Ecu.holdLimitTicks)",
-        "else if (waited == UINT32_MAX)",
+        "(waited >= Bsw_Ecu.holdLimitTicks)",
+        "(waited == UINT32_MAX)",
     ),
     "SWR-024 遅れの境目を1周期ずらす": (
         HELD,
         ">= Bsw_Ecu.holdLimitTicks",
         "> Bsw_Ecu.holdLimitTicks",
+    ),
+    "SWR-024 遅れを、列の先頭だけ見る": (
+        HELD,
+        "(waited >= Bsw_Ecu.holdLimitTicks)",
+        "(waited >= Bsw_Ecu.holdLimitTicks) && (i == Order[0])",
+    ),
+    "SWR-024 遅れて捨てたフレームを、もう一度捨てる": (
+        HELD,
+        "(!HeldFrames[i].dropped) && (waited",
+        "(waited",
+    ),
+    "SWR-047 捨てたフレームの中身を、保存が終わるまで残す": (
+        HELD,
+        "    SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);\n    held->dropped = true;\n",
+        "    held->dropped = true;\n",
+    ),
+    "SWR-033 もう捨てたフレームを、鍵が替わったときにまた捨てる": (
+        HELD,
+        "(!HeldFrames[i].dropped) && (Bsw_Messages",
+        "(Bsw_Messages",
     ),
     "SWR-024 保存中に届いた分を毎回記録する": (
         HELD,
@@ -1039,8 +1059,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-033 ほかの鍵で守った、保存中のフレームも捨てる": (
         HELD,
-        "HeldFrames[i].active && (Bsw_Messages[i].keyId == keyId)",
-        "HeldFrames[i].active && (keyId != 0U)",
+        "(Bsw_Messages[i].keyId == keyId)",
+        "(keyId != 0U)",
     ),
     "SWR-036 届いた時点の車の状態を見ない": (
         KEYM,
@@ -1074,18 +1094,18 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 遅れて捨てた車速のあとも、前の車速を信じる": (
         HELD,
-        "inTime = Release(messageIndex);",
-        "(void)Release(messageIndex);",
+        "            TellLost(i, true);\n",
+        "",
     ),
     "SWR-024 待つ間に車速を捨てても、前の車速を信じる": (
         HELD,
-        "lost = newerDropped || (!inTime);",
-        "lost = (!inTime);",
+        "TellLost(messageIndex, newerDropped);",
+        "TellLost(messageIndex, false);",
     ),
     "SWR-024 保存に失敗したときだけ、捨てた車速のあとも前の車速を信じる": (
         HELD,
-        "lost = newerDropped || (!inTime);",
-        "lost = (newerDropped && stored) || (!inTime);",
+        "TellLost(messageIndex, newerDropped);",
+        "TellLost(messageIndex, newerDropped && stored);",
     ),
     "SWR-042 渡せなかった車速を「分からない」にしない": (
         RTE,

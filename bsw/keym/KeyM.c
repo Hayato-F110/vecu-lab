@@ -233,8 +233,8 @@ static void Replace(uint8_t messageIndex, uint64_t counter, const uint8_t *newKe
     {
         /* 前の鍵で始めたやり取りを、新しい鍵で続けさせない */
         Challenge_Init();
-        SecPdu_DropHeld(message->targetKeyId);
         Dem_Report("KEY_UPDATED", message->name);
+        SecPdu_DropHeld(message->targetKeyId);
         SendStatus(message->statusIndex, counter);
     }
 }
