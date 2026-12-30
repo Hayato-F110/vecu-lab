@@ -74,10 +74,14 @@ UNUSABLE: dict[str, tuple[Callable[[Config], Any], str, str]] = {
     "SWC の値が BSW の定数": (_param("Bsw", "MAX_MESSAGES"), "定数 BSW_MAX_MESSAGES", BSW_NAME),
     # 生成した C は手で直せないので、C の決まり49で落ちる名前は、設定の段階で断る
     "2つの Runnable": (_second_runnable("step"), "Step と step", CASE_ONLY),
-    "Runnable と、生成した関数の引数 value": (_runnable("Value"), "Value と value", CASE_ONLY),
+    "Runnable と、生成した関数の引数 value": (_runnable("Value"), "Value と value は", CASE_ONLY),
     "Runnable と、型に _t を付けた名前": (_runnable("doorstate_t"), "DoorState_t と doorstate_t", CASE_ONLY),
     "2つの型": (_type("doorstate"), "DoorState_t と doorstate_t", CASE_ONLY),
-    "2つの口": (_second_port("lockoutput"), "SmartUnlock_LockOutput と SmartUnlock_lockoutput", CASE_ONLY),
+    "2つの口": (
+        _second_port("lockoutput"),
+        "Rte_Write_SmartUnlock_LockOutput と Rte_Write_SmartUnlock_lockoutput",
+        CASE_ONLY,
+    ),
     "Runnable に改行": (_runnable("Step\n"), "runnables", NEW_LINE),
     "型に改行": (_type("Extra\n"), "types", NEW_LINE),
     "型の値に改行": (_type("Extra", "FIRST\n"), "types", NEW_LINE),

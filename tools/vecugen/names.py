@@ -8,6 +8,14 @@ from typing import Any
 
 Config = dict[str, Any]
 
+# 口の向きと種類 → RTE の関数の名前（AUTOSAR の呼び方に合わせる）
+PORT_VERBS = {
+    ("in", "event"): "Receive",
+    ("in", "state"): "Read",
+    ("out", "event"): "Send",
+    ("out", "state"): "Write",
+}
+
 
 def _upper(name: str) -> str:
     """Rte.h の定数と同じ書き方。TypeName は TYPENAME にする。"""
@@ -33,6 +41,20 @@ def max_age_macro(swc: str, port: str) -> str:
 def port_id(swc: str, port: str) -> str:
     """口ごとの C の名前。関数と変数の名前に入る。"""
     return f"{swc}_{port}"
+
+
+def port_function(swc: str, port: Config) -> str:
+    """SWC が呼ぶ、口の関数の名前。"""
+    return f"Rte_{PORT_VERBS[port['direction'], port['kind']]}_{port_id(swc, port['name'])}"
+
+
+def declared(config: Config, ecu_name: str) -> list[str]:
+    """生成した Rte.h が宣言する名前の全部（型・Runnable・口の関数と、その引数）。定数は macros が返す。"""
+    swcs = config["ecus"][ecu_name]["swcs"]
+    found = [f"{t['name']}_t" for t in config["types"]]
+    found += [r["name"] for s in swcs for r in s["runnables"]]
+    found += [port_function(s["name"], p) for s in swcs for p in s["ports"]]
+    return [*found, "value"]
 
 
 def is_time(param: Config) -> bool:
