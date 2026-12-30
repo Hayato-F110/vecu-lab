@@ -92,7 +92,7 @@ else
 {
     /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
     AcceptedCounters[messageIndex] = held->counter;
-    inTime = Release(messageIndex);
+    Release(messageIndex);
 }
 ```
 

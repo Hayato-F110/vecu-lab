@@ -14,7 +14,9 @@ static void ExpectDiscard(uint8_t index, const char *reason);
 static void ExpectLost(uint8_t index);
 static void HoldNewer(PendingFrame pending);
 static void SawWait(uint32_t waited);
-static bool ExpectSaved(const PendingFrame *pending);
+static void ExpectDrop(PendingFrame *pending, const char *reason);
+static void ExpectLate(void);
+static void ExpectSaved(const PendingFrame *pending);
 static void ExpectFinish(const PendingFrame *pending);
 static bool TakeFirst(PendingFrame *first);
 static void NoteWaited(bool waited);
@@ -240,14 +242,73 @@ static void SawWait(uint32_t waited)
     }
 }
 
-/* 保存できた。渡すか、捨てる。新しい値があったのに渡せなければ true */
-static bool ExpectSaved(const PendingFrame *pending)
+/* 待っているフレームを、その場で捨てる。番号の保存は続ける */
+static void ExpectDrop(PendingFrame *pending, const char *reason)
+{
+    bool given;
+
+    given = (pending != NULL) && (reason != NULL);
+    Fuzz_Require(given);
+    pending->dropped = true;
+    ExpectDiscard(pending->judged.index, reason);
+}
+
+/* 鍵が替わった周期に、その鍵で守ったフレームを捨てる（SWR-033） */
+void Fuzz_ExpectReplaced(uint8_t keyId)
+{
+    PendingFrame *pending;
+    uint8_t i;
+    bool affected;
+
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
+    {
+        pending = Find(i);
+        affected = (pending != NULL) && (Bsw_Messages[i].keyId == keyId);
+        affected = affected && (pending->dropped == false);
+        if (affected == true)
+        {
+            ExpectDrop(pending, "KEY_REPLACED");
+        }
+        else
+        {
+            /* 待っていないか、もう捨てたか、別の鍵 */
+        }
+    }
+}
+
+/* 期限の周期に、保存が間に合わなかったフレームを捨てる（SWR-024） */
+static void ExpectLate(void)
+{
+    const World *world;
+    PendingFrame *pending;
+    uint8_t i;
+    bool late;
+
+    world = Fuzz_GetWorld();
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
+    {
+        pending = Find(i);
+        late = (pending != NULL);
+        late = late && (pending->dropped == false) && ((world->tick - pending->tick) >= HOLD_CYCLES);
+        if (late == true)
+        {
+            ExpectDrop(pending, "NVM_LATE");
+            ExpectLost(i);
+        }
+        else
+        {
+            /* 待っていないか、もう捨てたか、まだ時間内 */
+        }
+    }
+}
+
+/* 保存できた。まだ捨てていなければ、渡す */
+static void ExpectSaved(const PendingFrame *pending)
 {
     Model *model;
     const World *world;
     uint8_t index;
     uint32_t waited;
-    bool lost;
     bool given;
 
     given = (pending != NULL);
@@ -256,27 +317,16 @@ static bool ExpectSaved(const PendingFrame *pending)
     world = Fuzz_GetWorld();
     index = pending->judged.index;
     waited = world->tick - pending->tick;
-    lost = false;
     model->counter[index] = pending->judged.counter;
     if (pending->dropped == true)
     {
         Fuzz_Saw("DROPPED_COUNTER_SAVED");
-    }
-    else if (pending->keyReplaced == true)
-    {
-        ExpectDiscard(index, "KEY_REPLACED");
-    }
-    else if (waited >= HOLD_CYCLES)
-    {
-        ExpectDiscard(index, "NVM_LATE");
-        lost = true;
     }
     else
     {
         SawWait(waited);
         Fuzz_ExpectDelivery(pending);
     }
-    return lost;
 }
 
 /* 待つ間に捨てたフレームの番号も、保存する */
@@ -310,10 +360,9 @@ static void ExpectFinish(const PendingFrame *pending)
     Fuzz_Require(given);
     model = Fuzz_EditModel();
     index = pending->judged.index;
-    lost = false;
     if (pending->fails == false)
     {
-        lost = ExpectSaved(pending);
+        ExpectSaved(pending);
     }
     else
     {
@@ -327,7 +376,7 @@ static void ExpectFinish(const PendingFrame *pending)
             /* 番号は進めない */
         }
     }
-    lost = lost || (pending->highest > pending->judged.counter);
+    lost = (pending->highest > pending->judged.counter);
     if (lost == true)
     {
         ExpectLost(index);
@@ -410,6 +459,7 @@ void Fuzz_ExpectDrain(void)
     model = Fuzz_EditModel();
     world = Fuzz_GetWorld();
     ready = true;
+    ExpectLate();
     for (i = 0U; i < MAX_DRAIN; i++)
     {
         ready = ready && (model->queueCount > 0U);

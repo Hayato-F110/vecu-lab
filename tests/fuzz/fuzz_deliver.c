@@ -15,7 +15,6 @@ static void ExpectChallenge(uint8_t index, uint8_t command);
 static bool ExpectStart(const Judgement *judged);
 static void SawAnswer(uint8_t command, bool sent);
 static void ExpectAnswer(const Judgement *judged);
-static void MarkQueueReplaced(void);
 static void ExpectKeyReplaced(const Judgement *judged);
 static void ExpectKeyStore(const Judgement *judged);
 static bool ExpectUpdate(const PendingFrame *pending);
@@ -165,34 +164,11 @@ static void ExpectAnswer(const Judgement *judged)
     }
 }
 
-/* 前の鍵で守ったフレームは渡さない（SWR-033） */
-static void MarkQueueReplaced(void)
-{
-    const FuzzSetup *setup;
-    Model *model;
-    PendingFrame *pending;
-    uint32_t i;
-
-    setup = Fuzz_GetSetup();
-    model = Fuzz_EditModel();
-    for (i = 0U; i < model->queueCount; i++)
-    {
-        pending = &model->queue[i];
-        if (Bsw_Messages[pending->judged.index].keyId == setup->unlockKeyId)
-        {
-            pending->keyReplaced = true;
-        }
-        else
-        {
-            /* 別の鍵 */
-        }
-    }
-}
-
 /* 鍵を替えたあと：前の鍵で守ったものを捨て、返事を送る */
 static void ExpectKeyReplaced(const Judgement *judged)
 {
     static uint8_t status[KEYM_STATUS_LENGTH];
+    const FuzzSetup *setup;
     Model *model;
     Sending what;
     bool sent;
@@ -200,13 +176,14 @@ static void ExpectKeyReplaced(const Judgement *judged)
 
     given = (judged != NULL);
     Fuzz_Require(given);
+    setup = Fuzz_GetSetup();
     model = Fuzz_EditModel();
     (void)memcpy(model->previousKey, model->unlockKey, CSM_KEY_LENGTH);
     (void)memcpy(model->unlockKey, &judged->payload[UPDATE_KEY_AT], CSM_KEY_LENGTH);
     model->keyChanges = Fuzz_Next(model->keyChanges);
     Fuzz_ForgetExchanges(); /* 前の鍵のときの問いと待ち。車速の組も、いっしょに捨てる */
-    MarkQueueReplaced();
     Fuzz_ExpectEvent("KEY_UPDATED", Bsw_Messages[judged->index].name);
+    Fuzz_ExpectReplaced(setup->unlockKeyId);
     Fuzz_PutNumber(status, judged->counter, KEYM_STATUS_LENGTH);
     what.payload = status;
     what.challenge = NULL;

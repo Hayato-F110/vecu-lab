@@ -15,6 +15,7 @@
 static void SWR022_judges_time_at_arrival(void);
 static void SWR022_challenge_before_press_is_not_answered(void);
 static void SWR023_lost_challenge_times_out(void);
+static void SWR023_late_challenge_times_out(void);
 static void SWR014_reserves_at_start(void);
 static void SWR014_does_not_start_without_reservation(void);
 static void SWR014_next_reservation_is_made_in_advance(void);
@@ -78,11 +79,30 @@ static void SWR023_lost_challenge_times_out(void)
     Press();
     ReceiveNew(A_CHALLENGE, One);
     Complete(A_CHALLENGE, false);
+    NextTick();
     Bench_MoveClock(LIMIT);
-    SecPdu_MainFunction();
     Challenge_MainFunction();
     TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED:A_CHALLENGE CHALLENGE_TIMEOUT:A_CMD ", Bench_Events());
     TEST_ASSERT_EQUAL_UINT32(0U, Bench_SentCount(A_CMD));
+}
+
+/* 時間内に届いた問いでも、保存が 200 ms を超えたら答えず、その周期に操作を終える */
+static void SWR023_late_challenge_times_out(void)
+{
+    Press();
+    ReceiveNew(A_CHALLENGE, One);
+    Bench_MoveClock(LIMIT_LESS_1);
+    NextTick();
+    Challenge_MainFunction();
+    TEST_ASSERT_EQUAL_STRING("NVM_LATE:A_CHALLENGE CHALLENGE_TIMEOUT:A_CMD ", Bench_Events());
+    Complete(A_CHALLENGE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_SentCount(A_CMD));
+    Press();
+    ReceiveNew(A_CHALLENGE, One);
+    Complete(A_CHALLENGE, true);
+    NextTick();
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(A_CMD)); /* 次の操作は通る */
 }
 
 static void SWR014_reserves_at_start(void)
@@ -167,6 +187,7 @@ int main(void)
     RUN_TEST(SWR022_judges_time_at_arrival);
     RUN_TEST(SWR022_challenge_before_press_is_not_answered);
     RUN_TEST(SWR023_lost_challenge_times_out);
+    RUN_TEST(SWR023_late_challenge_times_out);
     RUN_TEST(SWR014_reserves_at_start);
     RUN_TEST(SWR014_does_not_start_without_reservation);
     RUN_TEST(SWR014_next_reservation_is_made_in_advance);

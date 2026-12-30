@@ -44,7 +44,7 @@ static void Issue(uint8_t commandIndex);
 
 /* 時計の値が 0 に戻っても、符号なしの引き算なので正しい経過になる。ただし、経過が時計の一周より
  * 短い間だけ。それより長く残る値は、Challenge_MainFunction が片付ける。
- * 例外は、問いが届いて保存を待つ間（docs/standard/06-safety-and-security.md の「残るリスク」） */
+ * 問いが届いて保存を待つ時間は、SecPdu_Held.c が打ち切る */
 static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick)
 {
     uint32_t now;
