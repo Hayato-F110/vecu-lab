@@ -50,7 +50,7 @@ Rule 5.10,標準で予約された名前を宣言しない,一部,docs/standard/
 Rule 6.1,ビットフィールドは、合う型（unsigned int・signed int・_Bool など）で宣言する,対象外,,手書きの C と生成した C で、ビットフィールドを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 6.2,1ビットの名前つきビットフィールドを、符号つきにしない,対象外,,手書きの C と生成した C で、ビットフィールドを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 6.3,ビットフィールドを、共用体のメンバにしない,対象外,,手書きの C と生成した C で、共用体（union）を使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
-Rule 7.1,8進の定数を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
+Rule 7.1,8進の定数を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る。道具が見つけない、文字の付いた8進（010U）は、テストで探す
 Rule 7.2,符号なしの型で表される整数の定数には、u か U を付ける,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 7.3,定数の後ろに、小文字の l を付けない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 7.4,文字列の定数は、const を付けた char へのポインタだけに入れる,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る

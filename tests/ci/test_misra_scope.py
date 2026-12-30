@@ -85,11 +85,12 @@ def test_every_deviation_is_used() -> None:
     assert not used & WITHOUT_SUPPRESSION
 
 
+# 010U と書くと、道具は見つけない（tests/docs/test_standard_mapping.py が探す）。
 # 入れる違反と、見つかるはずの知らせ（ファイル、行の中身、知らせの名前）
 PLANTED = [
-    ("bsw/platform/EcuM_Memory.c", "static const uint32_t Planted = 010U;", "misra-c2012-7.1"),
-    ("bsw/crypto/Crypto.c", "static const uint32_t Planted = 010U;", "misra-c2012-7.1"),
-    ("ecu_a/main.c", "static const uint32_t Planted = 010U;", "misra-c2012-7.1"),
+    ("bsw/platform/EcuM_Memory.c", "static const uint32_t Planted = 010;", "misra-c2012-7.1"),
+    ("bsw/crypto/Crypto.c", "static const uint32_t Planted = 010;", "misra-c2012-7.1"),
+    ("ecu_a/main.c", "static const uint32_t Planted = 010;", "misra-c2012-7.1"),
     ("bsw/platform/EcuM_Standard.c", "static char Planted[UNKNOWN_LENGTH];", "misra-config"),
 ]
 

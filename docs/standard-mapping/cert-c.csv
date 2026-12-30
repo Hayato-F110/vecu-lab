@@ -20,7 +20,7 @@ EXP36-C,ポインタをより厳密にアラインされるポインタ型に変
 EXP37-C,正しい引数の数と型で関数を呼び出す,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,プロトタイプの宣言と、書式の警告を誤りとして扱う
 EXP39-C,適合しない型のポインタを使って変数にアクセスしない,一部,docs/standard/03-coding.md#検査,別の型のポインターで読む所は、OS が決めた sockaddr と、1バイトずつ消す所だけ。最適化ありでの別名の警告は、1つの設定でしか見ていない
 EXP40-C,定数オブジェクトを変更しない,一部,docs/standard/03-coding.md#検査,const を外して書く所はない。const を外すキャストの警告を付けていない
-EXP42-C,構造体のすき間（詰めもの）まで含めて比べない,一部,docs/standard/03-coding.md#検査,構造体を memcmp で比べる所は、読んだ範囲にない。鍵は1バイトずつ比べる。書いたときに断る検査はない
+EXP42-C,構造体のすき間（詰めもの）まで含めて比べない,満たす,docs/standard/03-coding.md#検査,構造体を memcmp で比べる所はない。memcmp を使っていないことを、毎回のテストが探して確かめる。鍵は1バイトずつ比べる
 EXP43-C,restrict を付けたポインタで、同じ場所を重ねて指さない,一部,docs/standard/03-coding.md#検査,restrict は自分では使っていない。memcpy の元と先は、別の配列だと読んで確かめた。重なりを見る道具はテストのときの ASan だけ
 EXP44-C,sizeof・_Alignof・_Generic の中の、値を変える処理に頼らない,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,sizeof は #define の中だけで、中身は型か配列の名前。_Alignof と _Generic は使っていない
 EXP45-C,選択文に対して代入を行わない,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,決まり38で、条件は比較1つだけ。代入は書けない

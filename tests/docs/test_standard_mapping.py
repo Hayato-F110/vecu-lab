@@ -366,12 +366,15 @@ def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
 UNUSED = {
     "アセンブリ言語": (r"\b(?:asm|__asm|__asm__)\b", ["Dir 4.2", "Dir 4.3"]),
     "浮動小数点": (r"\b(?:float|double)\b", ["Dir 4.15", "Rule 14.1"]),
-    "ビットフィールド": (r"^[ \t]*\w+[ \t]+[\w \t]+:[ \t]*\w+[ \t]*;", ["Rule 6.1", "Rule 6.2"]),
+    "ビットフィールド": (r"^[ \t]*\w[\w \t]*[ \t]:[^;?\n]+;", ["Rule 6.1", "Rule 6.2"]),
     "共用体": (r"\bunion\b", ["Rule 6.3", "Rule 19.3"]),
     "整数の定数を作るマクロ": (r"\bU?INT(?:8|16|32|64|MAX)_C\b", ["Rule 7.5"]),
     "配置の境界の指定": (r"_Alignas|\balignas\b", ["Rule 8.15", "Rule 8.16", "Rule 8.17"]),
     "goto": (r"\bgoto\b", ["Rule 15.2", "Rule 15.3"]),
-    "大きさを書いた配列の引数": (r"\[\s*static\b", ["Rule 17.5"]),
+    "大きさを書いた配列の引数": (
+        r"\[\s*static\b|\b(?:\w+_t|bool|char|int)[ \t*]+\w+\[[^\]]+\][ \t]*[,)]",
+        ["Rule 17.5"],
+    ),
     "戻らない関数の宣言": (r"_Noreturn|noreturn", ["Rule 17.9", "Rule 17.10"]),
     "マクロの # と ##": (r"^\s*#\s*define\b.*#", ["Rule 20.11", "Rule 20.12"]),
     "memcmp": (r"\bmemcmp\b", ["Rule 21.14", "Rule 21.16"]),
@@ -385,16 +388,43 @@ UNUSED = {
     "型ごとの選択": (r"\b_Generic\b", [f"Rule 23.{n}" for n in range(1, 9)]),
 }
 # 検査の範囲（docs/standard/03-coding.md「MISRA C の扱い」）と、生成する C のひな形
+# MISRA C の検査は、流れている間だけ、同じフォルダに *.dump を置く。同時に流れるので、読まない
+C_SUFFIXES = {".c", ".h", ".j2"}
 MISRA_SCOPE = ["bsw", "ecu_a", "ecu_b", "tools/vecugen/templates"]
 
 
 def misra_code() -> str:
     """範囲の C を、コメントを消してつなげたもの。"""
-    files = [path for part in MISRA_SCOPE for path in sorted((ROOT / part).rglob("*")) if path.is_file()]
+    files = [
+        path
+        for part in MISRA_SCOPE
+        for path in sorted((ROOT / part).rglob("*.*"))
+        if path.suffix in C_SUFFIXES
+    ]
     assert files
     return "\n".join(
         re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.DOTALL) for path in files
     )
+
+
+# 8進の定数。cppcheck は、010U のように文字の付いたものを見つけない
+OCTAL = r"(?<![\w.])0[0-7]+[uUlL]*\b(?!\.)"
+
+
+@pytest.mark.parametrize("code", ["x = 010U;", "x = 010;", "Use(0600UL);", "#define MODE (0600U)"])
+def test_octal_constant_is_found(code: str) -> None:
+    assert re.search(OCTAL, code)
+
+
+@pytest.mark.parametrize(
+    "code", ["x = 0U;", "x = 0x10U;", "x = 100U;", "x = 1.05;", "x = 0.07;", "Name_010 = 1U;"]
+)
+def test_other_numbers_are_not_octal(code: str) -> None:
+    assert not re.search(OCTAL, code)
+
+
+def test_no_octal_constant_in_the_code() -> None:
+    assert re.findall(OCTAL, misra_code()) == []
 
 
 # コンパイラーは、同じ機能を、前後に __ の付いた名前でも書ける
@@ -404,6 +434,13 @@ OTHER_SPELLINGS = [
     ("アセンブリ言語", '__asm__ volatile("" : : : "memory");'),
     ("戻らない関数の宣言", "static void Stop(void) __attribute__((noreturn));"),
     ("戻らない関数の宣言", "static void Stop(void) __attribute__((__noreturn__));"),
+    ("ビットフィールド", "    uint32_t ready : 1;"),
+    ("ビットフィールド", "    uint32_t ready : 1, failed : 1;"),
+    ("ビットフィールド", "    uint32_t : 4;"),
+    ("ビットフィールド", "    uint32_t ready : (WIDTH + 1U);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t key[static 16]);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t id, const uint8_t key[KEY_LENGTH]);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t key[16], uint8_t id);"),
     ("ファイルの関数と動的なメモリー", 'file = fopen(path, "r");'),
     ("ファイルの関数と動的なメモリー", "data = malloc(length);"),
 ]
@@ -412,6 +449,13 @@ OTHER_SPELLINGS = [
 @pytest.mark.parametrize(("feature", "code"), OTHER_SPELLINGS)
 def test_other_spellings_are_found(feature: str, code: str) -> None:
     assert re.search(UNUSED[feature][0], code, re.MULTILINE)
+
+
+def test_work_files_of_the_checker_are_not_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in ("Part.c", "Part.h", "Part.c.j2", "Part.c.1.dump"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    monkeypatch.setattr("test_standard_mapping.MISRA_SCOPE", [str(tmp_path)])
+    assert misra_code().split() == ["Part.c", "Part.c.j2", "Part.h"]
 
 
 @pytest.mark.parametrize("feature", UNUSED)
