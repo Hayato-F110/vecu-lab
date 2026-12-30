@@ -19,7 +19,7 @@ static Std_ReturnType OpenResult(bool opened);
 static Std_ReturnType OpenRegular(const char *path, uint32_t access, int *file);
 static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length);
 static bool RemoveLeftover(const char *path);
-static int OpenNew(const char *path);
+static bool WriteAndClose(int file, const uint8_t *record, size_t length);
 static bool WriteAll(const char *path, const uint8_t *record, size_t length);
 static bool Rename(const char *from, const char *to, const char *variable);
 
@@ -294,36 +294,36 @@ static bool RemoveLeftover(const char *path)
     return ok;
 }
 
-/* 新しいファイルを作り、番号を返す。作れなければ負の数。
- * すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
-static int OpenNew(const char *path)
+/* 開いたファイルに書き、記憶装置まで書き込んで閉じる。書けなくても閉じる */
+static bool WriteAndClose(int file, const uint8_t *record, size_t length)
 {
-    uint32_t flags;
-    int file;
-
-    file = -1;
-    flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_CLOEXEC;
-    if (path != NULL)
-    {
-        file = open(path, (int)flags, OWNER_ONLY);
-    }
-    else
-    {
-        /* 名前がない */
-    }
-    return file;
-}
-
-/* 仮のファイルに書き、記憶装置まで書き込む */
-static bool WriteAll(const char *path, const uint8_t *record, size_t length)
-{
-    int file;
     ssize_t size;
     int synced;
     int closed;
     bool ok;
 
-    file = -1;
+    size = -1;
+    if (record != NULL)
+    {
+        size = write(file, record, length);
+    }
+    else
+    {
+        /* 書くものがない */
+    }
+    synced = fsync(file);
+    closed = close(file);
+    ok = (size == (ssize_t)length) && (synced == 0) && (closed == 0);
+    return ok;
+}
+
+/* 仮のファイルを新しく作り、記憶装置まで書き込む */
+static bool WriteAll(const char *path, const uint8_t *record, size_t length)
+{
+    uint32_t flags;
+    int file;
+    bool ok;
+
     ok = (path != NULL) && (record != NULL);
     if (ok == true)
     {
@@ -335,19 +335,18 @@ static bool WriteAll(const char *path, const uint8_t *record, size_t length)
     }
     if (ok == true)
     {
-        file = OpenNew(path);
+        /* すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
+        flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_CLOEXEC;
+        file = open(path, (int)flags, OWNER_ONLY);
+        ok = (file >= 0);
     }
     else
     {
         /* 残った仮のファイルを消せない */
     }
-    ok = (file >= 0);
     if (ok == true)
     {
-        size = write(file, record, length);
-        synced = fsync(file);
-        closed = close(file);
-        ok = (size == (ssize_t)length) && (synced == 0) && (closed == 0);
+        ok = WriteAndClose(file, record, length);
     }
     else
     {
