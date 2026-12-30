@@ -37,7 +37,7 @@ C の決まりに「1つのファイルの中で、大文字と小文字だけ�
 同じつづりになる名前（`Aes *aes`・`Close`・`Rename`）は、外の名前なので比べない。
 
 この検査は生成した C も見る。生成した C は手で直せないので、違反になる名前（2つの Runnable が `Step`・`step`、Runnable が関数の引数と同じ `Value` など）は、
-生成器が設定の段階で理由を付けて断る。確かめ：`tests/gen/test_reserved_names.py` の5つの例と、`Rte.h` が宣言する名前が比べる一覧に全部あること（`tests/gen/test_generated_code.py`）。
+生成器が設定の段階で理由を付けて断る。確かめ：`tests/gen/test_reserved_names.py` の6つの例と、`Rte.h`・`Rte.c` が宣言する名前が比べる一覧に全部あること（`tests/gen/test_generated_code.py`）。
 
 直す4つは動きを変えない。今ある単体・結合テストが通ることと、`Bsw_Cfg.c` を作り直しても値が同じことで確かめる。
 

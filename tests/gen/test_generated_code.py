@@ -184,7 +184,7 @@ def test_declared_names_cover_the_generated_header(config: dict[str, Any]) -> No
 
 
 def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> None:
-    """Rte.c の中だけの変数と関数は、決まった頭に、型か受ける口の名前を付けたもの。その名前も、一覧で比べている。"""
+    """Rte.c の中だけの名前は、決まった頭に、型か受ける口の名前を付けたもの。それも一覧にある。"""
     for ecu in config["ecus"]:
         source = render(config, ecu)["Rte.c"]
         names = set(re.findall(r"^static [\w ]+ (\w+)[;(]", source, re.MULTILINE))
