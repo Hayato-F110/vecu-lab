@@ -10,21 +10,21 @@
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
-#define LENGTH (EXCHANGE_LENGTH)
+#define LENGTH (8U)
 /* 送ったフレームの置き場の番号（CAN ID の下の桁） */
 #define CMD (0U)
 #define START (1U)
 #define CHALLENGE (2U)
 #define FRAME_LENGTH (32U)
-#define TIMEOUT (20U)               /* 200 ms */
-#define TIMEOUT_LAST (TIMEOUT - 1U) /* 期限の、1つ前の周期 */
+#define TIMEOUT (20U)      /* 200 ms */
+#define TIMEOUT_LAST (19U) /* 期限の、1つ前の周期 */
 
 /* 設定の中の、メッセージの番号 */
 #define A_CMD (0U)
 #define B_CMD (3U)
 
-extern const uint8_t Bench_Unlock[LENGTH]; /* 解錠の要求 */
-extern const uint8_t Bench_Zero[LENGTH];
+_Static_assert(LENGTH == (EXCHANGE_LENGTH), "LENGTH の値");
+_Static_assert(TIMEOUT_LAST == (TIMEOUT - 1U), "TIMEOUT_LAST の値");
 
 /* 全部を初めの状態に戻し、2つの ECU の設定で起動する */
 void Bench_Start(void);
@@ -33,7 +33,7 @@ void Bench_Start(void);
 void Bench_SetTransmitResult(Std_ReturnType result);
 void Bench_SetWriteResult(Std_ReturnType result);
 void Bench_SetRteResult(Std_ReturnType result);
-void Bench_SetRandomFails(bool fails);
+void Bench_SetRandomFails(uint8_t fails);
 
 /* 起きたこと */
 uint32_t Bench_Deliveries(void);
@@ -45,7 +45,6 @@ const uint8_t *Bench_Sent(uint8_t kind); /* 最後に送ったフレーム */
 
 /* 時計だけを動かす。Advance は、周期の処理も動かす */
 void Bench_MoveClock(uint32_t ticks);
-void Bench_ReturnClock(uint32_t ticks);
 void Advance(uint32_t ticks);
 
 /* 次のカウンターで、問いを使わないフレームを作る */
@@ -61,5 +60,8 @@ void AssertRejected(const char *event);
 void AssertStillUnlocks(void);
 void Press(void);
 void Answer(void);
+
+extern const uint8_t Bench_Unlock[LENGTH]; /* 解錠の要求 */
+extern const uint8_t Bench_Zero[LENGTH];
 
 #endif

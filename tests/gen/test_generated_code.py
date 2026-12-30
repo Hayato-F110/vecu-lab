@@ -137,7 +137,7 @@ def test_values_are_written_with_names(config: dict[str, Any]) -> None:
     for ecu in config["ecus"]:
         code = render(config, ecu)["Rte.c"]
         assert not re.findall(r"case \d+", code)
-        for line in re.findall(r".*\n.*valid = \(value.*", code):
+        for line in re.findall(r".*\n.*if \(\(?value [<>]= .*", code):
             assert "設定の range" in line
 
 

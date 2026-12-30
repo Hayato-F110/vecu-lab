@@ -26,7 +26,7 @@ void __wrap_SecPdu_DeInit(void)
 int main(int argc, char *argv[])
 {
     Std_ReturnType result;
-    bool usable;
+    uint8_t usable;
     int code;
 
     (void)argc; /* argv は NULL で終わるので、数は要らない */
@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
     }
     usable = CsmUse_IsUsable(Bsw_Messages[0].keyId);
     code = EXIT_FAILURE;
-    if (usable == true)
+    if (usable == TRUE)
     {
         code = LEFT_KEY;
     }
@@ -53,7 +53,7 @@ int main(int argc, char *argv[])
     {
         /* 起動に失敗した */
     }
-    if (usable == false)
+    if (usable == FALSE)
     {
         (void)puts("鍵：使えない"); /* 書けなければ、テストが落ちる */
     }

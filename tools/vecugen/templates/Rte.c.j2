@@ -6,10 +6,7 @@
 {% if received or inputs %}
 #include <stddef.h>
 {% endif %}
-{% if "send_can" in forms %}
-#include <string.h>
-{% endif %}
-{% if received or inputs or "send_can" in forms %}
+{% if received or inputs %}
 
 {% endif %}
 {% if "tell_mode" in forms %}
@@ -40,44 +37,26 @@
 {% for p in ports if p.max_age_macro is defined %}
 #define {{ p.max_age_macro }} ({{ p.max_age_ticks }}U)
 {% endfor %}
+{% for t in types if t.checked %}
+{% for name, value in t.range_macros %}
+#define {{ name }} ({{ value }}U)
+{% endfor %}
+{% endfor %}
 
 {% for t in types if t.checked %}
-static bool IsValid_{{ t.name }}(uint8_t value);
+static uint8_t IsValid_{{ t.name }}(uint8_t value);
 {% endfor %}
 {% for p in received + inputs %}
 static Std_ReturnType Store_{{ p.id }}(uint8_t value);
 {% endfor %}
 
-{% for t in types if t.checked %}
-static bool IsValid_{{ t.name }}(uint8_t value)
-{
-    bool valid;
-
-    switch (value)
-    {
-{% for value_name in t["values"] %}
-        case {{ t.name | upper }}_{{ value_name }}:
-{% endfor %}
-            valid = true;
-            break;
-        default:
-{% if t.range is defined %}
-            /* 設定の range。範囲の外は断る */
-{% endif %}
-            valid = {{ t.range_check }};
-            break;
-    }
-    return valid;
-}
-
-{% endfor %}
 {% for p in ports if p.direction == "in" %}
 {% if loop.first %}
 /* 受け取った値をしまう所。出来事は1回だけ渡すので、新しいかどうかも持つ */
 {% endif %}
 {% if p.kind == "event" %}
 static {{ p.type }}_t Buffer_{{ p.id }};
-static bool Fresh_{{ p.id }};
+static uint8_t Fresh_{{ p.id }};
 {% else %}
 static {{ p.type }}_t Buffer_{{ p.id }};
 {% if p.max_age_ticks is defined %}
@@ -89,13 +68,45 @@ static uint32_t ReceivedTick_{{ p.id }};
 
 {% endif %}
 {% endfor %}
+{% for t in types if t.checked %}
+static uint8_t IsValid_{{ t.name }}(uint8_t value)
+{
+    uint8_t valid;
+
+    switch (value)
+    {
+{% for value_name in t["values"] %}
+        case {{ t.name | upper }}_{{ value_name }}:
+{% endfor %}
+            valid = TRUE;
+            break;
+        default:
+{% if t.range is defined %}
+            /* 設定の range。範囲の外は断る */
+            if ({% for name, _ in t.range_macros %}{% if t.range_macros | length > 1 %}({% endif %}value {{ ">=" if "_MIN_" in name else "<=" }} {{ name }}{% if t.range_macros | length > 1 %}){% endif %}{% if not loop.last %} && {% endif %}{% endfor %})
+            {
+                valid = TRUE;
+            }
+            else
+            {
+                valid = FALSE;
+            }
+{% else %}
+            valid = FALSE;
+{% endif %}
+            break;
+    }
+    return valid;
+}
+
+{% endfor %}
 /* 初めの値を、ここで入れる。まだ届いていない値を、届いた値と取り違えない */
 void Rte_Start(void)
 {
 {% for p in ports if p.direction == "in" %}
 {% if p.kind == "event" %}
     Buffer_{{ p.id }} = 0U;
-    Fresh_{{ p.id }} = false;
+    Fresh_{{ p.id }} = FALSE;
 {% else %}
     Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
 {% if p.max_age_ticks is defined %}
@@ -117,10 +128,10 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
         /* 渡す先がない。出来事は、次に読まれるまで残す */
         result = E_NOT_OK;
     }
-    else if (Fresh_{{ p.id }} == true)
+    else if (Fresh_{{ p.id }} == TRUE)
     {
         *value = Buffer_{{ p.id }};
-        Fresh_{{ p.id }} = false;
+        Fresh_{{ p.id }} = FALSE;
         result = E_OK;
     }
     else
@@ -169,27 +180,31 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
 {% elif p.form == "tell_mode" %}
 Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 {
+    Std_ReturnType result;
+
+    result = E_OK;
     /* 決まりにない値も渡す。ここで捨てると、BSW に前の値が残る。BSW が「分からない」にする */
     BswM_SetVehicleMotion(value);
-    return E_OK;
+    return result;
 }
 
 {% else %}
 Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 {
     Std_ReturnType result;
-    bool valid;
+    uint8_t valid;
+{% if p.form == "send_can" %}
+    static uint8_t payload[BSW_MAX_PAYLOAD];
+    uint32_t i;
+{% endif %}
 
     result = E_NOT_OK;
     valid = IsValid_{{ p.type }}(value);
-    if (valid == true)
+    if (valid == TRUE)
     {
 {% if p.form == "write_io" %}
         result = IoHwAb_Write({{ p.io_macro }}, value);
 {% else %}
-        static uint8_t payload[BSW_MAX_PAYLOAD];
-
-        (void)memset(payload, 0, BSW_MAX_PAYLOAD); /* 前に送った値を残さない */
         payload[{{ p.byte_macro }}] = value;
         result = SecPdu_Transmit({{ p.message_macro }}, payload);
 {% endif %}
@@ -198,6 +213,13 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
     {
         /* 型の決まりにない値。外へ出さない */
     }
+{% if p.form == "send_can" %}
+    /* 送った値を、次に残さない */
+    for (i = 0U; i < BSW_MAX_PAYLOAD; i++)
+    {
+        payload[i] = 0U;
+    }
+{% endif %}
     return result;
 }
 
@@ -208,17 +230,17 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 static Std_ReturnType Store_{{ p.id }}(uint8_t value)
 {
     Std_ReturnType result;
-    bool valid;
+    uint8_t valid;
 
     result = E_NOT_OK;
     valid = IsValid_{{ p.type }}(value);
-    if (valid == true)
+    if (valid == TRUE)
     {
 {% if p.has_none %}
         if (value != {{ p.type | upper }}_NONE)
         {
             Buffer_{{ p.id }} = value;
-            Fresh_{{ p.id }} = true;
+            Fresh_{{ p.id }} = TRUE;
         }
         else
         {
@@ -230,7 +252,7 @@ static Std_ReturnType Store_{{ p.id }}(uint8_t value)
         ReceivedTick_{{ p.id }} = Os_GetTick();
 {% endif %}
 {% if p.kind == "event" %}
-        Fresh_{{ p.id }} = true;
+        Fresh_{{ p.id }} = TRUE;
 {% endif %}
 {% endif %}
         result = E_OK;

@@ -6,8 +6,11 @@
 #include "challenge_bench.h"
 #include "unity.h"
 
-#define LONG_AFTER (3U * TIMEOUT)
-#define BEFORE_TIMEOUT (TIMEOUT - 5U)
+#define LONG_AFTER (60U)
+#define BEFORE_TIMEOUT (15U)
+
+_Static_assert(LONG_AFTER == (3U * TIMEOUT), "LONG_AFTER の値");
+_Static_assert(BEFORE_TIMEOUT == (TIMEOUT - 5U), "BEFORE_TIMEOUT の値");
 
 static void SWR022_answers_only_within_timeout(void);
 static void SWR022_answers_once(void);

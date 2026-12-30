@@ -9,7 +9,6 @@
 #ifndef PARSE
 #define PARSE (SecPdu_Parse)
 #endif
-void(PARSE)(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 
 /* CAN ID の印（Linux の SocketCAN。ID と同じ 32 ビットの上の3ビット） */
 #define EXTENDED (0x80000000U)
@@ -31,8 +30,10 @@ void(PARSE)(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *res
 #define IGNORED_IDS (8U) /* 見本の数 */
 #define COUNTERS (4U)
 #define AREA_LENGTH (255U)
-#define RESULT_SIZE (sizeof(SecPdu_ParseResult))
+#define RESULT_SIZE (16U)
 #define BITS_PER_BYTE (8U)
+
+_Static_assert(RESULT_SIZE == (sizeof(SecPdu_ParseResult)), "RESULT_SIZE の値");
 
 /* 見本の1つ */
 typedef struct
@@ -42,12 +43,7 @@ typedef struct
     uint32_t length;
 } FrameSample;
 
-static const SecPdu_ParseEntry KnownFrames[TABLE_LENGTH] = {
-    {.canId = SHORT_ID, .payloadLength = 8U, .isTx = false},
-    {.canId = OWN_ID, .payloadLength = 8U, .isTx = true},
-    {.canId = LONG_ID, .payloadLength = 24U, .isTx = false}};
-
-static uint8_t Area[AREA_LENGTH];
+void(PARSE)(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 
 static SecPdu_ParseResult Parse(FrameSample sample);
 static void Check(FrameSample sample, uint8_t status, uint8_t index);
@@ -55,6 +51,13 @@ static void CheckLength(uint32_t canId, uint32_t length, uint32_t right);
 static void only_exact_length_is_accepted(void);
 static void unknown_and_own_ids_are_ignored(void);
 static void counter_is_big_endian(void);
+
+static const SecPdu_ParseEntry KnownFrames[TABLE_LENGTH] = {
+    {.canId = SHORT_ID, .payloadLength = 8U, .isTx = FALSE},
+    {.canId = OWN_ID, .payloadLength = 8U, .isTx = TRUE},
+    {.canId = LONG_ID, .payloadLength = 24U, .isTx = FALSE}};
+
+static uint8_t Area[AREA_LENGTH];
 
 /* フレームを、置き場の後ろの端に詰めて渡す。長さの外を読めば、メモリーの検査（ASan）が止める */
 static SecPdu_ParseResult Parse(FrameSample sample)

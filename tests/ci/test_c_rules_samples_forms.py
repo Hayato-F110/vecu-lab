@@ -15,7 +15,7 @@ from c_rules_forms import (
     UNMEASURED,
     VOID_POINTER,
 )
-from test_c_rules_samples import HEADER, assert_found, assert_quiet, body, typed
+from test_c_rules_samples import HEADER, assert_found, assert_quiet, body
 
 ELSE = "\n{\n(void)Get();\n}\nelse\n{\n/* なし */\n}"
 X = "static uint8_t x;\n"
@@ -92,6 +92,11 @@ BROKEN = {
         ARGUMENT,
         "#define SAME(v) (v)\n" + body("(void)K(SAME((uint8_t)(a + 1U)));"),
     ),
+    "マクロの引数に書いた数": (ARGUMENT, "#define SAME(v) K(v)\n" + body("(void)SAME(1U);")),
+    "マクロの引数に書いた、名前どうしの計算": (
+        ARGUMENT,
+        "#define SAME(v) K(v)\n#define N (2U)\n" + body("(void)SAME(N | LIMIT);"),
+    ),
     "計算の中の関数": (CALL_IN_EXPRESSION, body(X + "x = (uint8_t)(Get() + 1U);")),
     "比較の中の関数": (CALL_IN_EXPRESSION, body(f"if (Get() == OK){ELSE}")),
     "否定の中の関数": (CALL_IN_EXPRESSION, body("static _Bool x;\nx = !Get();")),
@@ -115,6 +120,8 @@ BROKEN = {
     "引数に書いた構造体の値": (ARGUMENT, "void P(Item i);\n" + body("P((Item){a});")),
     "return の計算": (RETURN_VALUE, "Status K(uint8_t a)\n{\nreturn (Status)(a + 1U);\n}\n"),
     "return の関数": (RETURN_VALUE, "Status K(uint8_t a)\n{\n(void)a;\nreturn Get();\n}\n"),
+    "return の名前付きの定数": (RETURN_VALUE, "Status K(uint8_t a)\n{\n(void)a;\nreturn OK;\n}\n"),
+    "return の型の変換": (RETURN_VALUE, "Status K(uint8_t a)\n{\nreturn (Status)a;\n}\n"),
     "return の数": (RETURN_VALUE, "Status K(uint8_t a)\n{\n(void)a;\nreturn 1U;\n}\n"),
     "ヘッダーの const でない extern": (IN_HEADER, body("(void)Get();"), header("extern uint8_t Shared;")),
     "ヘッダーの指す先だけが const の extern": (
@@ -146,13 +153,19 @@ GOOD = {
     "計算の入った定数との比較": (CONDITION, "#define N (LIMIT * 2U)\n" + body(f"if (a == N){ELSE}")),
     "欄と要素の比較": (CONDITION, body(f"static Item t[4];\nif (t[a].x == b){ELSE}")),
     "止まらない for": (CONDITION, body("for (;;)\n{\n(void)Get();\n}")),
-    "変数・定数・数の引数": (ARGUMENT, body("F(a, LIMIT);\nF(b, 1U);")),
-    "アドレスの引数": (ARGUMENT, body("static uint8_t t[4];\nUse(&t[1]);\nUse(t);\nUse(&t[a]);")),
+    "変数と定数の引数": (ARGUMENT, body("F(a, LIMIT);\nF(b, OK);")),
+    "アドレスの引数": (ARGUMENT, body("static uint8_t t[4];\nUse(&t[OK]);\nUse(t);\nUse(&t[a]);")),
     "名前を付けた sizeof": (ARGUMENT, "#define N ((uint8_t)sizeof(Item))\n" + body("(void)K(N);")),
     "引数の型が共用体の外の関数": (
         ARGUMENT,
         "#define _GNU_SOURCE\n#include <sys/socket.h>\n"
-        + body("static struct sockaddr s;\n(void)bind(1, (const struct sockaddr *)&s, 1U);"),
+        + body("static struct sockaddr s;\n(void)bind(a, (const struct sockaddr *)&s, LIMIT);"),
+    ),
+    "マクロの引数に渡した名前": (ARGUMENT, "#define SAME(v) K((uint8_t)(v))\n" + body("(void)SAME(LIMIT);")),
+    "マクロが自分で足す引数": (
+        ARGUMENT,
+        "void Tell(uint8_t v, const char *n, int l);\n#define SAME(v) Tell((v), #v, __LINE__)\n"
+        + body("SAME(LIMIT);"),
     ),
     "欄の引数": (ARGUMENT, body("static Item f;\n(void)K(f.x);")),
     "関数の結果を代入": (CALL_IN_EXPRESSION, body(X + "x = Get();\nx = (uint8_t)K(a);")),
@@ -163,7 +176,6 @@ GOOD = {
         ERRNO + body("static _Bool x;\nx = (a == 0U) && (errno == EINTR);"),
     ),
     "return の変数": (RETURN_VALUE, "Status K(uint8_t a)\n{\nreturn a;\n}\n"),
-    "return の名前付きの定数": (RETURN_VALUE, typed("(void)a;")),
     "値を返さない return": (RETURN_VALUE, body("(void)Get();\nreturn;")),
     "ヘッダーの extern const の表": (
         IN_HEADER,

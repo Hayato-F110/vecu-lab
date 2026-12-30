@@ -16,67 +16,116 @@
 #include "Dem.h"
 #include "EcuM_Output.h"
 #include "Os.h"
+#include "Posix.h"
 #include "Rte_Cbk.h"
 
 #define LINE_LENGTH (128U)
-#define LINE_END (LINE_LENGTH - 1U) /* 文字列の終わりの印を置く所 */
+#define LINE_END (127U) /* 文字列の終わりの印を置く所 */
 
 #define DECIMAL (10)
 /* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。
  * sscanf の %32s と同じ数。31文字は設定のスキーマの上限で、tests/gen/test_vecugen.py が突き合わせる */
 #define WORD_LENGTH (32U)
+#define WORD_SIZE (33U) /* 終わりの印も入る */
+#define SET_FORMAT ("set %32s %32s %c")
+#define SET_NAME_ONLY (1)  /* 「set 名前」の、名前だけを読めた */
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
 #define TICK_COMMAND ("tick ")
-#define TICK_LENGTH (sizeof(TICK_COMMAND) - 1U)
+#define TICK_LENGTH (5U)
+#define QUIT_COMMAND ("quit")
+#define SAME_TEXT (0) /* strcmp の、同じときの値 */
+#define NOT_DIGIT (0) /* isdigit の、数字でないときの値 */
+#define NO_NUMBER_ERROR (0)
+#define TEXT_END ('\0')
+#define NEW_LINE ('\n')
+#define WRONG_LETTER ('?') /* 値として読めない文字 */
+#define INPUT_NAME ("stdin")
 #define MAX_TICKS (10000U) /* 1行で進める回数の上限。これより大きいと、次の行を長い間読めない */
 
-static bool KeepRunning;
-static bool ReadsTicks; /* tick の行を受ける（--manual のとき） */
+_Static_assert(LINE_END == (LINE_LENGTH - 1U), "LINE_END is the last place of a line");
+_Static_assert(TICK_LENGTH == (sizeof(TICK_COMMAND) - 1U), "TICK_LENGTH is the length of TICK_COMMAND");
 
-static bool ParseNumber(const char *text, unsigned long *value);
-static bool ParseTicks(const char *text, unsigned long *count);
+/* set の行を分けた言葉 */
+typedef struct
+{
+    char name[WORD_SIZE];
+    char value[WORD_SIZE];
+    char extra; /* 後ろの余分な文字 */
+    char padding;
+} SetWords;
+
+static uint8_t ParseNumber(const char *text, unsigned long *value);
+static uint8_t ParseTicks(const char *text, unsigned long *count);
 static uint8_t ParseIoValue(const char *text);
-static bool SetNamedIo(uint8_t ioIndex, const char *name, uint8_t value);
+static uint8_t FindIo(const char *name);
 static void SetIo(const char *name, uint8_t value);
 static void RunTicks(unsigned long count);
-static void HandleCommand(const char *line);
-static void HandleLine(const char *line);
+static void HandleTick(const char *text);
+static void HandleCommand(const char *text);
+static void HandleLine(const char *text);
 static char ReplaceZero(char letter);
 static void AddLetter(char letter);
 
+static const SetWords NoWords = {.extra = 0};
+
+static uint8_t KeepRunning;
+static uint8_t ReadsTicks;     /* tick の行を受ける（--manual のとき） */
+static char Line[LINE_LENGTH]; /* 読んでいる途中の行 */
+static size_t Used;
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static char Chunk[LINE_LENGTH]; /* 1回に読んだ分 */
+
 /* 10進の数だけでできた文字を読む。符号・余分な文字・型に入らない大きさは断る */
-static bool ParseNumber(const char *text, unsigned long *value)
+static uint8_t ParseNumber(const char *text, unsigned long *value)
 {
     static char *end;
+    char last;
     int digit;
-    bool ok;
+    int error;
+    uint8_t ok;
 
-    ok = (text != NULL) && (value != NULL);
-    if (ok == true)
+    ok = FALSE;
+    if ((text != NULL) && (value != NULL))
     {
         errno = 0;
         *value = strtoul(text, &end, DECIMAL);
-        ok = (*end == '\0') && (errno == 0);
+        error = errno;
+        last = *end;
         digit = isdigit((unsigned char)text[0]);
-        ok = ok && (digit != 0);
+        if ((last == TEXT_END) && (error == NO_NUMBER_ERROR) && (digit != NOT_DIGIT))
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            /* 数字だけではないか、大きすぎる */
+        }
     }
     else
     {
         /* 読むものがない */
     }
+    end = NULL;
     return ok;
 }
 
 /* 時計を進める回数。上限を超える数は断る */
-static bool ParseTicks(const char *text, unsigned long *count)
+static uint8_t ParseTicks(const char *text, unsigned long *count)
 {
-    bool ok;
+    uint8_t ok;
 
-    ok = (text != NULL) && (count != NULL);
-    if (ok == true)
+    ok = FALSE;
+    if ((text != NULL) && (count != NULL))
     {
         ok = ParseNumber(text, count);
-        ok = ok && (*count <= MAX_TICKS);
+        if (*count > MAX_TICKS)
+        {
+            ok = FALSE;
+        }
+        else
+        {
+            /* 数として読めていれば、使える */
+        }
     }
     else
     {
@@ -90,21 +139,20 @@ static uint8_t ParseIoValue(const char *text)
 {
     static unsigned long value;
     uint8_t result;
-    bool ok;
+    uint8_t ok;
 
     value = 0U;
     result = UINT8_MAX;
-    ok = false;
+    ok = FALSE;
     if (text != NULL)
     {
         ok = ParseNumber(text, &value);
-        ok = ok && (value < UINT8_MAX);
     }
     else
     {
         /* 読むものがない */
     }
-    if (ok == true)
+    if ((ok == TRUE) && (value < UINT8_MAX))
     {
         result = (uint8_t)value;
     }
@@ -112,73 +160,65 @@ static uint8_t ParseIoValue(const char *text)
     {
         /* 数でないか、大きすぎる */
     }
+    value = 0U;
     return result;
 }
 
-/* 番号の io が name なら、値を RTE に渡して true */
-static bool SetNamedIo(uint8_t ioIndex, const char *name, uint8_t value)
+/* name の io の番号を返す。なければ、io の数を返す */
+static uint8_t FindIo(const char *name)
 {
     int difference;
-    bool same;
-    Std_ReturnType result;
-
-    same = false;
-    if (name != NULL)
-    {
-        difference = strcmp(Bsw_IoNames[ioIndex], name);
-        same = (difference == 0);
-    }
-    else
-    {
-        /* 名前がない */
-    }
-    result = E_OK;
-    if (same == true)
-    {
-        result = Rte_OnIo(ioIndex, value);
-    }
-    else
-    {
-        /* 別の io */
-    }
-    if (result != E_OK)
-    {
-        Dem_Report("IO_INVALID", name);
-    }
-    else
-    {
-        /* RTE が受け取ったか、別の io */
-    }
-    return same;
-}
-
-static void SetIo(const char *name, uint8_t value)
-{
     uint8_t i;
-    bool found;
+    uint8_t found;
 
-    found = false;
+    found = Bsw_Ecu.ioCount;
     if (name != NULL)
     {
         for (i = 0U; i < Bsw_Ecu.ioCount; i++)
         {
-            bool same;
-
-            same = SetNamedIo(i, name, value);
-            found = found || same;
+            difference = strcmp(Bsw_IoNames[i], name);
+            if (difference == SAME_TEXT)
+            {
+                found = i; /* 同じ名前の io は、1つしかない（設定の確かめ） */
+            }
+            else
+            {
+                /* 別の io */
+            }
         }
     }
     else
     {
         /* 起きない。HandleLine は、いつも名前を渡す */
     }
-    if (found == false)
+    return found;
+}
+
+static void SetIo(const char *name, uint8_t value)
+{
+    uint8_t ioIndex;
+    Std_ReturnType result;
+
+    ioIndex = FindIo(name);
+    if (ioIndex == Bsw_Ecu.ioCount)
     {
-        Dem_Report("IO_UNKNOWN", "stdin");
+        Dem_Report(DEM_IO_UNKNOWN, INPUT_NAME);
+    }
+    else if (name != NULL)
+    {
+        result = Rte_OnIo(ioIndex, value);
+        if (result != E_OK)
+        {
+            Dem_Report(DEM_IO_INVALID, name);
+        }
+        else
+        {
+            /* RTE が受け取った */
+        }
     }
     else
     {
-        /* 上で渡した */
+        /* 起きない。名前がなければ、FindIo が見つけない */
     }
 }
 
@@ -195,60 +235,73 @@ static void RunTicks(unsigned long count)
     EcuMOutput_Done(tick);
 }
 
-/* set でない行 */
-static void HandleCommand(const char *line)
+/* 「tick 」の後ろの回数だけ、時計を進める */
+static void HandleTick(const char *text)
 {
     static unsigned long count;
+    uint8_t ok;
+
+    ok = FALSE;
+    if (text != NULL)
+    {
+        ok = ParseTicks(text, &count);
+    }
+    else
+    {
+        /* 起きない。HandleCommand は、いつも文字を渡す */
+    }
+    if (ok == TRUE)
+    {
+        RunTicks(count);
+    }
+    else
+    {
+        Dem_Report(DEM_COMMAND_INVALID, INPUT_NAME);
+    }
+    count = 0U;
+}
+
+/* set でない行 */
+static void HandleCommand(const char *text)
+{
     int notTick;
     int notQuit;
-    bool isTick;
 
-    isTick = false;
+    notTick = 1;
     notQuit = 1;
-    if (line != NULL)
+    if (text != NULL)
     {
-        notQuit = strcmp(line, "quit");
-        notTick = strncmp(line, TICK_COMMAND, TICK_LENGTH);
-        isTick = ReadsTicks && (notTick == 0);
+        notTick = strncmp(text, TICK_COMMAND, TICK_LENGTH);
+        notQuit = strcmp(text, QUIT_COMMAND);
     }
     else
     {
         /* 起きない。HandleLine は、いつも行を渡す */
     }
-    if (isTick == true)
+    if ((ReadsTicks == TRUE) && (notTick == SAME_TEXT))
     {
-        isTick = ParseTicks(&line[TICK_LENGTH], &count);
+        HandleTick(&text[TICK_LENGTH]);
+    }
+    else if (notQuit == SAME_TEXT)
+    {
+        KeepRunning = FALSE;
     }
     else
     {
-        /* 時計を進める行ではない */
-    }
-    if (isTick == true)
-    {
-        RunTicks(count);
-    }
-    else if (notQuit == 0)
-    {
-        KeepRunning = false;
-    }
-    else
-    {
-        Dem_Report("COMMAND_INVALID", "stdin");
+        Dem_Report(DEM_COMMAND_INVALID, INPUT_NAME);
     }
 }
 
-static void HandleLine(const char *line)
+static void HandleLine(const char *text)
 {
-    static char name[WORD_LENGTH + 1U];
-    static char text[WORD_LENGTH + 1U];
-    static char extra;
+    static SetWords words;
     int fields;
     uint8_t value;
 
     fields = 0;
-    if (line != NULL)
+    if (text != NULL)
     {
-        fields = sscanf(line, "set %32s %32s %c", name, text, &extra);
+        fields = sscanf(text, SET_FORMAT, words.name, words.value, &words.extra);
     }
     else
     {
@@ -258,20 +311,21 @@ static void HandleLine(const char *line)
     value = UINT8_MAX;
     if (fields == SET_WITH_VALUE)
     {
-        value = ParseIoValue(text);
+        value = ParseIoValue(words.value);
     }
     else
     {
         /* 値を読めない。どの型にもない値のまま渡し、RTE に断らせる */
     }
-    if (fields >= 1)
+    if (fields >= SET_NAME_ONLY)
     {
-        SetIo(name, value);
+        SetIo(words.name, value);
     }
     else
     {
-        HandleCommand(line);
+        HandleCommand(text);
     }
+    words = NoWords;
 }
 
 /* 値 0 の文字は文字列の終わりの印と同じなので、その後ろを読まずに受け入れてしまう。
@@ -281,9 +335,9 @@ static char ReplaceZero(char letter)
     char replaced;
 
     replaced = letter;
-    if (letter == '\0')
+    if (letter == TEXT_END)
     {
-        replaced = '?';
+        replaced = WRONG_LETTER;
     }
     else
     {
@@ -295,52 +349,53 @@ static char ReplaceZero(char letter)
 /* 1文字を足す。行が終わったら動かす */
 static void AddLetter(char letter)
 {
-    static char line[LINE_LENGTH];
-    static size_t used;
-
-    if (letter == '\n')
+    if (letter == NEW_LINE)
     {
-        line[used] = '\0';
-        used = 0U;
-        HandleLine(line);
+        Line[Used] = TEXT_END;
+        Used = 0U;
+        HandleLine(Line);
     }
-    else if (used < LINE_END)
+    else if (Used < LINE_END)
     {
-        line[used] = ReplaceZero(letter);
-        used++;
+        Line[Used] = ReplaceZero(letter);
+        Used++;
     }
     else
     {
         /* 長すぎる行は、余分な文字を残して、値として読めないようにする */
-        line[used - 1U] = '?';
+        Line[Used - 1U] = WRONG_LETTER;
     }
 }
 
-bool EcuMInput_Read(bool manual)
+uint8_t EcuMInput_Read(uint8_t manual)
 {
     size_t i;
     size_t count;
-    static char chunk[LINE_LENGTH];
     ssize_t size;
+    int error;
 
     ReadsTicks = manual;
-    KeepRunning = true;
+    KeepRunning = TRUE;
     count = 0U;
-    size = read(STDIN_FILENO, chunk, LINE_LENGTH);
-    if (size > 0)
+    size = read(STDIN_FILENO, Chunk, LINE_LENGTH);
+    error = errno; /* 読めたときの値は決まっていないので、失敗のときだけ見る */
+    if (size > NO_BYTES)
     {
         count = (size_t)size; /* 届いた分を、下で行に分ける */
     }
+    else if ((size == NO_BYTES) || (error != EINTR))
+    {
+        KeepRunning = FALSE; /* 入力が閉じたか、読めない */
+    }
     else
     {
-        /* 0 は、入力が閉じた */
-        KeepRunning = (size < 0) && (errno == EINTR); /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */
+        /* 合図で中断した。次にまた読む */
     }
     for (i = 0U; i < count; i++)
     {
-        if (KeepRunning == true)
+        if (KeepRunning == TRUE)
         {
-            AddLetter(chunk[i]);
+            AddLetter(Chunk[i]);
         }
         else
         {

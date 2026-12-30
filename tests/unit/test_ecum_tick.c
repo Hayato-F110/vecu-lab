@@ -7,9 +7,6 @@
 
 #define CALLS_LENGTH (16U)
 
-static char Calls[CALLS_LENGTH];
-static uint32_t Count;
-
 static void Record(char letter);
 static void SWR044_every_tick_calls_each_part_once_in_order(void);
 void __wrap_Os_AdvanceTick(void);
@@ -18,6 +15,9 @@ void __wrap_CanIf_MainFunction(void);
 void __wrap_Challenge_MainFunction(void);
 void __wrap_Os_RunTick(void);
 void __wrap_EcuMOutput_MainFunction(void);
+
+static char Calls[CALLS_LENGTH];
+static uint32_t Count;
 
 void setUp(void)
 {

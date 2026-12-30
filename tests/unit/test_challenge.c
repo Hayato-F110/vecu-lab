@@ -7,10 +7,13 @@
 #include "challenge_bench.h"
 #include "unity.h"
 
-#define OLD_COUNTER (2U)     /* 先に使う要求のカウンター */
-#define NEW_COUNTER (0x100U) /* あとから使う要求のカウンター */
+#define REST_OF_LAP (4294967276U) /* TIMEOUT 進んだ時計が、一周して元の値に戻るまで */
+#define OLD_COUNTER (2U)          /* 先に使う要求のカウンター */
+#define NEW_COUNTER (0x100U)      /* あとから使う要求のカウンター */
 #define HIGHEST_BIT (0x80U)
 #define CAN_FD_LENGTH (64U)
+
+_Static_assert((REST_OF_LAP + TIMEOUT) == 0U, "the clock returns to the same tick");
 
 static void StartThatCannotIssue(const char *event);
 static void SWR020_press_start_challenge_command(void);
@@ -83,7 +86,7 @@ static void StartThatCannotIssue(const char *event)
     Receive(START_ID, frame);
     TEST_ASSERT_EQUAL_STRING(event, Bench_LastEvent());
     TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(CHALLENGE));
-    Bench_SetRandomFails(false);
+    Bench_SetRandomFails(FALSE);
     Bench_SetTransmitResult(E_OK);
     Command(Before); /* 前の問い */
     AssertRejected("CHALLENGE_MISSING");
@@ -95,7 +98,7 @@ static void StartThatCannotIssue(const char *event)
 static void SWR020_random_failure(void)
 {
     RequestChallenge(Before);
-    Bench_SetRandomFails(true);
+    Bench_SetRandomFails(TRUE);
     StartThatCannotIssue("RANDOM_FAILED");
 }
 
@@ -160,8 +163,8 @@ static void SWR021_expired_never_revives(void)
 
     RequestChallenge(challenge);
     Advance(TIMEOUT);
-    Bench_ReturnClock(
-        TIMEOUT); /* 時計が丸一周して（10 ms の周期で約497日）、問いを出した時刻と同じ値になった */
+    /* 時計が一周して（10 ms の周期で約497日）、問いを出した時刻と同じ値になった */
+    Bench_MoveClock(REST_OF_LAP);
     Command(challenge);
     AssertRejected("CHALLENGE_MISSING");
     AssertStillUnlocks();

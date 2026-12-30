@@ -7,15 +7,17 @@
 #include "Std_Types.h"
 #include "unity.h"
 
-#define TOO_MANY (OS_MAX_TASKS + 1U)
+#define TOO_MANY (9U)
+
+_Static_assert(TOO_MANY == (OS_MAX_TASKS + 1U), "TOO_MANY の値");
+
+static void Body(void);
+static void too_many_tasks_do_not_start(void);
 
 static uint32_t Runs;
 
 const Os_TaskConfig Os_Tasks[TOO_MANY] = {{.entry = NULL, .periodTicks = 1U}};
 const Bsw_EcuConfig Bsw_Ecu = {.taskCount = TOO_MANY};
-
-static void Body(void);
-static void too_many_tasks_do_not_start(void);
 
 static void Body(void)
 {

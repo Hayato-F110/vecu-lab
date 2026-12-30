@@ -7,14 +7,23 @@
 
 #define FENCE (64U)    /* 前後の、読めない所の長さ */
 #define LONGEST (128U) /* フレームの長さは、ここまで */
-#define SPACE_SIZE (FENCE + LONGEST + FENCE)
+#define SPACE_SIZE (256U)
 #define GRAIN (8U) /* ASan が印を付ける単位。始まりをそろえると、前も後ろも1バイトずつ見分けられる */
 
-bool RustParse_IsSame(SecPdu_ParseResult c, SecPdu_ParseResult rust)
-{
-    bool same;
+_Static_assert(SPACE_SIZE == (FENCE + LONGEST + FENCE), "SPACE_SIZE の値");
 
-    same = (c.status == rust.status) && (c.messageIndex == rust.messageIndex) && (c.counter == rust.counter);
+uint8_t RustParse_IsSame(SecPdu_ParseResult c, SecPdu_ParseResult rust)
+{
+    uint8_t same;
+
+    if ((c.status == rust.status) && (c.messageIndex == rust.messageIndex) && (c.counter == rust.counter))
+    {
+        same = TRUE;
+    }
+    else
+    {
+        same = FALSE;
+    }
     return same;
 }
 
@@ -23,10 +32,17 @@ const uint8_t *RustParse_Fence(const uint8_t *data, uint32_t given, uint32_t len
     static _Alignas(GRAIN) uint8_t space[SPACE_SIZE];
     uint32_t end;
     uint32_t rest;
-    bool ok;
+    uint8_t ok;
 
-    ok = (data != NULL) && (given <= length) && (length <= LONGEST);
-    if (ok == false)
+    if ((data != NULL) && (given <= length) && (length <= LONGEST))
+    {
+        ok = TRUE;
+    }
+    else
+    {
+        ok = FALSE;
+    }
+    if (ok == FALSE)
     {
         abort(); /* 試験の側の誤り */
     }

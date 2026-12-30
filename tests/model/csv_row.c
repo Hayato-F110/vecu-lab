@@ -1,31 +1,60 @@
 /* csv_row.h の中身 */
 #include "csv_row.h"
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+
+#include "Std_Types.h"
 
 #define MAX_ROWS (1000000U) /* 読む行の上限。試験の入力は、これよりずっと短い */
 #define LINE_LENGTH (64)
 #define FIELDS (3)         /* 1行の値の数 */
 #define SPEED_LIMIT (250U) /* config/system.yaml の車速の範囲の上限 */
 
-static bool IsAllowed(Csv_Row row);
+static uint8_t IsAllowed(Csv_Row row);
 static Csv_Result SkipHeader(void);
 static Csv_Result Parse(const char *line, Csv_Row *row);
 static Csv_Result Read(Csv_Row *row);
 static Csv_Result ReadAndStep(Csv_Step step);
 
-static bool IsAllowed(Csv_Row row)
+static uint8_t IsAllowed(Csv_Row row)
 {
-    bool speedIsKnown;
-    bool speedIsUnknown;
-    bool allowed;
+    uint8_t speedIsKnown;
+    uint8_t speedIsUnknown;
+    uint8_t allowed;
 
-    speedIsKnown = (row.speed <= SPEED_LIMIT);
-    speedIsUnknown = (row.speed == CSV_SPEED_UNKNOWN);
-    allowed = speedIsKnown || speedIsUnknown;
-    allowed = allowed && (row.request <= 1U) && (row.door <= CSV_DOOR_OPEN);
+    if (row.speed <= SPEED_LIMIT)
+    {
+        speedIsKnown = TRUE;
+    }
+    else
+    {
+        speedIsKnown = FALSE;
+    }
+    if (row.speed == CSV_SPEED_UNKNOWN)
+    {
+        speedIsUnknown = TRUE;
+    }
+    else
+    {
+        speedIsUnknown = FALSE;
+    }
+    if ((speedIsKnown == TRUE) || (speedIsUnknown == TRUE))
+    {
+        allowed = TRUE;
+    }
+    else
+    {
+        allowed = FALSE;
+    }
+    if ((allowed == TRUE) && (row.request <= 1U) && (row.door <= CSV_DOOR_OPEN))
+    {
+        allowed = TRUE;
+    }
+    else
+    {
+        allowed = FALSE;
+    }
     return allowed;
 }
 
@@ -56,17 +85,22 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
     static char rest; /* 3つの値のあとに残った文字 */
     Csv_Result result;
     int fields;
-    bool ready;
-    bool allowed;
+    uint8_t allowed;
 
     result = CSV_BAD;
-    ready = (line != NULL) && (row != NULL);
-    if (ready == true)
+    if ((line != NULL) && (row != NULL))
     {
         fields = sscanf(line, "%u,%u,%u %c", &found.request, &found.door, &found.speed, &rest);
         allowed = IsAllowed(found);
-        allowed = allowed && (fields == FIELDS);
-        if (allowed == true)
+        if ((allowed == TRUE) && (fields == FIELDS))
+        {
+            allowed = TRUE;
+        }
+        else
+        {
+            allowed = FALSE;
+        }
+        if (allowed == TRUE)
         {
             *row = found;
             result = CSV_ROW;

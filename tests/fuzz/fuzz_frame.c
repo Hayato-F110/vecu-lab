@@ -4,26 +4,30 @@
 
 #include "fuzz_check.h"
 
-#define INCOMING_SIZE (sizeof(IncomingFrame))
-#define SLOT_MASK (SLOTS - 1U) /* SLOTS は2の累乗 */
+#define INCOMING_SIZE (88U)
+#define SLOT_MASK (7U) /* SLOTS は2の累乗 */
 #define ID_BYTES (4U)
-#define SIZES (CANFD_MTU + 1U)
+#define SIZES (73U)
 #define NEXT_MASK (7U)     /* 8回に1回は、同じ周期に次のフレームも届く */
 #define SHORT_LENGTH (32U) /* 正しい全長の、短いほう */
 #define LONG_LENGTH (48U)  /* 長いほう */
 
-/* 送らずに取っておいたフレーム（止めておく攻撃） */
-static struct canfd_frame Stash[SLOTS];
-static bool StashValid[SLOTS];
-static uint32_t StashCount;
+_Static_assert(INCOMING_SIZE == (sizeof(IncomingFrame)), "INCOMING_SIZE の値");
+_Static_assert(SLOT_MASK == (SLOTS - 1U), "SLOT_MASK の値");
+_Static_assert(SIZES == (CANFD_MTU + 1U), "SIZES の値");
 
 static uint32_t RawId(void);
 static uint8_t RawLength(uint8_t shape);
 static void RawFrame(IncomingFrame *incoming);
 static void Replay(IncomingFrame *incoming);
 static void Unstash(IncomingFrame *incoming);
-static bool FillFrame(uint8_t op, IncomingFrame *incoming);
+static uint8_t FillFrame(uint8_t op, IncomingFrame *incoming);
 static void TraceFrame(FuzzVerdict verdict);
+
+/* 送らずに取っておいたフレーム（止めておく攻撃） */
+static struct canfd_frame Stash[SLOTS];
+static uint8_t StashValid[SLOTS];
+static uint32_t StashCount;
 
 void Fuzz_ForgetStash(void)
 {
@@ -74,9 +78,16 @@ static void RawFrame(IncomingFrame *incoming)
     uint32_t i;
     uint32_t length;
     uint8_t shape;
-    bool given;
+    uint8_t given;
 
-    given = (incoming != NULL);
+    if (incoming != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     shape = Fuzz_TakeByte();
     incoming->frame.can_id = RawId();
@@ -108,7 +119,14 @@ void Fuzz_StashFrame(void)
     slot = StashCount & SLOT_MASK;
     judged = Fuzz_Judge(&made);
     Stash[slot] = made.frame;
-    StashValid[slot] = (judged.verdict == ACCEPT);
+    if (judged.verdict == ACCEPT)
+    {
+        StashValid[slot] = TRUE;
+    }
+    else
+    {
+        StashValid[slot] = FALSE;
+    }
     StashCount = Fuzz_Next(StashCount);
 }
 
@@ -118,9 +136,16 @@ static void Replay(IncomingFrame *incoming)
     const Model *model;
     uint8_t kept;
     uint8_t slot;
-    bool given;
+    uint8_t given;
 
-    given = (incoming != NULL);
+    if (incoming != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     model = Fuzz_GetModel();
     kept = (uint8_t)Fuzz_Min(model->acceptedCount, SLOTS);
@@ -134,9 +159,16 @@ static void Unstash(IncomingFrame *incoming)
 {
     uint8_t kept;
     uint8_t slot;
-    bool given;
+    uint8_t given;
 
-    given = (incoming != NULL);
+    if (incoming != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     kept = (uint8_t)Fuzz_Min(StashCount, SLOTS);
     slot = Fuzz_TakePick(kept);
@@ -146,17 +178,38 @@ static void Unstash(IncomingFrame *incoming)
 }
 
 /* 操作のとおりに作る。フレームの操作でないか、使えるフレームがなければ false */
-static bool FillFrame(uint8_t op, IncomingFrame *incoming)
+static uint8_t FillFrame(uint8_t op, IncomingFrame *incoming)
 {
     const Model *model;
-    bool made;
-    bool replays;
-    bool unstashes;
+    uint8_t made;
+    uint8_t replays;
+    uint8_t unstashes;
 
     model = Fuzz_GetModel();
-    replays = (op == OP_REPLAY) && (model->acceptedCount > 0U);
-    unstashes = (op == OP_UNSTASH) && (StashCount > 0U);
-    made = (incoming != NULL);
+    if ((op == OP_REPLAY) && (model->acceptedCount > 0U))
+    {
+        replays = TRUE;
+    }
+    else
+    {
+        replays = FALSE;
+    }
+    if ((op == OP_UNSTASH) && (StashCount > 0U))
+    {
+        unstashes = TRUE;
+    }
+    else
+    {
+        unstashes = FALSE;
+    }
+    if (incoming != NULL)
+    {
+        made = TRUE;
+    }
+    else
+    {
+        made = FALSE;
+    }
     Fuzz_Require(made);
     if (op == OP_RAW)
     {
@@ -171,32 +224,32 @@ static bool FillFrame(uint8_t op, IncomingFrame *incoming)
         Fuzz_BuildFrame(incoming);
         Fuzz_BreakFrame(incoming);
     }
-    else if (replays == true)
+    else if (replays == TRUE)
     {
         Replay(incoming);
     }
-    else if (unstashes == true)
+    else if (unstashes == TRUE)
     {
         Unstash(incoming);
     }
     else
     {
-        made = false;
+        made = FALSE;
     }
     return made;
 }
 
-bool Fuzz_MakeFrame(uint8_t op)
+uint8_t Fuzz_MakeFrame(uint8_t op)
 {
     Flow *flow;
     uint8_t choice;
-    bool made;
+    uint8_t made;
 
     flow = Fuzz_EditFlow();
     (void)memset(&flow->current, 0, INCOMING_SIZE);
     flow->current.size = FRAME_SIZE;
     made = FillFrame(op, &flow->current);
-    if (made == true)
+    if (made == TRUE)
     {
         choice = Fuzz_TakeByte();
         flow->current.failure = choice;
@@ -217,7 +270,7 @@ static void TraceFrame(FuzzVerdict verdict)
 
     setup = Fuzz_GetSetup();
     flow = Fuzz_GetFlow();
-    if (setup->isTracing == true)
+    if (setup->isTracing == TRUE)
     {
         /* 表示だけなので、書けたかは見ない */
         (void)fprintf(stderr, "frame id=0x%x len=%u verdict=%u\n", flow->current.frame.can_id,
@@ -237,10 +290,10 @@ void Fuzz_FinishFrame(void)
 
     flow = Fuzz_GetFlow();
     world = Fuzz_EditWorld();
-    if (world->inFlight == true)
+    if (world->inFlight == TRUE)
     {
         judged = Fuzz_Judge(&flow->current);
-        world->inFlight = false;
+        world->inFlight = FALSE;
         TraceFrame(judged.verdict);
         Fuzz_RecordArrival(&judged);
         Fuzz_CheckBefore(judged);

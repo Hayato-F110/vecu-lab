@@ -1,0 +1,42 @@
+"""C の書き方の決まり（docs/standard/03-c-rules.md）に、書き足りない所がないかを確かめる。"""
+
+import re
+from pathlib import Path
+
+PAGE = (Path(__file__).parents[2] / "docs/standard/03-c-rules.md").read_text(encoding="utf-8")
+RULES = re.split(r"^### ", PAGE, flags=re.MULTILINE)[1:]
+OLD_NUMBERS = [str(number) for number in range(1, 50)] + list("ABCDE") + ["なし"] * 6
+
+
+def test_every_rule_has_reason_and_both_examples() -> None:
+    parts = (
+        r"^\*\*決まり\*\*：\S",
+        r"^\*\*理由\*\*：\S",
+        r"^\*\*NG の例\*\*\n\n```c\n(?!```)",
+        r"^\*\*OK の例\*\*\n\n```c\n(?!```)",
+    )
+    lacking = [
+        (rule.split("\n", 1)[0], part)
+        for rule in RULES
+        for part in parts
+        if len(re.findall(part, rule, re.MULTILINE)) != 1
+    ]
+    assert lacking == []
+
+
+def test_no_number_is_lost() -> None:
+    """前の番号が、全部、1回ずつ載っている。章の中の番号は、01 から続く。"""
+    heads = [re.match(r"C(\d\d)-(\d\d)（旧(\w+)）\n", rule) for rule in RULES]
+    found = [head.groups() for head in heads if head]
+    assert len(found) == len(RULES)
+    assert sorted(old for _, _, old in found) == sorted(OLD_NUMBERS)
+    chapters = sorted({chapter for chapter, _, _ in found})
+    for chapter in chapters:
+        numbers = [int(number) for name, number, _ in found if name == chapter]
+        assert numbers == list(range(1, len(numbers) + 1))
+
+
+def test_table_of_contents_has_right_counts() -> None:
+    rows = re.findall(r"^\| \[(C\d\d)\]\(#\S+\) \| .+ \| (\d+) \|$", PAGE, re.MULTILINE)
+    assert rows == [(chapter, str(sum(rule.startswith(chapter) for rule in RULES))) for chapter, _ in rows]
+    assert sum(int(count) for _, count in rows) == len(RULES)

@@ -21,14 +21,12 @@
 #define MOTIONS (4U)
 #define DOOR_MAX_AGE (20U) /* 200 ms は、10 ms の周期で 20 回。設定から読まずに書く */
 #define SOME_TICK (7000U)
-#define LAST_VALID_AGE (DOOR_MAX_AGE - 1U)
-#define SECOND_TICK (SOME_TICK + LAST_VALID_AGE)
+#define LAST_VALID_AGE (19U)
+#define SECOND_TICK (7019U)
 #define NO_SUCH_INDEX (200U) /* 設定にない番号 */
 
-static uint32_t Tick;
-static uint32_t IoWrites;
-static uint8_t WrittenIo;
-static uint8_t IoValue;
+_Static_assert(LAST_VALID_AGE == (DOOR_MAX_AGE - 1U), "LAST_VALID_AGE の値");
+_Static_assert(SECOND_TICK == (SOME_TICK + LAST_VALID_AGE), "SECOND_TICK の値");
 
 static void SWR002_request_is_not_erased_by_following_none(void);
 static Std_ReturnType Receive(uint8_t speed);
@@ -54,12 +52,19 @@ static void SWR015_unknown_index_is_rejected(void);
 static void SWR042_lost_message_becomes_unknown(void);
 static void SWR036_motion_reaches_bsw(void);
 
+static uint32_t Tick;
+static uint32_t IoWrites;
+static uint8_t WrittenIo;
+static uint8_t IoValue;
+
+static Std_ReturnType IoResult;
+
+static uint8_t SavedMotion;
+
 uint32_t Os_GetTick(void)
 {
     return Tick;
 }
-
-static Std_ReturnType IoResult;
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
@@ -68,8 +73,6 @@ Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
     Count_Up(&IoWrites);
     return IoResult;
 }
-
-static uint8_t SavedMotion;
 
 void BswM_SetVehicleMotion(uint8_t motion)
 {

@@ -4,8 +4,8 @@
 
 #include "fuzz.h"
 
-#define LAST_ITEM (MAX_ITEMS - 1U)
-#define ITEM_SIZE (sizeof(Item))
+#define LAST_ITEM (31U)
+#define ITEM_SIZE (120U)
 #define KIND_SHIFT (32U)
 #define PICK_BITS (8U)             /* Fuzz_Pick が扱う値の幅 */
 #define FNV_PRIME (0x100000001B3U) /* FNV-1a の決まりの素数（64 ビット） */
@@ -16,10 +16,13 @@
 #define SPLIT_SHIFT_2 (27U)
 #define SPLIT_SHIFT_3 (24U)
 
-static ItemList Actual;
-static ItemList Expected;
+_Static_assert(LAST_ITEM == (MAX_ITEMS - 1U), "LAST_ITEM の値");
+_Static_assert(ITEM_SIZE == (sizeof(Item)), "ITEM_SIZE の値");
 
 static Item *Add(ItemList *list, ItemKind kind);
+
+static ItemList Actual;
+static ItemList Expected;
 
 ItemList *Fuzz_Actual(void)
 {
@@ -41,16 +44,23 @@ static Item *Add(ItemList *list, ItemKind kind)
 {
     Item *item;
     uint32_t at;
-    bool given;
+    uint8_t given;
 
-    given = (list != NULL);
+    if (list != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     at = Fuzz_Min(list->count, LAST_ITEM);
     item = &list->items[at];
     list->count = Fuzz_Next(list->count);
     (void)memset(item, 0, ITEM_SIZE);
     item->kind = kind;
-    item->ok = true;
+    item->ok = TRUE;
     item->event = "";
     item->source = "";
     return item;
@@ -72,9 +82,9 @@ Item *Fuzz_AddExpected(ItemKind kind)
     return item;
 }
 
-void Fuzz_Require(bool ok)
+void Fuzz_Require(uint8_t ok)
 {
-    if (ok == false)
+    if (ok == FALSE)
     {
         abort();
     }
@@ -116,30 +126,39 @@ uint32_t Fuzz_Next(uint32_t value)
     return next;
 }
 
-/* 上の桁から順に、引けるだけ引く（割り算の筆算） */
+/* 余りを出す。上の桁から順に、value を超えない分だけ足していく（割り算の筆算と同じ） */
 uint8_t Fuzz_Pick(uint8_t value, uint8_t count)
 {
+    uint8_t result;
     uint32_t i;
-    uint32_t rest;
-    uint32_t part;
-    bool given;
+    uint32_t taken;
+    uint32_t next;
+    uint8_t given;
 
-    given = (count > 0U);
+    if (count > 0U)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
-    rest = value;
+    taken = 0U;
     for (i = 1U; i <= PICK_BITS; i++)
     {
-        part = (uint32_t)count << (PICK_BITS - i);
-        if (rest >= part)
+        next = taken + ((uint32_t)count << (PICK_BITS - i));
+        if (next <= value)
         {
-            rest -= part;
+            taken = next;
         }
         else
         {
-            /* この桁では引けない */
+            /* 足すと value を超える */
         }
     }
-    return (uint8_t)rest;
+    result = (uint8_t)(value - taken);
+    return result;
 }
 
 uint64_t Fuzz_Mix(uint64_t digest, uint64_t value)
@@ -163,26 +182,54 @@ void Fuzz_Derive(uint8_t *out, uint32_t length, uint64_t seed)
     uint32_t i;
     uint64_t state;
     uint64_t mixed;
-    bool given;
+    uint8_t given;
 
-    given = (out != NULL);
+    if (out != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     state = seed;
     for (i = 0U; i < length; i++)
     {
         state = state + SPLIT_STEP; /* 一周してよい */
-        mixed = (state ^ (state >> SPLIT_SHIFT_1)) * SPLIT_MULTIPLIER;
+        if ((state ^ (state >> SPLIT_SHIFT_1)) * SPLIT_MULTIPLIER)
+        {
+            mixed = TRUE;
+        }
+        else
+        {
+            mixed = FALSE;
+        }
         mixed ^= mixed >> SPLIT_SHIFT_2;
-        out[i] = (uint8_t)(mixed >> SPLIT_SHIFT_3);
+        if ((uint8_t)(mixed >> SPLIT_SHIFT_3))
+        {
+            out[i] = TRUE;
+        }
+        else
+        {
+            out[i] = FALSE;
+        }
     }
 }
 
 void Fuzz_PutNumber(uint8_t *out, uint64_t value, uint32_t length)
 {
     uint32_t i;
-    bool given;
+    uint8_t given;
 
-    given = (out != NULL);
+    if (out != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     for (i = 0U; i < length; i++)
     {
@@ -194,9 +241,16 @@ uint64_t Fuzz_GetNumber(const uint8_t *in, uint32_t length)
 {
     uint32_t i;
     uint64_t value;
-    bool given;
+    uint8_t given;
 
-    given = (in != NULL);
+    if (in != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     value = 0U;
     for (i = 0U; i < length; i++)
@@ -206,18 +260,32 @@ uint64_t Fuzz_GetNumber(const uint8_t *in, uint32_t length)
     return value;
 }
 
-bool Fuzz_IsZero(const uint8_t *data, uint32_t length)
+uint8_t Fuzz_IsZero(const uint8_t *data, uint32_t length)
 {
     uint32_t i;
-    bool zero;
-    bool given;
+    uint8_t zero;
+    uint8_t given;
 
-    given = (data != NULL);
+    if (data != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
-    zero = true;
+    zero = TRUE;
     for (i = 0U; i < length; i++)
     {
-        zero = zero && (data[i] == 0U);
+        if ((zero == TRUE) && (data[i] == 0U))
+        {
+            zero = TRUE;
+        }
+        else
+        {
+            zero = FALSE;
+        }
     }
     return zero;
 }

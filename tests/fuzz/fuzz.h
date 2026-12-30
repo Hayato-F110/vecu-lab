@@ -21,7 +21,7 @@
 /* フレームの形（docs/standard/02-requirements.md）：[カウンター][暗号文][認証タグ]。ECU の定数は使わない */
 #define COUNTER_BYTES (8U)
 #define TAG_BYTES (16U)
-#define FRAME_SIZE (sizeof(struct canfd_frame))
+#define FRAME_SIZE (72U)
 /* 鍵の更新の中身：[替える鍵の番号 1][0 が7つ][新しい鍵 16] */
 #define UPDATE_ZEROS_AT (1U)
 #define UPDATE_ZEROS (7U)
@@ -29,6 +29,8 @@
 #define DIGEST_START (0xCBF29CE484222325U) /* 要約（ハッシュ）の始めの値。方式は FNV-1a の 64 ビット */
 #define HOLD_CYCLES (20U)                  /* 200 ms。これ以上待った分は渡さない（SWR-024） */
 #define SPEED_CYCLES (50U)                 /* 500 ms。渡した車速を使ってよい時間（SWR-042） */
+
+_Static_assert(FRAME_SIZE == (sizeof(struct canfd_frame)), "FRAME_SIZE の値");
 
 /* ---- 起きたこと・起きるはずのこと ---- */
 
@@ -45,7 +47,7 @@ typedef enum
 typedef struct
 {
     ItemKind kind;
-    bool ok;
+    uint8_t ok;
     const char *event;
     const char *source;
     uint32_t id; /* data_id・鍵の番号・メッセージの番号・CAN ID */
@@ -72,8 +74,8 @@ typedef struct
     uint8_t unlockKeyId;
     uint8_t updateKeyId;
     uint8_t speedKeyId;
-    bool isSender; /* ecu_a：要求の送り手 */
-    bool isTracing;
+    uint8_t isSender; /* ecu_a：要求の送り手 */
+    uint8_t isTracing;
     uint8_t updateKey[CSM_KEY_LENGTH];
     uint8_t speedKey[CSM_KEY_LENGTH];
     uint8_t peerKey[CSM_KEY_LENGTH];
@@ -82,23 +84,24 @@ typedef struct
 
 /* ---- 代役（不揮発メモリー・乱数・時計）の状態 ---- */
 
-/* 頼まれた保存。left 周期のあとに終わる */
+/* 頼まれた保存。waited が delay になると終わる */
 typedef struct
 {
     NvM_Status status;
     uint64_t value;
-    uint32_t left;
-    bool fails;
-    bool own; /* 届いたフレーム自身の番号（捨てたフレームの番号の保存ではない） */
+    uint32_t delay;
+    uint32_t waited;
+    uint8_t fails;
+    uint8_t own; /* 届いたフレーム自身の番号（捨てたフレームの番号の保存ではない） */
 } Save;
 
 /* わざと起こす失敗 */
 typedef struct
 {
-    bool counter;
-    bool keySave;
-    bool random;
-    bool tx;
+    uint8_t counter;
+    uint8_t keySave;
+    uint8_t random;
+    uint8_t tx;
 } Failures;
 
 typedef struct
@@ -109,10 +112,10 @@ typedef struct
     uint32_t readError; /* この周期の受信の読み取りの失敗（0 なら、届いていない） */
     Failures fail;
     uint8_t lateFailure; /* 次の周期の始めに渡すときの、失敗の種類 */
-    bool inFlight;       /* 届いたフレームを、本物が処理している */
-    bool useSwc;         /* ecu_b：代役の SWC が、届いた車速から車の状態を決める */
-    bool hasStored[BSW_MAX_MESSAGES];
-    bool saveFails[BSW_MAX_MESSAGES];
+    uint8_t inFlight;    /* 届いたフレームを、本物が処理している */
+    uint8_t useSwc;      /* ecu_b：代役の SWC が、届いた車速から車の状態を決める */
+    uint8_t hasStored[BSW_MAX_MESSAGES];
+    uint8_t saveFails[BSW_MAX_MESSAGES];
     uint32_t saveDelay[BSW_MAX_MESSAGES]; /* 次に頼まれる保存が、終わるまでの周期 */
     uint64_t stored[BSW_MAX_MESSAGES];
     Save saves[BSW_MAX_MESSAGES];
@@ -135,17 +138,18 @@ typedef struct
     struct canfd_frame frame;
     uint32_t size;
     FrameOrigin origin;
-    uint8_t failure;  /* 処理する間に起こす失敗の種類 */
-    bool wasValid;    /* 取っておいたときに流していれば、通っていた */
-    bool choseOldKey; /* わざと、前の解錠用の鍵で作った（作ったあとで鍵が替わったものは数えない） */
+    uint8_t failure;     /* 処理する間に起こす失敗の種類 */
+    uint8_t wasValid;    /* 取っておいたときに流していれば、通っていた */
+    uint8_t choseOldKey; /* わざと、前の解錠用の鍵で作った（作ったあとで鍵が替わったものは数えない） */
 } IncomingFrame;
 
 typedef struct
 {
-    size_t inputLeft;
-    uint32_t opsLeft;
-    bool hasFirst; /* 周期の最初のフレームを current に作ってある */
-    bool hasNext;  /* 同じ周期に、次のフレームも届く */
+    size_t inputSize;
+    size_t inputUsed;
+    uint32_t opsUsed;
+    uint8_t hasFirst; /* 周期の最初のフレームを current に作ってある */
+    uint8_t hasNext;  /* 同じ周期に、次のフレームも届く */
     IncomingFrame current;
 } Flow;
 
@@ -188,7 +192,7 @@ void Fuzz_ClearItems(void);
 Item *Fuzz_AddActual(ItemKind kind);
 Item *Fuzz_AddExpected(ItemKind kind);
 /* 試験の側の誤り（NULL など）なら止める */
-void Fuzz_Require(bool ok);
+void Fuzz_Require(uint8_t ok);
 uint32_t Fuzz_Min(uint32_t a, uint32_t b);
 /* 1つ増やす。いちばん大きい値なら、そのまま */
 uint32_t Fuzz_Next(uint32_t value);
@@ -200,16 +204,16 @@ uint64_t Fuzz_Seed(uint32_t kind, uint32_t number);
 void Fuzz_Derive(uint8_t *out, uint32_t length, uint64_t seed);
 void Fuzz_PutNumber(uint8_t *out, uint64_t value, uint32_t length);
 uint64_t Fuzz_GetNumber(const uint8_t *in, uint32_t length);
-bool Fuzz_IsZero(const uint8_t *data, uint32_t length);
+uint8_t Fuzz_IsZero(const uint8_t *data, uint32_t length);
 
 /* ---- fuzz_setup.c：起動のときに決まる値と、設定から番号を引く助け ---- */
 const FuzzSetup *Fuzz_GetSetup(void);
 void Fuzz_Prepare(void);
 uint8_t Fuzz_IndexOfDataId(uint32_t dataId);
-uint8_t Fuzz_IndexOfCanId(uint32_t canId, bool isTx);
+uint8_t Fuzz_IndexOfCanId(uint32_t canId, uint8_t isTx);
 /* 要求・開始の合図・問いの番号から、その組の要求の番号。組に入らないメッセージなら BSW_MAX_MESSAGES */
 uint8_t Fuzz_CommandOf(uint8_t index);
-bool Fuzz_IsSpeed(uint8_t index);
+uint8_t Fuzz_IsSpeed(uint8_t index);
 uint8_t Fuzz_FrameLength(uint8_t index);
 
 /* ---- fuzz_report.c：届いた場面の数、違反、結果の表示 ---- */
@@ -218,7 +222,7 @@ void Fuzz_CountFrame(void);
 void Fuzz_PrintSummary(void);
 void Fuzz_Violation(const char *rule, const char *text);
 void Fuzz_TraceItems(void);
-bool Fuzz_IsAbandoned(void); /* 決まりが破れたので、この入力は捨てる */
+uint8_t Fuzz_IsAbandoned(void); /* 決まりが破れたので、この入力は捨てる */
 /* 入力1つの要約。始める・混ぜる・読む・全体の要約に足す */
 void Fuzz_StartDigest(void);
 void Fuzz_MixBytes(const uint8_t *data, size_t length);
@@ -243,7 +247,7 @@ uint8_t Fuzz_TakePick(uint8_t count); /* 1バイト読み、count で割った�
 uint64_t Fuzz_TakeNumber(uint32_t bytes);
 void Fuzz_ChooseFailure(uint8_t choice);
 /* 操作を1つ使う。もう進められないなら false */
-bool Fuzz_IsRunning(void);
+uint8_t Fuzz_IsRunning(void);
 void Fuzz_UseOperation(void);
 
 /* ---- fuzz_frame.c・fuzz_build.c：フレーム ---- */
@@ -252,7 +256,7 @@ void Fuzz_BreakFrame(IncomingFrame *incoming);
 void Fuzz_ForgetStash(void); /* 前の入力で取っておいたフレームは、忘れる */
 void Fuzz_StashFrame(void);
 /* フレームの操作なら、Flow の current に作って true */
-bool Fuzz_MakeFrame(uint8_t op);
+uint8_t Fuzz_MakeFrame(uint8_t op);
 void Fuzz_FinishFrame(void);
 
 /* ---- fuzz_cycle.c ---- */

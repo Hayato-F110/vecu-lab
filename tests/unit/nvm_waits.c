@@ -14,11 +14,9 @@
 
 #define WAIT_US (100U)
 #define MAX_WAITS (100000U) /* 10 秒。ここまで待っても変わらなければ、待つのをやめてテストを落とす */
-#define VALUE_SIZE (sizeof(uint64_t))
+#define VALUE_SIZE (8U)
 
-static atomic_ullong HeldValue;
-static atomic_bool HoldRequested;
-static atomic_bool LateWake;
+_Static_assert(VALUE_SIZE == (sizeof(uint64_t)), "VALUE_SIZE の値");
 
 int __real_sem_wait(sem_t *semaphore);
 int __wrap_sem_wait(sem_t *semaphore);
@@ -27,26 +25,30 @@ int __wrap_pthread_join(pthread_t thread, void **result);
 
 static void WaitWhileHeld(uint64_t value);
 
+static atomic_ullong HeldValue;
+static atomic_uchar HoldRequested;
+static atomic_uchar LateWake;
+
 void Waits_Reset(void)
 {
-    atomic_store(&HoldRequested, false);
-    atomic_store(&LateWake, false);
+    atomic_store(&HoldRequested, FALSE);
+    atomic_store(&LateWake, FALSE);
 }
 
 void Bench_Hold(uint64_t value)
 {
     atomic_store(&HeldValue, value);
-    atomic_store(&HoldRequested, true);
+    atomic_store(&HoldRequested, TRUE);
 }
 
 void Bench_Release(void)
 {
-    atomic_store(&HoldRequested, false);
+    atomic_store(&HoldRequested, FALSE);
 }
 
 void Bench_WakeLate(void)
 {
-    atomic_store(&LateWake, true);
+    atomic_store(&LateWake, TRUE);
 }
 
 /* 止めておく値なら、Bench_Release まで待つ */
@@ -54,15 +56,22 @@ static void WaitWhileHeld(uint64_t value)
 {
     uint32_t i;
     uint64_t held;
-    bool holding;
+    uint8_t holding;
 
-    holding = true;
+    holding = TRUE;
     for (i = 0U; i < MAX_WAITS; i++)
     {
         held = atomic_load(&HeldValue);
         holding = atomic_load(&HoldRequested);
-        holding = holding && (held == value);
-        if (holding == true)
+        if ((holding == TRUE) && (held == value))
+        {
+            holding = TRUE;
+        }
+        else
+        {
+            holding = FALSE;
+        }
+        if (holding == TRUE)
         {
             (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
         }
@@ -71,7 +80,7 @@ static void WaitWhileHeld(uint64_t value)
             /* もう待たない */
         }
     }
-    if (holding == true)
+    if (holding == TRUE)
     {
         abort(); /* Bench_Release を忘れた。スレッドの中なので、Unity では落とせない */
     }
@@ -103,14 +112,14 @@ int __wrap_sem_wait(sem_t *semaphore)
 {
     int result;
     uint32_t i;
-    bool late;
+    uint8_t late;
 
     TEST_ASSERT_NOT_NULL(semaphore);
     result = __real_sem_wait(semaphore);
     for (i = 0U; i < MAX_WAITS; i++)
     {
         late = atomic_load(&LateWake);
-        if (late == true)
+        if (late == TRUE)
         {
             (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
         }
@@ -128,7 +137,7 @@ int __wrap_pthread_join(pthread_t thread, void **result)
     int joined;
 
     TEST_ASSERT_NULL(result); /* NvM_Stop は、終わりの値を受け取らない */
-    atomic_store(&LateWake, false);
+    atomic_store(&LateWake, FALSE);
     joined = __real_pthread_join(thread, result);
     return joined;
 }

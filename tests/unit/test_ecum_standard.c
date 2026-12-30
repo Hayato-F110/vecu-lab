@@ -12,17 +12,17 @@
 #define NUMBER_COUNT (3U)
 #define COMBINATIONS (8U) /* 3つの番号の、閉じる・閉じないの組み合わせ */
 
+static uint8_t IsChosen(uint32_t closed, uint32_t number);
+static uint8_t IsOpenAsBefore(uint32_t number);
+static uint8_t IsNull(uint32_t number);
+static uint8_t LooksRight(uint32_t closed);
+static uint8_t Close(uint32_t closed);
+static uint32_t TryInChild(uint32_t closed);
+static void SWR045_closed_numbers_become_dev_null(void);
+
 static struct stat Before[NUMBER_COUNT];
 static struct stat After[NUMBER_COUNT];
 static struct stat NullDevice;
-
-static bool IsChosen(uint32_t closed, uint32_t number);
-static bool IsOpenAsBefore(uint32_t number);
-static bool IsNull(uint32_t number);
-static bool LooksRight(uint32_t closed);
-static bool Close(uint32_t closed);
-static uint32_t TryInChild(uint32_t closed);
-static void SWR045_closed_numbers_become_dev_null(void);
 
 void setUp(void)
 {
@@ -33,48 +33,62 @@ void tearDown(void)
 }
 
 /* closed の小さい桁から順に、0番・1番・2番を閉じる */
-static bool IsChosen(uint32_t closed, uint32_t number)
+static uint8_t IsChosen(uint32_t closed, uint32_t number)
 {
     uint32_t bits;
-    bool chosen;
+    uint8_t chosen;
 
-    bits = closed >> number;
+    if (closed >> number)
+    {
+        bits = TRUE;
+    }
+    else
+    {
+        bits = FALSE;
+    }
     chosen = ((bits & 1U) != 0U);
     return chosen;
 }
 
 /* 開いていた番号は、前と同じファイルのままか */
-static bool IsOpenAsBefore(uint32_t number)
+static uint8_t IsOpenAsBefore(uint32_t number)
 {
-    bool same;
+    uint8_t same;
 
-    same = (After[number].st_dev == Before[number].st_dev) && (After[number].st_ino == Before[number].st_ino);
+    if ((After[number].st_dev == Before[number].st_dev) && (After[number].st_ino == Before[number].st_ino))
+    {
+        same = TRUE;
+    }
+    else
+    {
+        same = FALSE;
+    }
     return same;
 }
 
-static bool IsNull(uint32_t number)
+static uint8_t IsNull(uint32_t number)
 {
-    bool null;
+    uint8_t null;
 
     null = S_ISCHR(After[number].st_mode) && (After[number].st_rdev == NullDevice.st_rdev);
     return null;
 }
 
-static bool LooksRight(uint32_t closed)
+static uint8_t LooksRight(uint32_t closed)
 {
     uint32_t i;
-    bool ok;
+    uint8_t ok;
 
-    ok = true;
+    ok = TRUE;
     for (i = 0U; i < NUMBER_COUNT; i++)
     {
         int error;
-        bool isClosed;
-        bool same;
+        uint8_t isClosed;
+        uint8_t same;
 
         error = fstat((int)i, &After[i]);
         isClosed = IsChosen(closed, i);
-        if (isClosed == true)
+        if (isClosed == TRUE)
         {
             same = IsNull(i);
         }
@@ -82,29 +96,50 @@ static bool LooksRight(uint32_t closed)
         {
             same = IsOpenAsBefore(i);
         }
-        ok = ok && same && (error == 0);
+        if ((ok == TRUE) && (same == TRUE) && (error == 0))
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            ok = FALSE;
+        }
     }
     return ok;
 }
 
-static bool Close(uint32_t closed)
+static uint8_t Close(uint32_t closed)
 {
     uint32_t i;
-    bool ok;
+    uint8_t ok;
 
-    ok = true;
+    ok = TRUE;
     for (i = 0U; i < NUMBER_COUNT; i++)
     {
         int error;
-        bool isClosed;
+        uint8_t isClosed;
 
         error = fstat((int)i, &Before[i]);
         isClosed = IsChosen(closed, i);
-        ok = ok && (error == 0);
-        if (isClosed == true)
+        if ((ok == TRUE) && (error == 0))
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            ok = FALSE;
+        }
+        if (isClosed == TRUE)
         {
             error = close((int)i);
-            ok = ok && (error == 0);
+            if ((ok == TRUE) && (error == 0))
+            {
+                ok = TRUE;
+            }
+            else
+            {
+                ok = FALSE;
+            }
         }
         else
         {
@@ -117,18 +152,25 @@ static bool Close(uint32_t closed)
 /* 別のプロセスの中で、番号を閉じてから呼ぶ。終わりの番号を返す */
 static uint32_t TryInChild(uint32_t closed)
 {
-    bool isClosed;
-    bool isFilled;
-    bool isRight;
-    bool ok;
+    uint8_t isClosed;
+    uint8_t isFilled;
+    uint8_t isRight;
+    uint8_t ok;
     uint32_t code;
 
     isClosed = Close(closed);
     isFilled = EcuMStandard_Fill();
     isRight = LooksRight(closed);
-    ok = isClosed && isFilled && isRight;
+    if ((isClosed == TRUE) && (isFilled == TRUE) && (isRight == TRUE))
+    {
+        ok = TRUE;
+    }
+    else
+    {
+        ok = FALSE;
+    }
     code = EXIT_FAILURE;
-    if (ok == true)
+    if (ok == TRUE)
     {
         code = EXIT_SUCCESS;
     }

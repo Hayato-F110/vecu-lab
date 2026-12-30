@@ -10,14 +10,9 @@
 #define MAX_CALLS (100U)
 #define SECOND_PERIOD (2U)
 #define TWENTIETH_PERIOD (20U)
-#define EXPECTED_CALLS (40U + 20U + 2U) /* 毎回・2回に1回・20回に1回 */
+#define EXPECTED_CALLS (62U) /* 毎回・2回に1回・20回に1回 */
 
-static uint8_t Calls[MAX_CALLS]; /* 動いた順に、処理の番号 */
-static uint32_t CallTick[MAX_CALLS];
-static uint32_t CallCount;
-static uint32_t CallsAtZero;
-static uint32_t Checked; /* 確かめ終わった記録の数 */
-static Std_ReturnType StartResult;
+_Static_assert(EXPECTED_CALLS == (40U + 20U + 2U), "EXPECTED_CALLS の値");
 
 static void Record(uint8_t id);
 static void CheckNext(uint8_t id, uint32_t tick);
@@ -27,6 +22,18 @@ static void EveryTwentieth(void);
 static void Body(void);
 static void body_runs_once_and_returns(void);
 static void runs_each_task_at_its_period_in_table_order(void);
+
+static uint8_t Calls[MAX_CALLS]; /* 動いた順に、処理の番号 */
+static uint32_t CallTick[MAX_CALLS];
+static uint32_t CallCount;
+static uint32_t CallsAtZero;
+static uint32_t Checked; /* 確かめ終わった記録の数 */
+static Std_ReturnType StartResult;
+
+const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
+                                  {.entry = EverySecond, .periodTicks = SECOND_PERIOD},
+                                  {.entry = EveryTwentieth, .periodTicks = TWENTIETH_PERIOD}};
+const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Record(uint8_t id)
 {
@@ -72,11 +79,6 @@ static void EveryTwentieth(void)
 {
     Record(2U);
 }
-
-const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
-                                  {.entry = EverySecond, .periodTicks = SECOND_PERIOD},
-                                  {.entry = EveryTwentieth, .periodTicks = TWENTIETH_PERIOD}};
-const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Body(void)
 {

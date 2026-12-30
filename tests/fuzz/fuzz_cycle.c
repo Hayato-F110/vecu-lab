@@ -16,16 +16,16 @@ static void ReceiveInCycle(void);
 static void CheckUnlock(SwcResult result)
 {
     const World *world;
-    bool stopped;
+    uint8_t stopped;
 
     world = Fuzz_GetWorld();
-    stopped = true;
-    if (result.unlocked == true)
+    stopped = TRUE;
+    if (result.unlocked == TRUE)
     {
         Fuzz_Saw("UNLOCKED");
         stopped = Fuzz_UnlockWasStopped(world->lastUnlock);
     }
-    else if (result.denied == true)
+    else if (result.denied == TRUE)
     {
         Fuzz_Saw("UNLOCK_DENIED");
     }
@@ -33,7 +33,7 @@ static void CheckUnlock(SwcResult result)
     {
         /* 要求はない */
     }
-    if (stopped == false)
+    if (stopped == FALSE)
     {
         Fuzz_Violation("F-8", "先に届いた車速が停車中でないのに、解錠した");
     }
@@ -52,7 +52,7 @@ static void StepSwc(void)
 
     world = Fuzz_GetWorld();
     model = Fuzz_EditModel();
-    if (world->useSwc == true)
+    if (world->useSwc == TRUE)
     {
         result = Swc_Step();
         model->motion = result.motion;
@@ -69,15 +69,29 @@ static void ExpectReadError(void)
 {
     World *world;
     Model *model;
-    bool failed;
-    bool isNew;
+    uint8_t failed;
+    uint8_t isNew;
 
     world = Fuzz_EditWorld();
     model = Fuzz_EditModel();
-    failed = (world->readError != 0U) && (world->readError != EINTR);
-    isNew = failed && (model->readFailed == false);
+    if ((world->readError != 0U) && (world->readError != EINTR))
+    {
+        failed = TRUE;
+    }
+    else
+    {
+        failed = FALSE;
+    }
+    if ((failed == TRUE) && (model->readFailed == FALSE))
+    {
+        isNew = TRUE;
+    }
+    else
+    {
+        isNew = FALSE;
+    }
     model->readFailed = failed;
-    if (isNew == true)
+    if (isNew == TRUE)
     {
         Fuzz_ExpectEvent("CAN_READ_FAILED", INTERFACE);
     }
@@ -85,9 +99,16 @@ static void ExpectReadError(void)
     {
         /* 失敗していないか、もう記録した */
     }
-    if (failed == true)
+    if (failed == TRUE)
     {
-        model->open = (world->readError != ENODEV);
+        if (world->readError != ENODEV)
+        {
+            model->open = TRUE;
+        }
+        else
+        {
+            model->open = FALSE;
+        }
     }
     else
     {
@@ -104,7 +125,7 @@ static void ExpectTimeouts(void)
     ExchangeState *exchange;
     uint8_t i;
     uint8_t command;
-    bool expired;
+    uint8_t expired;
 
     setup = Fuzz_GetSetup();
     model = Fuzz_EditModel();
@@ -113,10 +134,17 @@ static void ExpectTimeouts(void)
         command = setup->commands[i];
         exchange = &model->exchange[command];
         expired = Fuzz_IsWaiting(command);
-        expired = (expired == false) && exchange->waiting && (exchange->arrived == false);
-        if (expired == true)
+        if ((expired == FALSE) && (exchange->waiting == TRUE) && (exchange->arrived == FALSE))
         {
-            exchange->waiting = false;
+            expired = TRUE;
+        }
+        else
+        {
+            expired = FALSE;
+        }
+        if (expired == TRUE)
+        {
+            exchange->waiting = FALSE;
             Fuzz_ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[command].name);
         }
         else
@@ -133,10 +161,10 @@ static void ReceiveInCycle(void)
 
     model = Fuzz_EditModel();
     flow = Fuzz_EditFlow();
-    model->open = true; /* 閉じていれば、CanIf が開き直す */
+    model->open = TRUE; /* 閉じていれば、CanIf が開き直す */
     CanIf_MainFunction();
     Fuzz_FinishFrame();
-    flow->hasNext = false;
+    flow->hasNext = FALSE;
     ExpectReadError();
     Fuzz_CheckBefore(Fuzz_NoFrame);
     Fuzz_CheckAfter();

@@ -18,16 +18,6 @@
 
 #define CALLS_LENGTH (256U)
 
-static bool Armed;
-static uint32_t StepCount;
-static uint32_t FailAt;
-static uint32_t StopBefore;
-static uint32_t StopAfter;
-static bool HalfWrite;
-static char Calls[CALLS_LENGTH];
-static uint32_t FolderSyncs;
-static bool FolderSyncFails;
-
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...);
 ssize_t __real_write(int file, const void *data, size_t length);
@@ -45,21 +35,31 @@ int __wrap_unlink(const char *path);
 
 static const char *NameOf(int file);
 static void Record(const char *call, const char *target);
-static bool FailsNow(void);
-static bool FailsIfArmed(void);
+static uint8_t FailsNow(void);
+static uint8_t FailsIfArmed(void);
 static void StopIfAfter(void);
 static const char *SlotName(uint64_t offset);
-static bool FolderSyncResult(int file);
+static uint8_t FolderSyncResult(int file);
+
+static uint8_t Armed;
+static uint32_t StepCount;
+static uint32_t FailAt;
+static uint32_t StopBefore;
+static uint32_t StopAfter;
+static uint8_t HalfWrite;
+static char Calls[CALLS_LENGTH];
+static uint32_t FolderSyncs;
+static uint8_t FolderSyncFails;
 
 void Calls_Reset(void)
 {
-    Armed = false;
+    Armed = FALSE;
     FailAt = NO_STEP;
     StopBefore = NO_STEP;
     StopAfter = NO_STEP;
-    HalfWrite = false;
+    HalfWrite = FALSE;
     FolderSyncs = 0U;
-    FolderSyncFails = false;
+    FolderSyncFails = FALSE;
     Files_Reset();
     Waits_Reset();
 }
@@ -68,12 +68,12 @@ void Arm(void)
 {
     StepCount = 0U;
     Calls[0] = '\0';
-    Armed = true;
+    Armed = TRUE;
 }
 
 void Disarm(void)
 {
-    Armed = false;
+    Armed = FALSE;
 }
 
 void Bench_SetFailAt(uint32_t step)
@@ -91,12 +91,12 @@ void Bench_SetStopAfter(uint32_t step)
     StopAfter = step;
 }
 
-void Bench_SetHalfWrite(bool half)
+void Bench_SetHalfWrite(uint8_t half)
 {
     HalfWrite = half;
 }
 
-void Bench_SetFolderSyncFails(bool fails)
+void Bench_SetFolderSyncFails(uint8_t fails)
 {
     FolderSyncFails = fails;
 }
@@ -139,9 +139,9 @@ static void Record(const char *call, const char *target)
 }
 
 /* 呼び出しの前に呼ぶ。失敗させるなら true */
-static bool FailsNow(void)
+static uint8_t FailsNow(void)
 {
-    bool result;
+    uint8_t result;
 
     Count_Up(&StepCount);
     if (StepCount == StopBefore)
@@ -152,17 +152,24 @@ static bool FailsNow(void)
     {
         /* ここでは止めない */
     }
-    result = (StepCount == FailAt);
+    if (StepCount == FailAt)
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 
 /* 数える間だけ数える。失敗させるなら true */
-static bool FailsIfArmed(void)
+static uint8_t FailsIfArmed(void)
 {
-    bool result;
+    uint8_t result;
 
-    result = false;
-    if (Armed == true)
+    result = FALSE;
+    if (Armed == TRUE)
     {
         result = FailsNow();
     }
@@ -194,7 +201,7 @@ int __wrap_open(const char *path, int flags, ...)
     uint32_t creates;
     const char *target;
     int file;
-    bool fails;
+    uint8_t fails;
 
     TEST_ASSERT_NOT_NULL(path);
     creates = (uint32_t)flags & (uint32_t)O_CREAT;
@@ -209,12 +216,12 @@ int __wrap_open(const char *path, int flags, ...)
     }
     va_end(arguments);
     fails = FailsIfArmed();
-    if (fails == true)
+    if (fails == TRUE)
     {
         errno = EACCES; /* 失敗させる。「ファイルがない」（ENOENT）とは違う理由にする */
         file = -1;
     }
-    else if (Armed == true)
+    else if (Armed == TRUE)
     {
         file = __real_open(path, flags, mode);
         target = NameOf(file);
@@ -232,23 +239,30 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
 {
     ssize_t result;
     size_t half;
-    bool fails;
+    uint8_t fails;
 
     TEST_ASSERT_NOT_NULL(data);
     result = -1;
-    half = length >> 1U;
-    if (Armed == false)
+    if (length >> 1U)
+    {
+        half = TRUE;
+    }
+    else
+    {
+        half = FALSE;
+    }
+    if (Armed == FALSE)
     {
         result = __real_write(file, data, length);
     }
     else
     {
         fails = FailsNow();
-        if (fails == true)
+        if (fails == TRUE)
         {
             /* 失敗させる */
         }
-        else if (HalfWrite == true)
+        else if (HalfWrite == TRUE)
         {
             (void)__real_write(file, data, half); /* 書けた長さは、読む側で確かめる */
             _exit(0);
@@ -288,23 +302,30 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     ssize_t result;
     size_t half;
     uint64_t position;
-    bool fails;
+    uint8_t fails;
 
     TEST_ASSERT_NOT_NULL(data);
     result = -1;
-    half = length >> 1U;
+    if (length >> 1U)
+    {
+        half = TRUE;
+    }
+    else
+    {
+        half = FALSE;
+    }
     position = (uint64_t)offset;
     fails = FailsIfArmed();
-    if (Armed == false)
+    if (Armed == FALSE)
     {
         Waits_HoldValue(data, length);
         result = __real_pwrite(file, data, length, offset);
     }
-    else if (fails == true)
+    else if (fails == TRUE)
     {
         (void)__real_pwrite(file, data, half, offset); /* 途中まで書いて失敗した */
     }
-    else if (HalfWrite == true)
+    else if (HalfWrite == TRUE)
     {
         (void)__real_pwrite(file, data, half, offset); /* 書けた長さは、読む側で確かめる */
         _exit(0);
@@ -322,19 +343,26 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
 }
 
 /* フォルダの書き出しなら数える。戻り値は、成功したことにするか */
-static bool FolderSyncResult(int file)
+static uint8_t FolderSyncResult(int file)
 {
     static _Thread_local struct stat status;
-    bool isFolder;
-    bool isOk;
+    uint8_t isFolder;
+    uint8_t isOk;
 
-    isOk = true;
+    isOk = TRUE;
     TEST_ASSERT_EQUAL_INT(0, fstat(file, &status));
     isFolder = Files_IsFolder(status);
-    if (isFolder == true)
+    if (isFolder == TRUE)
     {
         Count_Up(&FolderSyncs);
-        isOk = (FolderSyncFails == false);
+        if (FolderSyncFails == FALSE)
+        {
+            isOk = TRUE;
+        }
+        else
+        {
+            isOk = FALSE;
+        }
     }
     else
     {
@@ -347,16 +375,23 @@ static bool FolderSyncResult(int file)
 int __wrap_fsync(int file)
 {
     int result;
-    bool isOk;
+    uint8_t isOk;
 
     isOk = FolderSyncResult(file);
-    if (Armed == true)
+    if (Armed == TRUE)
     {
         const char *target;
-        bool fails;
+        uint8_t fails;
 
         fails = FailsNow();
-        isOk = isOk && (fails == false);
+        if ((isOk == TRUE) && (fails == FALSE))
+        {
+            isOk = TRUE;
+        }
+        else
+        {
+            isOk = FALSE;
+        }
         target = NameOf(file);
         Record("fsync", target);
         StopIfAfter();
@@ -366,7 +401,7 @@ int __wrap_fsync(int file)
         /* 数えない */
     }
     result = -1;
-    if (isOk == true)
+    if (isOk == TRUE)
     {
         result = 0;
     }
@@ -380,9 +415,9 @@ int __wrap_fsync(int file)
 int __wrap_close(int file)
 {
     int result;
-    bool fails;
+    uint8_t fails;
 
-    if (Armed == true)
+    if (Armed == TRUE)
     {
         const char *target;
 
@@ -390,7 +425,7 @@ int __wrap_close(int file)
         target = NameOf(file);
         Record("close", target);
         result = __real_close(file);
-        if (fails == true)
+        if (fails == TRUE)
         {
             result = -1;
         }
@@ -411,19 +446,19 @@ int __wrap_close(int file)
 int __wrap_rename(const char *from, const char *to)
 {
     int result;
-    bool fails;
+    uint8_t fails;
 
     TEST_ASSERT_NOT_NULL(from);
     TEST_ASSERT_NOT_NULL(to);
     result = -1;
-    if (Armed == false)
+    if (Armed == FALSE)
     {
         result = __real_rename(from, to);
     }
     else
     {
         fails = FailsNow();
-        if (fails == false)
+        if (fails == FALSE)
         {
             const char *keyPath;
 
@@ -445,16 +480,16 @@ int __wrap_rename(const char *from, const char *to)
 int __wrap_unlink(const char *path)
 {
     int result;
-    bool fails;
+    uint8_t fails;
 
     TEST_ASSERT_NOT_NULL(path);
     result = -1;
     fails = FailsIfArmed();
-    if (Armed == false)
+    if (Armed == FALSE)
     {
         result = __real_unlink(path);
     }
-    else if (fails == false)
+    else if (fails == FALSE)
     {
         Record("unlink", "仮");
         result = __real_unlink(path);

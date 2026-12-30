@@ -22,12 +22,20 @@ Flow *Fuzz_EditFlow(void)
 
 void Fuzz_StartInput(const uint8_t *data, size_t size)
 {
-    bool given;
+    uint8_t given;
 
-    given = (data != NULL) || (size == 0U);
+    if ((data != NULL) || (size == 0U))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     Input = data;
-    Now.inputLeft = size;
+    Now.inputSize = size;
+    Now.inputUsed = 0U;
 }
 
 uint8_t Fuzz_TakeByte(void)
@@ -35,11 +43,11 @@ uint8_t Fuzz_TakeByte(void)
     uint8_t value;
 
     value = 0U;
-    if (Now.inputLeft > 0U)
+    if (Now.inputUsed < Now.inputSize)
     {
         value = *Input;
         Input = &Input[1];
-        Now.inputLeft -= 1U;
+        Now.inputUsed++;
     }
     else
     {
@@ -77,27 +85,62 @@ void Fuzz_ChooseFailure(uint8_t choice)
     World *world;
 
     world = Fuzz_EditWorld();
-    world->fail.counter = (choice >= FAIL_COUNTER_FROM) && (choice < FAIL_KEY_FROM);
-    world->fail.keySave = (choice >= FAIL_KEY_FROM) && (choice < FAIL_RANDOM_FROM);
-    world->fail.random = (choice >= FAIL_RANDOM_FROM) && (choice < FAIL_TX_FROM);
-    world->fail.tx = (choice >= FAIL_TX_FROM);
+    if ((choice >= FAIL_COUNTER_FROM) && (choice < FAIL_KEY_FROM))
+    {
+        world->fail.counter = TRUE;
+    }
+    else
+    {
+        world->fail.counter = FALSE;
+    }
+    if ((choice >= FAIL_KEY_FROM) && (choice < FAIL_RANDOM_FROM))
+    {
+        world->fail.keySave = TRUE;
+    }
+    else
+    {
+        world->fail.keySave = FALSE;
+    }
+    if ((choice >= FAIL_RANDOM_FROM) && (choice < FAIL_TX_FROM))
+    {
+        world->fail.random = TRUE;
+    }
+    else
+    {
+        world->fail.random = FALSE;
+    }
+    if (choice >= FAIL_TX_FROM)
+    {
+        world->fail.tx = TRUE;
+    }
+    else
+    {
+        world->fail.tx = FALSE;
+    }
 }
 
-bool Fuzz_IsRunning(void)
+uint8_t Fuzz_IsRunning(void)
 {
-    bool abandoned;
-    bool running;
+    uint8_t abandoned;
+    uint8_t running;
 
     abandoned = Fuzz_IsAbandoned();
-    running = (Now.opsLeft > 0U) && (Now.inputLeft > 0U) && (abandoned == false);
+    if ((Now.opsUsed < MAX_OPS) && (Now.inputUsed < Now.inputSize) && (abandoned == FALSE))
+    {
+        running = TRUE;
+    }
+    else
+    {
+        running = FALSE;
+    }
     return running;
 }
 
 void Fuzz_UseOperation(void)
 {
-    if (Now.opsLeft > 0U)
+    if (Now.opsUsed < MAX_OPS)
     {
-        Now.opsLeft -= 1U;
+        Now.opsUsed++;
     }
     else
     {

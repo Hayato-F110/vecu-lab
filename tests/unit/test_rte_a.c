@@ -21,13 +21,6 @@
 #define MOTIONS (4U)
 #define MUCH_LATER (1000000U) /* 周期の数。約2時間46分 */
 
-static uint32_t Tick;
-static uint32_t Transmits;
-static uint8_t SentIndex;
-static uint8_t SentPayload[BSW_MAX_PAYLOAD];
-static Std_ReturnType TransmitResult;
-static uint8_t SavedMotion;
-
 static void SWR015_undefined_value_is_not_sent(void);
 static void SWR015_value_goes_to_its_own_message(void);
 static void SWR015_send_failure_is_returned(void);
@@ -36,6 +29,13 @@ static void SWR015_undefined_key_operation_is_not_delivered(void);
 static void SWR015_ecu_a_takes_nothing_from_can(void);
 static void SWR042_state_without_max_age_does_not_expire(void);
 static void SWR036_motion_reaches_bsw(void);
+
+static uint32_t Tick;
+static uint32_t Transmits;
+static uint8_t SentIndex;
+static uint8_t SentPayload[BSW_MAX_PAYLOAD];
+static Std_ReturnType TransmitResult;
+static uint8_t SavedMotion;
 
 uint32_t Os_GetTick(void)
 {

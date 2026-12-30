@@ -8,7 +8,11 @@ ecus:
   tests/unit/test_speed_sender.c: ecu_a
 
 # 例外。{ file, function, rule, reason } で書く。理由のないもの・当てはまる所がなくなったものは、検査が落ちる
-exceptions: []
+exceptions:
+  - file: bsw/os_freertos/FreeRTOSConfig.h
+    function: ""
+    rule: define の値が1つの定数でない
+    reason: configASSERT は、引数のあるマクロの形を FreeRTOS が決めている
 
 # 手書きの C で、まだ直していない数（ファイル → 決まり → 数）。増えても減っても、検査が落ちる。
 # いまは 0。決まりを足したときに使う

@@ -14,11 +14,9 @@ void Os_RunTask(uint8_t index)
 Std_ReturnType Os_Start(void (*body)(void))
 {
     Std_ReturnType result;
-    bool usable;
 
     result = E_NOT_OK;
-    usable = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);
-    if (usable == true)
+    if ((body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS))
     {
         body();
         result = E_OK;

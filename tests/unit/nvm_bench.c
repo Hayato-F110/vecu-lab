@@ -17,14 +17,14 @@
 #define BYTE_SHIFT (3U) /* ビットの番号を、バイトの位置にする */
 #define ANY_KEY (1U)
 
+static Std_ReturnType MakeFolder(char *path, const char *pattern);
+
 const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x"};
 
 static char Folder[PATH_LENGTH];
 static char KeyFolder[PATH_LENGTH];
 static char KeyPath[PATH_LENGTH];
 static char CounterPath[PATH_LENGTH];
-
-static Std_ReturnType MakeFolder(char *path, const char *pattern);
 
 /* pattern の X を、ほかと重ならない文字にしたフォルダを作り、名前を path（PATH_LENGTH 文字）に入れる */
 static Std_ReturnType MakeFolder(char *path, const char *pattern)

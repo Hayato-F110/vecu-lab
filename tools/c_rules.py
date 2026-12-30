@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 import c_rules_files
 import c_rules_flow
 import c_rules_forms
+import c_rules_layout
 import c_rules_syntax
 import yaml
 from c_tree import Node, Place, children, fill_places, place
@@ -100,11 +101,13 @@ class Checker:
         outside = self.outside(tree)
         allowed = c_rules_flow.given_to_outside(tree, outside)
         given = c_rules_forms.names_given_to_outside(tree, outside)
+        zeros = c_rules_layout.zero_constants(own)
         for node in own:
             found = [
                 *c_rules_syntax.check(node),
                 *c_rules_flow.check(node, allowed, given),
                 *c_rules_forms.check(node, allowed, given),
+                *c_rules_layout.check(node, zeros),
             ]
             places = [(rule, place(location)) for rule, location in found]
             for rule, at in [*places, *c_rules_files.check_declaration(node)]:
@@ -116,8 +119,10 @@ class Checker:
         }
         # マクロだけのヘッダーは、構文の木に出てこない。フォルダにあるヘッダーを、全部読む
         headers = {str(header) for folder in self.own for header in folder.glob("*.h")}
+        written = c_rules_layout.by_file(own)
         for file in {source} | headers:
-            self.found |= {named(violation) for violation in c_rules_files.check_text(file)}
+            here = written[c_rules_layout.whole_path(file)]
+            self.found |= {named(violation) for violation in c_rules_files.check_text(file, here)}
 
     def check_sizes(self, source: Path, tree: Node, options: list[str]) -> str:
         """構造体の大きさを、実際にコンパイルして確かめる。大きさのほかの理由で止まったら、その文を返す。"""

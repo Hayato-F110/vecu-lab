@@ -4,7 +4,7 @@
 #include "Csm.h"
 #include "Csm_Types.h"
 
-bool CsmUse_IsUsable(uint8_t keyId)
+uint8_t CsmUse_IsUsable(uint8_t keyId)
 {
     static uint8_t nonce[CSM_NONCE_LENGTH];
     static uint8_t data[1];
@@ -12,7 +12,7 @@ bool CsmUse_IsUsable(uint8_t keyId)
     static Csm_AeadInput in;
     static Csm_AeadOutput out;
     Std_ReturnType result;
-    bool usable;
+    uint8_t usable;
 
     in.nonce = nonce;
     in.aad = nonce;
@@ -22,6 +22,13 @@ bool CsmUse_IsUsable(uint8_t keyId)
     out.data = data;
     out.tag = tag;
     result = Csm_AeadEncrypt(keyId, in, out);
-    usable = (result == E_OK);
+    if (result == E_OK)
+    {
+        usable = TRUE;
+    }
+    else
+    {
+        usable = FALSE;
+    }
     return usable;
 }

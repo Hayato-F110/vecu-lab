@@ -9,14 +9,17 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TEXT_LENGTH (16U)                /* 遅さの数字（ms）が入る長さ */
-#define NUMBER_LENGTH (TEXT_LENGTH - 1U) /* 文字の終わりの印を除いた長さ */
-#define OPEN_FLAGS (O_RDONLY | O_CLOEXEC)
+#define TEXT_LENGTH (16U)   /* 遅さの数字（ms）が入る長さ */
+#define NUMBER_LENGTH (15U) /* 文字の終わりの印を除いた長さ */
+#define OPEN_FLAGS (524288)
 #define DECIMAL (10)
 #define MS_PER_S (1000U)
 #define NS_PER_MS (1000000U)
 #define MAX_SECONDS (3600U) /* 遅さの上限。試験で使う値は、これよりずっと短い */
 #define MAX_TRIES (1000U)   /* 合図で中断されたときに、残りを待ち直す回数の上限 */
+
+_Static_assert(NUMBER_LENGTH == (TEXT_LENGTH - 1U), "NUMBER_LENGTH の値");
+_Static_assert(OPEN_FLAGS == (O_RDONLY | O_CLOEXEC), "OPEN_FLAGS の値");
 
 static void Stop(void);
 static uint32_t ReadDelay(void);
@@ -65,16 +68,18 @@ static uint32_t ReadDelay(void)
 static struct timespec ToTime(uint32_t milliseconds)
 {
     struct timespec time;
-    uint32_t rest;
+    uint32_t used;
+    uint32_t next;
     uint32_t seconds;
 
     time.tv_sec = 0;
-    rest = milliseconds;
+    used = 0U;
     for (seconds = 0U; seconds < MAX_SECONDS; seconds++)
     {
-        if (rest >= MS_PER_S)
+        next = used + MS_PER_S;
+        if (next <= milliseconds)
         {
-            rest -= MS_PER_S;
+            used = next;
             time.tv_sec = (time_t)(seconds + 1U);
         }
         else
@@ -82,7 +87,7 @@ static struct timespec ToTime(uint32_t milliseconds)
             /* 残りは1秒より短い */
         }
     }
-    time.tv_nsec = (int64_t)rest * NS_PER_MS;
+    time.tv_nsec = (int64_t)(milliseconds - used) * NS_PER_MS;
     return time;
 }
 

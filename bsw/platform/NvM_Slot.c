@@ -5,20 +5,29 @@
 #include <stddef.h>
 
 #include "NvM.h"
+#include "NvM_File.h"
 #include "NvM_Folder.h"
+#include "NvM_Place.h"
 
 /* 値と、その反転を続けて書く（壊れたことに気づくため） */
-#define INVERTED_AT (sizeof(uint64_t))
+#define INVERTED_AT (8U)
 /* カウンターのファイルは、同じ形の欄が2つ。古いほうへ上書きするので、途中で止まっても片方は残る。
  * 記憶装置が1度に書く大きさ（4096 バイト）より離し、片方を書く間に、もう片方が壊れないようにする */
 #define SLOT_DISTANCE (4096U)
-#define COUNTER_FILE_LENGTH (SLOT_DISTANCE + NVM_RECORD_LENGTH)
+#define COUNTER_FILE_LENGTH (4112U)
+#define COUNTER_KIND ("counter")
+
+_Static_assert(INVERTED_AT == sizeof(uint64_t), "反転は、値のすぐ後ろ");
+_Static_assert(COUNTER_FILE_LENGTH == (SLOT_DISTANCE + NVM_RECORD_LENGTH), "欄が2つのファイルの長さ");
 
 static NvM_FileName CounterFile(uint16_t blockId);
 static void MakeRecord(uint8_t *record, uint64_t value);
-static bool ReadRecord(const uint8_t *record, uint64_t *value);
-static Std_ReturnType PickNewest(const uint8_t *content, NvM_Slot *slot, uint64_t *value);
+static uint8_t ReadRecord(const uint8_t *record, uint64_t *value);
+static uint8_t TakeNewer(const uint8_t *record, uint8_t found, uint64_t *value);
+static Std_ReturnType PickNewest(const uint8_t *slots, NvM_Slot *slot, uint64_t *value);
 static Std_ReturnType CheckMissing(void);
+
+static uint8_t Content[COUNTER_FILE_LENGTH]; /* ファイルの中身。使うのは、保存のスレッドではなく本体だけ */
 
 /* 読む側と書く側で、名前の部品を1か所にそろえる。違うと「ファイルなし＝工場出荷」と読み違え、再送を断れない
  */
@@ -27,7 +36,7 @@ static NvM_FileName CounterFile(uint16_t blockId)
     NvM_FileName name;
 
     name.variable = NVM_FOLDER;
-    name.kind = "counter";
+    name.kind = COUNTER_KIND;
     name.id = blockId;
     return name;
 }
@@ -53,16 +62,15 @@ static void MakeRecord(uint8_t *record, uint64_t value)
     }
 }
 
-static bool ReadRecord(const uint8_t *record, uint64_t *value)
+static uint8_t ReadRecord(const uint8_t *record, uint64_t *value)
 {
     uint32_t i;
     uint32_t shift;
     uint8_t wrong;
-    bool ok;
+    uint8_t ok;
 
     wrong = 0U;
-    ok = (record != NULL) && (value != NULL);
-    if (ok == true)
+    if ((record != NULL) && (value != NULL))
     {
         *value = 0U;
         for (i = 0U; i < INVERTED_AT; i++)
@@ -71,51 +79,83 @@ static bool ReadRecord(const uint8_t *record, uint64_t *value)
             *value |= (uint64_t)record[i] << shift;
             wrong |= (uint8_t)(record[i] ^ record[INVERTED_AT + i] ^ BYTE_MASK);
         }
-        ok = (wrong == 0U);
+        if (wrong == NO_BITS)
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            ok = FALSE;
+        }
     }
     else
     {
-        /* 読むものがない */
+        ok = FALSE; /* 読むものがない */
     }
     return ok;
 }
 
-/* 壊れていない欄のうち、大きいほうを選び、次はもう片方に書かせる。両方が壊れていれば E_NOT_OK */
-static Std_ReturnType PickNewest(const uint8_t *content, NvM_Slot *slot, uint64_t *value)
+/* 壊れていない欄で、今の値より大きければ（まだ値がなければ、いつも）、入れ替えて TRUE */
+static uint8_t TakeNewer(const uint8_t *record, uint8_t found, uint64_t *value)
 {
-    uint32_t i;
-    bool ready;
-    Std_ReturnType result;
+    static uint64_t stored;
+    uint8_t ok;
+    uint8_t taken;
 
-    result = E_NOT_OK;
-    ready = (content != NULL) && (slot != NULL) && (value != NULL);
-    for (i = 0U; i < NVM_SLOT_COUNT; i++)
+    taken = FALSE;
+    if ((record != NULL) && (value != NULL))
     {
-        static uint64_t stored;
-        uint32_t at;
-        bool isNewest;
-
-        at = i * SLOT_DISTANCE;
-        isNewest = false;
-        if (ready == true)
-        {
-            isNewest = ReadRecord(&content[at], &stored);
-            isNewest = isNewest && ((result != E_OK) || (stored > *value));
-        }
-        else
-        {
-            /* 読むものがない */
-        }
-        if (isNewest == true)
+        ok = ReadRecord(record, &stored);
+        if ((ok == TRUE) && ((found == FALSE) || (stored > *value)))
         {
             *value = stored;
-            slot->next = NVM_SLOT_COUNT - 1U - i;
-            result = E_OK;
+            taken = TRUE;
         }
         else
         {
             /* 壊れているか、もう片方より古い */
         }
+    }
+    else
+    {
+        /* 読むものがない */
+    }
+    stored = 0U;
+    return taken;
+}
+
+/* 壊れていない欄のうち、大きいほうを選び、次はもう片方に書かせる。両方が壊れていれば E_NOT_OK */
+static Std_ReturnType PickNewest(const uint8_t *slots, NvM_Slot *slot, uint64_t *value)
+{
+    Std_ReturnType result;
+    uint32_t i;
+    uint32_t at;
+    uint8_t found;
+    uint8_t taken;
+
+    result = E_NOT_OK;
+    found = FALSE;
+    if ((slots != NULL) && (slot != NULL) && (value != NULL))
+    {
+        for (i = 0U; i < NVM_SLOT_COUNT; i++)
+        {
+            at = i * SLOT_DISTANCE;
+            taken = TakeNewer(&slots[at], found, value);
+            if (taken == TRUE)
+            {
+                slot->next = NVM_SLOT_COUNT - 1U - i;
+                found = TRUE;
+                result = E_OK;
+            }
+            else
+            {
+                /* この欄は使わない */
+            }
+        }
+    }
+    else
+    {
+        /* 読むものがない */
     }
     return result;
 }
@@ -124,11 +164,11 @@ static Std_ReturnType PickNewest(const uint8_t *content, NvM_Slot *slot, uint64_
 static Std_ReturnType CheckMissing(void)
 {
     Std_ReturnType result;
-    bool hasFolder;
+    uint8_t hasFolder;
 
     result = E_NO_DATA;
-    hasFolder = NvMFile_CheckFolder(NVM_FOLDER, false);
-    if (hasFolder == false)
+    hasFolder = NvMPlace_CheckFolder(NVM_FOLDER, FALSE);
+    if (hasFolder == FALSE)
     {
         /* フォルダごとないのは、工場出荷の状態ではなく、置き場所の間違い */
         result = E_NOT_OK;
@@ -143,24 +183,22 @@ static Std_ReturnType CheckMissing(void)
 Std_ReturnType NvMSlot_Read(NvM_Slot *slot, uint64_t *value)
 {
     NvM_FileName name;
-    static uint8_t content[COUNTER_FILE_LENGTH];
     Std_ReturnType result;
-    bool ok;
+    uint8_t ok;
 
-    ok = (slot != NULL) && (value != NULL);
-    if (ok == true)
+    if ((slot != NULL) && (value != NULL))
     {
         name = CounterFile(slot->blockId);
-        ok = NvMFile_MakePath(slot->path, name, NVM_STORED);
+        ok = NvMPlace_MakePath(slot->path, name, NVM_STORED);
     }
     else
     {
-        /* 読む場所がない */
+        ok = FALSE; /* 読む場所がない */
     }
     result = E_NOT_OK;
-    if (ok == true)
+    if (ok == TRUE)
     {
-        result = NvMFile_ReadExact(slot->path, content, COUNTER_FILE_LENGTH);
+        result = NvMFile_ReadExact(slot->path, Content, COUNTER_FILE_LENGTH);
     }
     else
     {
@@ -168,7 +206,7 @@ Std_ReturnType NvMSlot_Read(NvM_Slot *slot, uint64_t *value)
     }
     if (result == E_OK)
     {
-        result = PickNewest(content, slot, value);
+        result = PickNewest(Content, slot, value);
     }
     else if (result == E_NO_DATA)
     {
@@ -186,39 +224,37 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 {
     uint32_t i;
     NvM_FileName name;
-    static uint8_t content[COUNTER_FILE_LENGTH];
     Std_ReturnType result;
+    uint32_t at;
 
     name = CounterFile(blockId);
     for (i = 0U; i < NVM_SLOT_COUNT; i++)
     {
-        uint32_t at;
-
         at = i * SLOT_DISTANCE;
-        MakeRecord(&content[at], value);
+        MakeRecord(&Content[at], value);
     }
-    result = NvMFile_Replace(name, content, COUNTER_FILE_LENGTH);
+    result = NvMFile_Replace(name, Content, COUNTER_FILE_LENGTH);
     return result;
 }
 
 /* 1つの欄を選んで上書きする */
-bool NvMSlot_Write(NvM_Slot *slot)
+uint8_t NvMSlot_Write(NvM_Slot *slot)
 {
     NvM_FileName name;
     NvM_FilePart part;
-    bool ok;
+    uint8_t ok;
 
-    ok = false;
+    ok = FALSE;
     if (slot != NULL)
     {
         name = CounterFile(slot->blockId);
-        ok = NvMFile_MakePath(slot->path, name, NVM_STORED);
+        ok = NvMPlace_MakePath(slot->path, name, NVM_STORED);
     }
     else
     {
         /* 起きない。頼みごとは、いつもある */
     }
-    if (ok == true)
+    if (ok == TRUE)
     {
         MakeRecord(slot->record, slot->value);
         part.data = slot->record;

@@ -11,27 +11,40 @@ TERNARY = "三項演算子を使っている"
 PADDING = "構造体の大きさが4の倍数でない"
 UNMEASURED = "構造体の大きさを確かめられない（名前がないか、関数の中）"
 VOID_POINTER = "void * を使っている"
-CONDITION = "条件が1つの比較でない"
-ARGUMENT = "引数に式を書いている"
+CONDITION = "条件が、変数と定数の比較でない"
+ARGUMENT = "引数が、変数か定数でない"
 CALL_IN_EXPRESSION = "式の中で関数を呼んでいる"
-RETURN_VALUE = "return に式を書いている"
+RETURN_VALUE = "return が、変数でない"
 
 COMPARISONS = {"==", "!=", "<", "<=", ">", ">="}
-LITERALS = {"IntegerLiteral", "CharacterLiteral", "FloatingLiteral", "StringLiteral"}
 NAMED = {"VarDecl", "ParmVarDecl", "FieldDecl", "TypedefDecl", "FunctionDecl"}
 DEFINE_LINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\([^)\n]*\))?((?:\\\n|[^\n])*)", re.MULTILINE)
 PROBE_ERROR = re.compile(r"PADDING:([^\"\n]+?)\"?$", re.MULTILINE)
 VOID = re.compile(r"\bvoid(?: const| volatile)*\s*\*")
 
 
+def is_written_here(location: Node) -> bool:
+    """マクロの引数に、その場で書いた文字か。#define は使う所より前にあるので、前の文字は名前の中身。"""
+    used, spelled = location.get("expansionLoc", {}), location.get("spellingLoc", {})
+    is_same_file = spelled.get("file") == used.get("file")
+    return "isMacroArgExpansion" in used and is_same_file and spelled["offset"] >= used["offset"]
+
+
+def is_from_one_define(node: Node) -> bool:
+    """式の初めと終わりが、同じ行の #define にあるか。A | B は、2つの #define にまたがる。"""
+    begin, end = (node["range"][side]["spellingLoc"] for side in ("begin", "end"))
+    return (begin.get("file"), begin.get("line")) == (end.get("file"), end.get("line"))
+
+
 def is_named_constant(node: Node) -> bool:
-    """式の全体が、1つのマクロの名前か。マクロの引数に書いた式は、書いた人の式なので当たらない。"""
+    """式の全体が、1つのマクロの名前か。マクロの引数に、名前を渡したときも当たる。"""
     ends = [node["range"][side].get("expansionLoc", {}) for side in ("begin", "end")]
     if not all(ends) or ends[0].get("offset") != ends[1].get("offset"):
         return False
+    if ends[0].get("isMacroArgExpansion") and not is_from_one_define(node):
+        return False
     begins = (part.get("range", {}).get("begin", {}) for part in descendants(node))
-    is_written = any(begin.get("expansionLoc", {}).get("isMacroArgExpansion") for begin in begins)
-    return not is_written and not has_call(node)
+    return not any(is_written_here(begin) for begin in begins) and not has_call(node)
 
 
 def is_call(node: Node) -> bool:
@@ -45,20 +58,31 @@ def has_call(node: Node) -> bool:
     return any(is_call(part) for part in descendants(node))
 
 
-def is_value(node: Node, literal: bool = True) -> bool:
-    """変数・構造体の欄・配列の要素・それらのアドレス・名前付きの定数か。literal なら、数や文字列もよい。"""
+def is_value(node: Node) -> bool:
+    """変数・構造体の欄・配列の要素・それらのアドレス・名前を付けた定数か。数や文字列を、そのまま書いたものは違う。"""
     if is_named_constant(node):
         return True
     kind, parts = node["kind"], children(node)
     if kind in WRAPPERS | {"ConstantExpr", "MemberExpr"}:
-        return is_value(parts[0], literal)
+        return is_value(parts[0])
     if kind == "ArraySubscriptExpr":
         return is_value(parts[0]) and is_value(parts[1])
     if kind == "UnaryOperator":
-        return node["opcode"] in ("&", "*") and is_value(parts[0], literal)
+        return node["opcode"] in ("&", "*") and is_value(parts[0])
     if kind == "CompoundLiteralExpr" and is_made_by_type(node):
-        return is_value(children(parts[0])[0], literal)
-    return kind == "DeclRefExpr" or (literal and kind in LITERALS)
+        return is_value(children(parts[0])[0])
+    return kind == "DeclRefExpr"
+
+
+def is_variable(node: Node) -> bool:
+    """変数・構造体の欄・配列の要素か。名前を付けた定数・型の変換・アドレスは違う。"""
+    if is_named_constant(node):
+        return False
+    while node["kind"] in ("ImplicitCastExpr", "ParenExpr"):
+        node = children(node)[0]
+    if node["kind"] == "DeclRefExpr":
+        return node["referencedDecl"]["kind"] in ("VarDecl", "ParmVarDecl")
+    return node["kind"] in ("MemberExpr", "ArraySubscriptExpr") and is_value(node)
 
 
 def is_made_by_type(literal: Node) -> bool:
@@ -67,10 +91,29 @@ def is_made_by_type(literal: Node) -> bool:
     return begins[0].get("offset") == begins[1].get("offset")
 
 
-def is_comparison(node: Node) -> bool:
+def is_comparison(node: Node, allowed: set[str] = COMPARISONS) -> bool:
+    """変数と定数の比較1つか。"""
     while node["kind"] in WRAPPERS:
         node = children(node)[0]
-    return node.get("opcode") in COMPARISONS and all(is_value(part) for part in children(node))
+    return node.get("opcode") in allowed and all(is_value(part) for part in children(node))
+
+
+def is_joined(node: Node) -> bool:
+    """比較1つか、かっこで囲んだ比較を && と || でつないだものか。"""
+    while node["kind"] in WRAPPERS:
+        node = children(node)[0]
+    opcode = node.get("opcode")
+    if opcode not in ("&&", "||"):
+        return is_comparison(node)
+    # (a) && (b) && (c) は、左の (a) && (b) が、かっこのない同じ演算子の式になる
+    return all(
+        (part["kind"] == "ParenExpr" or part.get("opcode") == opcode) and is_joined(part)
+        for part in children(node)
+    )
+
+
+def is_good_condition(node: Node, condition: Node) -> bool:
+    return is_comparison(condition, {"<"}) if node["kind"] == "ForStmt" else is_joined(condition)
 
 
 def condition_of(node: Node) -> Node | None:
@@ -127,7 +170,7 @@ def void_pointers(declaration: Node, allowed: set[str], given: set[str]) -> Iter
 def broken_forms(node: Node) -> Iterator[tuple[str, Node]]:
     """式か文1つの、破っている決まりと、その式。"""
     condition = condition_of(node)
-    if condition is not None and not is_comparison(condition):
+    if condition is not None and not is_good_condition(node, condition):
         yield CONDITION, node
     if node["kind"] in ("ConditionalOperator", "BinaryConditionalOperator"):
         yield TERNARY, node
@@ -136,7 +179,7 @@ def broken_forms(node: Node) -> Iterator[tuple[str, Node]]:
         given = children(node)[node["kind"] == "CallExpr" :]
         # 引数が関数の呼び出しなら、外側の場所で知らせる（atomic_load は、場所が外のヘッダーになる）
         yield from ((ARGUMENT, node if is_call(part) else part) for part in given if not is_value(part))
-    if node["kind"] == "ReturnStmt" and not all(is_value(part, literal=False) for part in children(node)):
+    if node["kind"] == "ReturnStmt" and not all(is_variable(part) for part in children(node)):
         yield RETURN_VALUE, node
     if is_expression(node):
         yield from ((CALL_IN_EXPRESSION, node) for _ in calls_in(node))

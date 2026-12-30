@@ -24,7 +24,7 @@ SwcResult Swc_Step(void)
     static KeyRequest_t request;
     SwcResult result;
     Std_ReturnType received;
-    bool requested;
+    uint8_t requested;
 
     speed = VEHICLESPEED_UNKNOWN;
     request = KEYREQUEST_NONE;
@@ -45,8 +45,29 @@ SwcResult Swc_Step(void)
     }
     (void)Rte_Write_SmartUnlock_VehicleMotion(result.motion); /* 決まった値だけを渡す */
     received = Rte_Receive_SmartUnlock_UnlockRequest(&request);
-    requested = (received == E_OK) && (request == KEYREQUEST_UNLOCK);
-    result.unlocked = requested && (result.motion == BSWM_MOTION_STOPPED);
-    result.denied = requested && (result.motion != BSWM_MOTION_STOPPED);
+    if ((received == E_OK) && (request == KEYREQUEST_UNLOCK))
+    {
+        requested = TRUE;
+    }
+    else
+    {
+        requested = FALSE;
+    }
+    if ((requested == TRUE) && (result.motion == BSWM_MOTION_STOPPED))
+    {
+        result.unlocked = TRUE;
+    }
+    else
+    {
+        result.unlocked = FALSE;
+    }
+    if ((requested == TRUE) && (result.motion != BSWM_MOTION_STOPPED))
+    {
+        result.denied = TRUE;
+    }
+    else
+    {
+        result.denied = FALSE;
+    }
     return result;
 }

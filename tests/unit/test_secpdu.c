@@ -31,40 +31,9 @@
 #define LAST_COUNTERS (3U)  /* 使い切る手前のカウンターの、見本の数 */
 #define HIGHEST_BIT (0x80U)
 #define CAN_FD_LENGTH (64U)
-#define OTHER_CAN_ID (CAN_ID + 1U)
+#define OTHER_CAN_ID (289U)
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = 2U};
-const Bsw_MessageConfig Bsw_Messages[2] = {
-    {.name = "Tx",
-     .canId = CAN_ID,
-     .dataId = DATA_ID,
-     .keyId = 1U,
-     .payloadLength = PAYLOAD_LENGTH,
-     .isTx = true},
-    {.name = "Rx",
-     .canId = CAN_ID,
-     .dataId = DATA_ID,
-     .keyId = 1U,
-     .payloadLength = PAYLOAD_LENGTH,
-     .isTx = false},
-};
-
-static uint8_t Sent[SECPDU_MAX_FRAME];
-static uint8_t SentLength;
-static uint32_t Transmits;
-static uint32_t Deliveries;
-static uint8_t Delivered[PAYLOAD_LENGTH];
-static const char *LastEvent;
-static uint32_t ReadCalls;
-static Std_ReturnType ReadResult[2];
-static uint64_t ReadValue[2];
-static Std_ReturnType WriteResult;
-static uint64_t LastWritten;
-static uint64_t Reserved; /* 送り手の予約（保存した値のうち、いちばん大きいもの） */
-static uint32_t Writes;
-static Std_ReturnType KeyResult;
-
-static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
+_Static_assert(OTHER_CAN_ID == (CAN_ID + 1U), "OTHER_CAN_ID の値");
 
 static void Restart(void);
 static void Receive(void);
@@ -87,15 +56,51 @@ static void SWR014_does_not_send_when_counter_is_exhausted(void);
 static void SWR015_wrong_lengths_are_rejected(void);
 static void SWR015_other_can_id_is_ignored(void);
 
+const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = 2U};
+const Bsw_MessageConfig Bsw_Messages[2] = {
+    {.name = "Tx",
+     .canId = CAN_ID,
+     .dataId = DATA_ID,
+     .keyId = 1U,
+     .payloadLength = PAYLOAD_LENGTH,
+     .isTx = TRUE},
+    {.name = "Rx",
+     .canId = CAN_ID,
+     .dataId = DATA_ID,
+     .keyId = 1U,
+     .payloadLength = PAYLOAD_LENGTH,
+     .isTx = FALSE},
+};
+
+static uint8_t Sent[SECPDU_MAX_FRAME];
+static uint8_t SentLength;
+static uint32_t Transmits;
+static uint32_t Deliveries;
+static uint8_t Delivered[PAYLOAD_LENGTH];
+static const char *LastEvent;
+static uint32_t ReadCalls;
+static Std_ReturnType ReadResult[2];
+static uint64_t ReadValue[2];
+static Std_ReturnType WriteResult;
+static uint64_t LastWritten;
+static uint64_t Reserved; /* 送り手の予約（保存した値のうち、いちばん大きいもの） */
+static uint32_t Writes;
+static Std_ReturnType KeyResult;
+
+static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
+
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_NOT_NULL(data);
     TEST_ASSERT_EQUAL_HEX32(CAN_ID, canId);
     TEST_ASSERT_LESS_OR_EQUAL_UINT8(SECPDU_MAX_FRAME, length);
     (void)memcpy(Sent, data, length);
     SentLength = length;
     Count_Up(&Transmits);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void Rte_OnMessageLost(uint8_t messageIndex)
@@ -105,11 +110,14 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_EQUAL_UINT8(1U, messageIndex);
     TEST_ASSERT_NOT_NULL(payload);
     (void)memcpy(Delivered, payload, PAYLOAD_LENGTH);
     Count_Up(&Deliveries);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void Dem_Report(const char *event, const char *source)
@@ -175,9 +183,12 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 /* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 static void Restart(void)

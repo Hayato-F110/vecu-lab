@@ -95,14 +95,14 @@ MUTANTS: dict[str, Change] = {
     "SWR-014 送り手が先に保存しない": (
         TX,
         "ready = (current < ReservedTo[messageIndex]);",
-        "ready = true;",
+        "ready = TRUE;",
     ),
     "SWR-014 使い切りを見ない": (
         TX,
         "if (current > COUNTER_LIMIT)",
-        "if (false)",
+        "if (FALSE)",
     ),
-    "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return true;"),
+    "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return TRUE;"),
     "SWR-016 1周期の上限を下げすぎる": (
         CANIF,
         "#define MAX_FRAMES_PER_TICK (64U)",
@@ -157,13 +157,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 フォルダがなくても起動する": (
         NVM_SLOT,
-        "hasFolder = NvMFile_CheckFolder(NVM_FOLDER, false);",
-        "hasFolder = true;",
+        "hasFolder = NvMFile_CheckFolder(NVM_FOLDER, FALSE);",
+        "hasFolder = TRUE;",
     ),
     "SWR-013 フォルダを書き込まない": (
         NVM_FILE,
-        "ok = NvMFile_CheckFolder(variable, true);",
-        "ok = true;",
+        "ok = NvMFile_CheckFolder(variable, TRUE);",
+        "ok = TRUE;",
     ),
     "SWR-014 保存先の名前に ECU を入れない": (
         NVM_FILE,
@@ -173,7 +173,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-019 CAN の口の停止を記録しない": (
         CANIF,
         "isNew = (!empty) && (!Failed);",
-        "isNew = false;",
+        "isNew = FALSE;",
     ),
     "SWR-019 CAN の口を開き直さない": (
         CANIF,
@@ -208,7 +208,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-021 期限の切れた問いを片付けない": (
         CHAL,
-        "        IssuedChallenges[commandIndex].valid = false;\n",
+        "        IssuedChallenges[commandIndex].valid = FALSE;\n",
         "",
     ),
     "SWR-021・022・023 時間の境目を1周期ずらす": (
@@ -270,7 +270,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-020 失敗しても前の問いを残す": (
         CHAL,
-        "    issued->valid = false;\n",
+        "    issued->valid = FALSE;\n",
         "",
     ),
     "SWR-015 開始の合図の中身を見ない": (
@@ -288,7 +288,7 @@ MUTANTS: dict[str, Change] = {
         "request->pending && within;",
         "request->pending && (within || request->pending);",
     ),
-    "SWR-022 1回だけにしない": (CHAL, "        request->pending = false;\n", ""),
+    "SWR-022 1回だけにしない": (CHAL, "        request->pending = FALSE;\n", ""),
     "SWR-022 断った問いで、待ちを取り消す": (
         SEC,
         '        Dem_Report("AUTH_FAILED", Bsw_Messages[messageIndex].name);\n',
@@ -308,19 +308,19 @@ MUTANTS: dict[str, Change] = {
     "SWR-023 2回目の操作で数え直さない": (
         CHAL,
         "        request->pending = (result == E_OK);\n"
-        "        request->arrived = false; /* 前の操作への問いには答えない */\n"
+        "        request->arrived = FALSE; /* 前の操作への問いには答えない */\n"
         "        request->startTick = Os_GetTick();",
         "        if (!request->pending)\n        {\n"
         "            request->startTick = Os_GetTick();\n        }\n"
-        "        request->pending = (result == E_OK);\n        request->arrived = false;",
+        "        request->pending = (result == E_OK);\n        request->arrived = FALSE;",
     ),
     "SWR-023 開始の合図を送れなくても待つ": (
         CHAL,
         "request->pending = (result == E_OK);",
-        "request->pending = true;",
+        "request->pending = TRUE;",
     ),
     "SWR-030 替える鍵の番号を見ない": (KEYM, "(payload[0] == targetKeyId)", "(targetKeyId != 0U)"),
-    "SWR-030 残りの 0 を見ない": (KEYM, "(rest == 0U)", "true"),
+    "SWR-030 残りの 0 を見ない": (KEYM, "(rest == 0U)", "TRUE"),
     "SWR-030 更新専用の鍵と同じ値を受け入れる": (
         KEYM,
         "(Bsw_Messages[i].keyId != targetKeyId)",
@@ -339,12 +339,12 @@ MUTANTS: dict[str, Change] = {
     "SWR-036 車の状態を見ない": (
         KEYM,
         "if (motion == BSWM_MOTION_STOPPED)",
-        "motion = BSWM_MOTION_STOPPED;\n    if (false)",
+        "motion = BSWM_MOTION_STOPPED;\n    if (FALSE)",
     ),
     "SWR-036 分からないときは替える": (
         KEYM,
         "if (motion == BSWM_MOTION_STOPPED)",
-        "motion = (motion == BSWM_MOTION_MOVING) ? BSWM_MOTION_MOVING : BSWM_MOTION_STOPPED;\n    if (false)",
+        "motion = (motion == BSWM_MOTION_MOVING) ? BSWM_MOTION_MOVING : BSWM_MOTION_STOPPED;\n    if (FALSE)",
     ),
     "SWR-036 走行中の理由を取り違える": (
         KEYM,
@@ -358,26 +358,26 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 断ったときも、問い・待ちを取り消す": (
         KEYM,
-        ("    if (stopped == true)\n    {\n        Replace("),
+        ("    if (stopped == TRUE)\n    {\n        Replace("),
         (
             "    if (valid && (!stopped))\n"
             "    {\n"
             "        Challenge_Init();\n"
             "    }\n"
-            "    if (stopped == true)\n"
+            "    if (stopped == TRUE)\n"
             "    {\n"
             "        Replace("
         ),
     ),
     "SWR-036 断ったときに、中身の誤りも記録する": (
         KEYM,
-        ("    if (stopped == true)\n    {\n        Replace("),
+        ("    if (stopped == TRUE)\n    {\n        Replace("),
         (
             "    if (valid && (!stopped))\n"
             "    {\n"
             "        result = E_NOT_OK;\n"
             "    }\n"
-            "    if (stopped == true)\n"
+            "    if (stopped == TRUE)\n"
             "    {\n"
             "        Replace("
         ),
@@ -419,14 +419,14 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 カウンターを保存する前に見る": (
         HELD,
-        "    else if (held->active == true)\n",
+        "    else if (held->active == TRUE)\n",
         (
             "    else if ((Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE) &&\n"
             f"             ({MOTION} == 1U))\n"
             "    {\n"
             '        Dem_Report("KEY_UPDATE_DENIED_MOVING", Bsw_Messages[messageIndex].name);\n'
             "    }\n"
-            "    else if (held->active == true)\n"
+            "    else if (held->active == TRUE)\n"
         ),
     ),
     "SWR-036 起動の直後を停車中とみなす": (
@@ -516,20 +516,20 @@ MUTANTS: dict[str, Change] = {
     "SWR-044 切れた行の残りを書かない": (ECUM_OUTPUT, "sent += advanced;", "sent = end;"),
     "SWR-044 書けなかった値を覚えない": (
         ECUM_OUTPUT,
-        "unsent->isWaiting = (ok == false);",
-        "unsent->isWaiting = false;",
+        "unsent->isWaiting = (ok == FALSE);",
+        "unsent->isWaiting = FALSE;",
     ),
     "SWR-044 毎周期の出し直しをしない": (ECUM, "    EcuMOutput_MainFunction();\n", ""),
     "SWR-044 記録の行を、待っている値より先に書く": (
         ECUM_OUTPUT,
         "    ready = SendUnsent();\n",
-        "    ready = true;\n",
+        "    ready = TRUE;\n",
         2,
     ),
     "SWR-044 書けた値を忘れない": (
         ECUM_OUTPUT,
-        "unsent->isWaiting = (ok == false);",
-        "unsent->isWaiting = true;",
+        "unsent->isWaiting = (ok == FALSE);",
+        "unsent->isWaiting = TRUE;",
     ),
     "SWR-045 閉じた標準入力を埋めない": (
         ECUM_STANDARD,
@@ -574,7 +574,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-047 待つ列を空にするだけで、中身を消さない": (
         HELD,
         "    SecPdu_Wipe((uint8_t *)HeldFrames, HELD_LENGTH);\n",
-        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { HeldFrames[i].active = false; }\n",
+        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { HeldFrames[i].active = FALSE; }\n",
     ),
     "SWR-047 鍵の表を消さずに、数だけを戻す": (
         CSM,
@@ -623,7 +623,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-037 違う鍵でも起動しない": (
         KEYM,
         "same = Csm_AreKeysEqual(firstKeyId, secondKeyId);",
-        "same = true;",
+        "same = TRUE;",
     ),
     # 値を持つ Csm の中で、標準エラー（2）へそのまま書く
     "SWR-037 標準エラーに鍵の値を出す": (
@@ -665,8 +665,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-031 鍵のフォルダでなく、カウンターのフォルダを書き込む": (
         NVM_FILE,
-        "ok = NvMFile_CheckFolder(variable, true);",
-        'ok = NvMFile_CheckFolder("VECU_NVM_DIR", true);',
+        "ok = NvMFile_CheckFolder(variable, TRUE);",
+        'ok = NvMFile_CheckFolder("VECU_NVM_DIR", TRUE);',
     ),
     "SWR-031 鍵のファイルの名前を、2つの ECU で同じにする": (
         NVM_FILE,
@@ -739,9 +739,9 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-043 分からない車速を停車とみなす": (
         SWC,
-        "    allowed = false;\n",
-        "    allowed = false;\n    if (motion == VEHICLEMOTION_UNKNOWN)\n    {\n"
-        "        return true;\n    }\n",
+        "    allowed = FALSE;\n",
+        "    allowed = FALSE;\n    if (motion == VEHICLEMOTION_UNKNOWN)\n    {\n"
+        "        return TRUE;\n    }\n",
     ),
     "SWR-043 断ったときにタイマーを数え直す": (
         SWC,
@@ -750,12 +750,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-043 断った要求を持ち越す": (
         SWC,
-        ("    if (requested == true)\n    {\n        /* 断った要求は、"),
+        ("    if (requested == TRUE)\n    {\n        /* 断った要求は、"),
         (
-            "    static bool held = false;\n"
+            "    static uint8_t held = FALSE;\n"
             "    requested = requested || held;\n"
             "    held = requested && (speed >= SMARTUNLOCK_MOVING_SPEED_KMH);\n"
-            "    if (requested == true)\n"
+            "    if (requested == TRUE)\n"
             "    {\n"
             "        /* 断った要求は、"
         ),
@@ -763,12 +763,12 @@ MUTANTS: dict[str, Change] = {
     "SWR-043 走行中の理由を出さない": (
         SWC,
         "(void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_MOVING);",
-        "allowed = false;",
+        "allowed = FALSE;",
     ),
     "SWR-043 車速が分からない理由を出さない": (
         SWC,
         "(void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_SPEED_UNKNOWN);",
-        "allowed = false;",
+        "allowed = FALSE;",
     ),
     "SWR-043 断った周期の残りの処理を飛ばす": (
         SWC,
@@ -809,7 +809,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-007 古くなったドアの値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if ((value != NULL) && {{ 'true' if p.type == 'DoorState' else 'false' }})\n        {\n"
+        "        if ((value != NULL) && {{ 'TRUE' if p.type == 'DoorState' else 'FALSE' }})\n        {\n"
         "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
@@ -826,7 +826,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if ((value != NULL) && {{ 'true' if p.type == 'VehicleSpeed' else 'false' }})\n        {\n"
+        "        if ((value != NULL) && {{ 'TRUE' if p.type == 'VehicleSpeed' else 'FALSE' }})\n        {\n"
         "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
@@ -844,10 +844,10 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-002 起動で、前の要求を消さない": (
         RTE,
-        "    Buffer_{{ p.id }} = 0U;\n    Fresh_{{ p.id }} = false;\n",
+        "    Buffer_{{ p.id }} = 0U;\n    Fresh_{{ p.id }} = FALSE;\n",
         "",
     ),
-    "SWR-015 中身のないメッセージを見ない": (RTE, "    if (payload != NULL)\n", "    if (true)\n"),
+    "SWR-015 中身のないメッセージを見ない": (RTE, "    if (payload != NULL)\n", "    if (TRUE)\n"),
     "SWR-042 範囲外の車速が届いたら、前の値を残す": (
         RTE,
         "\n        Buffer_{{ p.id }} = {{ p.type | upper }}_UNKNOWN;",
@@ -958,11 +958,11 @@ MUTANTS: dict[str, Change] = {
     "入力が閉じても終わらない": (
         ECUM_INPUT,
         "KeepRunning = (size < 0) && (errno == EINTR);",
-        "Running = true;",
+        "Running = TRUE;",
     ),
     "終わりの命令のあとの行も実行する": (
         ECUM_INPUT,
-        "        if (KeepRunning == true)\n",
+        "        if (KeepRunning == TRUE)\n",
         "        if (i < count)\n",
     ),
     "解析（C） 長さを見ない": (
@@ -1015,7 +1015,7 @@ MUTANTS: dict[str, Change] = {
             "unprotected = usable && (challenge == NULL) && (Bsw_Messages[messageIndex].role == BSW_R"
             "OLE_COMMAND);"
         ),
-        "unprotected = false;",
+        "unprotected = FALSE;",
     ),
     "SWR-024 遅れたフレームも渡す": (
         HELD,
@@ -1029,7 +1029,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 保存中に届いた分を毎回記録する": (
         HELD,
-        "        HeldFrames[messageIndex].busyReported = true;\n",
+        "        HeldFrames[messageIndex].busyReported = TRUE;\n",
         "",
     ),
     "SWR-033 替えた鍵で守った、保存中のフレームを渡す": (
@@ -1054,8 +1054,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 車速を渡した周期に、鍵の更新も渡す": (
         HELD,
-        "        DataDelivered = true;\n",
-        "        DataDelivered = false;\n",
+        "        DataDelivered = TRUE;\n",
+        "        DataDelivered = FALSE;\n",
     ),
     "SWR-036 問い付きの車速を渡した周期に、鍵の更新も渡す": (
         HELD,
@@ -1064,7 +1064,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-012 保存を待つ間に捨てたフレームの番号を覚えない": (
         HELD,
-        "if (newerDropped == true)",
+        "if (newerDropped == TRUE)",
         "if (newerDropped && (messageIndex == UINT8_MAX))",
     ),
     "SWR-012 捨てた番号の保存に失敗したら忘れる": (
@@ -1099,13 +1099,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 捨てたフレームの中身を渡す": (
         HELD,
-        ("    if (held->dropped == true)\n    {\n        /*"),
+        ("    if (held->dropped == TRUE)\n    {\n        /*"),
         ("    if (held->dropped && (held->counter == 0U))\n    {\n        /*"),
     ),
     "SWR-036 渡したことを、呼び出しのたびに忘れる": (
         HELD,
-        "    more = true;\n",
-        ("    more = true;\n    DataDelivered = false;\n"),
+        "    more = TRUE;\n",
+        ("    more = TRUE;\n    DataDelivered = FALSE;\n"),
     ),
     "SWR-022 操作の前に届いた問いに答える": (
         CHAL,
@@ -1119,7 +1119,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-023 保存できなかった問いを待ち続ける": (
         CHAL,
-        "    Waiting[commandIndex].arrived = false;\n",
+        "    Waiting[commandIndex].arrived = FALSE;\n",
         "    (void)commandIndex;\n",
     ),
     "SWR-014 起動のときの予約の失敗を見ない": (
@@ -1134,8 +1134,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-014 予約を1つの欄にだけ書く": (
         TX,
-        "ReservingTo[messageIndex], true);",
-        "ReservingTo[messageIndex], false);",
+        "ReservingTo[messageIndex], TRUE);",
+        "ReservingTo[messageIndex], FALSE);",
     ),
     "SWR-013 鍵の更新のカウンターを1つの欄にだけ書く": (
         HELD,
@@ -1149,7 +1149,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 失敗したあとで、書く欄を替える": (
         NVM,
-        ("        if (ok == true)\n        {\n            job->slot.next"),
+        ("        if (ok == TRUE)\n        {\n            job->slot.next"),
         ("        if (job != NULL)\n        {\n            job->slot.next"),
     ),
     "SWR-013 小さいほうの欄を読む": (
@@ -1471,7 +1471,7 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "A-4 1ページ目だけを読む": (AUDIT, "        if not token:\n", "        if True:\n"),
     "A-4 イメージの部品が0個でも進む": (AUDIT_IMAGE, "if packages == 0:", "if False:"),
-    "A-4 赤を握りつぶす": (AUDIT_YML, "run: uv audit --locked", "run: uv audit --locked || true"),
+    "A-4 赤を握りつぶす": (AUDIT_YML, "run: uv audit --locked", "run: uv audit --locked || TRUE"),
     "A-4 イメージの赤を緑にする": (AUDIT_IMAGE, " --exit-code 1", ""),
     "A-5 古い版の答えを、件数だけで見る": (
         AUDIT,
@@ -1508,13 +1508,13 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     "A-1 週1回の実行を途中で止める": (
         AUDIT_YML,
         "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
-        "cancel-in-progress: true",
+        "cancel-in-progress: TRUE",
     ),
     "A-6 ずっと先の期限を受け入れる": (AUDIT, "MAX_IGNORE_DAYS = 180", "MAX_IGNORE_DAYS = 9999999"),
     "A-7 失敗しても進む確かめを信じる": (AUDIT, "if clones and re.search(", "if False and re.search("),
     "A-7 字下げした ADD を見ない": (AUDIT, r"^\s*(?:ONBUILD", r"^(?:ONBUILD"),
     "A-7 指定の付いた git fetch を見ない": (AUDIT, r"\bgit\b[^&|;]*\s(?:fetch", r"\bgit (?:fetch"),
-    "A-8 uv のハッシュを確かめない": (AUDIT_YML, "require-checksums: true", "require-checksums: false"),
+    "A-8 uv のハッシュを確かめない": (AUDIT_YML, "require-checksums: TRUE", "require-checksums: FALSE"),
     "A-7 git clone の知らない指定を受け入れる": (
         AUDIT,
         r"(?:--(?:depth|branch) \S+ )*",
@@ -1554,7 +1554,7 @@ AUDIT_MUTANTS: dict[str, tuple[str, str, str]] = {
     ),
     "A-11 次の行に続く命令をつながない": (VERSIONS, '" ", text)', 'r"\\g<0>", text)'),
     "A-11 git が出した理由を捨てる": (VERSIONS, '"stderr", None', '"none", None'),
-    "A-11 失敗を隠す": (VERSIONS_YML, "tools/new_versions.py\n", "tools/new_versions.py || true\n"),
+    "A-11 失敗を隠す": (VERSIONS_YML, "tools/new_versions.py\n", "tools/new_versions.py || TRUE\n"),
 }
 
 OS = "bsw/os/Os.c"

@@ -22,27 +22,11 @@
 #include "unity.h"
 
 #define WRONG_IDS (4U) /* 解錠用の鍵でない番号の、見本の数 */
-#define SENT_SIZE (sizeof(Sent))
+#define SENT_SIZE (32U)
 #define EVENTS_LENGTH (256U)
 #define FIRST_KEY (0x11)
 #define SECOND_KEY (0x22)
 #define THIRD_KEY (0x33)
-
-static const uint8_t Unlock[LENGTH] = {1U};
-static uint8_t OldKey[CSM_KEY_LENGTH];
-static uint8_t NewKey[CSM_KEY_LENGTH];
-static uint8_t UpdateKey[CSM_KEY_LENGTH];
-
-static uint8_t Stored[CSM_KEY_LENGTH]; /* 不揮発メモリーの中の解錠用の鍵 */
-static uint32_t KeyWrites;
-static Std_ReturnType KeyWriteResult;
-static uint8_t Sent[SMALL_FRAME]; /* 最後に送ったフレーム */
-static uint32_t SentId;
-static uint32_t TransmitCount;
-static Std_ReturnType TransmitResult;
-static uint32_t Deliveries;
-static char Events[EVENTS_LENGTH]; /* 起きた順に、空白で区切って並べる */
-static uint64_t NextCounter;
 
 static Frame_Message NextMessage(uint32_t id, const uint8_t *payload, uint32_t length);
 static Std_ReturnType ReadSent(uint32_t id, const uint8_t *key, uint8_t *payload);
@@ -64,6 +48,23 @@ static void SWR034_status_failure_does_not_undo(void);
 static void AssertDenied(const char *event);
 static void SWR036_updates_only_when_stopped(void);
 static void SWR036_payload_is_checked_first(void);
+
+static const uint8_t Unlock[LENGTH] = {1U};
+static uint8_t OldKey[CSM_KEY_LENGTH];
+static uint8_t NewKey[CSM_KEY_LENGTH];
+static uint8_t UpdateKey[CSM_KEY_LENGTH];
+
+static uint8_t Stored[CSM_KEY_LENGTH]; /* 不揮発メモリーの中の解錠用の鍵 */
+static uint32_t KeyWrites;
+static Std_ReturnType KeyWriteResult;
+static uint8_t Sent[SMALL_FRAME]; /* 最後に送ったフレーム */
+_Static_assert(SENT_SIZE == (sizeof(Sent)), "SENT_SIZE の値");
+static uint32_t SentId;
+static uint32_t TransmitCount;
+static Std_ReturnType TransmitResult;
+static uint32_t Deliveries;
+static char Events[EVENTS_LENGTH]; /* 起きた順に、空白で区切って並べる */
+static uint64_t NextCounter;
 
 uint32_t Os_GetTick(void)
 {
@@ -97,11 +98,14 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_EQUAL_UINT8(B_CMD, messageIndex); /* 鍵の更新は、RTE に渡さない（SWC は鍵を知らない） */
     TEST_ASSERT_NOT_NULL(payload);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(Unlock, payload, LENGTH);
     Count_Up(&Deliveries);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void Dem_Report(const char *event, const char *source)
@@ -120,21 +124,29 @@ void Dem_Report(const char *event, const char *source)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     TEST_ASSERT_NOT_NULL(value);
     *value = 0U;
-    return E_NO_DATA;
+    result = E_NO_DATA;
+    return result;
 }
 
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     (void)value;
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_NOT_NULL(key);
     if (keyId == UNLOCK_KEY)
     {
@@ -144,7 +156,8 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
     {
         (void)memcpy(key, UpdateKey, CSM_KEY_LENGTH);
     }
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)

@@ -11,7 +11,7 @@
 #define configUSE_TIME_SLICING (0)
 #define configMAX_PRIORITIES (4)
 #define configTICK_RATE_HZ (1000)
-#define configTICK_TYPE_WIDTH_IN_BITS (TICK_TYPE_WIDTH_64_BITS)
+#define configTICK_TYPE_WIDTH_IN_BITS (2) /* 64ビット。OsFreeRtos.c が、大きさを確かめる */
 
 /* メモリーは、すべて始めから取っておく。動かしている間に足りなくなることがない */
 #define configSUPPORT_STATIC_ALLOCATION (1)

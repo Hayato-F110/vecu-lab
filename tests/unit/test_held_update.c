@@ -12,14 +12,8 @@
 #define TO_SWC (2U)  /* SWC へ渡すメッセージの、見本の数 */
 #define MOTIONS (4U) /* 車の状態の組の、見本の数 */
 
-/* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
-static const uint8_t ToSwc[TO_SWC] = {SPEED, B_CMD};
-
-static const uint8_t *Wiped; /* 消された中で、いちばん長い場所。待つ列の全部に当たる */
-static uint32_t WipedLength;
-
 void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length);
-static bool HoldsNewKey(void);
+static uint8_t HoldsNewKey(void);
 static void ReceiveToSwc(uint8_t index);
 static void SWR033_replaced_key_drops_held_frames(void);
 static void SWR036_must_be_stopped_at_arrival_and_after_save(void);
@@ -28,6 +22,12 @@ static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void);
 static void SWR012_update_dropped_while_saving_cannot_be_replayed(void);
 static void SWR012_dropped_update_is_refused_even_if_not_saved(void);
 static void SWR047_held_key_is_wiped_at_end(void);
+
+/* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
+static const uint8_t ToSwc[TO_SWC] = {SPEED, B_CMD};
+
+static const uint8_t *Wiped; /* 消された中で、いちばん長い場所。待つ列の全部に当たる */
+static uint32_t WipedLength;
 
 void setUp(void)
 {
@@ -55,14 +55,14 @@ void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length)
 }
 
 /* 待つ列のどこかに、新しい鍵のバイトが鍵の長さだけ続いているか */
-static bool HoldsNewKey(void)
+static uint8_t HoldsNewKey(void)
 {
     uint32_t i;
     static uint32_t run;
-    bool found;
+    uint8_t found;
 
     run = 0U;
-    found = false;
+    found = FALSE;
     for (i = 0U; i < WipedLength; i++)
     {
         if (Wiped[i] == NEW_FILL)
@@ -73,7 +73,14 @@ static bool HoldsNewKey(void)
         {
             run = 0U;
         }
-        found = found || (run >= CSM_KEY_LENGTH);
+        if ((found == TRUE) || (run >= CSM_KEY_LENGTH))
+        {
+            found = TRUE;
+        }
+        else
+        {
+            found = FALSE;
+        }
     }
     return found;
 }
@@ -104,9 +111,9 @@ static void SWR033_replaced_key_drops_held_frames(void)
     ReceiveAnswer(challenge);
     TEST_ASSERT_FALSE(Bench_IsBoth(B_CMD));
     ReceiveNew(SPEED, One);
-    Complete(B_CMD, true);
-    Complete(SPEED, true);
-    Complete(UPDATE, true);
+    Complete(B_CMD, TRUE);
+    Complete(SPEED, TRUE);
+    Complete(UPDATE, TRUE);
     NextTick();
     TEST_ASSERT_EQUAL_STRING("S", Bench_Delivered());
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD ", Bench_Events());
@@ -132,7 +139,7 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
         BswM_SetVehicleMotion(motions[i][0]);
         ReceiveUpdate();
         BswM_SetVehicleMotion(motions[i][1]);
-        Complete(UPDATE, true);
+        Complete(UPDATE, TRUE);
         NextTick();
         TEST_ASSERT_EQUAL_STRING(reasons[i], Bench_Events());
         TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
@@ -151,8 +158,8 @@ static void SWR036_update_waits_for_speed_delivered_before_it(void)
     {
         ReceiveToSwc(ToSwc[i]);
         ReceiveUpdate();
-        Complete(ToSwc[i], true);
-        Complete(UPDATE, true);
+        Complete(ToSwc[i], TRUE);
+        Complete(UPDATE, TRUE);
         NextTick();
         delivered = Bench_Delivered();
         TEST_ASSERT_EQUAL_UINT32(1U, strlen(delivered));
@@ -175,12 +182,12 @@ static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void)
     for (i = 0U; i < TO_SWC; i++)
     {
         ReceiveToSwc(ToSwc[i]);
-        Complete(ToSwc[i], true);
+        Complete(ToSwc[i], TRUE);
         NextTick();
         delivered = Bench_Delivered();
         TEST_ASSERT_EQUAL_UINT32(1U, strlen(delivered));
         ReceiveUpdate();
-        Complete(UPDATE, true);
+        Complete(UPDATE, TRUE);
         SecPdu_MainFunction(); /* 同じ周期に次のフレームが届いたときも、保存できた分を見る */
         TEST_ASSERT_EQUAL_STRING("", Bench_Events());
         TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
@@ -204,12 +211,12 @@ static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
     Receive(retry);
     TEST_ASSERT_EQUAL_STRING("NVM_BUSY:UPDATE ", Bench_Events());
     Receive(retry); /* 最初の番号の保存中 */
-    Complete(UPDATE, true);
+    Complete(UPDATE, TRUE);
     NextTick();
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
     Receive(retry); /* 捨てた番号の保存中 */
     TEST_ASSERT_TRUE(Bench_IsBoth(UPDATE));
-    Complete(UPDATE, true);
+    Complete(UPDATE, TRUE);
     NextTick();
     Receive(retry);
     Start();
@@ -233,9 +240,9 @@ static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
     BswM_SetVehicleMotion(BSWM_MOTION_MOVING);
     Receive(first);
     Receive(retry);
-    Complete(UPDATE, true);
+    Complete(UPDATE, TRUE);
     NextTick();
-    Complete(UPDATE, false);
+    Complete(UPDATE, FALSE);
     NextTick();
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
     Receive(retry);
@@ -250,7 +257,7 @@ static void SWR012_dropped_update_is_refused_even_if_not_saved(void)
 static void SWR047_held_key_is_wiped_at_end(void)
 {
     ReceiveUpdate();
-    Complete(UPDATE, true);          /* 終わるときは、保存が終わるのを待ってから消す（EcuM.c の Stop） */
+    Complete(UPDATE, TRUE);          /* 終わるときは、保存が終わるのを待ってから消す（EcuM.c の Stop） */
     TEST_ASSERT_TRUE(HoldsNewKey()); /* 控えた場所が、本当に待つ列か */
     SecPdu_DeInit();
     TEST_ASSERT_FALSE(HoldsNewKey());

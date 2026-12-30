@@ -10,8 +10,11 @@
 #define PLACE_MASK (7U)   /* 中身の始めの8バイトのどれか */
 #define BREAK_MASK (7U)   /* 壊し方は8通り */
 #define BREAK_BIT_SHIFT (5U)
-#define DATA_MASK (CANFD_MAX_DLEN - 1U)
-#define SIZES (CANFD_MTU + 1U)
+#define DATA_MASK (63U)
+#define SIZES (73U)
+
+_Static_assert(DATA_MASK == (CANFD_MAX_DLEN - 1U), "DATA_MASK の値");
+_Static_assert(SIZES == (CANFD_MTU + 1U), "SIZES の値");
 
 static const uint8_t *ChooseKey(uint8_t index);
 static uint64_t StaleCounter(uint8_t choice, uint64_t last);
@@ -123,9 +126,16 @@ static void PutUsedKey(uint8_t choice, uint8_t *place)
     const FuzzSetup *setup;
     const Model *model;
     const uint8_t *used;
-    bool given;
+    uint8_t given;
 
-    given = (place != NULL);
+    if (place != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     model = Fuzz_GetModel();
@@ -151,9 +161,16 @@ static void ChooseUpdatePayload(uint8_t *payload)
     uint8_t choice;
     uint8_t number;
     uint8_t at;
-    bool given;
+    uint8_t given;
 
-    given = (payload != NULL);
+    if (payload != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     choice = Fuzz_TakeByte();
@@ -186,16 +203,37 @@ static void ChooseValue(uint8_t index, uint8_t *payload)
 {
     uint8_t choice;
     uint8_t edge;
-    bool isEdge;
-    bool given;
+    uint8_t isEdge;
+    uint8_t given;
 
-    given = (payload != NULL);
+    if (payload != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     choice = Fuzz_TakeByte();
-    payload[0] = (uint8_t)(Bsw_Messages[index].role == BSW_ROLE_COMMAND);
+    if ((uint8_t)(Bsw_Messages[index].role == BSW_ROLE_COMMAND))
+    {
+        payload[0] = TRUE;
+    }
+    else
+    {
+        payload[0] = FALSE;
+    }
     isEdge = Fuzz_IsSpeed(index);
-    isEdge = isEdge && (choice >= 120U) && (choice < 200U);
-    if (isEdge == true)
+    if ((isEdge == TRUE) && (choice >= 120U) && (choice < 200U))
+    {
+        isEdge = TRUE;
+    }
+    else
+    {
+        isEdge = FALSE;
+    }
+    if (isEdge == TRUE)
     {
         edge = Fuzz_TakePick(SPEED_EDGES);
         payload[0] = (uint8_t)(SPEED_EDGE + edge);
@@ -215,9 +253,16 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
     Bsw_MessageRole role;
     uint64_t seed;
     uint8_t number;
-    bool given;
+    uint8_t given;
 
-    given = (payload != NULL);
+    if (payload != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     role = Bsw_Messages[index].role;
     if (role == BSW_ROLE_KEY_UPDATE)
@@ -270,9 +315,16 @@ static const uint8_t *ChooseChallenge(uint8_t command, uint8_t *space)
     uint64_t seed;
     uint8_t choice;
     uint8_t number;
-    bool given;
+    uint8_t given;
 
-    given = (space != NULL);
+    if (space != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     model = Fuzz_GetModel();
     choice = Fuzz_TakeByte();
@@ -325,11 +377,11 @@ static uint8_t ChooseMessage(void)
     {
         index = setup->updateIndex;
     }
-    else if (setup->isSender == true)
+    else if (setup->isSender == TRUE)
     {
         index = Bsw_Messages[command].challengeIndex;
     }
-    else if (model->exchange[command].issued == true)
+    else if (model->exchange[command].issued == TRUE)
     {
         index = command;
     }
@@ -346,9 +398,16 @@ void Fuzz_BuildFrame(IncomingFrame *incoming)
     static uint8_t space[CHALLENGE_LENGTH];
     const Model *model;
     SealInput with;
-    bool given;
+    uint8_t given;
 
-    given = (incoming != NULL);
+    if (incoming != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     model = Fuzz_GetModel();
     (void)memset(payload, 0, BSW_MAX_PAYLOAD);
@@ -356,7 +415,14 @@ void Fuzz_BuildFrame(IncomingFrame *incoming)
     with.cipher = ChooseKey(with.index);
     with.counter = ChooseCounter(with.index);
     with.challenge = NULL;
-    incoming->choseOldKey = (with.cipher == model->previousKey);
+    if (with.cipher == model->previousKey)
+    {
+        incoming->choseOldKey = TRUE;
+    }
+    else
+    {
+        incoming->choseOldKey = FALSE;
+    }
     ChoosePayload(with.index, payload);
     if (Bsw_Messages[with.index].role == BSW_ROLE_COMMAND)
     {
@@ -376,9 +442,16 @@ static void BreakId(struct canfd_frame *frame, uint8_t value)
 {
     uint32_t mark;
     uint8_t odd;
-    bool given;
+    uint8_t given;
 
-    given = (frame != NULL);
+    if (frame != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     mark = CAN_ERR_FLAG;
     odd = value & 1U;
@@ -418,9 +491,16 @@ void Fuzz_BreakFrame(IncomingFrame *incoming)
     uint8_t choice;
     uint8_t value;
     uint8_t other;
-    bool given;
+    uint8_t given;
 
-    given = (incoming != NULL);
+    if (incoming != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     frame = &incoming->frame;
     choice = Fuzz_TakeByte();

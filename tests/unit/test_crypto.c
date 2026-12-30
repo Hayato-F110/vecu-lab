@@ -11,18 +11,10 @@
 #define PLAIN_BYTE (0x33U)
 #define FILLED (0xAAU) /* 復号の前に、出力を埋めておく値 */
 #define LENGTHS (2U)
-#define KEY_SIZE (sizeof(Key))
-#define NONCE_SIZE (sizeof(Nonce))
-#define PLAIN_SIZE (sizeof(Plain))
-#define OUTPUT_SIZE (sizeof(Output))
-
-static uint8_t Key[CSM_KEY_LENGTH];
-static uint8_t Nonce[CSM_NONCE_LENGTH];
-static uint8_t Plain[LONG_LENGTH];
-static uint8_t Cipher[LONG_LENGTH];
-static uint8_t Tag[CSM_TAG_LENGTH];
-static uint8_t Output[LONG_LENGTH + 1U];
-static Csm_AeadInput Input; /* 復号の入力。Seal が作る */
+#define KEY_SIZE (16U)
+#define NONCE_SIZE (12U)
+#define PLAIN_SIZE (24U)
+#define OUTPUT_SIZE (25U)
 
 static void Seal(uint32_t length);
 static void CheckCleared(uint32_t length);
@@ -31,6 +23,18 @@ static void SWR010_refused_decrypt_clears_output(void);
 static void SWR010_missing_key_clears_output(void);
 static void SWR010_nothing_to_clear(void);
 static void SWR010_valid_decrypt_keeps_plaintext(void);
+
+static uint8_t Key[CSM_KEY_LENGTH];
+_Static_assert(KEY_SIZE == (sizeof(Key)), "KEY_SIZE の値");
+static uint8_t Nonce[CSM_NONCE_LENGTH];
+_Static_assert(NONCE_SIZE == (sizeof(Nonce)), "NONCE_SIZE の値");
+static uint8_t Plain[LONG_LENGTH];
+_Static_assert(PLAIN_SIZE == (sizeof(Plain)), "PLAIN_SIZE の値");
+static uint8_t Cipher[LONG_LENGTH];
+static uint8_t Tag[CSM_TAG_LENGTH];
+static uint8_t Output[LONG_LENGTH + 1U];
+_Static_assert(OUTPUT_SIZE == (sizeof(Output)), "OUTPUT_SIZE の値");
+static Csm_AeadInput Input; /* 復号の入力。Seal が作る */
 
 void setUp(void)
 {

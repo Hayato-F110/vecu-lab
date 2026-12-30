@@ -20,15 +20,6 @@
 
 _Static_assert(configTICK_RATE_HZ == 1000, "時計の刻みが 1 ms でなければ、上の数を直す");
 
-static StackType_t Stacks[TASKS][STACK_WORDS];
-static StaticTask_t TaskMemory[TASKS];
-static uint32_t StackCount;
-static SemaphoreHandle_t Mutex;
-static TaskHandle_t Main;
-static volatile uint32_t Shared;
-static volatile bool UsesLong;
-static volatile bool UsesMutex;
-
 static void ShortTask(void *unused);
 static void LongTask(void *unused);
 static void Enter(void);
@@ -36,21 +27,30 @@ static void Leave(void);
 static void SlowAdd(void *unused);
 static void FastAdd(void *unused);
 static uint32_t NextStack(void);
-static void MeasurePeriod(bool withLong);
-static void MeasureSharing(bool withMutex);
+static void MeasurePeriod(uint8_t withLong);
+static void MeasureSharing(uint8_t withMutex);
 static void MainTask(void *unused);
+
+static StackType_t Stacks[TASKS][STACK_WORDS];
+static StaticTask_t TaskMemory[TASKS];
+static uint32_t StackCount;
+static SemaphoreHandle_t Mutex;
+static TaskHandle_t Main;
+static volatile uint32_t Shared;
+static volatile uint8_t UsesLong;
+static volatile uint8_t UsesMutex;
 
 static void ShortTask(void *unused)
 {
     static TickType_t wake;
-    bool done;
+    uint8_t done;
 
     (void)unused;
     wake = xTaskGetTickCount();
     for (;;)
     {
         done = Compare_IsDone();
-        if (done == false)
+        if (done == FALSE)
         {
             Compare_Short();
             vTaskDelayUntil(&wake, PERIOD_TICKS);
@@ -71,7 +71,7 @@ static void LongTask(void *unused)
     wake = xTaskGetTickCount();
     for (;;)
     {
-        if (UsesLong == true)
+        if (UsesLong == TRUE)
         {
             Compare_Work(LONG_US);
             vTaskDelayUntil(&wake, LONG_TICKS);
@@ -85,7 +85,7 @@ static void LongTask(void *unused)
 
 static void Enter(void)
 {
-    if (UsesMutex == true)
+    if (UsesMutex == TRUE)
     {
         (void)xSemaphoreTake(Mutex, portMAX_DELAY); /* 取れるまで待つ */
     }
@@ -97,7 +97,7 @@ static void Enter(void)
 
 static void Leave(void)
 {
-    if (UsesMutex == true)
+    if (UsesMutex == TRUE)
     {
         (void)xSemaphoreGive(Mutex); /* 自分が取ったものを返す */
     }
@@ -153,13 +153,13 @@ static uint32_t NextStack(void)
     return slot;
 }
 
-static void MeasurePeriod(bool withLong)
+static void MeasurePeriod(uint8_t withLong)
 {
     uint32_t slot;
 
     Compare_StartShort();
     UsesLong = withLong;
-    if (withLong == true)
+    if (withLong == TRUE)
     {
         slot = NextStack();
         /* 置き場を渡しているので、必ず作れる */
@@ -175,10 +175,10 @@ static void MeasurePeriod(bool withLong)
     (void)xTaskCreateStatic(ShortTask, "task", STACK_WORDS, NULL, FAST_PRIORITY, Stacks[slot],
                             &TaskMemory[slot]);
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
-    UsesLong = false;
+    UsesLong = FALSE;
 }
 
-static void MeasureSharing(bool withMutex)
+static void MeasureSharing(uint8_t withMutex)
 {
     uint32_t slot;
 
@@ -201,15 +201,15 @@ static void MainTask(void *unused)
     uint32_t sum;
 
     (void)unused;
-    MeasurePeriod(false);
+    MeasurePeriod(FALSE);
     Compare_Report("周期");
-    MeasurePeriod(true);
+    MeasurePeriod(TRUE);
     Compare_Report("優先度");
     vTaskDelay(STOP_TICKS);
-    MeasureSharing(false);
+    MeasureSharing(FALSE);
     sum = Shared;
     Compare_ReportSum("排他なし", sum);
-    MeasureSharing(true);
+    MeasureSharing(TRUE);
     sum = Shared;
     Compare_ReportSum("排他あり", sum);
     vTaskEndScheduler();

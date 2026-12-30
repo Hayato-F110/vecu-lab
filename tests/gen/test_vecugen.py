@@ -209,9 +209,9 @@ def config_line(config: dict[str, Any], ecu: str, name: str) -> str:
 
 
 def test_only_sender_transmits(config: dict[str, Any]) -> None:
-    assert ".isTx = true" in config_line(config, "ecu_a", "UnlockCmd")
-    assert ".isTx = false" in config_line(config, "ecu_b", "UnlockCmd")
-    assert ".isTx = false" in config_line(config, "ecu_a", "UnlockChallenge")
+    assert ".isTx = TRUE" in config_line(config, "ecu_a", "UnlockCmd")
+    assert ".isTx = FALSE" in config_line(config, "ecu_b", "UnlockCmd")
+    assert ".isTx = FALSE" in config_line(config, "ecu_a", "UnlockChallenge")
 
 
 def test_challenge_reaches_c_code(config: dict[str, Any]) -> None:
@@ -232,8 +232,8 @@ def test_key_update_reaches_c_code(config: dict[str, Any]) -> None:
     for ecu, mine, other in [("ecu_a", "A", "B"), ("ecu_b", "B", "A")]:
         line = config_line(config, ecu, f"KeyUpdate{mine}")
         assert ".role = BSW_ROLE_KEY_UPDATE, .targetKeyId = 1U, .statusIndex = 4U" in line
-        assert ".isTx = false" in line
-        assert ".isTx = true" in config_line(config, ecu, f"KeyStatus{mine}")
+        assert ".isTx = FALSE" in line
+        assert ".isTx = TRUE" in config_line(config, ecu, f"KeyStatus{mine}")
         assert f"KeyUpdate{other}" not in render(config, ecu)["Bsw_Cfg.c"]
 
 
@@ -299,11 +299,23 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize(
     ("low", "high", "expected"),
-    [(0, 250, "valid = (value <= 250U);"), (3, 9, "valid = (value >= 3U) && (value <= 9U);")],
+    [
+        (0, 250, ["if (value <= RANGE_MAX_VEHICLESPEED)", "#define RANGE_MAX_VEHICLESPEED (250U)"]),
+        (
+            3,
+            9,
+            [
+                "if ((value >= RANGE_MIN_VEHICLESPEED) && (value <= RANGE_MAX_VEHICLESPEED))",
+                "#define RANGE_MIN_VEHICLESPEED (3U)",
+                "#define RANGE_MAX_VEHICLESPEED (9U)",
+            ],
+        ),
+    ],
 )
-def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: str) -> None:
+def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: list[str]) -> None:
     value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
-    assert expected in render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte.c"]
+    assert [text for text in expected if text not in code] == []
 
 
 def test_ecu_a_does_not_know_door_or_lock(config: dict[str, Any]) -> None:

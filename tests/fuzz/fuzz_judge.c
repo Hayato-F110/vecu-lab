@@ -3,7 +3,9 @@
 
 #include "fuzz_model.h"
 
-#define JUDGEMENT_SIZE (sizeof(Judgement))
+#define JUDGEMENT_SIZE (56U)
+
+_Static_assert(JUDGEMENT_SIZE == (sizeof(Judgement)), "JUDGEMENT_SIZE の値");
 
 static SealInput SealingOf(uint8_t index);
 static FuzzVerdict JudgeTag(const struct canfd_frame *frame, Judgement *judged);
@@ -35,15 +37,22 @@ static FuzzVerdict JudgeTag(const struct canfd_frame *frame, Judgement *judged)
 {
     SealInput with;
     FuzzVerdict verdict;
-    bool opened;
-    bool given;
+    uint8_t opened;
+    uint8_t given;
 
-    given = (frame != NULL) && (judged != NULL);
+    if ((frame != NULL) && (judged != NULL))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     with = SealingOf(judged->index);
     opened = Fuzz_Unseal(with, frame->data, judged->payload);
     verdict = REJECT_AUTH;
-    if (opened == true)
+    if (opened == TRUE)
     {
         verdict = ACCEPT;
     }
@@ -60,15 +69,29 @@ static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged
     FuzzVerdict verdict;
     uint64_t last;
     uint8_t length;
-    bool lacksChallenge;
-    bool given;
+    uint8_t lacksChallenge;
+    uint8_t given;
 
-    given = (frame != NULL) && (judged != NULL);
+    if ((frame != NULL) && (judged != NULL))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     length = Fuzz_FrameLength(judged->index);
     last = Fuzz_LastCounter(judged->index);
     lacksChallenge = Fuzz_IsIssued(judged->index);
-    lacksChallenge = (lacksChallenge == false) && (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND);
+    if ((lacksChallenge == FALSE) && (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND))
+    {
+        lacksChallenge = TRUE;
+    }
+    else
+    {
+        lacksChallenge = FALSE;
+    }
     judged->counter = Fuzz_GetNumber(frame->data, COUNTER_BYTES);
     if (frame->len != length)
     {
@@ -78,7 +101,7 @@ static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged
     {
         verdict = REJECT_FRESHNESS;
     }
-    else if (lacksChallenge == true)
+    else if (lacksChallenge == TRUE)
     {
         verdict = REJECT_CHALLENGE;
     }
@@ -92,18 +115,23 @@ static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged
 Judgement Fuzz_Judge(const IncomingFrame *incoming)
 {
     static Judgement judged;
-    bool whole;
-    bool given;
+    uint8_t given;
 
-    given = (incoming != NULL);
+    if (incoming != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     (void)memset(&judged, 0, JUDGEMENT_SIZE);
     judged.verdict = REJECT_SILENT;
     judged.index = BSW_MAX_MESSAGES;
-    whole = (incoming->size == FRAME_SIZE) && (incoming->frame.len <= CANFD_MAX_DLEN);
-    if (whole == true)
+    if ((incoming->size == FRAME_SIZE) && (incoming->frame.len <= CANFD_MAX_DLEN))
     {
-        judged.index = Fuzz_IndexOfCanId(incoming->frame.can_id, false);
+        judged.index = Fuzz_IndexOfCanId(incoming->frame.can_id, FALSE);
     }
     else
     {
@@ -120,21 +148,35 @@ Judgement Fuzz_Judge(const IncomingFrame *incoming)
     return judged;
 }
 
-bool Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
+uint8_t Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
 {
     static uint8_t payload[BSW_MAX_PAYLOAD];
     const FuzzSetup *setup;
     const Model *model;
     SealInput with;
-    bool result;
-    bool given;
+    uint8_t result;
+    uint8_t given;
 
-    given = (frame != NULL);
+    if (frame != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     model = Fuzz_GetModel();
-    result = (Bsw_Messages[index].keyId == setup->unlockKeyId) && (model->keyChanges > 0U);
-    if (result == true)
+    if ((Bsw_Messages[index].keyId == setup->unlockKeyId) && (model->keyChanges > 0U))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
+    if (result == TRUE)
     {
         with = SealingOf(index);
         with.cipher = model->previousKey;

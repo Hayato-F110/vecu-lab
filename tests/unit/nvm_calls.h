@@ -14,7 +14,7 @@ void Files_Reset(void);
 void Waits_Reset(void);
 /* 開いているものの名前：鍵のフォルダ・カウンターのフォルダ・ふつうのファイル */
 const char *Files_Name(struct stat status);
-bool Files_IsFolder(struct stat status);
+uint8_t Files_IsFolder(struct stat status);
 void Files_PutLink(const char *path);
 /* 書く値が、止めておく値なら待つ */
 void Waits_HoldValue(const uint8_t *data, size_t length);

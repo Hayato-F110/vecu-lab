@@ -7,8 +7,8 @@
 #define MAX_TICKS (100000U) /* くり返しの上限。測り終えたあとの残りは、何もしない */
 
 static void SleepUntil(uint64_t deadline);
-static void RunTick(uint32_t untilLong);
-static void MeasurePeriod(bool withLong);
+static void RunTick(uint8_t isLong);
+static void MeasurePeriod(uint8_t withLong);
 
 /* 早く起きても、間隔の記録に出る */
 static void SleepUntil(uint64_t deadline)
@@ -29,10 +29,10 @@ static void SleepUntil(uint64_t deadline)
     }
 }
 
-static void RunTick(uint32_t untilLong)
+static void RunTick(uint8_t isLong)
 {
     Compare_Short();
-    if (untilLong == 0U)
+    if (isLong == TRUE)
     {
         Compare_Work(LONG_US);
     }
@@ -42,35 +42,35 @@ static void RunTick(uint32_t untilLong)
     }
 }
 
-static void MeasurePeriod(bool withLong)
+static void MeasurePeriod(uint8_t withLong)
 {
     uint32_t tick;
-    uint32_t untilLong;
+    uint32_t sinceLong; /* 長い処理からの周期の数 */
+    uint8_t isLong;
     uint64_t deadline;
-    bool done;
+    uint8_t done;
 
     deadline = Compare_NowUs();
-    untilLong = 1U - (uint32_t)withLong; /* 長い処理がなければ、0 にならない */
+    sinceLong = 0U;
+    isLong = withLong; /* 長い処理があれば、最初の周期に動かす */
     Compare_StartShort();
     for (tick = 0U; tick < MAX_TICKS; tick++)
     {
         done = Compare_IsDone();
-        if (done == false)
+        if (done == FALSE)
         {
             SleepUntil(deadline);
-            RunTick(untilLong);
+            RunTick(isLong);
             deadline = deadline + PERIOD_US;
-            if (withLong == false)
+            sinceLong++;
+            if (sinceLong >= LONG_EVERY)
             {
-                /* 長い処理はない */
-            }
-            else if (untilLong == 0U)
-            {
-                untilLong = LONG_EVERY - 1U;
+                sinceLong = 0U;
+                isLong = withLong;
             }
             else
             {
-                untilLong -= 1U;
+                isLong = FALSE;
             }
         }
         else
@@ -86,9 +86,9 @@ void Compare_RunAll(void)
     uint32_t i;
     uint32_t value;
 
-    MeasurePeriod(false);
+    MeasurePeriod(FALSE);
     Compare_Report("周期");
-    MeasurePeriod(true);
+    MeasurePeriod(TRUE);
     Compare_Report("優先度");
     shared = 0U;
     for (i = 0U; i < ADDITIONS; i++)

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from c_rules_forms import DEFINE, bare_defines
+from c_rules_layout import ORDER, check_code, out_of_order
 from c_rules_syntax import table_kind
 from c_tree import Node, Place, children, descendants, place
 
@@ -39,8 +40,8 @@ NAMED_KINDS = {"VarDecl", "ParmVarDecl", "FunctionDecl", "TypedefDecl", "RecordD
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
 
-def check_text(file: str) -> Iterator[Found]:
-    """1つのファイルの文字だけで決まるもの。"""
+def check_text(file: str, declarations: list[Node]) -> Iterator[Found]:
+    """1つのファイルの文字と、宣言の並びで決まるもの。"""
     text = Path(file).read_text(encoding="utf-8")
     for token in TOKEN.finditer(text):
         if token[0].startswith("//"):
@@ -52,6 +53,8 @@ def check_text(file: str) -> Iterator[Found]:
     lines = TOKEN.sub(lambda m: "\n" * m[0].count("\n") if m[0].startswith("/") else m[0], text)
     for line in bare_defines(lines):
         yield file, line, "", DEFINE
+    yield from ((file, line, "", rule) for line, rule in check_code(lines))
+    yield from ((file, line, "", ORDER) for line in out_of_order(lines, declarations))
     if file.endswith(".h") and not HEADER_GUARD.fullmatch(code):
         yield file, 1, "", GUARD
 

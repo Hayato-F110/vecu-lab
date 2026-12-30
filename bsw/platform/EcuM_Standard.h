@@ -6,6 +6,6 @@
 
 /* 0〜2番のうち、閉じている番号を /dev/null で埋める。できなければ false。
  * ほかのファイルや CAN の口を開く前に呼ぶ */
-bool EcuMStandard_Fill(void);
+uint8_t EcuMStandard_Fill(void);
 
 #endif

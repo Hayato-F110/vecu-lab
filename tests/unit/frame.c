@@ -16,8 +16,12 @@
 #define FRAME_NONCE_COUNTER (4U)
 /* AAD（暗号化しないが、改ざんを見つける部分）：CAN ID 4、メッセージの番号 2、あれば問い 8 */
 #define FRAME_AAD_BASE (6U)
-#define FRAME_AAD_MAX (FRAME_AAD_BASE + FRAME_CHALLENGE_LENGTH)
+#define FRAME_AAD_MAX (14U)
 #define FRAME_BITS_PER_BYTE (8U)
+
+#define FRAME_BINDING_SIZE (28U)
+
+_Static_assert(FRAME_AAD_MAX == (FRAME_AAD_BASE + FRAME_CHALLENGE_LENGTH), "FRAME_AAD_MAX の値");
 
 typedef struct
 {
@@ -25,8 +29,7 @@ typedef struct
     uint8_t aad[FRAME_AAD_MAX];
     uint16_t aadLength;
 } Frame_Binding;
-
-#define FRAME_BINDING_SIZE (sizeof(Frame_Binding))
+_Static_assert(FRAME_BINDING_SIZE == (sizeof(Frame_Binding)), "FRAME_BINDING_SIZE の値");
 
 static Frame_Binding Frame_Bind(const uint8_t *frame, uint32_t id, const uint8_t *challenge);
 

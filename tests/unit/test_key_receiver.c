@@ -3,13 +3,13 @@
 #include "count.h"
 #include "unity.h"
 
-static Std_ReturnType Result;
-static KeyRequest_t Input;
-static uint32_t Sent;
-
 static void SWR001_unlock_operation_is_sent_once(void);
 static void SWR001_other_value_is_not_sent(void);
 static void SWR001_nothing_received_is_not_sent(void);
+
+static Std_ReturnType Result;
+static KeyRequest_t Input;
+static uint32_t Sent;
 
 Std_ReturnType Rte_Receive_KeyReceiver_KeyInput(KeyRequest_t *value)
 {
@@ -20,9 +20,12 @@ Std_ReturnType Rte_Receive_KeyReceiver_KeyInput(KeyRequest_t *value)
 
 Std_ReturnType Rte_Send_KeyReceiver_UnlockRequest(KeyRequest_t value)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, value);
     Count_Up(&Sent);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void setUp(void)

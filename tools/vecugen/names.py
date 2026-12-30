@@ -38,6 +38,16 @@ def max_age_macro(swc: str, port: str) -> str:
     return f"MAX_AGE_TICKS_{_upper(swc)}_{_upper(port)}"
 
 
+def range_macros(value_type: Config) -> list[tuple[str, int]]:
+    """型の range の下限と上限の定数。
+
+    符号なしの数で「0 以上」を確かめると、いつも真になり、コンパイラーが警告するので、下限の 0 は作らない。
+    """
+    ends = value_type.get("range", {})
+    name = _upper(value_type["name"])
+    return [(f"RANGE_{end.upper()}_{name}", ends[end]) for end in ("min", "max") if ends.get(end)]
+
+
 def port_id(swc: str, port: str) -> str:
     """口ごとの C の名前。関数と変数の名前に入る。"""
     return f"{swc}_{port}"
@@ -90,6 +100,8 @@ def macros(config: Config, ecu_name: str) -> list[str]:
     used = {p["type"] for s in swcs for p in s["ports"]}
     found = ["RTE_H", "RTE_TICK_MS"]
     found += [f"{t['name'].upper()}_{v}" for t in config["types"] if t["name"] in used for v in t["values"]]
+    checked = {p["type"] for s in swcs for p in s["ports"] if "mode" not in p}
+    found += [name for t in config["types"] if t["name"] in checked for name, _ in range_macros(t)]
     for swc in swcs:
         found += [name for name, _ in param_macros(swc)]
         for port in swc["ports"]:

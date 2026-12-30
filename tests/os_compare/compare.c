@@ -17,16 +17,18 @@
 #define HUNDREDTH (0.01)
 #define MOST (99U) /* 「間隔の99%がこれ以下」 */
 #define DECIMAL (10)
-#define GAP_SIZE (sizeof(uint64_t))
+#define GAP_SIZE (8U)
+
+_Static_assert(GAP_SIZE == (sizeof(uint64_t)), "GAP_SIZE の値");
+
+static int IsLater(const void *a, const void *b);
+static uint64_t Lateness(uint32_t run);
+static void PrintGaps(const char *name, uint64_t worst, uint64_t late);
 
 static uint64_t Start[MAX_RUNS + 1U];
 static uint64_t Gaps[MAX_RUNS];
 static uint32_t Runs;
 static uint32_t Wanted;
-
-static int IsLater(const void *a, const void *b);
-static uint64_t Lateness(uint32_t run);
-static void PrintGaps(const char *name, uint64_t worst, uint64_t late);
 
 uint64_t Compare_NowUs(void)
 {
@@ -69,11 +71,18 @@ void Compare_Short(void)
     }
 }
 
-bool Compare_IsDone(void)
+uint8_t Compare_IsDone(void)
 {
-    bool done;
+    uint8_t done;
 
-    done = (Runs > Wanted);
+    if (Runs > Wanted)
+    {
+        done = TRUE;
+    }
+    else
+    {
+        done = FALSE;
+    }
     return done;
 }
 
@@ -83,11 +92,9 @@ static int IsLater(const void *a, const void *b)
     int result;
     uint64_t x;
     uint64_t y;
-    bool given;
 
     result = 0;
-    given = (a != NULL) && (b != NULL);
-    if (given == true)
+    if ((a != NULL) && (b != NULL))
     {
         x = *(const uint64_t *)a;
         y = *(const uint64_t *)b;
@@ -134,7 +141,14 @@ static void PrintGaps(const char *name, uint64_t worst, uint64_t late)
         /* 正しく呼ばれた */
     }
     qsort(Gaps, Wanted, GAP_SIZE, IsLater);
-    middle = Wanted >> 1U;
+    if (Wanted >> 1U)
+    {
+        middle = TRUE;
+    }
+    else
+    {
+        middle = FALSE;
+    }
     last = Wanted - 1U;
     most = (uint32_t)((double)(Wanted * MOST) * HUNDREDTH);
     (void)printf("%s 回数=%u 間隔us 最小=%" PRIu64 " 中央=%" PRIu64 " 99%%=%" PRIu64 " 最大=%" PRIu64
@@ -192,12 +206,10 @@ void Compare_ReportSum(const char *name, uint32_t sum)
 int main(int argc, char *argv[])
 {
     int result;
-    bool given;
 
     result = 0;
     Wanted = DEFAULT_RUNS;
-    given = (argv != NULL) && (argc > 1);
-    if (given == true)
+    if ((argv != NULL) && (argc > 1))
     {
         Wanted = (uint32_t)strtoul(argv[1], NULL, DECIMAL);
     }

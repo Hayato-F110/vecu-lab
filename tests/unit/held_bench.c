@@ -28,10 +28,8 @@
 #define BITS_PER_BYTE (8U)
 #define FIRST_TICK (100U)
 #define TEXT_LENGTH (512U)
-#define BLOCKS_SIZE (sizeof(Blocks))
-#define SENT_COUNT_SIZE (sizeof(SentCount))
-
-static uint8_t Keys[KEYS][CSM_KEY_LENGTH]; /* 番号ごとの鍵。解錠用の鍵は、更新で替わる */
+#define BLOCKS_SIZE (256U)
+#define SENT_COUNT_SIZE (32U)
 
 /* 不揮発メモリーの、1つのメッセージの分 */
 typedef struct
@@ -40,21 +38,25 @@ typedef struct
     uint64_t stored;
     NvM_Status status;
     uint32_t requests;
-    bool exists;
-    bool both;
+    uint8_t exists;
+    uint8_t both;
 } Block;
-
-static Block Blocks[MESSAGES];
-static bool WriteFails;
-static uint32_t Tick;
-static uint8_t Sent[MESSAGES][SMALL_FRAME];
-static uint32_t SentCount[MESSAGES];
-static char Delivered[TEXT_LENGTH];
-static char Events[TEXT_LENGTH];
-static uint64_t NextCounter;
 
 static void Append(char *list, const char *text);
 static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message);
+
+static uint8_t Keys[KEYS][CSM_KEY_LENGTH]; /* 番号ごとの鍵。解錠用の鍵は、更新で替わる */
+
+static Block Blocks[MESSAGES];
+_Static_assert(BLOCKS_SIZE == (sizeof(Blocks)), "BLOCKS_SIZE の値");
+static uint8_t WriteFails;
+static uint32_t Tick;
+static uint8_t Sent[MESSAGES][SMALL_FRAME];
+static uint32_t SentCount[MESSAGES];
+_Static_assert(SENT_COUNT_SIZE == (sizeof(SentCount)), "SENT_COUNT_SIZE の値");
+static char Delivered[TEXT_LENGTH];
+static char Events[TEXT_LENGTH];
+static uint64_t NextCounter;
 
 /* 起きたことの列（TEXT_LENGTH 文字）の後ろに足す */
 static void Append(char *list, const char *text)
@@ -84,7 +86,7 @@ void Bench_Start(void)
         fill = (int)(FIRST_FILL + i);
         (void)memset(Keys[i], fill, CSM_KEY_LENGTH);
     }
-    WriteFails = false;
+    WriteFails = FALSE;
     Tick = FIRST_TICK;
     Delivered[0] = '\0';
     Events[0] = '\0';
@@ -150,21 +152,28 @@ uint32_t Bench_Requests(uint8_t index)
     return Blocks[index].requests;
 }
 
-bool Bench_Exists(uint8_t index)
+uint8_t Bench_Exists(uint8_t index)
 {
     return Blocks[index].exists;
 }
 
-bool Bench_IsBoth(uint8_t index)
+uint8_t Bench_IsBoth(uint8_t index)
 {
     return Blocks[index].both;
 }
 
-bool Bench_IsBusy(uint8_t index)
+uint8_t Bench_IsBusy(uint8_t index)
 {
-    bool busy;
+    uint8_t busy;
 
-    busy = (Blocks[index].status == NVM_BUSY);
+    if (Blocks[index].status == NVM_BUSY)
+    {
+        busy = TRUE;
+    }
+    else
+    {
+        busy = FALSE;
+    }
     return busy;
 }
 
@@ -181,7 +190,7 @@ uint64_t Bench_LastCounter(void)
     return last;
 }
 
-void Bench_SetWriteFails(bool fails)
+void Bench_SetWriteFails(uint8_t fails)
 {
     WriteFails = fails;
 }
@@ -205,6 +214,7 @@ uint32_t Os_GetTick(void)
 
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    Std_ReturnType result;
     uint32_t i;
     uint8_t index;
     uint64_t counter;
@@ -221,7 +231,8 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     TEST_ASSERT_TRUE(counter <= Blocks[index].stored);
     (void)memcpy(Sent[index], data, SMALL_FRAME);
     Count_Up(&SentCount[index]);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 /* 「分からない」にさせたことは、? で残す */
@@ -233,13 +244,15 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
+    Std_ReturnType result;
     static char initial[2]; /* 頭文字と、終わりの文字 */
 
     TEST_ASSERT_NOT_NULL(payload);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(One, payload, LENGTH);
     initial[0] = Bsw_Messages[messageIndex].name[0];
     Append(Delivered, initial);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void Dem_Report(const char *event, const char *source)
@@ -261,7 +274,7 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
     index = Bench_IndexOf(blockId);
     *value = Blocks[index].stored;
     result = E_NO_DATA;
-    if (Blocks[index].exists == true)
+    if (Blocks[index].exists == TRUE)
     {
         result = E_OK;
     }
@@ -279,10 +292,10 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 
     index = Bench_IndexOf(blockId);
     result = E_NOT_OK;
-    if (WriteFails == false)
+    if (WriteFails == FALSE)
     {
         Blocks[index].stored = value;
-        Blocks[index].exists = true;
+        Blocks[index].exists = TRUE;
         result = E_OK;
     }
     else
@@ -292,7 +305,7 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
     return result;
 }
 
-void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
+void NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
 {
     uint8_t index;
 
@@ -316,26 +329,32 @@ NvM_Status NvM_GetStatus(uint16_t blockId)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_NOT_NULL(key);
     TEST_ASSERT_LESS_THAN_UINT8(KEYS, keyId);
     (void)memcpy(key, Keys[keyId], CSM_KEY_LENGTH);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_NOT_NULL(key);
     TEST_ASSERT_LESS_THAN_UINT8(KEYS, keyId);
     (void)memcpy(Keys[keyId], key, CSM_KEY_LENGTH);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 /* ---- テストの道具 ---- */
 
-void Complete(uint8_t index, bool ok)
+void Complete(uint8_t index, uint8_t ok)
 {
     TEST_ASSERT_EQUAL_INT(NVM_BUSY, Blocks[index].status);
-    if (ok == true)
+    if (ok == TRUE)
     {
         Blocks[index].status = NVM_DONE;
         Blocks[index].stored = Blocks[index].requested;
@@ -411,7 +430,7 @@ void IssueChallenge(uint8_t *challenge)
     TEST_ASSERT_NOT_NULL(challenge);
     before = SentCount[B_CHALLENGE];
     ReceiveNew(B_START, Zero);
-    Complete(B_START, true);
+    Complete(B_START, TRUE);
     NextTick();
     TEST_ASSERT_EQUAL_UINT32(before + 1U, SentCount[B_CHALLENGE]);
     reading.payload = challenge;
@@ -469,7 +488,7 @@ void Press(void)
 void ExpectNewUpdatePasses(void)
 {
     ReceiveUpdate();
-    Complete(UPDATE, true);
+    Complete(UPDATE, TRUE);
     NextTick();
     TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
 }
@@ -479,7 +498,7 @@ void AssertStillUnlocks(void)
     Bench_ClearDelivered();
     Bench_ClearEvents();
     ReceiveCommand();
-    Complete(B_CMD, true);
+    Complete(B_CMD, TRUE);
     NextTick();
     TEST_ASSERT_EQUAL_STRING("C", Delivered);
     TEST_ASSERT_EQUAL_STRING("", Events);

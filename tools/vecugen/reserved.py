@@ -39,7 +39,7 @@ BSW_NAMES = frozenset(
     Csm_AreKeysEqual Csm_DeInit Csm_Init
     Csm_IsKeyEqual Csm_KeyUpdate Csm_RandomGenerate
     Dem_Report
-    E_NOT_OK E_NO_DATA E_OK
+    E_NOT_OK E_NO_DATA E_OK FALSE TRUE
     EcuM_Run
     IoHwAb_Write
     KEYM_STATUS_LENGTH KEYM_UPDATE_LENGTH KeyM_Init KeyM_OnArrival KeyM_OnUpdate

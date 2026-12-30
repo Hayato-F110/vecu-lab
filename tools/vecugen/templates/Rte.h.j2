@@ -8,17 +8,23 @@
 
 #define RTE_TICK_MS ((uint32_t){{ tick_ms }}U)
 
+/* 型の値 */
 {% for t in types %}
-typedef uint8_t {{ t.name }}_t;
 {% for value_name, value in t["values"].items() %}
 #define {{ t.name | upper }}_{{ value_name }} (({{ t.name }}_t){{ value }}U)
 {% endfor %}
-
 {% endfor %}
 {% for swc in swcs %}
 {% for name, value in swc.macros %}
 #define {{ name }} ((uint32_t){{ value }}U)
 {% endfor %}
+{% endfor %}
+
+{% for t in types %}
+typedef uint8_t {{ t.name }}_t;
+{% endfor %}
+
+{% for swc in swcs %}
 {% for r in swc.runnables %}
 void {{ r.name }}(void);
 {% endfor %}

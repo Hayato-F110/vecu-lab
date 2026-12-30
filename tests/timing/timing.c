@@ -46,27 +46,14 @@ typedef struct
 {
     uint64_t ns;
     uint32_t probe;
-    bool worked;
+    uint8_t worked;
 } Call;
-
-static const char *const Names[] = {"empty",     "cycle",   "receive", "frame",     "deliver",
-                                    "challenge", "decrypt", "encrypt", "write_key", "save_counter"};
-
-/* 本体と、保存を進める裏の処理が、同時に足す。番号を1つずつ取るので、同じ場所に書かない */
-static Call Calls[MAX_CALLS];
-static atomic_uint CallCount;
-/* この呼び出しの中で、フレームが届いたか・行き先へ渡したか。本体の側だけが使う */
-static bool HasFrame;
-static bool HasDelivery;
-static uint64_t CycleStart;
-/* 保存は番号ごとに別のスレッドなので、始まりの時刻もスレッドごとに持つ。0 は、始まっていない */
-static _Thread_local uint64_t SaveStart;
 
 static uint64_t ReadNow(void);
 static const char *NameOf(uint32_t probe);
-static bool IsSlowRunnable(uint32_t probe);
+static uint8_t IsSlowRunnable(uint32_t probe);
 static void SlowDown(void);
-static void Finish(uint32_t probe, uint64_t start, bool worked);
+static void Finish(uint32_t probe, uint64_t start, uint8_t worked);
 static void WriteCalls(FILE *file, uint32_t count);
 static void MeasureEmpty(void) __attribute__((constructor));
 static void WriteRecord(void) __attribute__((destructor));
@@ -87,6 +74,19 @@ __typeof__(Crypto_Encrypt) __real_Crypto_Encrypt, __wrap_Crypto_Encrypt;
 __typeof__(NvM_WriteKey) __real_NvM_WriteKey, __wrap_NvM_WriteKey;
 __typeof__(pwrite) __real_pwrite, __wrap_pwrite;
 __typeof__(fsync) __real_fsync, __wrap_fsync;
+
+static const char *const Names[] = {"empty",     "cycle",   "receive", "frame",     "deliver",
+                                    "challenge", "decrypt", "encrypt", "write_key", "save_counter"};
+
+/* 本体と、保存を進める裏の処理が、同時に足す。番号を1つずつ取るので、同じ場所に書かない */
+static Call Calls[MAX_CALLS];
+static atomic_uint CallCount;
+/* この呼び出しの中で、フレームが届いたか・行き先へ渡したか。本体の側だけが使う */
+static uint8_t HasFrame;
+static uint8_t HasDelivery;
+static uint64_t CycleStart;
+/* 保存は番号ごとに別のスレッドなので、始まりの時刻もスレッドごとに持つ。0 は、始まっていない */
+static _Thread_local uint64_t SaveStart;
 
 static uint64_t ReadNow(void)
 {
@@ -116,12 +116,12 @@ static const char *NameOf(uint32_t probe)
 }
 
 /* VECU_TIMING_SLOW に書いた処理か */
-static bool IsSlowRunnable(uint32_t probe)
+static uint8_t IsSlowRunnable(uint32_t probe)
 {
     const char *slow;
     const char *name;
     int difference;
-    bool isSlow;
+    uint8_t isSlow;
 
     slow = getenv("VECU_TIMING_SLOW");
     difference = 1;
@@ -134,7 +134,14 @@ static bool IsSlowRunnable(uint32_t probe)
     {
         /* ふつうの測定 */
     }
-    isSlow = (difference == 0);
+    if (difference == 0)
+    {
+        isSlow = TRUE;
+    }
+    else
+    {
+        isSlow = FALSE;
+    }
     return isSlow;
 }
 
@@ -142,14 +149,15 @@ static bool IsSlowRunnable(uint32_t probe)
 static void SlowDown(void)
 {
     uint64_t start;
+    uint64_t now;
     uint64_t elapsed;
     uint32_t i;
 
     start = ReadNow();
     for (i = 0U; i < MAX_WAITS; i++)
     {
-        elapsed = ReadNow();
-        elapsed -= start;
+        now = ReadNow();
+        elapsed = now - start;
         if (elapsed >= SLOW_NS)
         {
             break;
@@ -162,14 +170,14 @@ static void SlowDown(void)
 }
 
 /* わざと遅くする分も、測る時間に入れる */
-static void Finish(uint32_t probe, uint64_t start, bool worked)
+static void Finish(uint32_t probe, uint64_t start, uint8_t worked)
 {
     uint64_t end;
     uint32_t index;
-    bool isSlow;
+    uint8_t isSlow;
 
     isSlow = IsSlowRunnable(probe);
-    if (isSlow == true)
+    if (isSlow == TRUE)
     {
         SlowDown();
     }
@@ -202,7 +210,7 @@ void __wrap_Os_AdvanceTick(void)
 void __wrap_Os_RunTick(void)
 {
     __real_Os_RunTick();
-    Finish((uint32_t)PROBE_CYCLE, CycleStart, true);
+    Finish((uint32_t)PROBE_CYCLE, CycleStart, TRUE);
 }
 
 void __wrap_Os_RunTask(uint8_t index)
@@ -213,14 +221,14 @@ void __wrap_Os_RunTask(uint8_t index)
     probe = (uint32_t)PROBE_RUNNABLE + index;
     start = ReadNow();
     __real_Os_RunTask(index);
-    Finish(probe, start, true);
+    Finish(probe, start, TRUE);
 }
 
 void __wrap_CanIf_MainFunction(void)
 {
     uint64_t start;
 
-    HasFrame = false;
+    HasFrame = FALSE;
     start = ReadNow();
     __real_CanIf_MainFunction();
     Finish((uint32_t)PROBE_RECEIVE, start, HasFrame);
@@ -235,8 +243,8 @@ void __wrap_SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t len
     __real_SecPdu_RxIndication(canId, data, length);
     if (data != NULL)
     {
-        HasFrame = true;
-        Finish((uint32_t)PROBE_FRAME, start, true);
+        HasFrame = TRUE;
+        Finish((uint32_t)PROBE_FRAME, start, TRUE);
     }
     else
     {
@@ -248,7 +256,7 @@ void __wrap_SecPdu_MainFunction(void)
 {
     uint64_t start;
 
-    HasDelivery = false;
+    HasDelivery = FALSE;
     start = ReadNow();
     __real_SecPdu_MainFunction();
     Finish((uint32_t)PROBE_DELIVER, start, HasDelivery);
@@ -262,7 +270,7 @@ Std_ReturnType __wrap_Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload
     result = __real_Rte_OnMessage(messageIndex, payload);
     if (payload != NULL)
     {
-        HasDelivery = true;
+        HasDelivery = TRUE;
     }
     else
     {
@@ -278,7 +286,7 @@ Std_ReturnType __wrap_Challenge_OnStart(uint8_t commandIndex, const uint8_t *pay
     result = __real_Challenge_OnStart(commandIndex, payload);
     if (payload != NULL)
     {
-        HasDelivery = true;
+        HasDelivery = TRUE;
     }
     else
     {
@@ -292,7 +300,7 @@ void __wrap_Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge
     __real_Challenge_OnChallenge(commandIndex, challenge);
     if (challenge != NULL)
     {
-        HasDelivery = true;
+        HasDelivery = TRUE;
     }
     else
     {
@@ -306,21 +314,28 @@ void __wrap_Challenge_MainFunction(void)
 
     start = ReadNow();
     __real_Challenge_MainFunction();
-    Finish((uint32_t)PROBE_CHALLENGE, start, true);
+    Finish((uint32_t)PROBE_CHALLENGE, start, TRUE);
 }
 
 Std_ReturnType __wrap_Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *output)
 {
     uint64_t start;
     Std_ReturnType result;
-    bool isGiven;
+    uint8_t isGiven;
 
-    isGiven = (key != NULL) && (output != NULL);
+    if ((key != NULL) && (output != NULL))
+    {
+        isGiven = TRUE;
+    }
+    else
+    {
+        isGiven = FALSE;
+    }
     start = ReadNow();
     result = __real_Crypto_Decrypt(key, in, output);
-    if (isGiven == true)
+    if (isGiven == TRUE)
     {
-        Finish((uint32_t)PROBE_DECRYPT, start, true);
+        Finish((uint32_t)PROBE_DECRYPT, start, TRUE);
     }
     else
     {
@@ -338,7 +353,7 @@ Std_ReturnType __wrap_Crypto_Encrypt(const uint8_t *key, Csm_AeadInput in, Csm_A
     result = __real_Crypto_Encrypt(key, in, out);
     if (key != NULL)
     {
-        Finish((uint32_t)PROBE_ENCRYPT, start, true);
+        Finish((uint32_t)PROBE_ENCRYPT, start, TRUE);
     }
     else
     {
@@ -356,8 +371,8 @@ Std_ReturnType __wrap_NvM_WriteKey(uint8_t keyId, const uint8_t *key)
     result = __real_NvM_WriteKey(keyId, key);
     if (key != NULL)
     {
-        HasDelivery = true; /* 受け渡しの中で行う。これも仕事をした呼び出しに数える */
-        Finish((uint32_t)PROBE_WRITE_KEY, start, true);
+        HasDelivery = TRUE; /* 受け渡しの中で行う。これも仕事をした呼び出しに数える */
+        Finish((uint32_t)PROBE_WRITE_KEY, start, TRUE);
     }
     else
     {
@@ -392,7 +407,7 @@ int __wrap_fsync(int file)
     result = __real_fsync(file);
     if (SaveStart != 0U)
     {
-        Finish((uint32_t)PROBE_SAVE_COUNTER, SaveStart, true);
+        Finish((uint32_t)PROBE_SAVE_COUNTER, SaveStart, TRUE);
         SaveStart = 0U;
     }
     else
@@ -411,7 +426,7 @@ static void MeasureEmpty(void)
     for (i = 0U; i < EMPTY_CALLS; i++)
     {
         start = ReadNow();
-        Finish((uint32_t)PROBE_EMPTY, start, true);
+        Finish((uint32_t)PROBE_EMPTY, start, TRUE);
     }
 }
 

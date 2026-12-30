@@ -23,7 +23,7 @@ const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
      .dataId = {{ "0x%04X" | format(m.data_id) }}U,
      .keyId = {{ m.key_id }}U,
      .payloadLength = {{ m.payload_bytes }}U,
-     .isTx = {{ m.is_tx | lower }},
+     .isTx = {{ "TRUE" if m.is_tx else "FALSE" }},
 {% if m.role == "PLAIN" %}
      .role = BSW_ROLE_PLAIN},
 {% elif m.role == "KEY_UPDATE" %}

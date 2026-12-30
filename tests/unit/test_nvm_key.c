@@ -14,24 +14,25 @@
 
 #define KEY (1U)
 #define KEY_FILE_LENGTH (32U)
-#define TOO_LONG (KEY_FILE_LENGTH + 1U)
-#define FILE_BITS (KEY_FILE_LENGTH * 8U)
+#define TOO_LONG (33U)
+#define FILE_BITS (256U)
 #define KEY_STEPS (9U)   /* 鍵の保存で OS を呼ぶ回数。最後は、フォルダを閉じる */
 #define RENAME_STEP (6U) /* そのうち、名前の置き換え。ここから新しい鍵になる */
 #define WRONG_LENGTHS (4U)
 #define OWNER_ONLY (0600)
-#define CREATE (O_WRONLY | O_CREAT | O_TRUNC)
+#define CREATE (577)
 #define FOR_EVERYONE (0666)
 #define PERMISSION_BITS (0777U)
 #define PATH_LENGTH (128U)
 #define SUFFIX_LENGTH (4U)
 
-static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
-static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
+_Static_assert(TOO_LONG == (KEY_FILE_LENGTH + 1U), "TOO_LONG の値");
+_Static_assert(FILE_BITS == (KEY_FILE_LENGTH * 8U), "FILE_BITS の値");
+_Static_assert(CREATE == (O_WRONLY | O_CREAT | O_TRUNC), "CREATE の値");
 
 static void WriteKeyFile(const uint8_t *key, uint32_t length);
 static void ReadKeyFile(uint8_t *record);
-static void ExpectStoredKey(bool isNew);
+static void ExpectStoredKey(uint8_t isNew);
 static void StoreNewKey(void);
 static void SWR013_no_folder_setting_is_an_error(void);
 static void SWR031_store_calls_in_order(void);
@@ -43,6 +44,9 @@ static void NewPath(char *path);
 static void SWR046_new_file_is_always_private(void);
 static void SWR046_does_not_open_existing_new_file(void);
 static void RunAll(void);
+
+static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
+static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
 
 void setUp(void)
 {
@@ -107,13 +111,13 @@ static void ReadKeyFile(uint8_t *record)
 }
 
 /* 読める鍵が、前の鍵か新しい鍵のどちらかで、それが isNew のとおりか */
-static void ExpectStoredKey(bool isNew)
+static void ExpectStoredKey(uint8_t isNew)
 {
     static uint8_t key[CSM_KEY_LENGTH];
 
     (void)memset(key, 0, CSM_KEY_LENGTH);
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadKey(KEY, key));
-    if (isNew == true)
+    if (isNew == TRUE)
     {
         TEST_ASSERT_EQUAL_UINT8_ARRAY(NewKey, key, CSM_KEY_LENGTH);
     }
@@ -149,7 +153,7 @@ static void StoreNewKey(void)
 static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 {
     uint32_t step;
-    bool isNew;
+    uint8_t isNew;
 
     for (step = 1U; step <= KEY_STEPS; step++)
     {
@@ -157,30 +161,44 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
         Bench_SetStopBefore(step);
         Bench_SetStopAfter(NO_STEP);
         Bench_StopInChild(StoreNewKey);
-        isNew = (step > RENAME_STEP);
+        if (step > RENAME_STEP)
+        {
+            isNew = TRUE;
+        }
+        else
+        {
+            isNew = FALSE;
+        }
         ExpectStoredKey(isNew);
 
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(NO_STEP);
         Bench_SetStopAfter(step);
         Bench_StopInChild(StoreNewKey);
-        isNew = (step >= RENAME_STEP);
+        if (step >= RENAME_STEP)
+        {
+            isNew = TRUE;
+        }
+        else
+        {
+            isNew = FALSE;
+        }
         ExpectStoredKey(isNew);
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     Bench_SetStopAfter(NO_STEP);
-    Bench_SetHalfWrite(true);
+    Bench_SetHalfWrite(TRUE);
     Bench_StopInChild(StoreNewKey);
-    ExpectStoredKey(false);
+    ExpectStoredKey(FALSE);
     /* 途中のファイルが残っていても、次の更新は通る */
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
-    ExpectStoredKey(true);
+    ExpectStoredKey(TRUE);
 }
 
 static void SWR031_failure_at_every_step_is_reported(void)
 {
     uint32_t step;
-    bool isNew;
+    uint8_t isNew;
 
     /* 最後（フォルダを閉じる）の失敗だけは、書き込みに関係しない */
     for (step = 1U; step < KEY_STEPS; step++)
@@ -190,10 +208,17 @@ static void SWR031_failure_at_every_step_is_reported(void)
         Arm();
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
         Disarm();
-        isNew = (step > RENAME_STEP);
+        if (step > RENAME_STEP)
+        {
+            isNew = TRUE;
+        }
+        else
+        {
+            isNew = FALSE;
+        }
         ExpectStoredKey(isNew);
         TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
-        ExpectStoredKey(true);
+        ExpectStoredKey(TRUE);
     }
 }
 
@@ -211,7 +236,7 @@ static void SWR032_any_flipped_bit_is_detected(void)
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
-    ExpectStoredKey(false);
+    ExpectStoredKey(FALSE);
 }
 
 static void SWR032_missing_or_wrong_length_is_detected(void)
@@ -265,7 +290,7 @@ static void SWR046_new_file_is_always_private(void)
     stored = Bench_KeyPath();
     TEST_ASSERT_EQUAL_INT(0, stat(stored, &status));
     TEST_ASSERT_EQUAL_UINT32(OWNER_ONLY, status.st_mode & PERMISSION_BITS);
-    ExpectStoredKey(true);
+    ExpectStoredKey(TRUE);
 }
 
 /* 消してから開くまでの間に、リンクを置かれた。リンクの先に、鍵を書かない */
@@ -290,9 +315,9 @@ static void SWR046_does_not_open_existing_new_file(void)
     Bench_SetLinkAfterUnlink(NULL);
     TEST_ASSERT_EQUAL_INT(0, stat(target, &status));
     TEST_ASSERT_EQUAL_INT64(0, status.st_size);
-    ExpectStoredKey(false);
+    ExpectStoredKey(FALSE);
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey)); /* 残ったリンクは、次の保存が消す */
-    ExpectStoredKey(true);
+    ExpectStoredKey(TRUE);
     NewPath(path);
     TEST_ASSERT_EQUAL_INT(-1, lstat(path, &status));
     TEST_ASSERT_EQUAL_INT(0, unlink(target));

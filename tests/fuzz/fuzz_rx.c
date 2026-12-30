@@ -24,8 +24,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 static void ExpectStart(uint8_t command, const uint8_t *payload);
 static void Transmit(void);
-static void ExpectStopped(PendingFrame pending, bool written);
-static void StopSave(uint8_t index, bool written);
+static void ExpectStopped(PendingFrame pending, uint8_t written);
+static void StopSave(uint8_t index, uint8_t written);
 static void StopWhileSaving(uint8_t keep);
 static void RunCycles(void);
 static void ChangeSave(void);
@@ -45,9 +45,16 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     Model *model;
     ExchangeState *exchange;
     Sending start;
-    bool given;
+    uint8_t given;
 
-    given = (payload != NULL);
+    if (payload != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     world = Fuzz_GetWorld();
     model = Fuzz_EditModel();
@@ -56,7 +63,7 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     start.challenge = NULL;
     start.index = Bsw_Messages[command].startIndex;
     exchange->waiting = Fuzz_ExpectSend(start);
-    exchange->arrived = false; /* 前の操作への問いには答えない */
+    exchange->arrived = FALSE; /* 前の操作への問いには答えない */
     exchange->waitingTick = world->tick;
     (void)memcpy(exchange->waitingPayload, payload, BSW_MAX_PAYLOAD);
     Fuzz_SawBoth(Fuzz_IsWaiting, "BOTH_WAITING");
@@ -69,7 +76,7 @@ static void Transmit(void)
     const FuzzSetup *setup;
     uint8_t choice;
     uint8_t command;
-    bool isSpeed;
+    uint8_t isSpeed;
 
     setup = Fuzz_GetSetup();
     choice = Fuzz_TakeByte();
@@ -78,7 +85,7 @@ static void Transmit(void)
     (void)memset(payload, 0, BSW_MAX_PAYLOAD);
     payload[0] = 1U; /* 解錠 */
     isSpeed = Fuzz_IsSpeed(command);
-    if (isSpeed == true)
+    if (isSpeed == TRUE)
     {
         payload[0] = choice;
     }
@@ -94,9 +101,9 @@ static void Transmit(void)
 }
 
 /* 模型：途中の保存が、書けていたか、消えたか */
-static void ExpectStopped(PendingFrame pending, bool written)
+static void ExpectStopped(PendingFrame pending, uint8_t written)
 {
-    if (written == true)
+    if (written == TRUE)
     {
         Fuzz_SettlePending(pending);
         Fuzz_Saw("SAVE_SURVIVED_RESTART");
@@ -108,19 +115,17 @@ static void ExpectStopped(PendingFrame pending, bool written)
 }
 
 /* 1つのメッセージの保存の途中で、電源が切れた。written なら、値は書けていた */
-static void StopSave(uint8_t index, bool written)
+static void StopSave(uint8_t index, uint8_t written)
 {
     World *world;
     const PendingFrame *pending;
-    bool keeps;
 
     world = Fuzz_EditWorld();
     pending = Fuzz_FindPending(index);
-    keeps = written && (world->saves[index].status == NVM_BUSY) && (world->saves[index].fails == false);
-    if (keeps == true)
+    if ((written == TRUE) && (world->saves[index].status == NVM_BUSY) && (world->saves[index].fails == FALSE))
     {
         world->stored[index] = world->saves[index].value;
-        world->hasStored[index] = true;
+        world->hasStored[index] = TRUE;
     }
     else
     {
@@ -130,7 +135,7 @@ static void StopSave(uint8_t index, bool written)
     {
         /* 待っているものはない */
     }
-    else if (pending->left > 0U)
+    else if (pending->waited < pending->delay)
     {
         ExpectStopped(*pending, written);
     }
@@ -144,7 +149,7 @@ static void StopSave(uint8_t index, bool written)
 static void StopWhileSaving(uint8_t keep)
 {
     uint8_t i;
-    bool written;
+    uint8_t written;
 
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
@@ -160,7 +165,7 @@ static void RunCycles(void)
     uint32_t i;
     uint32_t cycles;
     uint8_t choice;
-    bool abandoned;
+    uint8_t abandoned;
 
     choice = Fuzz_TakeByte();
     cycles = choice & FEW_CYCLES_MASK;
@@ -175,7 +180,7 @@ static void RunCycles(void)
     for (i = 0U; i < cycles; i++)
     {
         abandoned = Fuzz_IsAbandoned();
-        if (abandoned == false)
+        if (abandoned == FALSE)
         {
             Fuzz_RunCycle();
         }
@@ -236,7 +241,7 @@ static void ChangeMotion(void)
     {
         /* 決まりにない値 */
     }
-    if (world->useSwc == false)
+    if (world->useSwc == FALSE)
     {
         Fuzz_ReportMotion(motion);
     }
@@ -261,7 +266,7 @@ static void PressOrReceive(void)
     const FuzzSetup *setup;
 
     setup = Fuzz_GetSetup();
-    if (setup->isSender == true)
+    if (setup->isSender == TRUE)
     {
         Transmit();
     }
@@ -307,17 +312,24 @@ static void RunInput(const uint8_t *data, size_t size)
 {
     uint32_t i;
     uint8_t op;
-    bool running;
-    bool given;
+    uint8_t running;
+    uint8_t given;
 
-    given = (data != NULL) || (size == 0U);
+    if ((data != NULL) || (size == 0U))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     Fuzz_StartInput(data, size);
     Fuzz_Reset();
     for (i = 0U; i < MAX_OPS; i++)
     {
         running = Fuzz_IsRunning();
-        if (running == true)
+        if (running == TRUE)
         {
             op = Fuzz_TakePick(OP_COUNT);
             Fuzz_UseOperation();
@@ -348,18 +360,25 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     uint64_t second;
     uint32_t number;
     int result;
-    bool given;
-    bool reruns;
+    uint8_t given;
+    uint8_t reruns;
 
-    given = (data != NULL) || (size == 0U);
+    if ((data != NULL) || (size == 0U))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     RunInput(data, size);
     Fuzz_AddDigest();
     number = Fuzz_CountInput();
     reruns = Fuzz_IsAbandoned();
-    reruns = (reruns == false) && ((number & RERUN_MASK) == 0U);
+    reruns = (reruns == FALSE) && ((number & RERUN_MASK) == 0U);
     first = Fuzz_GetDigest();
-    if (reruns == true)
+    if (reruns == TRUE)
     {
         /* 前の入力の影響が残っていれば、同じ入力でも結果が変わる */
         RunInput(data, size);

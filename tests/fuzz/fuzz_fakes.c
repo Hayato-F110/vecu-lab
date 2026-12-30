@@ -12,8 +12,6 @@
 
 #define REQUEST_UNLOCK (1U)
 
-static World Now;
-
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
 void SpeedSender_Step(void);
@@ -23,6 +21,8 @@ void SmartUnlock_Step(void);
 static void Settle(uint8_t index);
 static void StartSave(uint8_t index, uint64_t value);
 static const uint8_t *StoredKey(uint8_t keyId);
+
+static World Now;
 
 const World *Fuzz_GetWorld(void)
 {
@@ -38,9 +38,16 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
     uint8_t index;
     Std_ReturnType result;
-    bool given;
+    uint8_t given;
 
-    given = (value != NULL);
+    if (value != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     index = Fuzz_IndexOfDataId(blockId);
     result = E_NOT_OK;
@@ -48,7 +55,7 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
     {
         *value = Now.stored[index];
         result = E_NO_DATA;
-        if (Now.hasStored[index] == true)
+        if (Now.hasStored[index] == TRUE)
         {
             result = E_OK;
         }
@@ -75,21 +82,28 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
     item->id = blockId;
     item->value = value;
     item->length = 1U;
-    item->ok = false;
+    item->ok = FALSE;
     result = E_NOT_OK;
     if (index < BSW_MAX_MESSAGES)
     {
         item->stored = Now.stored[index];
-        item->ok = (Now.fail.counter == false);
+        if (Now.fail.counter == FALSE)
+        {
+            item->ok = TRUE;
+        }
+        else
+        {
+            item->ok = FALSE;
+        }
     }
     else
     {
         /* 設定にない番号 */
     }
-    if (item->ok == true)
+    if (item->ok == TRUE)
     {
         Now.stored[index] = value;
-        Now.hasStored[index] = true;
+        Now.hasStored[index] = TRUE;
         result = E_OK;
     }
     else
@@ -103,21 +117,28 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 static void Settle(uint8_t index)
 {
     Save *save;
-    bool isSpeed;
+    uint8_t isSpeed;
 
     save = &Now.saves[index];
     isSpeed = Fuzz_IsSpeed(index);
-    isSpeed = isSpeed && save->own;
-    if (save->fails == false)
+    if ((isSpeed == TRUE) && (save->own == TRUE))
+    {
+        isSpeed = TRUE;
+    }
+    else
+    {
+        isSpeed = FALSE;
+    }
+    if (save->fails == FALSE)
     {
         save->status = NVM_DONE;
         Now.stored[index] = save->value;
-        Now.hasStored[index] = true;
+        Now.hasStored[index] = TRUE;
     }
     else
     {
         save->status = NVM_FAILED; /* 前の値が残る */
-        if (isSpeed == true)
+        if (isSpeed == TRUE)
         {
             Fuzz_FailSpeed(save->value);
         }
@@ -135,10 +156,18 @@ static void StartSave(uint8_t index, uint64_t value)
     save = &Now.saves[index];
     save->status = NVM_BUSY;
     save->value = value;
-    save->left = Now.saveDelay[index];
-    save->fails = Now.saveFails[index] || Now.fail.counter;
+    save->waited = 0U;
+    save->delay = Now.saveDelay[index];
+    if ((Now.saveFails[index] == TRUE) || (Now.fail.counter == TRUE))
+    {
+        save->fails = TRUE;
+    }
+    else
+    {
+        save->fails = FALSE;
+    }
     save->own = Now.inFlight;
-    if (save->left == 0U)
+    if (save->waited >= save->delay)
     {
         Settle(index);
     }
@@ -148,7 +177,7 @@ static void StartSave(uint8_t index, uint64_t value)
     }
 }
 
-void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
+void NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
 {
     uint8_t index;
     Item *item;
@@ -161,8 +190,15 @@ void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
     if (index < BSW_MAX_MESSAGES)
     {
         item->stored = Now.stored[index];
-        item->ok = (Now.saves[index].status != NVM_BUSY); /* 途中の保存に重ねて頼むと、本物は受けない */
-        if (item->ok == true)
+        if (Now.saves[index].status != NVM_BUSY) /* 途中の保存に重ねて頼むと、本物は受けない */
+        {
+            item->ok = TRUE;
+        }
+        else
+        {
+            item->ok = FALSE;
+        }
+        if (item->ok == TRUE)
         {
             StartSave(index, value);
         }
@@ -205,8 +241,8 @@ void Fuzz_AdvanceSaves(void)
         save = &Now.saves[i];
         if (save->status == NVM_BUSY)
         {
-            save->left -= 1U; /* 途中の保存は、いつも1以上 */
-            if (save->left == 0U)
+            save->waited++;
+            if (save->waited >= save->delay)
             {
                 Settle(i);
             }
@@ -253,9 +289,16 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
     Std_ReturnType result;
     const uint8_t *stored;
-    bool given;
+    uint8_t given;
 
-    given = (key != NULL);
+    if (key != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     stored = StoredKey(keyId);
     result = E_NOT_OK;
@@ -276,21 +319,42 @@ Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
     Std_ReturnType result;
     const FuzzSetup *setup;
     Item *item;
-    bool isUnlock;
-    bool given;
+    uint8_t isUnlock;
+    uint8_t given;
 
-    given = (key != NULL);
+    if (key != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     item = Fuzz_AddActual(ITEM_KEY);
     item->id = keyId;
-    item->ok = (Now.fail.keySave == false);
+    if (Now.fail.keySave == FALSE)
+    {
+        item->ok = TRUE;
+    }
+    else
+    {
+        item->ok = FALSE;
+    }
     item->length = CSM_KEY_LENGTH;
     item->stored = Now.stored[setup->updateIndex];
     (void)memcpy(item->data, key, CSM_KEY_LENGTH);
-    isUnlock = item->ok && (keyId == setup->unlockKeyId);
+    if ((item->ok == TRUE) && (keyId == setup->unlockKeyId))
+    {
+        isUnlock = TRUE;
+    }
+    else
+    {
+        isUnlock = FALSE;
+    }
     result = E_NOT_OK;
-    if (item->ok == true)
+    if (item->ok == TRUE)
     {
         result = E_OK;
     }
@@ -298,7 +362,7 @@ Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
     {
         /* 保存できない */
     }
-    if (isUnlock == true)
+    if (isUnlock == TRUE)
     {
         (void)memcpy(Now.unlockKey, key, CSM_KEY_LENGTH);
     }
@@ -313,14 +377,28 @@ Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
 {
     Std_ReturnType result;
     uint64_t seed;
-    bool works;
-    bool given;
+    uint8_t works;
+    uint8_t given;
 
-    given = (output != NULL);
+    if (output != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
-    works = (Now.fail.random == false) && (length == CHALLENGE_LENGTH);
+    if ((Now.fail.random == FALSE) && (length == CHALLENGE_LENGTH))
+    {
+        works = TRUE;
+    }
+    else
+    {
+        works = FALSE;
+    }
     result = E_NOT_OK;
-    if (works == true)
+    if (works == TRUE)
     {
         Now.randomCalls = Fuzz_Next(Now.randomCalls); /* 呼ぶたびに違う値 */
         seed = Fuzz_Seed(KIND_RANDOM, Now.randomCalls);
@@ -342,9 +420,16 @@ uint32_t Os_GetTick(void)
 void Dem_Report(const char *event, const char *source)
 {
     Item *item;
-    bool given;
+    uint8_t given;
 
-    given = (event != NULL) && (source != NULL);
+    if ((event != NULL) && (source != NULL))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     item = Fuzz_AddActual(ITEM_EVENT);
     item->event = event;
@@ -355,10 +440,17 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result;
     Item *item;
-    bool isSpeed;
-    bool given;
+    uint8_t isSpeed;
+    uint8_t given;
 
-    given = (payload != NULL);
+    if (payload != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     item = Fuzz_AddActual(ITEM_RTE);
     item->id = messageIndex;
@@ -366,7 +458,7 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
     item->stored = Now.stored[messageIndex];
     (void)memcpy(item->data, payload, item->length);
     isSpeed = Fuzz_IsSpeed(messageIndex);
-    if (isSpeed == true)
+    if (isSpeed == TRUE)
     {
         Now.lastSpeed = Now.stored[messageIndex];
     }
@@ -393,9 +485,12 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
+    Std_ReturnType result;
+
     (void)ioIndex;
     (void)value;
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void KeyReceiver_Step(void)

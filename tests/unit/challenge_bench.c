@@ -19,20 +19,26 @@
 #include "unity.h"
 
 #define SENT_KINDS (3U)
-#define SENT_SIZE (sizeof(Sent))
-#define SENT_COUNT_SIZE (sizeof(SentCount))
+#define SENT_SIZE (96U)
+#define SENT_COUNT_SIZE (12U)
 #define MESSAGES (6U)
-#define FIRST_TICK (UINT32_MAX - 5U) /* 時計の値が一周するところも、いつも通る */
+#define FIRST_TICK (4294967290U) /* 時計の値が一周するところも、いつも通る */
+
+_Static_assert(FIRST_TICK == (UINT32_MAX - 5U), "FIRST_TICK の値");
+
+/* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
+Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
+Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);
 
 const Bsw_EcuConfig Bsw_Ecu = {
     .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    EXCHANGE_MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U, TIMEOUT),
-    EXCHANGE_MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U, TIMEOUT),
-    EXCHANGE_MESSAGE("A_CHALLENGE", CHALLENGE_ID, false, BSW_ROLE_CHALLENGE, 0U, TIMEOUT),
-    EXCHANGE_MESSAGE("B_CMD", CMD_ID, false, BSW_ROLE_COMMAND, 3U, TIMEOUT),
-    EXCHANGE_MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U, TIMEOUT),
-    EXCHANGE_MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U, TIMEOUT),
+    EXCHANGE_MESSAGE("A_CMD", CMD_ID, TRUE, BSW_ROLE_COMMAND, 0U, TIMEOUT),
+    EXCHANGE_MESSAGE("A_START", START_ID, TRUE, BSW_ROLE_START, 0U, TIMEOUT),
+    EXCHANGE_MESSAGE("A_CHALLENGE", CHALLENGE_ID, FALSE, BSW_ROLE_CHALLENGE, 0U, TIMEOUT),
+    EXCHANGE_MESSAGE("B_CMD", CMD_ID, FALSE, BSW_ROLE_COMMAND, 3U, TIMEOUT),
+    EXCHANGE_MESSAGE("B_START", START_ID, FALSE, BSW_ROLE_START, 3U, TIMEOUT),
+    EXCHANGE_MESSAGE("B_CHALLENGE", CHALLENGE_ID, TRUE, BSW_ROLE_CHALLENGE, 3U, TIMEOUT),
 };
 
 const uint8_t Bench_Unlock[LENGTH] = {1U};
@@ -41,19 +47,17 @@ static const uint8_t SharedKey[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッ
 
 static uint32_t Tick;
 static uint8_t Sent[SENT_KINDS][FRAME_LENGTH]; /* CAN ID ごとの、最後に送ったフレーム */
+_Static_assert(SENT_SIZE == (sizeof(Sent)), "SENT_SIZE の値");
 static uint32_t SentCount[SENT_KINDS];
+_Static_assert(SENT_COUNT_SIZE == (sizeof(SentCount)), "SENT_COUNT_SIZE の値");
 static Std_ReturnType TransmitResult;
 static Std_ReturnType WriteResult;
 static Std_ReturnType RteResult;
-static bool RandomFails;
+static uint8_t RandomFails;
 static uint32_t Deliveries;
 static uint32_t Events;
 static const char *LastEvent;
 static uint64_t NextCounter; /* 試験が作るフレームのカウンター */
-
-/* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
-Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
-Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);
 
 void Bench_Start(void)
 {
@@ -63,7 +67,7 @@ void Bench_Start(void)
     TransmitResult = E_OK;
     WriteResult = E_OK;
     RteResult = E_OK;
-    RandomFails = false;
+    RandomFails = FALSE;
     Deliveries = 0U;
     Events = 0U;
     LastEvent = "";
@@ -87,7 +91,7 @@ void Bench_SetRteResult(Std_ReturnType result)
     RteResult = result;
 }
 
-void Bench_SetRandomFails(bool fails)
+void Bench_SetRandomFails(uint8_t fails)
 {
     RandomFails = fails;
 }
@@ -125,11 +129,6 @@ const uint8_t *Bench_Sent(uint8_t kind)
 void Bench_MoveClock(uint32_t ticks)
 {
     Count_Advance(&Tick, ticks);
-}
-
-void Bench_ReturnClock(uint32_t ticks)
-{
-    Tick -= ticks;
 }
 
 /* ---- 差し替えた部品 ---- */
@@ -190,10 +189,13 @@ void Dem_Report(const char *event, const char *source)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     TEST_ASSERT_NOT_NULL(value);
     *value = 0U;
-    return E_NO_DATA;
+    result = E_NO_DATA;
+    return result;
 }
 
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
@@ -205,18 +207,24 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     TEST_ASSERT_NOT_NULL(key);
     (void)memcpy(key, SharedKey, CSM_KEY_LENGTH);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 /* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length)
@@ -225,7 +233,7 @@ Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length)
 
     TEST_ASSERT_NOT_NULL(output);
     result = E_NOT_OK;
-    if (RandomFails == false)
+    if (RandomFails == FALSE)
     {
         result = __real_Crypto_Random(output, length);
     }

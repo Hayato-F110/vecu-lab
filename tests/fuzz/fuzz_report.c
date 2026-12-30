@@ -5,81 +5,89 @@
 
 #include "fuzz.h"
 
+#define SIGHT_COUNT (42U)
+
 typedef struct
 {
     const char *name;
-    bool sender;   /* ecu_a で必ず起きるはず */
-    bool receiver; /* ecu_b で必ず起きるはず */
+    uint8_t sender;   /* ecu_a で必ず起きるはず */
+    uint8_t receiver; /* ecu_b で必ず起きるはず */
 } Sight;
 
-static const Sight Sights[] = {
-    {"LENGTH_INVALID", true, true},
-    {"FRESHNESS_FAILED", true, true},
-    {"AUTH_FAILED", true, true},
-    {"PAYLOAD_INVALID", true, true},
-    {"NVM_WRITE_FAILED", true, true},
-    {"COUNTER_EXHAUSTED", true, true},
-    {"TX_FAILED", true, true},
-    {"KEY_UPDATED", true, true},
-    {"KEY_STORE_FAILED", true, true},
-    {"KEY_UPDATE_DENIED_MOVING", true, true},
-    {"KEY_UPDATE_DENIED_SPEED_UNKNOWN", true, true},
-    {"CAN_READ_FAILED", true, true},
-    {"RESTART", true, true},
-    {"STATUS_SENT", true, true},
-    {"OLD_KEY_REJECTED", true, true},
-    {"NEW_KEY_ACCEPTED", true, true},
-    {"REPLAY_REJECTED", true, true},
-    {"CHALLENGE_MISSING", false, true},
-    {"RANDOM_FAILED", false, true},
-    {"CHALLENGE_SENT", false, true},
-    {"UNLOCK_DELIVERED", false, true},
-    {"STASHED_UNLOCK_REJECTED", false, true},
-    {"SPEED_DELIVERED", false, true},
-    {"SPEED_OUT_OF_RANGE", false, true},
-    {"STASHED_SPEED_REJECTED", false, true},
-    {"BOTH_CHALLENGES_ACTIVE", false, true},
-    {"CHALLENGE_TIMEOUT", true, false},
-    {"CHALLENGE_UNEXPECTED", true, false},
-    {"COMMAND_SENT", true, false},
-    {"SPEED_SENT", true, false},
-    {"BOTH_WAITING", true, false},
-    /* 保存を待つ道 */
-    {"NVM_BUSY", true, true},
-    {"NVM_LATE", true, true},
-    {"KEY_REPLACED", true, true},
-    {"DELIVERED_AFTER_WAIT", true, true},
-    {"DROPPED_COUNTER_SAVED", true, true},
-    {"SAVE_SURVIVED_RESTART", true, true},
-    {"SAVE_VANISHED_AT_RESTART", true, true},
-    {"SPEED_LOST", false, true},
-    {"UPDATE_WAITED_FOR_SPEED", false, true},
-    {"UNLOCKED", false, true},
-    {"UNLOCK_DENIED", false, true},
-};
-
-#define SIGHT_COUNT (42U)
 _Static_assert((sizeof(Sights) / sizeof(Sights[0])) == SIGHT_COUNT, "場面の数を直す");
-
-static uint32_t SeenCounts[SIGHT_COUNT];
-static uint32_t InputCount;
-static uint32_t FrameCount;
-static uint64_t Digest;
-static uint64_t InputDigest;
-static bool Abandoned;
 
 static void PrintSight(uint32_t at);
 static void PrintItem(Item item);
 static void PrintList(const char *title, const ItemList *list);
 static void Stop(const char *rule, const char *text);
 
+static const Sight Sights[] = {
+    {"LENGTH_INVALID", TRUE, TRUE},
+    {"FRESHNESS_FAILED", TRUE, TRUE},
+    {"AUTH_FAILED", TRUE, TRUE},
+    {"PAYLOAD_INVALID", TRUE, TRUE},
+    {"NVM_WRITE_FAILED", TRUE, TRUE},
+    {"COUNTER_EXHAUSTED", TRUE, TRUE},
+    {"TX_FAILED", TRUE, TRUE},
+    {"KEY_UPDATED", TRUE, TRUE},
+    {"KEY_STORE_FAILED", TRUE, TRUE},
+    {"KEY_UPDATE_DENIED_MOVING", TRUE, TRUE},
+    {"KEY_UPDATE_DENIED_SPEED_UNKNOWN", TRUE, TRUE},
+    {"CAN_READ_FAILED", TRUE, TRUE},
+    {"RESTART", TRUE, TRUE},
+    {"STATUS_SENT", TRUE, TRUE},
+    {"OLD_KEY_REJECTED", TRUE, TRUE},
+    {"NEW_KEY_ACCEPTED", TRUE, TRUE},
+    {"REPLAY_REJECTED", TRUE, TRUE},
+    {"CHALLENGE_MISSING", FALSE, TRUE},
+    {"RANDOM_FAILED", FALSE, TRUE},
+    {"CHALLENGE_SENT", FALSE, TRUE},
+    {"UNLOCK_DELIVERED", FALSE, TRUE},
+    {"STASHED_UNLOCK_REJECTED", FALSE, TRUE},
+    {"SPEED_DELIVERED", FALSE, TRUE},
+    {"SPEED_OUT_OF_RANGE", FALSE, TRUE},
+    {"STASHED_SPEED_REJECTED", FALSE, TRUE},
+    {"BOTH_CHALLENGES_ACTIVE", FALSE, TRUE},
+    {"CHALLENGE_TIMEOUT", TRUE, FALSE},
+    {"CHALLENGE_UNEXPECTED", TRUE, FALSE},
+    {"COMMAND_SENT", TRUE, FALSE},
+    {"SPEED_SENT", TRUE, FALSE},
+    {"BOTH_WAITING", TRUE, FALSE},
+    /* 保存を待つ道 */
+    {"NVM_BUSY", TRUE, TRUE},
+    {"NVM_LATE", TRUE, TRUE},
+    {"KEY_REPLACED", TRUE, TRUE},
+    {"DELIVERED_AFTER_WAIT", TRUE, TRUE},
+    {"DROPPED_COUNTER_SAVED", TRUE, TRUE},
+    {"SAVE_SURVIVED_RESTART", TRUE, TRUE},
+    {"SAVE_VANISHED_AT_RESTART", TRUE, TRUE},
+    {"SPEED_LOST", FALSE, TRUE},
+    {"UPDATE_WAITED_FOR_SPEED", FALSE, TRUE},
+    {"UNLOCKED", FALSE, TRUE},
+    {"UNLOCK_DENIED", FALSE, TRUE},
+};
+
+static uint32_t SeenCounts[SIGHT_COUNT];
+static uint32_t InputCount;
+static uint32_t FrameCount;
+static uint64_t Digest;
+static uint64_t InputDigest;
+static uint8_t Abandoned;
+
 void Fuzz_Saw(const char *name)
 {
     uint32_t i;
     int difference;
-    bool given;
+    uint8_t given;
 
-    given = (name != NULL);
+    if (name != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     for (i = 0U; i < SIGHT_COUNT; i++)
     {
@@ -120,13 +128,13 @@ void Fuzz_PrintSummary(void)
 {
     uint32_t i;
     const FuzzSetup *setup;
-    bool needed;
+    uint8_t needed;
 
     setup = Fuzz_GetSetup();
     for (i = 0U; i < SIGHT_COUNT; i++)
     {
         needed = Sights[i].receiver;
-        if (setup->isSender == true)
+        if (setup->isSender == TRUE)
         {
             needed = Sights[i].sender;
         }
@@ -134,7 +142,7 @@ void Fuzz_PrintSummary(void)
         {
             /* ecu_b */
         }
-        if (needed == true)
+        if (needed == TRUE)
         {
             PrintSight(i);
         }
@@ -154,7 +162,7 @@ static void PrintItem(Item item)
     const char *state;
 
     state = "failed";
-    if (item.ok == true)
+    if (item.ok == TRUE)
     {
         state = "ok";
     }
@@ -171,9 +179,16 @@ static void PrintList(const char *title, const ItemList *list)
 {
     uint32_t i;
     uint32_t count;
-    bool given;
+    uint8_t given;
 
-    given = (title != NULL) && (list != NULL);
+    if ((title != NULL) && (list != NULL))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     /* 表示だけ。違反は、このあとの abort で必ず伝わるので、書けたかは見ない */
     (void)fprintf(stderr, "  %s:\n", title);
@@ -190,7 +205,7 @@ void Fuzz_TraceItems(void)
     const ItemList *actual;
 
     setup = Fuzz_GetSetup();
-    if (setup->isTracing == true)
+    if (setup->isTracing == TRUE)
     {
         actual = Fuzz_Actual();
         PrintList("起きたこと", actual);
@@ -207,9 +222,16 @@ static void Stop(const char *rule, const char *text)
     const World *world;
     const ItemList *list;
     uint32_t tick;
-    bool given;
+    uint8_t given;
 
-    given = (rule != NULL) && (text != NULL);
+    if ((rule != NULL) && (text != NULL))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     world = Fuzz_GetWorld();
     tick = world->tick - world->startTick;
@@ -227,10 +249,17 @@ void Fuzz_Violation(const char *rule, const char *text)
 {
     const FuzzSetup *setup;
     int difference;
-    bool stops;
-    bool given;
+    uint8_t stops;
+    uint8_t given;
 
-    given = (rule != NULL) && (text != NULL);
+    if ((rule != NULL) && (text != NULL))
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     difference = 0;
@@ -243,9 +272,16 @@ void Fuzz_Violation(const char *rule, const char *text)
         /* 全部の決まりを見る */
     }
     /* 先に別の決まりが破れた入力は、そこで捨てる（あとの違いは、その続きかもしれない） */
-    stops = (Abandoned == false) && (difference == 0);
-    Abandoned = true;
-    if (stops == true)
+    if ((Abandoned == FALSE) && (difference == 0))
+    {
+        stops = TRUE;
+    }
+    else
+    {
+        stops = FALSE;
+    }
+    Abandoned = TRUE;
+    if (stops == TRUE)
     {
         Stop(rule, text);
     }
@@ -255,7 +291,7 @@ void Fuzz_Violation(const char *rule, const char *text)
     }
 }
 
-bool Fuzz_IsAbandoned(void)
+uint8_t Fuzz_IsAbandoned(void)
 {
     return Abandoned;
 }
@@ -263,15 +299,22 @@ bool Fuzz_IsAbandoned(void)
 void Fuzz_StartDigest(void)
 {
     InputDigest = DIGEST_START;
-    Abandoned = false;
+    Abandoned = FALSE;
 }
 
 void Fuzz_MixBytes(const uint8_t *data, size_t length)
 {
     size_t i;
-    bool given;
+    uint8_t given;
 
-    given = (data != NULL);
+    if (data != NULL)
+    {
+        given = TRUE;
+    }
+    else
+    {
+        given = FALSE;
+    }
     Fuzz_Require(given);
     for (i = 0U; i < length; i++)
     {

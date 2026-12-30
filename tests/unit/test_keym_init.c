@@ -31,7 +31,15 @@
 #define FILL (0xA5) /* 書き換わっていないことを見る印 */
 
 #define MESSAGE(id, key)                                                                                     \
-    {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = true}
+    {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = TRUE}
+
+static Std_ReturnType Start(void);
+static void SWR037_different_keys_start(void);
+static void SWR037_any_same_pair_stops_start(void);
+static void SWR037_one_byte_difference_starts(void);
+static void SWR037_unknown_key_is_not_equal(void);
+static void SWR030_new_key_differs_from_all_other_keys(void);
+static void SWR010_unknown_key_is_never_used(void);
 
 static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
 const Bsw_EcuConfig Bsw_Ecu = {
@@ -50,14 +58,6 @@ static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
 static uint8_t First;
 static uint8_t Second;
 
-static Std_ReturnType Start(void);
-static void SWR037_different_keys_start(void);
-static void SWR037_any_same_pair_stops_start(void);
-static void SWR037_one_byte_difference_starts(void);
-static void SWR037_unknown_key_is_not_equal(void);
-static void SWR030_new_key_differs_from_all_other_keys(void);
-static void SWR010_unknown_key_is_never_used(void);
-
 uint32_t Os_GetTick(void)
 {
     uint32_t tick;
@@ -68,11 +68,14 @@ uint32_t Os_GetTick(void)
 
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    Std_ReturnType result;
+
     (void)canId;
     (void)data;
     (void)length;
     TEST_FAIL_MESSAGE("起動の確かめで送った");
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 void Rte_OnMessageLost(uint8_t messageIndex)
@@ -82,9 +85,12 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
+    Std_ReturnType result;
+
     (void)messageIndex;
     (void)payload;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 void Dem_Report(const char *event, const char *source)
@@ -95,16 +101,22 @@ void Dem_Report(const char *event, const char *source)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     (void)value;
-    return E_NO_DATA;
+    result = E_NO_DATA;
+    return result;
 }
 
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     (void)value;
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
@@ -131,9 +143,12 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 void setUp(void)

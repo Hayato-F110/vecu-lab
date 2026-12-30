@@ -15,9 +15,6 @@
 #define SHORT_LENGTH (32U)
 #define ENTRIES (3U)
 
-int LLVMFuzzerInitialize(int *argc, char ***argv);
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
-
 typedef enum
 {
     SEEN_IGNORED,
@@ -27,20 +24,23 @@ typedef enum
     SEEN_COUNT
 } SeenKind;
 
-static const char *const SeenNames[SEEN_COUNT] = {"対象外", "長さの誤り", "正しい（全長32）",
-                                                  "正しい（全長48）"};
-static uint64_t Seen[SEEN_COUNT];
-
-static const SecPdu_ParseEntry KnownFrames[ENTRIES] = {
-    {.canId = 0x100U, .payloadLength = 8U, .isTx = false},
-    {.canId = 0x101U, .payloadLength = 8U, .isTx = true},
-    {.canId = 0x102U, .payloadLength = 24U, .isTx = false}};
+int LLVMFuzzerInitialize(int *argc, char ***argv);
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 static void Report(void);
 static uint8_t ChooseLength(uint8_t choice);
 static void Count(uint8_t status, uint8_t length);
 static void Stop(SecPdu_Frame frame, SecPdu_ParseResult c, SecPdu_ParseResult rust);
 static void Compare(SecPdu_Frame frame);
+
+static const char *const SeenNames[SEEN_COUNT] = {"対象外", "長さの誤り", "正しい（全長32）",
+                                                  "正しい（全長48）"};
+static uint64_t Seen[SEEN_COUNT];
+
+static const SecPdu_ParseEntry KnownFrames[ENTRIES] = {
+    {.canId = 0x100U, .payloadLength = 8U, .isTx = FALSE},
+    {.canId = 0x101U, .payloadLength = 8U, .isTx = TRUE},
+    {.canId = 0x102U, .payloadLength = 24U, .isTx = FALSE}};
 
 static void Report(void)
 {
@@ -128,14 +128,14 @@ static void Compare(SecPdu_Frame frame)
     static SecPdu_ParseResult c;
     static SecPdu_ParseResult rust;
     SecPdu_ParseTable table;
-    bool same;
+    uint8_t same;
 
     table.entries = KnownFrames;
     table.length = ENTRIES;
     SecPdu_Parse(table, frame, &c);
     Rust_Parse(table, frame, &rust);
     same = RustParse_IsSame(c, rust);
-    if (same == true)
+    if (same == TRUE)
     {
         Count(c.status, frame.length);
     }
@@ -152,10 +152,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     SecPdu_Frame frame;
     uint32_t given;
     int result;
-    bool usable;
 
-    usable = (data != NULL) && (size >= HEAD_LENGTH);
-    if (usable == true)
+    if ((data != NULL) && (size >= HEAD_LENGTH))
     {
         frame.canId = ids[data[0] & CHOICE_MASK];
         frame.length = ChooseLength(data[1]);

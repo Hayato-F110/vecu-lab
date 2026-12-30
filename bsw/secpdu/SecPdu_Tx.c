@@ -2,7 +2,6 @@
 #include "SecPdu_Tx.h"
 
 #include <stddef.h>
-#include <string.h>
 
 #include "Bsw_Cfg.h"
 #include "CanIf.h"
@@ -14,20 +13,25 @@
 
 /* カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
 #define RESERVE_AGAIN_AT (512U) /* 残りがこれだけになったら、次を予約する */
-#define COUNTER_RESERVE (2U * RESERVE_AGAIN_AT)
-#define COUNTER_LIMIT (UINT64_MAX - COUNTER_RESERVE) /* これを超えたら、次を予約できない */
+#define COUNTER_RESERVE (1024U)
+#define COUNTER_LIMIT (18446744073709550591U) /* これを超えたら、次を予約できない */
 
-static uint64_t LastUsed[BSW_MAX_MESSAGES];   /* 最後に使った値 */
-static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 保存ずみの予約の上限 */
-static bool Reserving[BSW_MAX_MESSAGES];      /* 次の予約を保存している */
-static uint64_t ReservingTo[BSW_MAX_MESSAGES];
-static uint8_t Frame[SECPDU_MAX_FRAME]; /* 送るフレーム */
+_Static_assert(COUNTER_RESERVE == (2U * RESERVE_AGAIN_AT), "予約の量");
+_Static_assert(COUNTER_LIMIT == (UINT64_MAX - COUNTER_RESERVE), "予約できる上限");
 
 static void CollectReservation(uint8_t messageIndex);
 static void KeepReserved(uint8_t messageIndex);
-static bool IsCounterReady(uint8_t messageIndex);
+static uint8_t IsCounterReady(uint8_t messageIndex);
 static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
 static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
+
+static const SecPdu_Binding NoBinding = {.aadLength = 0U};
+
+static uint64_t LastUsed[BSW_MAX_MESSAGES];   /* 最後に使った値 */
+static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 保存ずみの予約の上限 */
+static uint8_t Reserving[BSW_MAX_MESSAGES];   /* 次の予約を保存している */
+static uint64_t ReservingTo[BSW_MAX_MESSAGES];
+static uint8_t Frame[SECPDU_MAX_FRAME]; /* 送るフレーム */
 
 Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
 {
@@ -36,7 +40,7 @@ Std_ReturnType SecPduTx_Init(uint8_t messageIndex, uint64_t stored)
     result = E_OK;
     LastUsed[messageIndex] = stored;
     ReservedTo[messageIndex] = stored;
-    Reserving[messageIndex] = false;
+    Reserving[messageIndex] = FALSE;
     if (stored <= COUNTER_LIMIT)
     {
         ReservedTo[messageIndex] = stored + COUNTER_RESERVE;
@@ -55,10 +59,17 @@ static void CollectReservation(uint8_t messageIndex)
     NvM_Status status;
 
     status = NVM_BUSY;
-    if (Reserving[messageIndex] == true)
+    if (Reserving[messageIndex] == TRUE)
     {
         status = NvM_GetStatus(Bsw_Messages[messageIndex].dataId);
-        Reserving[messageIndex] = (status == NVM_BUSY);
+        if (status == NVM_BUSY)
+        {
+            Reserving[messageIndex] = TRUE;
+        }
+        else
+        {
+            Reserving[messageIndex] = FALSE;
+        }
     }
     else
     {
@@ -78,19 +89,17 @@ static void CollectReservation(uint8_t messageIndex)
 static void KeepReserved(uint8_t messageIndex)
 {
     uint64_t current;
-    uint64_t left;
-    bool isLow;
+    uint64_t again;
 
     current = LastUsed[messageIndex];
     CollectReservation(messageIndex);
-    left = ReservedTo[messageIndex] - current;
-    isLow = (!Reserving[messageIndex]) && (left <= RESERVE_AGAIN_AT);
-    if (isLow == true)
+    again = current + RESERVE_AGAIN_AT;
+    if ((Reserving[messageIndex] == FALSE) && (ReservedTo[messageIndex] <= again))
     {
-        Reserving[messageIndex] = true;
+        Reserving[messageIndex] = TRUE;
         ReservingTo[messageIndex] = current + COUNTER_RESERVE;
         /* 前の予約の値に戻ると nonce を使い回すので、両方の欄に書く */
-        NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, ReservingTo[messageIndex], true);
+        NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, ReservingTo[messageIndex], TRUE);
         CollectReservation(messageIndex);
     }
     else
@@ -100,31 +109,32 @@ static void KeepReserved(uint8_t messageIndex)
 }
 
 /* 次のカウンターを使ってよいか。だめなら、理由を記録する */
-static bool IsCounterReady(uint8_t messageIndex)
+static uint8_t IsCounterReady(uint8_t messageIndex)
 {
     const char *name;
     uint64_t current;
-    bool ready;
+    uint8_t ready;
 
     name = Bsw_Messages[messageIndex].name;
     current = LastUsed[messageIndex];
-    ready = false;
+    ready = FALSE;
     if (current > COUNTER_LIMIT)
     {
-        Dem_Report("COUNTER_EXHAUSTED", name);
+        Dem_Report(DEM_COUNTER_EXHAUSTED, name);
     }
     else
     {
         KeepReserved(messageIndex);
         /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
-        ready = (current < ReservedTo[messageIndex]);
-        if (ready == false)
+        if (current < ReservedTo[messageIndex])
         {
-            Dem_Report("NVM_WRITE_FAILED", name);
+            ready = TRUE;
+            /* 予約した範囲の中。送ってよい */
         }
         else
         {
-            /* 予約した範囲の中。送ってよい */
+            ready = FALSE;
+            Dem_Report(DEM_NVM_WRITE_FAILED, name);
         }
     }
     return ready;
@@ -170,7 +180,7 @@ static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, cons
 
     message = &Bsw_Messages[messageIndex];
     result = E_NOT_OK;
-    (void)memset(Frame, 0, SECPDU_MAX_FRAME);
+    SecPdu_Wipe(Frame, SECPDU_MAX_FRAME);
     SecPdu_Bind(messageIndex, fresh, &binding);
     in.nonce = binding.nonce;
     in.aad = binding.aad;
@@ -189,16 +199,18 @@ static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, cons
     {
         /* 起きない。SendFrame が確かめた */
     }
+    binding = NoBinding;
     return result;
 }
 
 Std_ReturnType SecPduTx_Send(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
 {
     Std_ReturnType result;
-    bool ready;
+    uint8_t ready;
+    SecPdu_Freshness next;
 
     result = E_NOT_OK;
-    ready = false;
+    ready = FALSE;
     if (payload != NULL)
     {
         ready = IsCounterReady(messageIndex);
@@ -207,17 +219,15 @@ Std_ReturnType SecPduTx_Send(uint8_t messageIndex, SecPdu_Freshness fresh, const
     {
         /* 中身がない。カウンターも使わない */
     }
-    if (ready == true)
+    if (ready == TRUE)
     {
-        SecPdu_Freshness next;
-
         next.counter = LastUsed[messageIndex] + 1U;
         next.challenge = fresh.challenge;
         LastUsed[messageIndex] = next.counter; /* 送信に失敗しても、同じ値は二度と使わない */
         result = SendFrame(messageIndex, next, payload);
         if (result != E_OK)
         {
-            Dem_Report("TX_FAILED", Bsw_Messages[messageIndex].name);
+            Dem_Report(DEM_TX_FAILED, Bsw_Messages[messageIndex].name);
         }
         else
         {
