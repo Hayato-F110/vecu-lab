@@ -398,6 +398,8 @@ UNUSED = {
     "型ごとの選択": (r"\b_Generic\b", [f"Rule 23.{n}" for n in range(1, 9)]),
 }
 # 検査の範囲（docs/standard/03-coding.md「MISRA C の扱い」）と、生成する C のひな形
+# MISRA C の検査は、流れている間だけ、同じフォルダに *.dump を置く。同時に流れるので、読まない
+C_SUFFIXES = {".c", ".h", ".j2"}
 MISRA_SCOPE = [
     *(
         f"bsw/{part}"
@@ -411,7 +413,12 @@ MISRA_SCOPE = [
 
 def misra_code() -> str:
     """範囲の C を、コメントを消してつなげたもの。"""
-    files = [path for part in MISRA_SCOPE for path in sorted((ROOT / part).rglob("*")) if path.is_file()]
+    files = [
+        path
+        for part in MISRA_SCOPE
+        for path in sorted((ROOT / part).rglob("*.*"))
+        if path.suffix in C_SUFFIXES
+    ]
     assert files
     return "\n".join(
         re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.DOTALL) for path in files
@@ -434,6 +441,13 @@ OTHER_SPELLINGS = [
 @pytest.mark.parametrize(("feature", "code"), OTHER_SPELLINGS)
 def test_other_spellings_are_found(feature: str, code: str) -> None:
     assert re.search(UNUSED[feature][0], code, re.MULTILINE)
+
+
+def test_work_files_of_the_checker_are_not_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in ("Part.c", "Part.h", "Part.c.j2", "Part.c.1.dump"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    monkeypatch.setattr("test_standard_mapping.MISRA_SCOPE", [str(tmp_path)])
+    assert misra_code().split() == ["Part.c", "Part.c.j2", "Part.h"]
 
 
 @pytest.mark.parametrize("feature", UNUSED)
