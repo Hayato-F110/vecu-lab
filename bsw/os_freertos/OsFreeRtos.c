@@ -18,7 +18,7 @@
 
 static TaskHandle_t BodyTask;
 static TaskHandle_t Tasks[OS_MAX_TASKS];
-static void (*Body)(void);
+static void (*RegisteredBody)(void);
 static bool BodyDone;
 
 static void RunnableLoop(void *parameter);
@@ -26,7 +26,8 @@ static bool ContinueInterruptedCalls(void);
 static bool CreateTasks(void);
 static void RunBody(void *parameter);
 
-/* cppcheck-suppress constParameterCallback ; 引数の型は FreeRTOS が決めている */
+/* 終わらない（DEV-008） */
+/* cppcheck-suppress constParameterCallback ; DEV-007：引数の型は FreeRTOS が決めている */
 static void RunnableLoop(void *parameter)
 {
     for (;;)
@@ -56,13 +57,15 @@ void Os_RunTask(uint8_t index)
 static bool ContinueInterruptedCalls(void)
 {
     static struct sigaction action;
+    uint32_t flags;
     int error;
     bool done;
 
     error = sigaction(SIGALRM, NULL, &action);
     if (error == 0)
     {
-        action.sa_flags |= SA_RESTART;
+        flags = (uint32_t)action.sa_flags | (uint32_t)SA_RESTART;
+        action.sa_flags = (int)flags;
         error = sigaction(SIGALRM, &action, NULL);
     }
     else
@@ -81,7 +84,7 @@ static void RunBody(void *parameter)
     ready = ContinueInterruptedCalls();
     if (ready == true)
     {
-        Body();
+        RegisteredBody();
         BodyDone = true;
     }
     else
@@ -98,7 +101,7 @@ Std_ReturnType Os_Start(void (*body)(void))
 
     result = E_NOT_OK;
     ready = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);
-    Body = body;
+    RegisteredBody = body;
     if (ready == true)
     {
         ready = CreateTasks();
@@ -141,11 +144,11 @@ static bool CreateTasks(void)
     for (i = 0U; i < Bsw_Ecu.taskCount; i++)
     {
         numbers[i] = i;
-        Tasks[i] = xTaskCreateStatic(RunnableLoop, "runnable", STACK_WORDS, &numbers[i], RUNNABLE_PRIORITY,
+        Tasks[i] = xTaskCreateStatic(&RunnableLoop, "runnable", STACK_WORDS, &numbers[i], RUNNABLE_PRIORITY,
                                      stack[i], &memory[i]);
         ready = ready && (Tasks[i] != NULL);
     }
-    BodyTask = xTaskCreateStatic(RunBody, "body", STACK_WORDS, NULL, BODY_PRIORITY, bodyStack, &bodyMemory);
+    BodyTask = xTaskCreateStatic(&RunBody, "body", STACK_WORDS, NULL, BODY_PRIORITY, bodyStack, &bodyMemory);
     ready = ready && (BodyTask != NULL);
     return ready;
 }

@@ -6,9 +6,9 @@
 
 static bool RequestPending;
 static KeyRequest_t RequestValue;
-static DoorState_t Door;
+static DoorState_t FakeDoor;
 static Std_ReturnType DoorResult;
-static VehicleSpeed_t Speed;
+static VehicleSpeed_t FakeSpeed;
 static Std_ReturnType SpeedResult;
 static uint32_t SpeedReads;
 static LockCommand_t Lock;
@@ -24,9 +24,9 @@ void Fake_Reset(void)
 {
     RequestPending = false;
     RequestValue = KEYREQUEST_NONE;
-    Door = DOORSTATE_CLOSED;
+    FakeDoor = DOORSTATE_CLOSED;
     DoorResult = E_OK;
-    Speed = 0U;
+    FakeSpeed = 0U;
     SpeedResult = E_OK;
     SpeedReads = 0U;
     Lock = NOT_WRITTEN;
@@ -41,7 +41,7 @@ void Fake_Reset(void)
 
 void Fake_SetDoor(DoorState_t door)
 {
-    Door = door;
+    FakeDoor = door;
 }
 
 void Fake_SetDoorResult(Std_ReturnType result)
@@ -51,7 +51,7 @@ void Fake_SetDoorResult(Std_ReturnType result)
 
 void Fake_SetSpeed(VehicleSpeed_t speed)
 {
-    Speed = speed;
+    FakeSpeed = speed;
 }
 
 void Fake_SetSpeedResult(Std_ReturnType result)
@@ -128,14 +128,14 @@ Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
 Std_ReturnType Rte_Read_SmartUnlock_DoorInput(DoorState_t *value)
 {
     TEST_ASSERT_NOT_NULL(value);
-    *value = Door;
+    *value = FakeDoor;
     return DoorResult;
 }
 
 Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
 {
     TEST_ASSERT_NOT_NULL(value);
-    *value = Speed;
+    *value = FakeSpeed;
     Count_Up(&SpeedReads);
     return SpeedResult;
 }
@@ -180,7 +180,7 @@ void Steps(uint32_t count)
     }
 }
 
-void Request(KeyRequest_t request)
+void SendRequest(KeyRequest_t request)
 {
     RequestPending = true;
     RequestValue = request;
@@ -189,5 +189,5 @@ void Request(KeyRequest_t request)
 
 void RequestUnlock(void)
 {
-    Request(KEYREQUEST_UNLOCK);
+    SendRequest(KEYREQUEST_UNLOCK);
 }

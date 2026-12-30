@@ -12,11 +12,11 @@ typedef struct
     uint32_t tick;
     uint8_t value;
     bool failed; /* 自分の番号の保存に失敗した */
-} Fact;
+} JudgedFact;
 
 typedef struct
 {
-    Fact items[MAX_FACTS];
+    JudgedFact items[MAX_FACTS];
     uint32_t count;
 } FactList;
 
@@ -28,8 +28,8 @@ static uint32_t ArrivalOrder;
 static void AddFact(FactList *list, const Judgement *judged, bool failed);
 static void SortFact(const Judgement *judged);
 static uint32_t OrderOf(const FactList *list, uint64_t counter);
-static bool IsStopped(Fact latest);
-static bool Weigh(Fact speed, bool counted, bool before);
+static bool IsStopped(JudgedFact latest);
+static bool Weigh(JudgedFact speed, bool counted, bool before);
 static bool WasStopped(uint32_t order, bool isUpdate);
 
 void Fuzz_ResetFacts(void)
@@ -47,7 +47,7 @@ void Fuzz_ClearFacts(void)
 static void AddFact(FactList *list, const Judgement *judged, bool failed)
 {
     const World *world;
-    Fact *fact;
+    JudgedFact *fact;
     bool given;
 
     given = (list != NULL) && (judged != NULL);
@@ -171,7 +171,7 @@ static uint32_t OrderOf(const FactList *list, uint64_t counter)
 }
 
 /* 使う車速が、停車中で、まだ信じてよい時間の中か */
-static bool IsStopped(Fact latest)
+static bool IsStopped(JudgedFact latest)
 {
     const World *world;
     bool result;
@@ -182,7 +182,7 @@ static bool IsStopped(Fact latest)
 }
 
 /* 車速 speed まで見た時点の答え。before は、1つ前までの答え */
-static bool Weigh(Fact speed, bool counted, bool before)
+static bool Weigh(JudgedFact speed, bool counted, bool before)
 {
     bool result;
     bool used;
@@ -204,7 +204,7 @@ static bool Weigh(Fact speed, bool counted, bool before)
 static bool WasStopped(uint32_t order, bool isUpdate)
 {
     const World *world;
-    Fact speed;
+    JudgedFact speed;
     uint32_t i;
     bool counted;
     bool result;

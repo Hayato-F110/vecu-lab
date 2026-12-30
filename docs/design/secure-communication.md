@@ -7,7 +7,7 @@
 **判断**：CAN FD の 32 バイトに、カウンター 8・暗号文 8・認証タグ（改ざんを見つけるための値）16 を、削らずに入れる。
 
 ```c
-expected = SECPDU_OVERHEAD + table.entries[index].payloadLength;
+expected = (uint32_t)SECPDU_OVERHEAD + table.entries[index].payloadLength;
 if (frame.length != expected)
 {
     result->status = SECPDU_PARSE_BAD_LENGTH;
@@ -91,7 +91,7 @@ if (stored == false)
 else
 {
     /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
-    Counter[messageIndex] = held->counter;
+    AcceptedCounters[messageIndex] = held->counter;
     inTime = Release(messageIndex);
 }
 ```
@@ -252,11 +252,11 @@ ready = (status != NVM_BUSY) && (!mustWait);
 ```c
 if (known == true)
 {
-    Motion = motion;
+    CurrentMotion = motion;
 }
 else
 {
-    Motion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
+    CurrentMotion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
 }
 ```
 

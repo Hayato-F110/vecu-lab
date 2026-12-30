@@ -18,7 +18,7 @@ static void ExpectAnswer(const Judgement *judged);
 static void MarkQueueReplaced(void);
 static void ExpectKeyReplaced(const Judgement *judged);
 static void ExpectKeyStore(const Judgement *judged);
-static bool ExpectUpdate(const Pending *pending);
+static bool ExpectUpdate(const PendingFrame *pending);
 static bool SeeSpeed(uint8_t speed);
 static bool SeeRequest(uint8_t request);
 static bool ExpectRte(const Judgement *judged);
@@ -27,7 +27,7 @@ static bool ExpectRte(const Judgement *judged);
 static void NoteIssued(uint8_t command, const uint8_t *value)
 {
     Model *model;
-    Exchange *exchange;
+    ExchangeState *exchange;
     const World *world;
     bool given;
 
@@ -137,7 +137,7 @@ static void SawAnswer(uint8_t command, bool sent)
 static void ExpectAnswer(const Judgement *judged)
 {
     Model *model;
-    Exchange *exchange;
+    ExchangeState *exchange;
     Sending what;
     bool sent;
     bool given;
@@ -170,7 +170,7 @@ static void MarkQueueReplaced(void)
 {
     const FuzzSetup *setup;
     Model *model;
-    Pending *pending;
+    PendingFrame *pending;
     uint32_t i;
 
     setup = Fuzz_GetSetup();
@@ -249,7 +249,7 @@ static void ExpectKeyStore(const Judgement *judged)
 }
 
 /* 鍵の更新。中身が決まりどおりなら true */
-static bool ExpectUpdate(const Pending *pending)
+static bool ExpectUpdate(const PendingFrame *pending)
 {
     const Model *model;
     uint8_t motion;
@@ -352,7 +352,7 @@ static bool ExpectRte(const Judgement *judged)
     return valid;
 }
 
-void Fuzz_ExpectDelivery(const Pending *pending)
+void Fuzz_ExpectDelivery(const PendingFrame *pending)
 {
     const Judgement *judged;
     const Bsw_MessageConfig *message;

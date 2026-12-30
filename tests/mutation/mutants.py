@@ -82,14 +82,14 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-012 認証の前にカウンターを進める": (
         SEC,
-        "        result = Csm_AeadDecrypt(message->keyId, in, Payload);\n",
+        "        result = Csm_AeadDecrypt(message->keyId, in, DecryptedPayload);\n",
         "        SecPduHeld_SetCounter(messageIndex, fresh.counter);\n"
-        "        result = Csm_AeadDecrypt(message->keyId, in, Payload);\n",
+        "        result = Csm_AeadDecrypt(message->keyId, in, DecryptedPayload);\n",
     ),
     "SWR-013 受け手が保存しない": (
         HELD,
         "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, counter,",
-        "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, Counter[messageIndex],",
+        "    NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, AcceptedCounters[messageIndex],",
     ),
     "SWR-013 壊れた値でも起動する": (SEC, "if (read == E_NOT_OK)", "if (read == 0xFFU)"),
     "SWR-014 送り手が先に保存しない": (
@@ -208,7 +208,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-021 期限の切れた問いを片付けない": (
         CHAL,
-        "        Issued[commandIndex].valid = false;\n",
+        "        IssuedChallenges[commandIndex].valid = false;\n",
         "",
     ),
     "SWR-021・022・023 時間の境目を1周期ずらす": (
@@ -431,12 +431,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-036 起動の直後を停車中とみなす": (
         BSWM,
-        "{\n    Motion = BSWM_MOTION_UNKNOWN;",
-        "{\n    Motion = BSWM_MOTION_STOPPED;",
+        "{\n    CurrentMotion = BSWM_MOTION_UNKNOWN;",
+        "{\n    CurrentMotion = BSWM_MOTION_STOPPED;",
     ),
     "SWR-036 決まりにない値で、前の知らせを残す": (
         BSWM,
-        "Motion = BSWM_MOTION_UNKNOWN; /*",
+        "CurrentMotion = BSWM_MOTION_UNKNOWN; /*",
         "/*",
     ),
     "SWR-036 決まりにない値を、RTE で捨てる": (
@@ -573,8 +573,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-047 終わるときに、待っている中身を消さない": (ECUM, "    SecPdu_DeInit();\n", ""),
     "SWR-047 待つ列を空にするだけで、中身を消さない": (
         HELD,
-        "    SecPdu_Wipe((uint8_t *)Held, HELD_LENGTH);\n",
-        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { Held[i].active = false; }\n",
+        "    SecPdu_Wipe((uint8_t *)HeldFrames, HELD_LENGTH);\n",
+        "    for (uint32_t i = 0U; i < BSW_MAX_MESSAGES; i++) { HeldFrames[i].active = false; }\n",
     ),
     "SWR-047 鍵の表を消さずに、数だけを戻す": (
         CSM,
@@ -688,7 +688,7 @@ MUTANTS: dict[str, Change] = {
         HELD,
         "    if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)\n    {\n        /* 認証に通った",
         "    if (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE)\n    {\n"
-        "        (void)memset(Counter, 0, sizeof(Counter));\n    }\n"
+        "        (void)memset(AcceptedCounters, 0, sizeof(AcceptedCounters));\n    }\n"
         "    if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)\n    {\n        /* 認証に通った",
     ),
     "SWR-034 返事を、替える前に（前の鍵で）送る": (
@@ -878,11 +878,11 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-041 車速だけ、問いを含めずに計算したものも受け入れる": (
         SEC,
-        "        result = Csm_AeadDecrypt(message->keyId, in, Payload);\n",
-        "        result = Csm_AeadDecrypt(message->keyId, in, Payload);\n"
+        "        result = Csm_AeadDecrypt(message->keyId, in, DecryptedPayload);\n",
+        "        result = Csm_AeadDecrypt(message->keyId, in, DecryptedPayload);\n"
         "        if ((result != E_OK) && (message->dataId == 0x140U))\n        {\n"
         "            in.aadLength = SECPDU_AAD_BASE_LENGTH;\n"
-        "            result = Csm_AeadDecrypt(message->keyId, in, Payload);\n        }\n",
+        "            result = Csm_AeadDecrypt(message->keyId, in, DecryptedPayload);\n        }\n",
     ),
     # カバレッジで見つけた、テストが通りにくい守り
     "SWR-013 メッセージの上限を見ない（SecPdu）": (
@@ -1027,7 +1027,11 @@ MUTANTS: dict[str, Change] = {
         ">= Bsw_Ecu.holdLimitTicks",
         "> Bsw_Ecu.holdLimitTicks",
     ),
-    "SWR-024 保存中に届いた分を毎回記録する": (HELD, "        Held[messageIndex].busyReported = true;\n", ""),
+    "SWR-024 保存中に届いた分を毎回記録する": (
+        HELD,
+        "        HeldFrames[messageIndex].busyReported = true;\n",
+        "",
+    ),
     "SWR-033 替えた鍵で守った、保存中のフレームを渡す": (
         KEYM,
         "        SecPdu_DropHeld(message->targetKeyId);\n",
@@ -1035,8 +1039,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-033 ほかの鍵で守った、保存中のフレームも捨てる": (
         HELD,
-        "Held[i].active && (Bsw_Messages[i].keyId == keyId)",
-        "Held[i].active && (keyId != 0U)",
+        "HeldFrames[i].active && (Bsw_Messages[i].keyId == keyId)",
+        "HeldFrames[i].active && (keyId != 0U)",
     ),
     "SWR-036 届いた時点の車の状態を見ない": (
         KEYM,
@@ -1065,7 +1069,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-012 捨てた番号の保存に失敗したら忘れる": (
         HELD,
-        "        Counter[messageIndex] = held->counter; /* 捨てた",
+        "        AcceptedCounters[messageIndex] = held->counter; /* 捨てた",
         "        /* 捨てた",
     ),
     "SWR-024 遅れて捨てた車速のあとも、前の車速を信じる": (
@@ -1168,7 +1172,7 @@ MUTANTS: dict[str, Change] = {
         "        woke = sem_wait(&job->wake);\n",
         (
             "        woke = sem_wait(&job->wake);\n"
-            "        if (atomic_load(&Stopping))\n"
+            "        if (atomic_load(&StopRequested))\n"
             "        {\n"
             "            break;\n"
             "        }\n"
@@ -1243,7 +1247,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
     "M-7 復号した中身の置き場を 23 バイトにする": (
         "ecu_b",
         "F-1",
-        (SEC, "static uint8_t Payload[BSW_MAX_PAYLOAD];", "static uint8_t Payload[23];"),
+        (SEC, "static uint8_t DecryptedPayload[BSW_MAX_PAYLOAD];", "static uint8_t DecryptedPayload[23];"),
     ),
     # 予約（1024 回分）は起動のときに取るので、1つの入力の中では使い切れない。使い切る所は test_held で見る
     "M-8 保存した範囲の外のカウンターで送る": (
@@ -1272,8 +1276,8 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "F-2",
         (
             CHAL,
-            ("    issued = &Issued[commandIndex];\n    within"),
-            ("    issued = &Issued[0];\n    within"),
+            ("    issued = &IssuedChallenges[commandIndex];\n    within"),
+            ("    issued = &IssuedChallenges[0];\n    within"),
         ),
     ),
     "M-12b 車速の問いで、待っている解錠の要求を送る": (
@@ -1588,7 +1592,7 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
     "FreeRTOS 時計の合図で中断された書き出しを続けない": (
         "freertos",
         "落ちた",
-        ((OS_FREERTOS, "action.sa_flags |= SA_RESTART;", "action.sa_flags |= 0;"),),
+        ((OS_FREERTOS, "(uint32_t)action.sa_flags | (uint32_t)SA_RESTART", "(uint32_t)action.sa_flags"),),
     ),
     "FreeRTOS 周期を1つずらす": ("freertos", "落ちた", (SHIFTED_PERIOD,)),
     "自作 処理の数の上限を見ない": (

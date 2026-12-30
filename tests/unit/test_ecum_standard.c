@@ -14,7 +14,7 @@
 
 static struct stat Before[NUMBER_COUNT];
 static struct stat After[NUMBER_COUNT];
-static struct stat Null;
+static struct stat NullDevice;
 
 static bool IsChosen(uint32_t closed, uint32_t number);
 static bool IsOpenAsBefore(uint32_t number);
@@ -56,7 +56,7 @@ static bool IsNull(uint32_t number)
 {
     bool null;
 
-    null = S_ISCHR(After[number].st_mode) && (After[number].st_rdev == Null.st_rdev);
+    null = S_ISCHR(After[number].st_mode) && (After[number].st_rdev == NullDevice.st_rdev);
     return null;
 }
 
@@ -144,7 +144,7 @@ static void SWR045_closed_numbers_become_dev_null(void)
     static int status;
     uint32_t closed;
 
-    TEST_ASSERT_EQUAL_INT(0, stat("/dev/null", &Null));
+    TEST_ASSERT_EQUAL_INT(0, stat("/dev/null", &NullDevice));
     for (closed = 0U; closed < COMBINATIONS; closed++)
     {
         pid_t child;

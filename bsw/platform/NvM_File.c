@@ -19,7 +19,7 @@
 /* すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
 #define OPEN_NEW (O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC)
 
-static bool Sync(int folder, bool sync);
+static bool SyncFolder(int folder, bool sync);
 static bool IsRegular(int file);
 static Std_ReturnType OpenResult(bool opened);
 static Std_ReturnType OpenRegular(const char *path, uint32_t access, int *file);
@@ -51,7 +51,7 @@ bool NvMFile_MakePath(char *path, NvM_FileName name, const char *suffix)
 }
 
 /* sync なら、記憶装置まで書き込む */
-static bool Sync(int folder, bool sync)
+static bool SyncFolder(int folder, bool sync)
 {
     int synced;
     bool ok;
@@ -97,7 +97,7 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
     ok = (folder >= 0);
     if (ok == true)
     {
-        ok = Sync(folder, sync);
+        ok = SyncFolder(folder, sync);
         (void)close(folder); /* 読むために開いただけ。失敗しても、書いた値は変わらない */
     }
     else

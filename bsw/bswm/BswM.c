@@ -2,11 +2,11 @@
  * 本物は、決まりを評価して動作を起こす。ここは最後の値を持ち、KeyM が聞くだけ */
 #include "BswM.h"
 
-static uint8_t Motion; /* 起動のときに BswM_Init が決める */
+static uint8_t CurrentMotion; /* 起動のときに BswM_Init が決める */
 
 void BswM_Init(void)
 {
-    Motion = BSWM_MOTION_UNKNOWN;
+    CurrentMotion = BSWM_MOTION_UNKNOWN;
 }
 
 void BswM_SetVehicleMotion(uint8_t motion)
@@ -16,15 +16,15 @@ void BswM_SetVehicleMotion(uint8_t motion)
     known = (motion == BSWM_MOTION_MOVING) || (motion == BSWM_MOTION_STOPPED);
     if (known == true)
     {
-        Motion = motion;
+        CurrentMotion = motion;
     }
     else
     {
-        Motion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
+        CurrentMotion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
     }
 }
 
 uint8_t BswM_GetVehicleMotion(void)
 {
-    return Motion;
+    return CurrentMotion;
 }

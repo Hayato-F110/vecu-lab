@@ -40,24 +40,24 @@ typedef struct
     uint64_t counter;
     uint32_t canId;
     uint32_t length;
-} Sample;
+} FrameSample;
 
-static const SecPdu_ParseEntry Table[TABLE_LENGTH] = {
+static const SecPdu_ParseEntry KnownFrames[TABLE_LENGTH] = {
     {.canId = SHORT_ID, .payloadLength = 8U, .isTx = false},
     {.canId = OWN_ID, .payloadLength = 8U, .isTx = true},
     {.canId = LONG_ID, .payloadLength = 24U, .isTx = false}};
 
 static uint8_t Area[AREA_LENGTH];
 
-static SecPdu_ParseResult Parse(Sample sample);
-static void Check(Sample sample, uint8_t status, uint8_t index);
+static SecPdu_ParseResult Parse(FrameSample sample);
+static void Check(FrameSample sample, uint8_t status, uint8_t index);
 static void CheckLength(uint32_t canId, uint32_t length, uint32_t right);
 static void only_exact_length_is_accepted(void);
 static void unknown_and_own_ids_are_ignored(void);
 static void counter_is_big_endian(void);
 
 /* フレームを、置き場の後ろの端に詰めて渡す。長さの外を読めば、メモリーの検査（ASan）が止める */
-static SecPdu_ParseResult Parse(Sample sample)
+static SecPdu_ParseResult Parse(FrameSample sample)
 {
     static SecPdu_ParseResult result;
     SecPdu_ParseTable table;
@@ -79,7 +79,7 @@ static SecPdu_ParseResult Parse(Sample sample)
             /* 短いフレーム。カウンターは途中までしかない */
         }
     }
-    table.entries = Table;
+    table.entries = KnownFrames;
     table.length = TABLE_LENGTH;
     given.data = exact;
     given.canId = sample.canId;
@@ -89,7 +89,7 @@ static SecPdu_ParseResult Parse(Sample sample)
     return result;
 }
 
-static void Check(Sample sample, uint8_t status, uint8_t index)
+static void Check(FrameSample sample, uint8_t status, uint8_t index)
 {
     SecPdu_ParseResult result;
 
@@ -109,7 +109,7 @@ static void Check(Sample sample, uint8_t status, uint8_t index)
 /* right が、そのメッセージの正しい長さ */
 static void CheckLength(uint32_t canId, uint32_t length, uint32_t right)
 {
-    Sample sample;
+    FrameSample sample;
     uint8_t index;
 
     index = SHORT_INDEX;
@@ -156,7 +156,7 @@ static void only_exact_length_is_accepted(void)
 static void unknown_and_own_ids_are_ignored(void)
 {
     uint32_t i;
-    Sample sample;
+    FrameSample sample;
     static const uint32_t ids[IGNORED_IDS] = {0U,
                                               SHORT_ID - 1U,
                                               OWN_ID, /* 自分が送る側 */
@@ -178,7 +178,7 @@ static void unknown_and_own_ids_are_ignored(void)
 static void counter_is_big_endian(void)
 {
     uint32_t i;
-    Sample sample;
+    FrameSample sample;
     static const uint64_t counters[COUNTERS] = {0U, 1U, 0x0102030405060708U, UINT64_MAX};
 
     for (i = 0U; i < COUNTERS; i++)

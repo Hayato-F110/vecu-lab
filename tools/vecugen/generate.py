@@ -18,14 +18,6 @@ TEMPLATES = Path(__file__).parent / "templates"
 HASH_LENGTH = 16  # 設定の指紋の長さ。違いに気づければよいので、SHA-256 の先頭だけ
 OUTPUTS = ("Rte.h", "Rte.c", "Bsw_Cfg.c")
 
-# 口の向きと種類 → RTE の関数の名前（AUTOSAR の呼び方に合わせる）
-PORT_VERBS = {
-    ("in", "event"): "Receive",
-    ("in", "state"): "Read",
-    ("out", "event"): "Send",
-    ("out", "state"): "Write",
-}
-
 Items = list[dict[str, Any]]
 
 
@@ -81,7 +73,7 @@ def _ports(config: Config, ecu_name: str, messages: Items) -> Items:
             **port,
             "id": port_id,
             "form": _port_form(port),
-            "function": f"Rte_{PORT_VERBS[port['direction'], port['kind']]}_{port_id}",
+            "function": names.port_function(swc, port),
             "has_none": port["kind"] == "event" and "NONE" in values[port["type"]],
             "has_unknown": port["kind"] == "state" and "UNKNOWN" in values[port["type"]],
         }

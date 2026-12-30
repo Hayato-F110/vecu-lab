@@ -18,7 +18,7 @@ flowchart LR
 
 ```c
 notTick = strncmp(line, TICK_COMMAND, TICK_LENGTH);
-isTick = Manual && (notTick == 0);
+isTick = ManualMode && (notTick == 0);
 ```
 
 ```c

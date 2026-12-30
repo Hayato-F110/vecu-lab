@@ -3,26 +3,26 @@
 
 #include "fuzz_model.h"
 
-#define PENDING_SIZE (sizeof(Pending))
+#define PENDING_SIZE (sizeof(PendingFrame))
 #define JUDGEMENT_SIZE (sizeof(Judgement))
 /* 1回に片付ける上限。1つの番号につき、フレームと、捨てたフレームの番号の、2つまで */
 #define MAX_DRAIN (BSW_MAX_MESSAGES + BSW_MAX_MESSAGES)
 
-static Pending *Find(uint8_t index);
-static bool IsForSwc(uint8_t index);
+static PendingFrame *Find(uint8_t index);
+static bool GoesToSwc(uint8_t index);
 static void ExpectDiscard(uint8_t index, const char *reason);
 static void ExpectLost(uint8_t index);
-static void HoldNewer(Pending pending);
+static void HoldNewer(PendingFrame pending);
 static void SawWait(uint32_t waited);
-static bool ExpectSaved(const Pending *pending);
-static void ExpectFinish(const Pending *pending);
-static bool TakeFirst(Pending *first);
+static bool ExpectSaved(const PendingFrame *pending);
+static void ExpectFinish(const PendingFrame *pending);
+static bool TakeFirst(PendingFrame *first);
 static void NoteWaited(bool waited);
 
-static Pending *Find(uint8_t index)
+static PendingFrame *Find(uint8_t index)
 {
     Model *model;
-    Pending *found;
+    PendingFrame *found;
     uint32_t i;
 
     model = Fuzz_EditModel();
@@ -44,7 +44,7 @@ static Pending *Find(uint8_t index)
 /* 前の分の保存を待つ間に、新しいフレームが届いた。番号だけを覚えて捨てる */
 void Fuzz_DropNewer(Judgement judged)
 {
-    Pending *pending;
+    PendingFrame *pending;
     bool given;
 
     pending = Find(judged.index);
@@ -62,9 +62,9 @@ void Fuzz_DropNewer(Judgement judged)
     }
 }
 
-const Pending *Fuzz_FindPending(uint8_t index)
+const PendingFrame *Fuzz_FindPending(uint8_t index)
 {
-    const Pending *found;
+    const PendingFrame *found;
 
     found = Find(index);
     return found;
@@ -73,7 +73,7 @@ const Pending *Fuzz_FindPending(uint8_t index)
 uint64_t Fuzz_LastCounter(uint8_t index)
 {
     const Model *model;
-    const Pending *pending;
+    const PendingFrame *pending;
     uint64_t result;
 
     model = Fuzz_GetModel();
@@ -90,7 +90,7 @@ uint64_t Fuzz_LastCounter(uint8_t index)
     return result;
 }
 
-static bool IsForSwc(uint8_t index)
+static bool GoesToSwc(uint8_t index)
 {
     bool result;
     Bsw_MessageRole role;
@@ -100,7 +100,7 @@ static bool IsForSwc(uint8_t index)
     return result;
 }
 
-void Fuzz_SettlePending(Pending pending)
+void Fuzz_SettlePending(PendingFrame pending)
 {
     Model *model;
 
@@ -119,7 +119,7 @@ void Fuzz_SettlePending(Pending pending)
 void Fuzz_SettleQueue(void)
 {
     Model *model;
-    Pending *pending;
+    PendingFrame *pending;
     uint32_t i;
 
     model = Fuzz_EditModel();
@@ -147,7 +147,7 @@ void Fuzz_ExpectHold(Judgement judged, bool dropped)
 {
     const World *world;
     Model *model;
-    Pending *pending;
+    PendingFrame *pending;
     Item *item;
     bool fits;
 
@@ -207,7 +207,7 @@ static void ExpectLost(uint8_t index)
     bool isForSwc;
     bool isSpeed;
 
-    isForSwc = IsForSwc(index);
+    isForSwc = GoesToSwc(index);
     isSpeed = Fuzz_IsSpeed(index);
     if (isForSwc == true)
     {
@@ -241,7 +241,7 @@ static void SawWait(uint32_t waited)
 }
 
 /* 保存できた。渡すか、捨てる。新しい値があったのに渡せなければ true */
-static bool ExpectSaved(const Pending *pending)
+static bool ExpectSaved(const PendingFrame *pending)
 {
     Model *model;
     const World *world;
@@ -280,7 +280,7 @@ static bool ExpectSaved(const Pending *pending)
 }
 
 /* 待つ間に捨てたフレームの番号も、保存する */
-static void HoldNewer(Pending pending)
+static void HoldNewer(PendingFrame pending)
 {
     static Judgement number;
 
@@ -299,7 +299,7 @@ static void HoldNewer(Pending pending)
 }
 
 /* 列の先頭の保存が終わった */
-static void ExpectFinish(const Pending *pending)
+static void ExpectFinish(const PendingFrame *pending)
 {
     Model *model;
     uint8_t index;
@@ -340,7 +340,7 @@ static void ExpectFinish(const Pending *pending)
 }
 
 /* 先頭の保存が終わっていれば、列から取り出す */
-static bool TakeFirst(Pending *first)
+static bool TakeFirst(PendingFrame *first)
 {
     Model *model;
     const World *world;
@@ -400,7 +400,7 @@ static void NoteWaited(bool waited)
 
 void Fuzz_ExpectDrain(void)
 {
-    static Pending first;
+    static PendingFrame first;
     Model *model;
     const World *world;
     uint32_t i;
@@ -424,7 +424,7 @@ void Fuzz_ExpectDrain(void)
         if (ready == true)
         {
             ExpectFinish(&first);
-            waited = IsForSwc(first.judged.index);
+            waited = GoesToSwc(first.judged.index);
             waited = waited && (first.tick != world->tick);
             NoteWaited(waited);
         }

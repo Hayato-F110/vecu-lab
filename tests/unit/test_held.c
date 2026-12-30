@@ -48,7 +48,7 @@ static void SWR024_delivers_once_after_saved(void)
 
 static void SWR013_failed_save_is_not_delivered(void)
 {
-    Frame speed;
+    TestFrame speed;
 
     speed = Craft(SPEED, One);
     Receive(speed);
@@ -66,7 +66,7 @@ static void SWR013_failed_save_is_not_delivered(void)
 /* 保存中に電源が切れると、そのフレームは渡されていない。渡されたフレームは、起動し直しても通らない */
 static void SWR013_restart_before_and_after_saved(void)
 {
-    Frame speed;
+    TestFrame speed;
 
     speed = Craft(SPEED, One);
     Receive(speed);
@@ -87,9 +87,9 @@ static void SWR013_restart_before_and_after_saved(void)
 static void SWR024_frames_while_saving(void)
 {
     uint32_t i;
-    Frame older;
-    Frame held;
-    Frame broken;
+    TestFrame older;
+    TestFrame held;
+    TestFrame broken;
 
     older = Craft(SPEED, One);
     held = Craft(SPEED, One);
@@ -143,8 +143,8 @@ static void SWR024_busy_is_reported_once_per_save(void)
 
 static void SWR024_late_save_is_not_delivered(void)
 {
-    Frame speed;
-    Frame next;
+    TestFrame speed;
+    TestFrame next;
 
     speed = Craft(SPEED, One);
     next = Craft(SPEED, One);

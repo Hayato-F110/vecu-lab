@@ -340,7 +340,7 @@ static uint8_t ChooseMessage(void)
     return index;
 }
 
-void Fuzz_BuildFrame(Incoming *incoming)
+void Fuzz_BuildFrame(IncomingFrame *incoming)
 {
     static uint8_t payload[BSW_MAX_PAYLOAD];
     static uint8_t space[CHALLENGE_LENGTH];
@@ -412,7 +412,7 @@ static uint32_t BrokenSize(uint8_t value)
     return size;
 }
 
-void Fuzz_BreakFrame(Incoming *incoming)
+void Fuzz_BreakFrame(IncomingFrame *incoming)
 {
     struct canfd_frame *frame;
     uint8_t choice;
