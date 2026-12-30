@@ -54,12 +54,18 @@
 | bsw/platform/CanIf.c | ReadFrame | `isFd = (size == (ssize_t)CANFD_MTU) && (frame.len <= CANFD_MAX_DLEN);` | 分岐 1/4 | 通らなくてよい | カーネルが 64 バイトを超える長さを断るので、届かない。配列の外を読まないための二重の守り |
 | bsw/platform/CanIf.c | ReadFrame | `empty = (size == 0) \|\| (errno == EAGAIN) \|\| (errno == EINTR);` | 分岐 2/6 | 通らなくてよい | CAN のソケットは、長さ 0 の読み取りを返さない。返したときに無限に読まないための守り。割り込みで戻ったとき（`EINTR`）も、届いていないときと同じ扱い |
 | bsw/platform/EcuM_Output.c | IoHwAb_Write | `if (ioIndex < Bsw_Ecu.ioCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
-| bsw/platform/EcuM_Output.c | Dem_Report | `ready = (event != NULL) && (source != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/EcuM_Output.c | Dem_Report | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/EcuM_Output.c | Dem_Report | `ready = ready && (event != NULL) && (source != NULL);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/EcuM_Standard.c | EcuMStandard_Fill | `isClosed = ok && (state < 0);` | 分岐 1/4 | 通らなくてよい | `/dev/null` を開けないとき。起こすには差し替えの仕組みが要る。起きたら、CAN の口が標準入力になりうる状態で動かさず、起動しない |
+| bsw/platform/EcuM.c | PrepareStandard | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | `/dev/null` を開けないとき。起こすには差し替えの仕組みが要る。起きたら、CAN の口が標準入力になりうる状態で動かさず、起動しない |
+| bsw/platform/EcuM.c | PrepareStandard | `(void)fprintf(stderr, "%s: 閉じた標準入出力を埋められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/EcuM.c | PrepareHiding | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | 異常終了の記録を止める設定（`prctl`）が失敗したとき。決まった値を渡すので、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、鍵を読まず、起動しない |
+| bsw/platform/EcuM.c | PrepareHiding | `(void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 同上 |
+| bsw/platform/EcuM.c | PrepareStored | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareHiding` が失敗したときだけ通る。後ろの `if` は、鍵の失敗で通っている |
+| bsw/platform/EcuM.c | PrepareConsole | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareStandard` が失敗したときだけ通る |
 | bsw/platform/EcuM.c | PrepareOutput | `if (ready == false)` | 分岐 1/2 | 通らなくてよい | `EcuMOutput_Init` が失敗したとき。開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareOutput | `(void)fprintf(stderr, "%s: 標準出力を、待たされない設定にできない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | Prepare | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareOutput` が失敗したときだけ通る。後ろの2つの `if` は、鍵や CAN の口の失敗で通っている |
-| bsw/platform/EcuM_Output.c | WriteLine | `if (length < LINE_LENGTH)` | 分岐 1/2 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
+| bsw/platform/EcuM_Output.c | FitLength | `if (length < LINE_LENGTH)` | 分岐 1/2 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
 | bsw/platform/EcuM_Output.c | EcuMOutput_Init | `isPipe = (error == 0) && S_ISFIFO(output.st_mode);` | 分岐 1/4 | 通らなくてよい | 標準出力を閉じたまま起動したとき。あとで開いた口が同じ番号になり、そこへ行を書きうる。閉じたままの起動は、あとの課題で直す |
 | bsw/platform/EcuM_Output.c | StopWaiting | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 同上 |
@@ -76,6 +82,8 @@
 | bsw/platform/EcuM.c | StartOs | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
 | bsw/platform/EcuM_Input.c | ParseNumber | `ok = (text != NULL) && (value != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | ParseNumber | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/EcuM_Input.c | ParseTicks | `ok = (text != NULL) && (count != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/EcuM_Input.c | ParseTicks | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/EcuM_Input.c | ParseIoValue | `if (text != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | SetNamedIo | `if (name != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | SetIo | `if (name != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -110,6 +118,12 @@
 | bsw/platform/NvM_File.c | ReadAll | `if (data != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_ReadExact | `ok = (path != NULL) && (data != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_ReadExact | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/NvM_File.c | IsRegular | `regular = (error == 0) && S_ISREG(status.st_mode);` | 分岐 1/4 | 通らなくてよい | 開いたファイルの種類を調べられないとき。開いている番号では失敗しない。失敗したら、ふつうのファイルでないとき（通っている）と同じく開かない |
+| bsw/platform/NvM_File.c | OpenRegular | `ok = (path != NULL) && (file != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_File.c | OpenRegular | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/NvM_File.c | NvMFile_Overwrite | `ok = (path != NULL) && (part.data != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_File.c | NvMFile_Overwrite | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/NvM_File.c | RemoveLeftover | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `ok = (path != NULL) && (record != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | Rename | `ok = (from != NULL) && (to != NULL) && (variable != NULL);` | 分岐 3/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -124,7 +138,6 @@
 | bsw/platform/NvM_Slot.c | PickNewest | `if (ready == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_Slot.c | NvMSlot_Read | `ok = (slot != NULL) && (value != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Slot.c | NvMSlot_Read | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
-| bsw/platform/NvM_Slot.c | Overwrite | `if (slot != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Slot.c | NvMSlot_Write | `if (slot != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Slot.c | NvMSlot_Write | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
 | bsw/secpdu/SecPdu.c | SecPdu_Transmit | `usable = (payload != NULL) && (messageIndex < Bsw_Ecu.messageCount);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |

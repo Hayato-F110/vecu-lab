@@ -34,9 +34,9 @@ BSW_NAMES = frozenset(
     CanIf_Init CanIf_MainFunction CanIf_Transmit
     CHALLENGE_LENGTH Challenge_GetValid Challenge_Init Challenge_MainFunction Challenge_OnArrival
     Challenge_OnChallenge Challenge_OnLost Challenge_OnStart Challenge_Request Challenge_Use
-    Crypto_Decrypt Crypto_Encrypt Crypto_Random
+    Crypto_Decrypt Crypto_Encrypt Crypto_Random Crypto_Wipe
     CSM_KEY_LENGTH CSM_NONCE_LENGTH Csm_AeadDecrypt Csm_AeadEncrypt Csm_AeadInput Csm_AeadOutput
-    Csm_AreKeysEqual Csm_Init
+    Csm_AreKeysEqual Csm_DeInit Csm_Init
     Csm_IsKeyEqual Csm_KeyUpdate Csm_RandomGenerate
     Dem_Report
     E_NOT_OK E_NO_DATA E_OK
@@ -47,7 +47,8 @@ BSW_NAMES = frozenset(
     NvM_RequestCounter NvM_Start NvM_Status NvM_Stop NvM_WriteCounter NvM_WriteKey
     OS_MAX_TASKS Os_AdvanceTick Os_GetTick Os_RunTick Os_Start Os_TaskConfig Os_Tasks
     Rte_OnIo Rte_OnMessage Rte_OnMessageLost Rte_Start
-    SECPDU_COUNTER_LENGTH SECPDU_MAX_FRAME SECPDU_OVERHEAD SECPDU_TAG_LENGTH SecPdu_DropHeld SecPdu_Init
+    SECPDU_COUNTER_LENGTH SECPDU_MAX_FRAME SECPDU_OVERHEAD SECPDU_TAG_LENGTH SecPdu_DeInit SecPdu_DropHeld
+    SecPdu_Init
     SecPdu_MainFunction SecPdu_RxIndication SecPdu_Send SecPdu_Transmit
     BITS_PER_BYTE BYTE_MASK STD_TYPES_H Std_ReturnType
     """.split()
