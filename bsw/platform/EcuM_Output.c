@@ -211,7 +211,7 @@ Std_ReturnType EcuMOutput_Init(void)
     }
     else
     {
-        /* ファイルか端末か、開いていない。そのまま使う */
+        /* ファイルか端末。そのまま使う（閉じていれば、先に /dev/null で埋めてある） */
     }
     if (ready == true)
     {

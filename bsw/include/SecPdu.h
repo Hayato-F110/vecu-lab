@@ -12,6 +12,8 @@
 #define SECPDU_MAX_FRAME (SECPDU_OVERHEAD + BSW_MAX_PAYLOAD)
 
 Std_ReturnType SecPdu_Init(void);
+/* 終わるとき、保存を待っている中身（新しい鍵が入ることがある）を、渡さずに消す */
+void SecPdu_DeInit(void);
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload);
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length);
 void SecPdu_MainFunction(void); /* EcuM から、1周期に1回。保存できたフレームを、届いた順に渡す */
