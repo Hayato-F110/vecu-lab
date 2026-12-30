@@ -50,7 +50,6 @@ typedef struct
     uint8_t motion;   /* 届いた時点の、車の状態 */
     bool fails;
     bool dropped; /* 捨てたフレームの番号だけを保存している */
-    bool keyReplaced;
     bool busyReported;
 } PendingFrame;
 
@@ -132,6 +131,7 @@ void Fuzz_ExpectDrain(void);
 /* 番号の保存を頼み、列の最後に並べる。dropped は、捨てたフレームの番号だけの保存 */
 void Fuzz_ExpectHold(Judgement judged, bool dropped);
 void Fuzz_DropNewer(Judgement judged);
+void Fuzz_ExpectReplaced(uint8_t keyId);
 
 /* ---- fuzz_arrive.c：フレームが届いたとき ---- */
 void Fuzz_ExpectFrame(const IncomingFrame *incoming, Judgement judged);
