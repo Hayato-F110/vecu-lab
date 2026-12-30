@@ -49,6 +49,7 @@ LINE = Border(bottom=Side(style="hair", color="A6A6A6"))
 # 確かさが低い行に気づけるように、薄い色を付ける
 COLORS = {
     "対応表から推定": "FFF2CC",
+    "学習ノートから推定": "FFF2CC",
     "題名だけ": "FFF2CC",
     "未確認": "F8CBAD",
     "要約は裏付けなし": "F8CBAD",
