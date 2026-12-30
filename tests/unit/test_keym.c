@@ -38,7 +38,7 @@ static uint32_t KeyWrites;
 static Std_ReturnType KeyWriteResult;
 static uint8_t Sent[SMALL_FRAME]; /* 最後に送ったフレーム */
 static uint32_t SentId;
-static uint32_t Transmits;
+static uint32_t TransmitCount;
 static Std_ReturnType TransmitResult;
 static uint32_t Deliveries;
 static char Events[EVENTS_LENGTH]; /* 起きた順に、空白で区切って並べる */
@@ -81,7 +81,7 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     {
         (void)memcpy(Sent, data, SMALL_FRAME);
         SentId = canId;
-        Count_Up(&Transmits);
+        Count_Up(&TransmitCount);
     }
     else
     {
@@ -173,7 +173,7 @@ void setUp(void)
     KeyWriteResult = E_OK;
     (void)memset(Sent, 0, SENT_SIZE);
     SentId = 0U;
-    Transmits = 0U;
+    TransmitCount = 0U;
     TransmitResult = E_OK;
     Deliveries = 0U;
     Events[0] = '\0';
@@ -321,14 +321,14 @@ static void SWR033_update_cancels_challenge_and_request(void)
     RequestChallenge(OldKey, challenge);
     TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Transmit(A_CMD, Unlock));
     Update();
-    transmits = Transmits;
+    transmits = TransmitCount;
     Command(NewKey, challenge);
     message = NextMessage(CHALLENGE_ID, value, LENGTH);
     Frame_Make(frame, NewKey, message);
     SecPdu_RxIndication(CHALLENGE_ID, frame, SMALL_FRAME);
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED CHALLENGE_MISSING CHALLENGE_UNEXPECTED ", Events);
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
-    TEST_ASSERT_EQUAL_UINT32(transmits, Transmits);
+    TEST_ASSERT_EQUAL_UINT32(transmits, TransmitCount);
     AssertUnlocksWith(NewKey);
 }
 
@@ -411,7 +411,7 @@ static void SWR034_status_carries_counter_under_new_key(void)
     (void)memset(payload, 0, LENGTH);
     NextCounter = 0x0102030405060708U;
     Update();
-    TEST_ASSERT_EQUAL_UINT32(1U, Transmits);
+    TEST_ASSERT_EQUAL_UINT32(1U, TransmitCount);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, ReadSent(STATUS_ID, OldKey, payload));
     TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSent(STATUS_ID, NewKey, payload));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, payload, LENGTH);
@@ -422,7 +422,7 @@ static void SWR034_status_failure_does_not_undo(void)
     TransmitResult = E_NOT_OK;
     Update();
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED TX_FAILED ", Events);
-    TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+    TEST_ASSERT_EQUAL_UINT32(0U, TransmitCount);
     TransmitResult = E_OK;
     AssertUnlocksWith(NewKey);
     Update(); /* 同じ鍵でもう一度。道具が送り直した場合 */

@@ -25,7 +25,7 @@ static uint32_t Runs;
 static uint32_t Wanted;
 
 static int IsLater(const void *a, const void *b);
-static uint64_t Late(uint32_t run);
+static uint64_t Lateness(uint32_t run);
 static void PrintGaps(const char *name, uint64_t worst, uint64_t late);
 
 uint64_t Compare_NowUs(void)
@@ -101,7 +101,7 @@ static int IsLater(const void *a, const void *b)
 }
 
 /* run 回目の、予定の時刻からの遅れ。予定より早ければ 0 */
-static uint64_t Late(uint32_t run)
+static uint64_t Lateness(uint32_t run)
 {
     uint64_t planned;
     uint64_t late;
@@ -158,7 +158,7 @@ void Compare_Report(const char *name)
         {
             next = i + 1U;
             Gaps[i] = Start[next] - Start[i];
-            late = Late(next);
+            late = Lateness(next);
             if (late > worst)
             {
                 worst = late;

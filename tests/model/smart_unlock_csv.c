@@ -30,7 +30,7 @@ static const NameList Motions = {
 static const NameList States = {{STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD}, 4U, 0U};
 
 static bool RequestPending;
-static DoorState_t Door;
+static DoorState_t CurrentDoor;
 static VehicleSpeed_t Speed;
 /* 0 は「まだ出していない」。C の名前の値は CSV の値と違うので、書かれたときに置き換える */
 static uint32_t LockOut;
@@ -117,7 +117,7 @@ Std_ReturnType Rte_Read_SmartUnlock_DoorInput(DoorState_t *value)
     result = E_NOT_OK;
     if (value != NULL)
     {
-        *value = Door;
+        *value = CurrentDoor;
         result = E_OK;
     }
     else
@@ -202,7 +202,7 @@ static void Step(Csv_Row row)
     uint32_t state;
 
     RequestPending = (row.request == 1U);
-    Door = ToDoor(row.door);
+    CurrentDoor = ToDoor(row.door);
     Speed = VEHICLESPEED_UNKNOWN;
     if (row.speed != CSV_SPEED_UNKNOWN)
     {

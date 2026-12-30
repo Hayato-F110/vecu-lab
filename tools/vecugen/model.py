@@ -83,6 +83,17 @@ def _duplicates(label: str, values: Iterable[Any]) -> list[str]:
     return problems
 
 
+def _case_only(label: str, declared: Iterable[str]) -> list[str]:
+    """大文字と小文字だけが違う名前の組。生成した C が決まり49で落ち、手では直せないので、先に断る。"""
+    seen: dict[str, str] = {}
+    problems = []
+    for name in declared:
+        first = seen.setdefault(name.lower(), name)
+        if first != name:
+            problems.append(f"{label} の C の名前 {first} と {name} は、大文字と小文字だけが違う")
+    return problems
+
+
 def _reserved(label: str, name: str) -> list[str]:
     """C に出る名前1つが、C の言葉か BSW の名前と同じなら、理由を付けて返す。"""
     if name in C_WORDS:
@@ -228,6 +239,7 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
     # 1つの信号を2つの口につないだときの重なりは、上の「信号のつなぎ先」で見つけている
     macros = names.macros(config, ecu_name)
     problems += _duplicates(f"{ecu_name} の C の定数", macros)
+    problems += _case_only(ecu_name, names.declared(config, ecu_name))
     for name in runnables:
         problems += _reserved(f"{ecu_name}：Runnable {name}", name)
     for name in macros:

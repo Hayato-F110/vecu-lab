@@ -49,7 +49,7 @@ run clang-format sh -c 'find bsw ecu_a ecu_b tests -path tests/model/generated -
 # 行の長さは、設定に書いた名前の長さで変わり、設定を書く人には直せないので、見ない
 run clang-format-generated sh -c 'sed "s/^ColumnLimit:.*/ColumnLimit: 0/" .clang-format > /tmp/generated.clang-format \
   && find build/cmake/generated -name "*.[ch]" -exec clang-format --style=file:/tmp/generated.clang-format --dry-run --Werror {} +'
-# C の書き方の決まり（docs/standard/03-coding.md の41個のうち35個と、分かれ道の数）。例外は config/c_rules.yaml。
+# C の書き方の決まり（docs/standard/03-coding.md のうち、道具で見られるものと、分かれ道の数）。例外は config/c_rules.yaml。
 # テストの C も見る。Simulink が生成した C は、手で直さないので、外の部品として扱う
 run c-rules python tools/c_rules.py --generated "$CMAKE_DIR/generated" -I bsw/include -I bsw/os -I bsw/os_freertos -I bsw/platform \
   -I bsw/secpdu -I bsw/bswm -I bsw/keym -I ecu_a/swc -I ecu_b/swc -I tests/unit -I tests/model -I tests/fuzz \

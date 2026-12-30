@@ -31,7 +31,7 @@
 #define MAX_TICKS (10000U) /* 1行で進める回数の上限。これより大きいと、次の行を長い間読めない */
 
 static bool Running;
-static bool Manual;
+static bool ManualMode;
 
 static bool ParseNumber(const char *text, unsigned long *value);
 static bool ParseTicks(const char *text, unsigned long *count);
@@ -209,7 +209,7 @@ static void HandleCommand(const char *line)
     {
         notQuit = strcmp(line, "quit");
         notTick = strncmp(line, TICK_COMMAND, TICK_LENGTH);
-        isTick = Manual && (notTick == 0);
+        isTick = ManualMode && (notTick == 0);
     }
     else
     {
@@ -323,7 +323,7 @@ bool EcuMInput_Read(bool manual)
     static char chunk[LINE_LENGTH];
     ssize_t size;
 
-    Manual = manual;
+    ManualMode = manual;
     Running = true;
     count = 0U;
     size = read(STDIN_FILENO, chunk, LINE_LENGTH);

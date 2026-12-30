@@ -27,10 +27,10 @@ typedef struct
     bool busyReported;
 } HeldFrame;
 
-static uint64_t Counter[BSW_MAX_MESSAGES]; /* 受けるメッセージだけ：最後に受け入れた値 */
-static HeldFrame Held[BSW_MAX_MESSAGES];
-#define HELD_LENGTH ((uint32_t)sizeof(Held))
-static uint8_t Order[BSW_MAX_MESSAGES]; /* Held の番号を、届いた順に並べる */
+static uint64_t AcceptedCounters[BSW_MAX_MESSAGES]; /* 受けるメッセージだけ：最後に受け入れた値 */
+static HeldFrame HeldFrames[BSW_MAX_MESSAGES];
+#define HELD_LENGTH ((uint32_t)sizeof(HeldFrames))
+static uint8_t Order[BSW_MAX_MESSAGES]; /* HeldFrames の番号を、届いた順に並べる */
 static uint8_t HeldCount;
 static bool DataDelivered; /* 起動してから、届いた周期より後で、SWC に渡した（捨てた）ことがある */
 /* 最後に渡した（捨てた）周期。時計が一周して同じ番号になっても、鍵の更新が1周期遅れるだけ */
@@ -55,12 +55,12 @@ void SecPduHeld_Init(void)
 {
     HeldCount = 0U;
     DataDelivered = false;
-    SecPdu_Wipe((uint8_t *)Held, HELD_LENGTH);
+    SecPdu_Wipe((uint8_t *)HeldFrames, HELD_LENGTH);
 }
 
 void SecPduHeld_SetCounter(uint8_t messageIndex, uint64_t counter)
 {
-    Counter[messageIndex] = counter;
+    AcceptedCounters[messageIndex] = counter;
 }
 
 uint64_t SecPduHeld_GetLast(uint8_t messageIndex)
@@ -68,8 +68,8 @@ uint64_t SecPduHeld_GetLast(uint8_t messageIndex)
     const HeldFrame *held;
     uint64_t last;
 
-    held = &Held[messageIndex];
-    last = Counter[messageIndex];
+    held = &HeldFrames[messageIndex];
+    last = AcceptedCounters[messageIndex];
     if (held->active == true)
     {
         last = held->highest; /* 保存中の値とも比べる */
@@ -153,7 +153,7 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
     HeldFrame *held;
     bool both;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     held->counter = counter;
     held->highest = counter;
     held->tick = Os_GetTick();
@@ -186,7 +186,7 @@ static bool Release(uint8_t messageIndex)
     Std_ReturnType result;
     bool inTime;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     now = Os_GetTick();
     waited = now - held->tick;
     result = E_OK;
@@ -225,11 +225,11 @@ static void Reject(uint8_t messageIndex)
 {
     const HeldFrame *held;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     Discard(messageIndex, "NVM_WRITE_FAILED");
     if (held->dropped == true)
     {
-        Counter[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
+        AcceptedCounters[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
     }
     else
     {
@@ -264,7 +264,7 @@ static void Finish(uint8_t messageIndex, bool stored)
     bool inTime;
     bool lost;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     newerDropped = (held->highest > held->counter); /* 待つ間に、次のフレームを捨てた */
     inTime = true;
     held->active = false;
@@ -275,7 +275,7 @@ static void Finish(uint8_t messageIndex, bool stored)
     else
     {
         /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
-        Counter[messageIndex] = held->counter;
+        AcceptedCounters[messageIndex] = held->counter;
         inTime = Release(messageIndex);
     }
     SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);
@@ -328,7 +328,7 @@ static void FinishFirst(uint8_t messageIndex, bool stored)
 
     now = Os_GetTick();
     forSwc = IsForSwc(messageIndex);
-    older = forSwc && (Held[messageIndex].tick != now); /* 片付けると、届いた時刻が替わることがある */
+    older = forSwc && (HeldFrames[messageIndex].tick != now); /* 片付けると、届いた時刻が替わることがある */
     RemoveFirst();
     Finish(messageIndex, stored);
     if (older == true)
@@ -406,10 +406,10 @@ void SecPdu_DropHeld(uint8_t keyId)
     {
         bool affected;
 
-        affected = Held[i].active && (Bsw_Messages[i].keyId == keyId);
+        affected = HeldFrames[i].active && (Bsw_Messages[i].keyId == keyId);
         if (affected == true)
         {
-            Held[i].keyReplaced = true;
+            HeldFrames[i].keyReplaced = true;
         }
         else
         {
@@ -441,10 +441,10 @@ static void NotifyArrival(uint8_t messageIndex)
 /* 待つ間に次のフレームを捨てたことを、1回だけ記録する */
 static void ReportBusy(uint8_t messageIndex)
 {
-    if (Held[messageIndex].busyReported == false)
+    if (HeldFrames[messageIndex].busyReported == false)
     {
         Dem_Report("NVM_BUSY", Bsw_Messages[messageIndex].name);
-        Held[messageIndex].busyReported = true;
+        HeldFrames[messageIndex].busyReported = true;
     }
     else
     {
@@ -457,7 +457,7 @@ void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *paylo
 {
     HeldFrame *held;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
     {
         /* 認証に通った要求1回で使い終わる。このあと断っても、同じ問いで試し直させない */

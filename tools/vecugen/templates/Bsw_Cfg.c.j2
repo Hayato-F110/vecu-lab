@@ -50,6 +50,6 @@ const char *const Bsw_IoNames[{{ io_names | length }}] = {
 /* 周期ごとに呼ぶ関数。上から順に呼ぶ */
 const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
 {% for t in tasks %}
-    {.entry = {{ t.name }}, .periodTicks = {{ t.period_ticks }}U},
+    {.entry = &{{ t.name }}, .periodTicks = {{ t.period_ticks }}U},
 {% endfor %}
 };

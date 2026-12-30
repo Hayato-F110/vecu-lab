@@ -77,7 +77,7 @@ void SecPdu_Parse(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResul
 
         result->counter = 0U;
         result->messageIndex = index;
-        expected = SECPDU_OVERHEAD + table.entries[index].payloadLength;
+        expected = (uint32_t)table.entries[index].payloadLength + SECPDU_OVERHEAD;
         if (frame.length != expected)
         {
             result->status = SECPDU_PARSE_BAD_LENGTH;
