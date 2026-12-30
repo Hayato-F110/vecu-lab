@@ -124,6 +124,7 @@
 | bsw/platform/NvM_File.c | NvMFile_Overwrite | `ok = (path != NULL) && (part.data != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_Overwrite | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | RemoveLeftover | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_File.c | WriteAndClose | `if (record != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側の `WriteAll` が先に確かめるので、ここでは起きない。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `ok = (path != NULL) && (record != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | Rename | `ok = (from != NULL) && (to != NULL) && (variable != NULL);` | 分岐 3/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
