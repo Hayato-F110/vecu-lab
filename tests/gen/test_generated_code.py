@@ -183,6 +183,18 @@ def test_declared_names_cover_the_generated_header(config: dict[str, Any]) -> No
         assert found <= set(declared(config, ecu))
 
 
+def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> None:
+    """Rte.c の中だけの変数と関数は、決まった頭に、型か受ける口の名前を付けたもの。その名前も、一覧で比べている。"""
+    for ecu in config["ecus"]:
+        source = render(config, ecu)["Rte.c"]
+        names = set(re.findall(r"^static [\w ]+ (\w+)[;(]", source, re.MULTILINE))
+        listed = set(declared(config, ecu))
+        for name in names:
+            head, _, rest = name.partition("_")
+            assert head in {"IsValid", "Store", "Buffer", "Fresh", "ReceivedTick"}, name
+            assert (f"{rest}_t" if head == "IsValid" else f"Buffer_{rest}") in listed, name
+
+
 def only_ports(c: dict[str, Any], key: str) -> None:
     """ecu_b の口を、つなぎ先が key のものと、車の状態だけにする。"""
     ports = first_swc(c, "ecu_b")["ports"]

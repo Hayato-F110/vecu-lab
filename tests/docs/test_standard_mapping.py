@@ -415,6 +415,24 @@ def misra_code() -> str:
     )
 
 
+# コンパイラーは、同じ機能を、前後に __ の付いた名前でも書ける
+OTHER_SPELLINGS = [
+    ("アセンブリ言語", 'asm("nop");'),
+    ("アセンブリ言語", '__asm("nop");'),
+    ("アセンブリ言語", '__asm__ volatile("" : : : "memory");'),
+    ("戻らない関数の宣言", "static void Stop(void) __attribute__((noreturn));"),
+    ("戻らない関数の宣言", "static void Stop(void) __attribute__((__noreturn__));"),
+    ("アトミックな型", "value = atomic_load(&stored);"),
+    ("アトミックな型", "value = __atomic_load_n(&stored, __ATOMIC_SEQ_CST);"),
+    ("アトミックな型", "value = __sync_fetch_and_add(&stored, 1);"),
+]
+
+
+@pytest.mark.parametrize(("feature", "code"), OTHER_SPELLINGS)
+def test_other_spellings_are_found(feature: str, code: str) -> None:
+    assert re.search(UNUSED[feature][0], code, re.MULTILINE)
+
+
 @pytest.mark.parametrize("feature", UNUSED)
 def test_feature_said_to_be_unused_is_not_in_the_code(feature: str) -> None:
     """使い始めたら落ちる。そのときは、下の決まりの判定を付け直す。"""
