@@ -1,4 +1,4 @@
-# 引き継ぎ（最終更新：2026-12-30 20:31。スプリント5の1日目の終わり）
+# 引き継ぎ（最終更新：2026-12-30 21:28。スプリント5の1日目の終わり）
 
 スプリント5は 2026-12-30〜2027-01-02。完了：DTE-60・70・75（11ポイント）。残り：DTE-61・64・68・73・74・78（49ポイント）。
 作業場所は .claude/worktrees/ の下。
@@ -9,13 +9,13 @@
 - DTE-60 の方針と計画は承認済み。該当の課題では、`docs/standard/08-security-plan.md` も更新する（各課題の説明に追記済み）。
 
 ## 課題ごとの状態
-- **DTE-78**（feature/DTE-78-held-expiry、最新は db2a2eb、push 済み）：実装は終わり。全体の検査で見つかった C の決まりの NG 2件を db2a2eb で直した（C の決まり0件、単体30件、文書のテストは合格）。残り：
+- **DTE-78**（feature/DTE-78-held-expiry、最新は db2a2eb、push 済み）：実装は終わり。全体の検査で見つかった C の決まりの NG 2件を db2a2eb で直した。直した版の全体の検査は、23項目すべて合格（`tmp/check-db2a2eb.txt`）。残り：
   1. 2回目（最後）の `/code-review` を、直した版で流す（1回目の指摘1件は 890a65e で直した。2回目は、使用量の上限で途中で止まり、結果がない）
-  2. 全体の検査と、守りを外す確かめを、直した版で流す（`docker compose run --rm dev python tmp/mut78.py guard` と `fuzz`。`fuzz` の L-2・L-3 は、まだ流していない）
+  2. 守りを外す確かめを、直した版で流す（`docker compose run --rm dev python tmp/mut78.py guard` と `fuzz`。`fuzz` の L-2・L-3 は、まだ流していない）
   3. `tmp/pr78.md` を仕上げる（足りないもの：レビューの仕分け、確かめたこと、NG から OK まで、テスト自体の妥当性、残るリスク）→ PR → マージ → Jira に証拠の表 → 完了
   - 守りに気づいた点：890a65e で足したテスト `SWR036_late_update_ahead_of_late_speed_is_dropped` は、実装のあとに書いたので、直す前に落ちた記録がない
-- **DTE-73 ①**（feature/DTE-73-misra-all-c、最新は 7a31219、push 済み）：全体の検査で見つかった C の決まりの NG 3件を直した（C の決まり0件、単体30件、文書のテスト324件は合格）。 次は、全体の検査 → `docs/test-plans/DTE-73.md` の書き足りない所の確かめ → カバレッジ（`WriteAndClose` の NULL の確かめの分岐が、新しく出る見込み）→ レビュー → PR。
-- **DTE-73 ②**（作業場所 DTE-73-forms、feature/DTE-73-c-forms、3ee24e5、**push していない**）：製品の C の違反は0件。残りは、テストの C の違反 約690件（`tmp/rules14.txt`）と、Python のテスト21件の NG。そのあと、規約のページ（`docs/standard/03-c-rules.md`。`tmp/page.py` が作る）の例を検査にかけるテスト、文書の抜粋の直し、①と main の取り込み（`SecPdu_Held.c` は②で分けたので、DTE-78 とぶつかる）、番号の変更だけのコミット。
+- **DTE-73 ①**（feature/DTE-73-misra-all-c、最新は 7a31219、push 済み）：全体の検査で見つかった C の決まりの NG 3件を直した。直した版の全体の検査は、23項目すべて合格（`tmp/check-7a31219.txt`）。次は、`docs/test-plans/DTE-73.md` の書き足りない所の確かめ → カバレッジ（`WriteAndClose` の NULL の確かめの分岐が、新しく出る見込み）→ レビュー → PR。
+- **DTE-73 ②**（作業場所 DTE-73-forms、feature/DTE-73-c-forms、3ee24e5。控えとして push 済み。PR は作らない）：製品の C の違反は0件。残りは、テストの C の違反 約690件（`tmp/rules14.txt`）と、Python のテスト21件の NG。そのあと、規約のページ（`docs/standard/03-c-rules.md`。`tmp/page.py` が作る）の例を検査にかけるテスト、文書の抜粋の直し、①と main の取り込み（`SecPdu_Held.c` は②で分けたので、DTE-78 とぶつかる）、番号の変更だけのコミット。
 - DTE-64：実装を壊すと落ちることの確かめ、判定できない53件の見直し → 全体の検査 → PR。
 - DTE-61：残るリスクの表の列と、対応表の件数を合わせる → 全体の検査 → レビュー → PR。
 - DTE-68：設計は承認済み。DTE-73 のあとに実装。
