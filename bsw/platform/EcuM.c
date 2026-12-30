@@ -61,6 +61,7 @@ void EcuM_RunOneTick(void)
     CanIf_MainFunction();
     Challenge_MainFunction();
     Os_RunTick();
+    EcuMOutput_MainFunction();
 }
 
 static uint64_t ReadClock(void)
