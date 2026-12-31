@@ -209,7 +209,11 @@ def test_activity_diagram_matches_table() -> None:
     assert activity_problems(*activities()) == []
 
 
-@pytest.mark.parametrize("line", re.findall(r"^.*(?:-->|:::).*$", activities()[1], re.MULTILINE))
+def activity_lines() -> list[str]:
+    return [line for line in activities()[1].splitlines() if "-->" in line or ":::" in line]
+
+
+@pytest.mark.parametrize("line", activity_lines())
 def test_finds_every_removed_line_of_activities(line: str) -> None:
     table, diagram = activities()
     if "-->" in line:
