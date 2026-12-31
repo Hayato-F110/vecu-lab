@@ -89,7 +89,7 @@
 | bsw/platform/EcuM_Input.c | SetIo | `if (name != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | HandleCommand | `if (line != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | HandleLine | `if (line != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/EcuM_Input.c | EcuMInput_Read | `Running = (size < 0) && (errno == EINTR); /* 0 は、入力が閉じた */` | 分岐 3/4 | 通らなくてよい | 標準入力の読み取りの失敗と、割り込み。入力が閉じたとき（通っている）と同じく終わるか、読み直すだけ |
+| bsw/platform/EcuM_Input.c | EcuMInput_Read | `KeepRunning = (size < 0) && (errno == EINTR); /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */` | 分岐 3/4 | 通らなくてよい | 標準入力の読み取りの失敗と、割り込み。入力が閉じたとき（通っている）と同じく終わるか、読み直すだけ |
 | bsw/platform/NvM.c | FindJob | `canAdd = (found == NULL) && (!Background);` | 分岐 1/4 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
 | bsw/platform/NvM.c | FindJob | `else if (JobCount < BSW_MAX_MESSAGES)` | 分岐 1/2 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
 | bsw/platform/NvM.c | NvM_ReadCounter | `usable = (job != NULL) && (value != NULL);` | 分岐 2/4 | 通らなくてよい | 頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り。ほかに、NULL の確かめの分も通っていない（呼ぶ側は、いつも値を渡す） |
@@ -124,6 +124,7 @@
 | bsw/platform/NvM_File.c | NvMFile_Overwrite | `ok = (path != NULL) && (part.data != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_Overwrite | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | RemoveLeftover | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_File.c | WriteAndClose | `if (record != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側の `WriteAll` が先に確かめるので、ここでは起きない。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `ok = (path != NULL) && (record != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | Rename | `ok = (from != NULL) && (to != NULL) && (variable != NULL);` | 分岐 3/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |

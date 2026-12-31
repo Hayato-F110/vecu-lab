@@ -1,9 +1,8 @@
-/* 不揮発メモリーの真似が使う、ファイルの読み書き。途中で止まっても、前の値か新しい値のどちらかを残す。
- * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」） */
+/* 不揮発メモリーの真似が使う、ファイルの読み書き。途中で止まっても、前の値か新しい値のどちらかを残す。 */
 #include "NvM_File.h"
 
 #include <errno.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 #include <stdlib.h>
 
 #include <fcntl.h>
@@ -12,12 +11,7 @@
 
 #include "Bsw_Cfg.h"
 
-#define OWNER_ONLY (0600) /* ファイルの権限：持ち主だけが読み書きできる */
-#define OPEN_FOLDER (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-/* リンクをたどらない。名前付きパイプの相手を待たない（ふつうのファイルの読み書きは、変わらない） */
-#define OPEN_SAFELY (O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-/* すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
-#define OPEN_NEW (O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC)
+#define OWNER_ONLY (0x180U) /* ファイルの権限：持ち主だけが読み書きできる（8進数の 600） */
 
 static bool SyncFolder(int folder, bool sync);
 static bool IsRegular(int file);
@@ -25,6 +19,7 @@ static Std_ReturnType OpenResult(bool opened);
 static Std_ReturnType OpenRegular(const char *path, uint32_t access, int *file);
 static Std_ReturnType ReadAll(int file, uint8_t *data, size_t length);
 static bool RemoveLeftover(const char *path);
+static bool WriteAndClose(int file, const uint8_t *record, size_t length);
 static bool WriteAll(const char *path, const uint8_t *record, size_t length);
 static bool Rename(const char *from, const char *to, const char *variable);
 
@@ -35,7 +30,7 @@ bool NvMFile_MakePath(char *path, NvM_FileName name, const char *suffix)
     int written;
     bool ok;
 
-    directory = getenv(name.variable);
+    directory = getenv(name.variable); /* cppcheck-suppress misra-c2012-21.8 ; DEV-010 */
     ok = (path != NULL) && (suffix != NULL) && (directory != NULL);
     if (ok == true)
     {
@@ -73,6 +68,7 @@ static bool SyncFolder(int folder, bool sync)
 bool NvMFile_CheckFolder(const char *variable, bool sync)
 {
     const char *directory;
+    uint32_t flags;
     int folder;
     bool ok;
 
@@ -80,7 +76,7 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
     folder = -1;
     if (variable != NULL)
     {
-        directory = getenv(variable);
+        directory = getenv(variable); /* cppcheck-suppress misra-c2012-21.8 ; DEV-010 */
     }
     else
     {
@@ -88,7 +84,8 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
     }
     if (directory != NULL)
     {
-        folder = open(directory, OPEN_FOLDER);
+        flags = (uint32_t)O_RDONLY | (uint32_t)O_DIRECTORY | (uint32_t)O_CLOEXEC;
+        folder = open(directory, (int)flags);
     }
     else
     {
@@ -109,7 +106,8 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
 
 static bool IsRegular(int file)
 {
-    static _Thread_local struct stat status; /* 保存のスレッドからも呼ばれる */
+    /* 保存のスレッドからも呼ばれるので、スレッドごとに持つ */
+    static _Thread_local struct stat status; /* cppcheck-suppress misra-c2012-1.4 ; DEV-013 */
     int error;
     bool regular;
 
@@ -129,7 +127,7 @@ static Std_ReturnType OpenResult(bool opened)
     {
         result = E_OK;
     }
-    else if (errno == ENOENT)
+    else if (errno == ENOENT) /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */
     {
         result = E_NO_DATA;
     }
@@ -152,7 +150,8 @@ static Std_ReturnType OpenRegular(const char *path, uint32_t access, int *file)
     ok = (path != NULL) && (file != NULL);
     if (ok == true)
     {
-        flags = access | (uint32_t)OPEN_SAFELY;
+        /* リンクをたどらない。名前付きパイプの相手を待たない（ふつうのファイルの読み書きは、変わらない） */
+        flags = access | (uint32_t)O_NOFOLLOW | (uint32_t)O_NONBLOCK | (uint32_t)O_CLOEXEC;
         *file = open(path, (int)flags);
         ok = (*file >= 0);
         result = OpenResult(ok);
@@ -244,7 +243,7 @@ Std_ReturnType NvMFile_ReadExact(const char *path, uint8_t *data, size_t length)
 /* ふつうのファイルの一部に上書きし、記憶装置まで書き込む */
 bool NvMFile_Overwrite(const char *path, NvM_FilePart part)
 {
-    static _Thread_local int file; /* 同上 */
+    static _Thread_local int file; /* cppcheck-suppress misra-c2012-1.4 ; DEV-013 */
     ssize_t size;
     int flushed;
     int closed;
@@ -286,7 +285,7 @@ static bool RemoveLeftover(const char *path)
     {
         errno = 0;
         removed = unlink(path); /* リンクなら、リンクだけを消す。フォルダは消さず、失敗になる */
-        ok = (removed == 0) || (errno == ENOENT);
+        ok = (removed == 0) || (errno == ENOENT); /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */
     }
     else
     {
@@ -295,16 +294,36 @@ static bool RemoveLeftover(const char *path)
     return ok;
 }
 
-/* 仮のファイルに書き、記憶装置まで書き込む */
-static bool WriteAll(const char *path, const uint8_t *record, size_t length)
+/* 開いたファイルに書き、記憶装置まで書き込んで閉じる。書けなくても閉じる */
+static bool WriteAndClose(int file, const uint8_t *record, size_t length)
 {
-    int file;
     ssize_t size;
     int synced;
     int closed;
     bool ok;
 
-    file = -1;
+    size = -1;
+    if (record != NULL)
+    {
+        size = write(file, record, length);
+    }
+    else
+    {
+        /* 書くものがない */
+    }
+    synced = fsync(file);
+    closed = close(file);
+    ok = (size == (ssize_t)length) && (synced == 0) && (closed == 0);
+    return ok;
+}
+
+/* 仮のファイルを新しく作り、記憶装置まで書き込む */
+static bool WriteAll(const char *path, const uint8_t *record, size_t length)
+{
+    uint32_t flags;
+    int file;
+    bool ok;
+
     ok = (path != NULL) && (record != NULL);
     if (ok == true)
     {
@@ -316,19 +335,18 @@ static bool WriteAll(const char *path, const uint8_t *record, size_t length)
     }
     if (ok == true)
     {
-        file = open(path, OPEN_NEW, OWNER_ONLY);
+        /* すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
+        flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_CLOEXEC;
+        file = open(path, (int)flags, OWNER_ONLY);
+        ok = (file >= 0);
     }
     else
     {
         /* 残った仮のファイルを消せない */
     }
-    ok = (file >= 0);
     if (ok == true)
     {
-        size = write(file, record, length);
-        synced = fsync(file);
-        closed = close(file);
-        ok = (size == (ssize_t)length) && (synced == 0) && (closed == 0);
+        ok = WriteAndClose(file, record, length);
     }
     else
     {

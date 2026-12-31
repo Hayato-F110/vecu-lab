@@ -362,53 +362,35 @@ def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
     assert len({found[number] for number in numbers}) == 1, {number: found[number] for number in numbers}
 
 
-# MISRA C の範囲で使っていない機能 → （使っていれば見つかる形、「使うなら、正しく使え」という決まり）
+# 手書きの C と生成した C で使っていない機能 → （使っていれば見つかる形、「使うなら正しく」の決まり）
 UNUSED = {
     "アセンブリ言語": (r"\b(?:asm|__asm|__asm__)\b", ["Dir 4.2", "Dir 4.3"]),
     "浮動小数点": (r"\b(?:float|double)\b", ["Dir 4.15", "Rule 14.1"]),
-    "ビットフィールド": (r"^[ \t]*\w+[ \t]+[\w \t]+:[ \t]*\w+[ \t]*;", ["Rule 6.1", "Rule 6.2"]),
+    "ビットフィールド": (r"^[ \t]*\w[\w \t]*[ \t]:[^;?\n]+;", ["Rule 6.1", "Rule 6.2"]),
     "共用体": (r"\bunion\b", ["Rule 6.3", "Rule 19.3"]),
     "整数の定数を作るマクロ": (r"\bU?INT(?:8|16|32|64|MAX)_C\b", ["Rule 7.5"]),
     "配置の境界の指定": (r"_Alignas|\balignas\b", ["Rule 8.15", "Rule 8.16", "Rule 8.17"]),
-    "アトミックな型": (
-        r"_Atomic|atomic_|stdatomic|\b__sync_",
-        ["Rule 9.7", "Rule 11.10", "Rule 12.6", "Rule 21.25"],
-    ),
     "goto": (r"\bgoto\b", ["Rule 15.2", "Rule 15.3"]),
-    "大きさを書いた配列の引数": (r"\[\s*static\b", ["Rule 17.5"]),
+    "大きさを書いた配列の引数": (
+        r"\[\s*static\b|\b(?:\w+_t|bool|char|int)[ \t*]+\w+\[[^\]]+\][ \t]*[,)]",
+        ["Rule 17.5"],
+    ),
     "戻らない関数の宣言": (r"_Noreturn|noreturn", ["Rule 17.9", "Rule 17.10"]),
     "マクロの # と ##": (r"^\s*#\s*define\b.*#", ["Rule 20.11", "Rule 20.12"]),
-    "文字を調べる関数": (
-        r"\bctype\.h\b|\b(?:is(?:alpha|digit|alnum|space|print)|to(?:upper|lower))\s*\(",
-        ["Rule 21.13"],
-    ),
     "memcmp": (r"\bmemcmp\b", ["Rule 21.14", "Rule 21.16"]),
-    "文字列の関数": (r"\bstr[a-z]+\s*\(", ["Rule 21.17"]),
-    "ポインタを返す環境の関数": (
-        r"\b(?:getenv|setlocale|localeconv|asctime|ctime|gmtime|localtime|strerror)\b",
-        ["Rule 21.19", "Rule 21.20"],
-    ),
     "tgmath.h": (r"\btgmath\.h\b", ["Rule 21.22", "Rule 21.23"]),
     "C の標準のスレッド": (r"\bthreads\.h\b", ["Rule 21.26", *(f"Rule 22.{n}" for n in range(11, 21))]),
     "ファイルの関数と動的なメモリー": (
-        r"\bstdio\.h\b|\bFILE\b|\bEOF\b|\b(?:m|c|re)alloc\b|\bfree\s*\(",
+        r"\bf(?:open|reopen|close|read|write|getc|gets|putc|puts|scanf|seek|tell|flush)\s*\(|\bFILE\b|\bEOF\b"
+        r"|\b(?:m|c|re)alloc\b|\bfree\s*\(",
         [f"Rule 22.{n}" for n in range(1, 8)],
     ),
-    "errno": (r"\berrno\b", ["Rule 22.8", "Rule 22.9", "Rule 22.10"]),
     "型ごとの選択": (r"\b_Generic\b", [f"Rule 23.{n}" for n in range(1, 9)]),
 }
 # 検査の範囲（docs/standard/03-coding.md「MISRA C の扱い」）と、生成する C のひな形
 # MISRA C の検査は、流れている間だけ、同じフォルダに *.dump を置く。同時に流れるので、読まない
 C_SUFFIXES = {".c", ".h", ".j2"}
-MISRA_SCOPE = [
-    *(
-        f"bsw/{part}"
-        for part in ("include", "secpdu", "challenge", "keym", "bswm", "csm", "os", "os_freertos")
-    ),
-    "ecu_a/swc",
-    "ecu_b/swc",
-    "tools/vecugen/templates",
-]
+MISRA_SCOPE = ["bsw", "ecu_a", "ecu_b", "tools/vecugen/templates"]
 
 
 def misra_code() -> str:
@@ -425,6 +407,26 @@ def misra_code() -> str:
     )
 
 
+# 8進の定数。cppcheck は、010U のように文字の付いたものを見つけない
+OCTAL = r"(?<![\w.])0[0-7]+[uUlL]*\b(?!\.)"
+
+
+@pytest.mark.parametrize("code", ["x = 010U;", "x = 010;", "Use(0600UL);", "#define MODE (0600U)"])
+def test_octal_constant_is_found(code: str) -> None:
+    assert re.search(OCTAL, code)
+
+
+@pytest.mark.parametrize(
+    "code", ["x = 0U;", "x = 0x10U;", "x = 100U;", "x = 1.05;", "x = 0.07;", "Name_010 = 1U;"]
+)
+def test_other_numbers_are_not_octal(code: str) -> None:
+    assert not re.search(OCTAL, code)
+
+
+def test_no_octal_constant_in_the_code() -> None:
+    assert re.findall(OCTAL, misra_code()) == []
+
+
 # コンパイラーは、同じ機能を、前後に __ の付いた名前でも書ける
 OTHER_SPELLINGS = [
     ("アセンブリ言語", 'asm("nop");'),
@@ -432,9 +434,15 @@ OTHER_SPELLINGS = [
     ("アセンブリ言語", '__asm__ volatile("" : : : "memory");'),
     ("戻らない関数の宣言", "static void Stop(void) __attribute__((noreturn));"),
     ("戻らない関数の宣言", "static void Stop(void) __attribute__((__noreturn__));"),
-    ("アトミックな型", "value = atomic_load(&stored);"),
-    ("アトミックな型", "value = __atomic_load_n(&stored, __ATOMIC_SEQ_CST);"),
-    ("アトミックな型", "value = __sync_fetch_and_add(&stored, 1);"),
+    ("ビットフィールド", "    uint32_t ready : 1;"),
+    ("ビットフィールド", "    uint32_t ready : 1, failed : 1;"),
+    ("ビットフィールド", "    uint32_t : 4;"),
+    ("ビットフィールド", "    uint32_t ready : (WIDTH + 1U);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t key[static 16]);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t id, const uint8_t key[KEY_LENGTH]);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t key[16], uint8_t id);"),
+    ("ファイルの関数と動的なメモリー", 'file = fopen(path, "r");'),
+    ("ファイルの関数と動的なメモリー", "data = malloc(length);"),
 ]
 
 

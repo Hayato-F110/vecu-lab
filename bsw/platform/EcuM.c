@@ -1,12 +1,12 @@
 /* 起動と、PC の上の時計。入力の行は EcuM_Input.c、出力の行は EcuM_Output.c */
 #include "EcuM.h"
 
-#include <signal.h>
+#include <signal.h> /* cppcheck-suppress misra-c2012-21.5 ; DEV-005 */
 #include <stddef.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#include <time.h> /* cppcheck-suppress misra-c2012-21.10 ; DEV-011 */
 
 #include <poll.h>
 #include <unistd.h>
@@ -80,6 +80,7 @@ static void WaitForInput(void)
     static struct pollfd input;
     static struct timespec left;
     uint64_t now;
+    uint64_t rest;
     int count;
     bool arrived;
 
@@ -91,7 +92,8 @@ static void WaitForInput(void)
     left.tv_nsec = 0;
     if (Deadline > now)
     {
-        left.tv_nsec = (long)(Deadline - now);
+        rest = Deadline - now;
+        left.tv_nsec = (long)rest;
     }
     else
     {
@@ -227,7 +229,7 @@ static bool PrepareCan(void)
     Std_ReturnType result;
     bool ready;
 
-    interfaceName = getenv("VECU_CAN_IF");
+    interfaceName = getenv("VECU_CAN_IF"); /* cppcheck-suppress misra-c2012-21.8 ; DEV-010 */
     if (interfaceName == NULL)
     {
         interfaceName = "vcan0";
@@ -409,6 +411,7 @@ static bool Prepare(void)
 }
 
 /* 引数が --manual の1つだけか */
+/* cppcheck-suppress constParameter ; DEV-007：main の argv の型は、C の標準が決めている */
 static bool IsManual(char *const argv[])
 {
     int difference;
@@ -432,7 +435,7 @@ static Std_ReturnType StartOs(void)
 {
     Std_ReturnType result;
 
-    result = Os_Start(Run);
+    result = Os_Start(&Run);
     if (result != E_OK)
     {
         /* 書けなくても、終了コードで分かる */
