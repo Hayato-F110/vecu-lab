@@ -119,5 +119,23 @@ def test_part_has_the_highest_asil_of_its_requirements() -> None:
     assert {cells[1] for cells in written.values()} == {highest(list(wanted.values()))}
 
 
+def test_part_has_grounds_for_its_asil() -> None:
+    """扱う ASIL の根拠が、その部品の要求と故障を指す。要求から B にならない部品は、共有で説明する。"""
+    text = ANALYSIS.read_text(encoding="utf-8").partition("\n## 部品の ASIL\n")[2].partition("\n## ")[0]
+    written = {cells[0]: cells[1:] for cells in table(text, r".+") if cells[0] not in ("部品", "---")}
+    owned = {name: numbers(cells[2]) for name, cells in ecu_parts().items()}
+    failed = failures()
+    for name, (level, _, grounds) in written.items():
+        cited = re.findall(r"SA-\d{3}", grounds)
+        assert cited and {failed[number][0] for number in cited} == {name}, name
+        assert re.search(r"SG-\d{3}", grounds), name
+        wanted = set(re.findall(r"SWR-\d{3}", grounds))
+        assert wanted <= set(owned[name]), name
+        if level == "QM":
+            assert "同じプロセス" in grounds, name
+        else:
+            assert wanted and {requirements()[number][4] for number in wanted} == {level}, name
+
+
 def test_every_kind_of_common_cause_is_considered() -> None:
     assert {cells[0] for cells in common_causes().values()} == CAUSES
