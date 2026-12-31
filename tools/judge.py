@@ -81,7 +81,7 @@ NOT_TEXT = re.compile(r"\.png$|^tests/fuzz/regressions/")
 SKIPPED_FOLDERS = {"build", "worktrees", "agent-reports", "node_modules"}
 OUTSIDE = re.compile(
     r"docs/(devlog|retro|test-plans|manual|reference)/|docs/(handoff|backlog)\.md|tests/model/(recorded|generated)/"
-    r"|uv\.lock|tools/[a-z_]+\.py\.lock|\.claude/settings\.local\.json|\.env"
+    r"|\.vscode/|uv\.lock|tools/[a-z_]+\.py\.lock|\.claude/settings\.local\.json|\.env"
 )
 FIRST = re.compile(
     r"tools/(vecugen/|c_rules\.py|judge\.py)|tests/gen/|tests/ci/test_(c_rules|judge)\.py|config/c_rules\.yaml"

@@ -3,7 +3,7 @@
 #include "count.h"
 #include "unity.h"
 
-#define UNDEFINED_OPERATION 2U /* 「解錠」の次の、決まっていない値 */
+#define UNDEFINED_OPERATION (2U) /* 「解錠」の次の、決まっていない値 */
 
 static Std_ReturnType Result;
 static KeyRequest_t Input;

@@ -3,6 +3,7 @@
 原因・影響が正しいかは、テストでは分からない（レビューで、コードと突き合わせる）。
 """
 
+import csv
 import re
 
 import pytest
@@ -347,3 +348,13 @@ def test_comparison_table_has_current_counts() -> None:
 def comparison() -> str:
     text = ANALYSIS.read_text(encoding="utf-8")
     return text.partition("\n### 表との突き合わせ\n")[2].partition("\n### ")[0]
+
+
+def test_iso_26262_table_has_current_counts() -> None:
+    """規格との対応表に書いた、一緒に起こる故障の件数が、分析の表と同じ。"""
+    text = (ROOT / "docs/standard-mapping/iso-26262.csv").read_text(encoding="utf-8-sig")
+    reasons = [row[-1] for row in csv.reader(text.splitlines()) if row[0].startswith("9-7.4")]
+    written = {int(count) for reason in reasons for count in re.findall(r"(\d+)件", reason)}
+    found = common_causes()
+    safe = [number for number, cells in found.items() if cells[-1] == COVERED]
+    assert written == {len(found), len(safe), len(found) - len(safe)}

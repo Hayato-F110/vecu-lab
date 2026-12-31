@@ -61,10 +61,10 @@
 | [safety-structure.mmd](safety-structure.mmd) | 安全分析で調べた部品の構造 | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [safety-common-causes.mmd](safety-common-causes.mmd) | 1つの原因で、一緒に失うもの | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [fta-sg001.mmd](fta-sg001.mmd) | 原因の木：開いたドアを自動で施錠する | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
+| [stale-command.mmd](stale-command.mmd) | 古い施錠の指示が、開いたドアに出る流れ | シーケンス図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [fta-sg002.mmd](fta-sg002.mmd) | 原因の木：乗っている人が出られなくなる | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [fta-sg003.mmd](fta-sg003.mmd) | 原因の木：決まった状態にならない | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [fta-sg004.mmd](fta-sg004.mmd) | 原因の木：走行中に解錠する | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
-| [stale-command.mmd](stale-command.mmd) | 古い施錠の指示が、開いたドアに出る流れ | シーケンス図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [safety-lost-protections.mmd](safety-lost-protections.mmd) | 故障で外れる、攻撃への守り | 流れ図 | [design/safety-analysis.md](../design/safety-analysis.md) |
 | [relock-guard.mmd](relock-guard.mmd) | 自動で施錠するときのドアの条件 | 流れ図 | [design/safety-and-faults.md](../design/safety-and-faults.md) |
 | [manual-tick.mmd](manual-tick.mmd) | 周期を進める2つの方法 | 流れ図 | [design/build-and-test.md](../design/build-and-test.md) |
