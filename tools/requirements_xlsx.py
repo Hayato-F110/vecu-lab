@@ -49,6 +49,7 @@ LINE = Border(bottom=Side(style="hair", color="A6A6A6"))
 # 確かさが低い行に気づけるように、薄い色を付ける
 COLORS = {
     "対応表から推定": "FFF2CC",
+    "学習ノートから推定": "FFF2CC",
     "題名だけ": "FFF2CC",
     "未確認": "F8CBAD",
     "要約は裏付けなし": "F8CBAD",
@@ -75,7 +76,11 @@ def source_of(row: dict[str, str], sources: list[dict[str, str]]) -> dict[str, s
     ]
     if not matched:
         raise SystemExit(f"NG 出典がない番号：{number}")
-    return sources[max(matched)[1]]
+    longest = max(matched)[0]
+    found = [i for length, i in matched if length == longest]
+    if len(found) > 1:
+        raise SystemExit(f"NG 出典が1つに決まらない番号：{number}")
+    return sources[found[0]]
 
 
 def link(cell: Cell, url: str) -> None:

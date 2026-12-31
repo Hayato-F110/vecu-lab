@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DIAGRAMS = ROOT / "docs/diagrams"
 INDEX = DIAGRAMS / "README.md"
 REQUIREMENTS = ROOT / "docs/standard/02-requirements.md"
+SAFETY_PLAN = ROOT / "docs/standard/09-safety-plan.md"
 
 # 状態の表にあるが、図ではわざと省くもの。（今の状態、起きたこと、次の状態）→ 省く理由
 DOOR_OPEN = "解錠の要求（ドアが開）"
@@ -160,6 +161,65 @@ def lock_problems(diagram: str) -> list[str]:
 
 def test_lock_state_diagram_matches_table() -> None:
     assert lock_problems(lock_states()) == []
+
+
+# ---- 安全の活動の図と、計画の表 ----
+
+
+def activity_table(text: str) -> dict[str, tuple[set[str], str]]:
+    """活動 → （先に要るもの、図の色）。"""
+    table = re.search(r"^\| 活動 \| 目的 \|.*\n\|[- |]+\|\n((?:\|.*\n)+)", text, re.MULTILINE)
+    assert table is not None, "活動の表が見つからない"
+    found = {}
+    for line in table[1].splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        needs = set() if cells[2] == "なし" else set(cells[2].split("・"))
+        color = "ng" if "**まだない**" in cells[6] else "warn" if cells[6].startswith("一部だけ") else "ok"
+        found[cells[0]] = (needs, color)
+    return found
+
+
+def activity_diagram(diagram: str) -> dict[str, tuple[set[str], str]]:
+    nodes = {i: (name, color) for i, name, color in re.findall(r'(\w+)\["([^"]+)"\]:::(\w+)', diagram)}
+    found: dict[str, tuple[set[str], str]] = {name: (set(), color) for name, color in nodes.values()}
+    for start, end in re.findall(r"^ *(\w+) --> (\w+)$", diagram, re.MULTILINE):
+        found[nodes[end][0]][0].add(nodes[start][0])
+    return found
+
+
+def before(plan: dict[str, tuple[set[str], str]], name: str) -> set[str]:
+    """その活動より先に終える活動の全部。図は、たどれば分かる矢印を省くので、たどった結果で比べる。"""
+    needs = plan[name][0]
+    return needs.union(*(before(plan, n) for n in needs))
+
+
+def activity_problems(table: dict[str, tuple[set[str], str]], diagram: str) -> list[str]:
+    drawn = activity_diagram(diagram)
+    if table.keys() != drawn.keys():
+        return [f"表と図の活動が違う：{sorted(table.keys() ^ drawn.keys())}"]
+    problems = [f"{n}：先に要るものが違う" for n in table if before(table, n) != before(drawn, n)]
+    return problems + [f"{n}：あるかないかの色が違う" for n in table if table[n][1] != drawn[n][1]]
+
+
+def activities() -> tuple[dict[str, tuple[set[str], str]], str]:
+    return activity_table(read(SAFETY_PLAN)), read(DIAGRAMS / "safety-activities.mmd")
+
+
+def test_activity_diagram_matches_table() -> None:
+    assert activity_problems(*activities()) == []
+
+
+def activity_lines() -> list[str]:
+    return [line for line in activities()[1].splitlines() if "-->" in line or ":::" in line]
+
+
+@pytest.mark.parametrize("line", activity_lines())
+def test_finds_every_removed_line_of_activities(line: str) -> None:
+    table, diagram = activities()
+    if "-->" in line:
+        assert activity_problems(table, diagram.replace(line + "\n", ""))
+    else:
+        assert activity_problems(table, diagram.replace(line, line.rpartition(":::")[0] + ":::base"))
 
 
 # ---- 食い違いを、本当に見つけられるか（わざと壊して確かめる） ----

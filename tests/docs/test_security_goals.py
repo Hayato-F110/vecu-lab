@@ -22,6 +22,7 @@ REDUCED = "減らす"
 REMAINING = "対策のあとの値と、受け入れた人（15.8・15.9）"
 NOT_STOPPED = re.compile(r"^なし|防げない|断れない")  # 断るテストの欄が、こうなら残る道筋
 ACCEPTABLE = 2  # 受け入れてよい線
+DECIDED = r"まだ|(受け入れない（DTE-\d+）。)?オーナー、\d{4}-\d{2}-\d{2}"  # 線を超えるもの
 PROTECTIONS = re.compile(r"SWR-0[1-4]\d")  # 通信の守り・鍵の更新・車速の要求
 DOCKERFILE = ROOT / "docker/Dockerfile"
 PLACES = {  # 決めた手順と条件 → 書く文書
@@ -63,7 +64,7 @@ def test_remaining_risk_follows_the_path() -> None:
         assert IMPACT.index(impact) <= IMPACT.index(risks()[threat][0]), path
         assert int(value) == RISK[impact][ease], path
         assert reason, path
-        wanted = "線より下" if int(value) <= ACCEPTABLE else r"まだ|オーナー、\d{4}-\d{2}-\d{2}"
+        wanted = "線より下" if int(value) <= ACCEPTABLE else DECIDED
         assert re.fullmatch(wanted, accepted), path
 
 

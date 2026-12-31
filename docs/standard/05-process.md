@@ -10,6 +10,8 @@
 | `DD-001` | 設計の判断 | [01](01-architecture.md) |
 | `SG-001` | 安全の目標 | [06](06-safety-and-security.md) |
 | `HE-001` | 危険な出来事（場面と誤った動きの組） | [06](06-safety-and-security.md) |
+| `SA-001` | 部品ごとの故障 | [故障の分析](../design/safety-analysis.md) |
+| `DF-001` | 1つの原因で一緒に起こる故障のきっかけ | [故障の分析](../design/safety-analysis.md) |
 | `AS-001` | 資産（守るもの） | [06](06-safety-and-security.md) |
 | `DS-001` | 損害のシナリオ | [06](06-safety-and-security.md) |
 | `TS-001` | 脅威のシナリオ | [06](06-safety-and-security.md) |
