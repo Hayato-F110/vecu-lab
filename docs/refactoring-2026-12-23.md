@@ -503,6 +503,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `.github/workflows/versions.yml` | なし | 線を超えた所がない |
 | `.gitignore` | なし | 線を超えた所がない |
 | `CMakeLists.txt` | 1・5・6 | — |
+| `config/c_banned.yaml` | — | 使わない言葉の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `config/c_includes.yaml` | — | インクルードの PR で作った。インクルードの決まり A〜E の検査 |
 | `config/misra-suppressions.txt` | なし | 線を超えた所がない |
 | `config/schema/system.schema.json` | なし | 線を超えた所がない |
@@ -514,6 +515,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/ci/test_audit_workflow.py` | なし | 残すもの：期待の値・入力の列 1 |
 | `tests/ci/test_c_includes.py` | — | インクルードの PR で作った。インクルードの決まり A〜E の検査 |
 | `tests/ci/test_c_rules_samples.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/ci/test_c_rules_samples_banned.py` | — | 使わない言葉の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_c_rules_samples_forms.py` | — | C の決まり41個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
@@ -713,6 +715,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/audit_image.sh` | なし | 線を超えた所がない |
 | `tools/audit_native.py` | 2 | — |
 | `tools/c_includes.py` | — | インクルードの PR で作った。インクルードの決まり A〜E の検査 |
+| `tools/c_rules_banned.py` | — | 使わない言葉の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_files.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_flow.py` | — | C の決まり33個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/c_rules_forms.py` | — | C の決まり41個の検査で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |

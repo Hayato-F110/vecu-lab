@@ -113,6 +113,7 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
 {
     Std_ReturnType result;
     size_t length;
+    size_t size;
     bool fits;
 
     result = E_NOT_OK;
@@ -121,7 +122,8 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
     if (interfaceName != NULL)
     {
         length = strlen(interfaceName);
-        fits = (length < NAME_LENGTH);
+        size = length + 1U; /* 終わりの文字まで */
+        fits = (size <= NAME_LENGTH);
     }
     else
     {
@@ -129,7 +131,7 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
     }
     if (fits == true)
     {
-        (void)strcpy(Interface, interfaceName);
+        (void)memcpy(Interface, interfaceName, size);
         result = Open();
     }
     else

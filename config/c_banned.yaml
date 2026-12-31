@@ -1,0 +1,88 @@
+# C で使わない関数・言葉・ヘッダー。手書きの C（テストも）と生成した C を、tools/c_rules_banned.py が見る。
+# 規格の番号は、ねらいが近い決まり（MISRA C・CERT C）。準拠を意味しない
+#
+# functions     呼ぶことも、名前を渡すことも断る。コンパイラーが読んだ名前で見るので、同じ名前の変数は断らない
+# words         コメントと文字列のほかに、その言葉があれば断る
+# headers       取り込むと断る
+# allowed       使ってよいファイル → 理由。使わなくなったら、検査が落ちる
+# tests_may_use テストの C では使ってよい理由
+#
+# ここに書かないもの：動的なメモリー（malloc など）と goto は tools/c_rules_syntax.py が見る
+
+groups:
+  - reason: 書く先の長さを見ない、または終わりの文字を付けないことがある。memcpy か snprintf に、長さを渡す
+    rules: [MSC24-C, STR31-C]
+    functions: [gets, sprintf, vsprintf, strcpy, strcat, strncpy, strncat]
+  - reason: 渡した文字の列を書き換え、前の呼び出しを覚えている
+    rules: [STR06-C]
+    functions: [strtok]
+  - reason: 数でない文字や、大きすぎる数に気づけない。strtoul を使う
+    rules: [Rule 21.7, ERR07-C]
+    functions: [atoi, atol, atoll, atof]
+  - reason: 次の値を予測できる。乱数は Crypto_Random で作る
+    rules: [Rule 21.24, MSC30-C]
+    functions: [rand, srand, random, srandom]
+  - reason: ほかのプログラムを動かせると、入力に混ぜた命令が動きうる
+    rules: [Rule 21.21, ENV33-C]
+    functions: [system, popen, vfork]
+  - reason: 途中で終わると、保存と出力が終わらない。main の return で終わる
+    rules: [Rule 21.8, ERR04-C]
+    functions: [abort, exit, _Exit, quick_exit, atexit, at_quick_exit]
+    tests_may_use: 誤りを見つけたら、その場で止めて知らせるため
+  - reason: 結果の置き場所を、呼び出しどうしで使い回す
+    rules: [Rule 21.10, MSC33-C]
+    functions: [asctime, ctime, gmtime, localtime]
+  - reason: かかる時間と、使うスタックの量が決まらない
+    rules: [Rule 21.9]
+    functions: [qsort, bsearch]
+    tests_may_use: 測った時間を並べ替えるため。ECU には入らない
+  - reason: 名前を決めてから作るまでの間に、差し替えられる
+    rules: [FIO21-C]
+    functions: [tmpnam, tmpfile, mktemp]
+  - reason: 動きが環境で違う。sigaction を使う
+    rules: [Rule 21.5, ERR07-C]
+    functions: [signal]
+    allowed:
+      bsw/platform/EcuM.c: SIGPIPE を無視する設定だけに使う。処理する関数は登録しない（DEV-005）
+  - reason: 関数をまたいで飛ぶと、後始末が飛ばされる
+    rules: [Rule 21.4, MSC22-C]
+    headers: [setjmp.h]
+  - reason: 1つの場所を、違う型で読める
+    rules: [Rule 19.2]
+    words: [union]
+  - reason: 使い方を誤っても、コンパイラーが気づかない
+    rules: [Rule 8.14]
+    words: [restrict]
+  - reason: 効き目がコンパイラーしだいで、廃止の予定がある
+    rules: [Rule 1.5]
+    words: [register]
+  - reason: 小数は、丸めで比べた結果が変わる。整数で計算する
+    rules: [Dir 4.15, FLP02-C]
+    words: [float, double, _Complex]
+    headers: [math.h, fenv.h, complex.h, tgmath.h]
+    tests_may_use: 測った値の平均やばらつきを計算するため。ECU には入らない
+  - reason: コンパイラーと CPU しだいで、動きが変わる
+    rules: [Dir 1.2, Dir 4.3]
+    words: [asm, __asm, __asm__]
+  - reason: C11 で足された機能のうち、使うと決めていないもの。使うときは、先に決まりを作る
+    rules: [Rule 17.9, Rule 23.1, Rule 8.15]
+    words: [_Generic, _Noreturn, noreturn, _Alignas, alignas]
+    headers: [stdnoreturn.h, stdalign.h, threads.h]
+    allowed:
+      tests/fuzz/rust_parse.c: 範囲の外を1バイト読んだことを見つけるために、始まりをそろえる。ECU には入らない
+  - reason: 渡した値の型と、できる値の型が違って見える。4U のように、文字を付けて書く
+    rules: [Rule 7.6]
+    words:
+      - INT8_C
+      - INT16_C
+      - INT32_C
+      - INT64_C
+      - INTMAX_C
+      - UINT8_C
+      - UINT16_C
+      - UINT32_C
+      - UINT64_C
+      - UINTMAX_C
+  - reason: 地域の設定や、幅の広い文字を扱わない
+    rules: [STR38-C]
+    headers: [locale.h, wchar.h, wctype.h]
