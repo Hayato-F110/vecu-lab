@@ -667,6 +667,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/os_compare/compare.h` | 4 | C の決まりをファジングの C に当てる PR で足した。3つに分けた C の、共通の宣言。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/os_compare/compare_freertos.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`compare.c` から、FreeRTOS の版を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/os_compare/compare_own.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`compare.c` から、自作の版を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/rust/Cargo.toml` | なし | CodeQL の警告をなくす PR で足した。CodeQL が `parse.rs` の意味まで読むための設定。ビルドには使わない |
 | `tests/rust/parse.rs` | なし | 線を超えた所がない |
 | `tests/timing/measure.py` | なし | 処理ごとの時間を測る変更で足した。2つの ECU をつないで動かす。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/timing/test_timing.py` | なし | 処理ごとの時間を測る変更で足した。測る仕組みのテスト。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |

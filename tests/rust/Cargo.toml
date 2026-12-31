@@ -1,0 +1,17 @@
+# GitHub の自動の検査（CodeQL）が、parse.rs の意味まで読むための設定。ないと、文の形しか見ない。
+# ビルドには使わない。CMakeLists.txt が rustc を直接呼ぶ。edition・crate-type・panic は、そこと同じにする
+[package]
+name = "rust_parse"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "parse.rs"
+crate-type = ["staticlib"]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

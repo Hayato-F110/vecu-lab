@@ -1,0 +1,5 @@
+{
+  // ビルドは Docker の中でするので、CMake Tools に、手元のコンパイラでの準備を自動でさせない
+  "cmake.configureOnOpen": false,
+  "cmake.configureOnEdit": false
+}
