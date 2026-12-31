@@ -1,6 +1,7 @@
 シート,規格と版,番号の始まり,出典,URL,利用の条件
 ISO_SAE_21434,ISO/SAE 21434:2021（第1版）,,ENX VCSA 1.1（番号と対応する問い）,https://enx.com/en-US/VCS/downloads/,CC BY-ND 4.0。原文は写さず、番号と自分の要約だけを載せる
 ISO_SAE_21434,ISO/SAE 21434:2021（第1版）,（列「条項」「サブクローズ」の並び）,cyris360 の自己点検の表,https://github.com/cyris360/cyris360-framework/blob/main/9-appendices/9-2-gap-assessment/iso-sae-21434-2021.md,CC0。番号と節の並びだけを使う
+ISO_SAE_21434,ISO/SAE 21434:2021（第1版）,PM-06-08 RQ-08-08 RQ-09-02 RQ-09-03 RQ-15-02 RQ-15-16,Threat-Radar tmodel の TARA の調べの報告（コミット c35f41a7f8d2。規格を読んだ人の説明。草案で、レビュー前）,https://github.com/Threat-Radar/tmodel/blob/c35f41a7f8d27346204a944e27271db7a4a2144c/research/0007-iso21434-tara/report.md,利用の許可の表示なし。文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,2-,ISO 26262-2:2018 の試し読み（目次）,https://cdn.standards.iteh.ai/samples/68384/a48c82d694274496bcb249700a63ac2f/ISO-26262-2-2018.pdf,ISO の著作物。原文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,2-6.4.9 2-6.4.10 2-6.4.11 2-6.4.12,Synopsys の確証方策の解説（2023年1月）,https://www.synopsys.com/content/dam/synopsys/automotive/white-papers/automotive-iso26262-confirmation-measures.pdf,All rights reserved。文は写さず、番号と自分の要約だけを載せる
 ISO_26262,ISO 26262:2018（第2版）,2-5.4.2. 2-5.4.3. 2-5.4.4. 2-5.4.5. 2-5.4.6. 2-6.4.2. 2-6.4.3. 2-6.4.5. 2-6.4.6. 2-6.4.7. 2-6.4.8. 2-6.4.9. 2-6.4.10. 2-6.4.11. 2-6.4.12. 2-6.4.13.,Eclipse S-CORE の対応表と工程の文書（コミット 2d56850b67e9。番号の一覧と、対応する工程）,https://github.com/eclipse-score/process_description/tree/2d56850b67e9fc79ec46301ad8ee677845d2ebfb/process,Apache License 2.0。文は写さず、番号と自分の要約だけを載せる
