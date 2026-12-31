@@ -103,6 +103,7 @@ class Ecu:
         self._sensor_works = True
         self._writing = threading.Lock()
         self._ending = threading.Event()
+        self.end_codes = (0, -signal.SIGKILL)  # 試験台を閉じるときに、許す終了コード
         self.process = subprocess.Popen(
             [str(BUILD / f"{name}{SUFFIX}"), *(["--manual"] if manual else [])],
             stdin=subprocess.PIPE,
@@ -426,7 +427,7 @@ class Bench:
                 ecu.stop()
             except (OSError, subprocess.TimeoutExpired) as error:
                 failures.append(f"{ecu.name} を止められない：{error}")
-            if ecu.process.wait() not in (0, -signal.SIGKILL):
+            if ecu.process.wait() not in ecu.end_codes:
                 failures.append(f"{ecu.name} が {ecu.process.returncode} で終わった：{ecu.errors()}")
         self.bus.shutdown()
         assert not failures, "\n".join(failures)

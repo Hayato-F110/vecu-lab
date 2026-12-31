@@ -28,6 +28,7 @@ from key_tool import UPDATE, update_payload
 
 LOCK_REASON = "保存先の錠を取れない"
 START_REASON = "保存の処理を始められない"
+STOP_REASON = "保存の処理が終わらない"
 FAIL_START = Path(__file__).with_name("fail_start.c")
 BIGGEST = 64 * 1024 * 1024  # これより大きい領域は、メモリーの検査が取る影の領域
 
@@ -403,3 +404,24 @@ def test_quit_finishes_saves(bench: Bench, slow_save: SlowSave) -> None:
     assert time.monotonic() - begin > 0.4  # 保存の途中だった
     assert not savers(bench, "ecu_b")
     assert stored(counter_file(bench, "ecu_b", "UnlockStart")) == 1
+
+
+@pytest.mark.realtime
+def test_quit_gives_up_on_stuck_save(bench: Bench, slow_save: SlowSave) -> None:
+    """SWR-024：保存が終わらなければ、約2秒で諦め、理由と終了コード1で終わる。直れば、また起動して動く。"""
+    door = bench.start("ecu_b", manual=False)
+    pids = savers(bench, "ecu_b")
+    slow_save(8000)
+    bench.inject(bench.start_frame(), "UnlockStart")
+    time.sleep(0.2)
+    door.end_codes = (1,)
+    begin = time.monotonic()
+    door.stop()
+    assert 1.9 <= time.monotonic() - begin <= 4
+    assert door.process.returncode == 1
+    assert savers(bench, "ecu_b")  # 遅いだけなら終えられるように、強制的には止めない
+    wait_until_gone(pids, 15)
+    assert STOP_REASON in door.errors()
+    assert stored(counter_file(bench, "ecu_b", "UnlockStart")) == 1
+    slow_save(0)
+    bench.start("ecu_b", manual=False)
