@@ -1,6 +1,5 @@
 /* ファイルを書く関数の差し替え（リンカーの --wrap）。nvm_bench.h の Arm から Bench_FolderSyncs までの中身。
- * 開いているものの名前とリンクは nvm_files.c、待たせる側は
- * nvm_waits.c。保存のスレッドから呼ばれるものの作業用の変数は、スレッドごとに持つ（_Thread_local） */
+ * 開いているものの名前とリンクは nvm_files.c、保存のプロセスの代役は nvm_serve.c */
 #include "nvm_calls.h"
 
 #include <errno.h>
@@ -61,7 +60,6 @@ void Calls_Reset(void)
     FolderSyncs = 0U;
     FolderSyncFails = false;
     Files_Reset();
-    Waits_Reset();
 }
 
 void Arm(void)
@@ -115,7 +113,7 @@ uint32_t Bench_FolderSyncs(void)
 
 static const char *NameOf(int file)
 {
-    static _Thread_local struct stat status;
+    static struct stat status;
     const char *name;
 
     TEST_ASSERT_EQUAL_INT(0, fstat(file, &status));
@@ -297,7 +295,6 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     fails = FailsIfArmed();
     if (Armed == false)
     {
-        Waits_HoldValue(data, length);
         result = __real_pwrite(file, data, length, offset);
     }
     else if (fails == true)
@@ -324,7 +321,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
 /* フォルダの書き出しなら数える。戻り値は、成功したことにするか */
 static bool FolderSyncResult(int file)
 {
-    static _Thread_local struct stat status;
+    static struct stat status;
     bool isFolder;
     bool isOk;
 
@@ -405,6 +402,15 @@ int __wrap_close(int file)
         result = __real_close(file);
     }
     errno = ENOENT; /* 成功した関数も、errno を変えてよい。閉じたあとの値を頼る誤りを見つける */
+    return result;
+}
+
+/* 数えずに閉じる。テストの道具の口に使う */
+int Calls_CloseUncounted(int file)
+{
+    int result;
+
+    result = __real_close(file);
     return result;
 }
 

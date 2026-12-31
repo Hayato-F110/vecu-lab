@@ -1,4 +1,5 @@
-/* カウンターを保存する、別のプロセスの本体。ECU とは、メモリーを分け合わず、口（SOCK_SEQPACKET）だけでやり取りする */
+/* カウンターを保存する、別のプロセスの本体。ECU とはメモリーを分け合わず、
+ * 口（SOCK_SEQPACKET）だけでやり取りする */
 #include "NvM_Worker.h"
 
 #include <errno.h>

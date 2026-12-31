@@ -22,6 +22,10 @@ NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
 NVM_FILE = "bsw/platform/NvM_File.c"
+NVM_LOCK = "bsw/platform/NvM_Lock.c"
+NVM_MESSAGE = "bsw/platform/NvM_Message.c"
+NVM_PROCESS = "bsw/platform/NvM_Process.c"
+NVM_WORKER = "bsw/platform/NvM_Worker.c"
 KEYM = "bsw/keym/KeyM.c"
 CSM = "bsw/csm/Csm.c"
 CRYPTO = "bsw/crypto/Crypto.c"
@@ -1169,8 +1173,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 失敗したあとで、書く欄を替える": (
         NVM,
-        ("        if (ok == true)\n        {\n            job->slot.next"),
-        ("        if (job != NULL)\n        {\n            job->slot.next"),
+        "if (reply.written == 1U)",
+        "if (reply.written <= 1U)",
     ),
     "SWR-013 小さいほうの欄を読む": (
         NVM_SLOT,
@@ -1188,15 +1192,148 @@ MUTANTS: dict[str, Change] = {
         "flushed = 0;",
     ),
     "SWR-024 頼まれた保存を残して止まる": (
-        NVM,
-        "        woke = sem_wait(&job->wake);\n",
+        NVM_WORKER,
+        "    error = errno;\n    if (size > 0)\n",
+        # 0x2000 は POLLRDHUP。相手が閉じていたら、届いている頼みごとを捨てる
         (
-            "        woke = sem_wait(&job->wake);\n"
-            "        if (atomic_load(&StopRequested))\n"
-            "        {\n"
-            "            break;\n"
-            "        }\n"
+            "    error = errno;\n"
+            "    {\n"
+            "        extern int poll(void *, unsigned long, int);\n"
+            "        struct { int file; short want; short got; } look = {file, 0x2000, 0};\n"
+            "        (void)poll(&look, 1UL, 0);\n"
+            "        if (look.got != 0) { size = 0; }\n"
+            "    }\n"
+            "    if (size > 0)\n"
         ),
+    ),
+    "SWR-024 返事を待たずに、保存できたことにする": (
+        NVM,
+        "            job->status = NVM_BUSY;\n",
+        "            job->status = NVM_DONE;\n",
+    ),
+    "SWR-024 返事が来るまで、周期を止めて待つ": (
+        NVM,
+        "        Look(job, (uint32_t)MSG_DONTWAIT);\n        status = job->status;\n",
+        "        Look(job, 0U);\n        status = job->status;\n",
+    ),
+    "SWR-013 返事の長さを見ない": (
+        NVM_MESSAGE,
+        "(length == NVM_REPLY_LENGTH)",
+        "(length > 0U)",
+    ),
+    "SWR-013 返事の番号を見ない": (
+        NVM,
+        "(reply.blockId == job->request.blockId) && ",
+        "",
+    ),
+    "SWR-013 返事の値を見ない": (
+        NVM,
+        "(reply.value == job->request.value) &&",
+        "(reply.value == reply.value) &&",
+    ),
+    "SWR-013 返事の、書けた欄の数を見ない": (
+        NVM,
+        "(reply.written <= job->request.count);",
+        "(job->request.count > 0U);",
+    ),
+    "SWR-013 壊れた返事のあとも、そのプロセスを使う": (
+        NVM,
+        "        job->isLost = true;\n        job->status = NVM_FAILED;\n",
+        "        job->status = NVM_FAILED;\n",
+    ),
+    "SWR-013 頼む前の、余分な返事を見ない": (
+        NVM,
+        "    if (step != REPLY_NONE)\n",
+        "    if (step == REPLY_LOST)\n",
+    ),
+    "SWR-013 保存のプロセスが終わっても、待ち続ける": (
+        NVM,
+        "    else if (step == REPLY_LOST)\n    {\n        Lose(job);\n",
+        "    else if (step == REPLY_LOST)\n    {\n        (void)job;\n",
+    ),
+    "SWR-013 片方の欄だけ書けても、保存できたことにする": (
+        NVM,
+        "if (reply.written == job->request.count)",
+        "if (reply.written > 0U)",
+    ),
+    "SWR-013 書き込む前に返事をする": (
+        NVM_WORKER,
+        "            reply.written = Save(request);\n            canReply = Reply(file, reply);\n",
+        (
+            "            reply.written = request.count;\n"
+            "            canReply = Reply(file, reply);\n"
+            "            (void)Save(request);\n"
+        ),
+    ),
+    "SWR-013 頼みごとの長さを見ない": (
+        NVM_MESSAGE,
+        "(length == NVM_REQUEST_LENGTH)",
+        "(length > 0U)",
+    ),
+    "SWR-013 頼みごとの、欄の番号を見ない": (
+        NVM_MESSAGE,
+        "(request->first < NVM_SLOT_COUNT) && ",
+        "",
+    ),
+    "SWR-013 頼みごとの、欄の数を見ない": (
+        NVM_MESSAGE,
+        " && (request->count <= NVM_SLOT_COUNT);",
+        ";",
+    ),
+    "SWR-047 鍵を読んだあとに、保存のプロセスを分ける": (
+        ECUM,
+        "        ready = PrepareSaving(); ",
+        "        (void)Csm_Init();\n        ready = PrepareSaving(); ",
+    ),
+    "SWR-024 ほかの保存のプロセスの口を閉じない": (
+        NVM_PROCESS,
+        "(void)close(Workers[i].file);",
+        "(void)Workers[i].file;",
+    ),
+    "SWR-024 保存のプロセスが、頼む側の口を持ち続ける": (
+        NVM_PROCESS,
+        "        (void)close(ends[0]); /* 頼む側の口",
+        "        /* 頼む側の口",
+    ),
+    "SWR-024 保存のプロセスが、ECU の入力と出力を持ち続ける": (
+        NVM_PROCESS,
+        ("        input = dup2(nothing, STDIN_FILENO);\n        output = dup2(nothing, STDOUT_FILENO);\n"),
+        "        input = STDIN_FILENO;\n        output = STDOUT_FILENO;\n",
+    ),
+    "SWR-024 プロセスを分けられなくても起動する": (
+        NVM_PROCESS,
+        "    ok = (process >= 0);\n",
+        "    ok = true;\n",
+    ),
+    "SWR-024 保存の処理を始められなくても起動する": (
+        ECUM,
+        "        result = NvM_Start(ManualMode);\n",
+        "        (void)NvM_Start(ManualMode);\n        result = E_OK;\n",
+    ),
+    "SWR-048 保存のプロセスが、錠を手放す": (
+        NVM_PROCESS,
+        "    CloseOthers();\n    ready",
+        "    CloseOthers();\n    { extern void NvM_Unlock(void); NvM_Unlock(); }\n    ready",
+    ),
+    "SWR-048 錠をかけない": (
+        NVM_LOCK,
+        "locked = flock(LockFile, LOCK_EX | LOCK_NB);",
+        "locked = 0;",
+    ),
+    "SWR-048 錠を取れなくても起動する": (
+        NVM_LOCK,
+        "        ok = WaitForLock();\n",
+        "        (void)WaitForLock();\n",
+    ),
+    "SWR-048 錠のファイルが、リンクでも開く": (
+        NVM_LOCK,
+        "O_CREAT | O_NOFOLLOW |",
+        "O_CREAT |",
+    ),
+    "SWR-048 錠のファイルが、ふつうのファイルかを見ない": (
+        NVM_LOCK,
+        "(error == 0) && S_ISREG(status.st_mode)",
+        "(error == 0)",
     ),
 }
 

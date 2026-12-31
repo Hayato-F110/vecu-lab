@@ -27,6 +27,9 @@ endif()
 # 守られたフレームの部品。受ける側と窓口、送る側、認証へ渡す値、外側の解析
 set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Held.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
 
+# 電源を切っても残す値。別のプロセスを作る NvM_Process.c と、その本体 NvM_Worker.c は、使う所で足す（テストは代役に替えるため）
+set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c bsw/platform/NvM_Message.c)
+
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
   -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes
@@ -155,10 +158,10 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c ${NVM_SOURCES} bsw/platform/NvM_Process.c bsw/platform/NvM_Worker.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
-  target_link_libraries(${ecu} PRIVATE vecu_options crypto os pthread) # pthread：保存を裏で進める
+  target_link_libraries(${ecu} PRIVATE vecu_options crypto os)
 endforeach()
 
 # 終わったあとに鍵が残っていないかを見る、試験用の入口。main.c だけを替える
@@ -167,7 +170,7 @@ list(REMOVE_ITEM ecu_b_sources ecu_b/main.c)
 add_executable(keys_after_run tests/integration/keys_after_run.c tests/unit/csm_use.c ${ecu_b_sources})
 add_dependencies(keys_after_run generate)
 target_include_directories(keys_after_run PRIVATE ${GENERATED}/ecu_b bsw/include tests/unit)
-target_link_libraries(keys_after_run PRIVATE vecu_options crypto os pthread)
+target_link_libraries(keys_after_run PRIVATE vecu_options crypto os)
 # 終わるときに呼ばれたかを見る
 target_link_options(keys_after_run PRIVATE -Wl,--wrap=SecPdu_DeInit)
 
@@ -178,13 +181,13 @@ if(VECU_TIMING)
     add_executable(${ecu}_timing ${sources} tests/timing/timing.c)
     add_dependencies(${ecu}_timing generate)
     target_include_directories(${ecu}_timing PRIVATE ${GENERATED}/${ecu} bsw/include bsw/os)
-    target_link_libraries(${ecu}_timing PRIVATE vecu_options crypto os pthread)
+    target_link_libraries(${ecu}_timing PRIVATE vecu_options crypto os)
     # 処理の入口を、tests/timing/timing.c の __wrap_* に替える
     target_link_options(${ecu}_timing PRIVATE
       -Wl,--wrap=Os_AdvanceTick,--wrap=Os_RunTick,--wrap=Os_RunTask,--wrap=CanIf_MainFunction,--wrap=SecPdu_RxIndication
       -Wl,--wrap=SecPdu_MainFunction,--wrap=Rte_OnMessage
       -Wl,--wrap=Challenge_OnStart,--wrap=Challenge_OnChallenge,--wrap=Challenge_MainFunction
-      -Wl,--wrap=Crypto_Decrypt,--wrap=Crypto_Encrypt,--wrap=NvM_WriteKey,--wrap=pwrite,--wrap=fsync)
+      -Wl,--wrap=Crypto_Decrypt,--wrap=Crypto_Encrypt,--wrap=NvM_WriteKey,--wrap=NvM_RequestCounter,--wrap=NvM_GetStatus)
   endforeach()
 endif()
 
@@ -220,13 +223,22 @@ target_include_directories(test_speed_sender PRIVATE ${GENERATED}/ecu_a bsw/incl
 
 # ファイルを書く関数を、テストの中の __wrap_* に差し替える（途中で止める・失敗させる・順番を見る）
 foreach(name test_nvm test_nvm_key)
-  add_executable(${name} tests/unit/${name}.c tests/unit/nvm_bench.c tests/unit/nvm_calls.c tests/unit/nvm_files.c tests/unit/nvm_waits.c
-    tests/unit/count.c
-    bsw/platform/NvM.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c)
-  target_include_directories(${name} PRIVATE bsw/include)
-  target_link_libraries(${name} PRIVATE pthread)
+  add_executable(${name} tests/unit/${name}.c tests/unit/nvm_bench.c tests/unit/nvm_calls.c tests/unit/nvm_files.c tests/unit/nvm_serve.c
+    tests/unit/count.c ${NVM_SOURCES} bsw/platform/NvM_Worker.c)
+  target_include_directories(${name} PRIVATE bsw/include bsw/platform)
   target_link_options(${name} PRIVATE
-    -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=unlink,--wrap=sem_wait,--wrap=pthread_join)
+    -Wl,--wrap=open,--wrap=write,--wrap=pwrite,--wrap=fsync,--wrap=close,--wrap=rename,--wrap=unlink)
+endforeach()
+
+# 保存のプロセスとのやり取り：頼む側（テストが保存のプロセスの役）、保存する側（テストが ECU の役）、バイトの並べ方
+add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/count.c ${NVM_SOURCES})
+target_link_options(test_nvm_reply PRIVATE -Wl,--wrap=recv)
+add_executable(test_nvm_worker tests/unit/test_nvm_worker.c tests/unit/count.c
+  bsw/platform/NvM_Worker.c bsw/platform/NvM_Message.c bsw/platform/NvM_Slot.c bsw/platform/NvM_File.c)
+target_link_options(test_nvm_worker PRIVATE -Wl,--wrap=fsync,--wrap=send)
+add_executable(test_nvm_message tests/unit/test_nvm_message.c bsw/platform/NvM_Message.c)
+foreach(name test_nvm_reply test_nvm_worker test_nvm_message)
+  target_include_directories(${name} PRIVATE bsw/include bsw/platform)
 endforeach()
 
 # 標準出力への書き出し。write を、少しずつしか書けない代役に替える
@@ -238,7 +250,7 @@ target_link_options(test_ecum_output PRIVATE -Wl,--wrap=write)
 add_executable(test_ecum_tick tests/unit/test_ecum_tick.c tests/unit/count.c ${ecu_b_sources})
 add_dependencies(test_ecum_tick generate)
 target_include_directories(test_ecum_tick PRIVATE ${GENERATED}/ecu_b bsw/include bsw/platform)
-target_link_libraries(test_ecum_tick PRIVATE crypto os pthread)
+target_link_libraries(test_ecum_tick PRIVATE crypto os)
 target_link_options(test_ecum_tick PRIVATE
   -Wl,--wrap=Os_AdvanceTick,--wrap=SecPdu_MainFunction,--wrap=CanIf_MainFunction,--wrap=Challenge_MainFunction,--wrap=Os_RunTick,--wrap=EcuMOutput_MainFunction)
 
@@ -314,7 +326,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

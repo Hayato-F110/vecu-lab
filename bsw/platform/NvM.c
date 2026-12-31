@@ -1,55 +1,62 @@
-/* 不揮発メモリーの真似（PC の上のファイル）のうち、カウンターと、裏で進む保存。鍵は NvM_Key.c、
- * カウンターのファイルの形と読み書きは NvM_Slot.c。 */
+/* 不揮発メモリーの真似（PC の上のファイル）のうち、カウンターの保存を別のプロセスに頼み、返事を確かめる所。
+ * 鍵は NvM_Key.c、カウンターのファイルの形と読み書きは NvM_Slot.c、保存する側は NvM_Worker.c。
+ * OS の関数を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」）。 */
 #include "NvM.h"
 
-#include <signal.h> /* cppcheck-suppress misra-c2012-21.5 ; DEV-005 */
-#include <stdatomic.h>
+#include <errno.h>
 #include <stddef.h>
 
-#include <pthread.h>
-#include <semaphore.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include "Bsw_Cfg.h"
+#include "NvM_Message.h"
+#include "NvM_Process.h"
 #include "NvM_Slot.h"
 
-/* 保存の頼みごと1つ。メッセージごとに1つ持ち、裏の処理（スレッド）も1つずつ */
+#define NO_FILE (-1)
+
+/* 保存のプロセス1つと、最後の頼みごと。メッセージごとに1つ持つ */
 typedef struct
 {
-    /* slot の value と both は、頼む側が status を NVM_BUSY にする前に書き、NVM_BUSY の間は裏の処理だけが読む
-     */
-    NvM_Slot slot;
-    bool both;
-    atomic_int status; /* NvM_Status。2つのスレッドが同時に触るのは、ここだけ */
-    sem_t wake;
-    pthread_t worker;
+    NvM_SaveRequest request;
+    uint32_t next; /* 次に書く欄。書けた欄の反対。失敗したら変えない（確かな欄を残すため） */
+    NvM_Status status;
+    int file;    /* 保存のプロセスとの口 */
+    bool isLost; /* 返事が壊れていたか、相手が終わった。電源を入れ直すまで使わない */
 } SaveJob;
+
+typedef enum
+{
+    REPLY_NONE = 0, /* まだ来ていない */
+    REPLY_GOOD,     /* 形の正しい返事。頼んだとおりかは、これから確かめる */
+    REPLY_LOST      /* 壊れているか、相手が終わった */
+} ReplyStep;
 
 static SaveJob Jobs[BSW_MAX_MESSAGES];
 static uint32_t JobCount;
-static uint32_t WorkerCount;
-static bool Background;
-static atomic_bool StopRequested;
+static bool WaitsInPlace; /* 頼んだ所で返事を待つ。手で時計を進める試験だけ */
 
 static SaveJob *FindJob(uint16_t blockId);
-static uint32_t CountSlots(bool both);
-static void SetStatus(SaveJob *job, bool ok);
-static void Save(SaveJob *job);
-static void *Work(void *parameter);
-static void StartSave(SaveJob *job);
-static bool StartWorker(uint32_t index);
-static bool StartWorkers(void);
+static uint8_t CountSlots(bool both);
+static ReplyStep Receive(int file, uint32_t flags, NvM_SaveReply *reply);
+static void Lose(SaveJob *job);
+static void Accept(SaveJob *job, NvM_SaveReply reply);
+static void Look(SaveJob *job, uint32_t flags);
+static void CheckQuiet(SaveJob *job);
+static void Ask(SaveJob *job, uint64_t value, bool both);
+static void Finish(SaveJob *job);
 
-/* 番号の頼みごとを探す。なければ作る。足りなければ NULL */
+/* 番号の頼みごとを探す。なければ NULL */
 static SaveJob *FindJob(uint16_t blockId)
 {
     uint32_t i;
     SaveJob *found;
-    bool canAdd;
 
     found = NULL;
     for (i = 0U; i < JobCount; i++)
     {
-        if (Jobs[i].slot.blockId == blockId)
+        if (Jobs[i].request.blockId == blockId)
         {
             found = &Jobs[i]; /* 同じ番号の頼みごとは、1つしかない */
         }
@@ -58,28 +65,12 @@ static SaveJob *FindJob(uint16_t blockId)
             /* 別の番号。次を見る */
         }
     }
-    canAdd = (found == NULL) && (!Background);
-    if (canAdd == false)
-    {
-        /* 見つかった。または、裏の処理が動いていて足せない（呼ぶ側が失敗にする） */
-    }
-    else if (JobCount < BSW_MAX_MESSAGES)
-    {
-        found = &Jobs[JobCount];
-        found->slot.blockId = blockId;
-        found->slot.next = 0U;
-        atomic_init(&found->status, NVM_FAILED);
-        JobCount++;
-    }
-    else
-    {
-        /* 置き場が足りない（呼ぶ側が失敗にする） */
-    }
     return found;
 }
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    static NvM_Slot slot;
     SaveJob *job;
     Std_ReturnType result;
     bool usable;
@@ -89,19 +80,22 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
     usable = (job != NULL) && (value != NULL);
     if (usable == true)
     {
-        result = NvMSlot_Read(&job->slot, value);
+        slot.blockId = blockId;
+        slot.next = 0U;
+        result = NvMSlot_Read(&slot, value);
+        job->next = slot.next;
     }
     else
     {
-        /* 番号の置き場がないか、値を書く所がない */
+        /* 設定にない番号か、値を書く所がない */
     }
     return result;
 }
 
 /* 今回書く欄の数。both なら両方、ほかは古いほうの1つだけ */
-static uint32_t CountSlots(bool both)
+static uint8_t CountSlots(bool both)
 {
-    uint32_t count;
+    uint8_t count;
 
     count = 1U;
     if (both == true)
@@ -115,148 +109,217 @@ static uint32_t CountSlots(bool both)
     return count;
 }
 
-static void SetStatus(SaveJob *job, bool ok)
+/* 返事を1つ受ける。flags が MSG_DONTWAIT なら、来ていなくても待たない */
+static ReplyStep Receive(int file, uint32_t flags, NvM_SaveReply *reply)
 {
-    if (job == NULL)
-    {
-        /* 起きない。頼みごとは、いつもある */
-    }
-    else if (ok == true)
-    {
-        atomic_store(&job->status, NVM_DONE);
-    }
-    else
-    {
-        atomic_store(&job->status, NVM_FAILED);
-    }
-}
-
-static void Save(SaveJob *job)
-{
-    uint32_t i;
-    uint32_t count;
+    static uint8_t bytes[NVM_REPLY_LENGTH];
+    uint32_t allFlags;
+    ReplyStep step;
+    ssize_t size;
+    int error;
     bool ok;
-    bool both;
 
-    ok = (job != NULL);
-    both = ok && job->both;
-    count = CountSlots(both);
-    for (i = 0U; i < count; i++)
+    step = REPLY_LOST;
+    /* MSG_TRUNC：入りきらない返事を、切り捨てて正しい長さに見せず、本当の長さを返させる */
+    allFlags = flags | (uint32_t)MSG_TRUNC;
+    errno = 0;
+    size = recv(file, bytes, NVM_REPLY_LENGTH, (int)allFlags);
+    error = errno;
+    if (size > 0)
     {
+        ok = NvMMessage_UnpackReply(reply, bytes, (size_t)size);
         if (ok == true)
         {
-            ok = NvMSlot_Write(&job->slot);
+            step = REPLY_GOOD;
         }
         else
         {
-            /* 前の欄を書けなかった */
-        }
-        if (ok == true)
-        {
-            job->slot.next = NVM_SLOT_COUNT - 1U - job->slot.next;
-        }
-        else
-        {
-            /* 書けない。確かな欄を残すため、次に書く欄を変えない */
+            /* 長さが違う。中身を使わない */
         }
     }
-    SetStatus(job, ok);
-}
-
-/* 保存のスレッド。止める合図が来るまで、頼まれるたびに保存する */
-static void *Work(void *parameter)
-{
-    SaveJob *job;
-    bool stop;
-
-    job = parameter; /* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */
-    stop = (parameter == NULL);
-    for (;;)
+    else if ((size < 0) && ((error == EAGAIN) || (error == EINTR)))
     {
-        NvM_Status status;
-        int woke;
-        bool isAsked;
-        bool stopping;
-
-        if (stop == true)
-        {
-            break;
-        }
-        else
-        {
-            /* 次の頼みごとを待つ */
-        }
-        woke = sem_wait(&job->wake);
-        status = (NvM_Status)atomic_load(&job->status);
-        isAsked = (woke == 0) && (status == NVM_BUSY);
-        if (isAsked == true)
-        {
-            Save(job);
-        }
-        else
-        {
-            /* 頼みごとのない合図（止める合図など） */
-        }
-        /* 頼まれた保存を残して止まらない。止める合図を先に見る（逆だと、間に頼まれた分を見落とす） */
-        stopping = atomic_load(&StopRequested);
-        status = (NvM_Status)atomic_load(&job->status);
-        stop = stopping && (status != NVM_BUSY);
-    }
-    return NULL;
-}
-
-/* 裏の処理が動いていれば起こし、動いていなければ、その場で保存する */
-static void StartSave(SaveJob *job)
-{
-    int posted;
-
-    if (job == NULL)
-    {
-        /* 起きない。頼みごとは、いつもある */
-    }
-    else if (Background == false)
-    {
-        Save(job);
+        step = REPLY_NONE;
     }
     else
     {
-        posted = sem_post(&job->wake);
-        if (posted != 0)
+        /* 相手が終わったか、空の返事か、口が壊れた */
+    }
+    return step;
+}
+
+static void Lose(SaveJob *job)
+{
+    if (job != NULL)
+    {
+        job->isLost = true;
+        job->status = NVM_FAILED;
+    }
+    else
+    {
+        /* 起きない。頼みごとは、いつもある */
+    }
+}
+
+/* 返事が、頼んだとおりかを確かめる。違えば、何が保存されたか分からないので、そのプロセスを信じない */
+static void Accept(SaveJob *job, NvM_SaveReply reply)
+{
+    bool isMine;
+
+    isMine = false;
+    if (job != NULL)
+    {
+        isMine = (reply.blockId == job->request.blockId) && (reply.value == job->request.value) &&
+                 (reply.written <= job->request.count);
+    }
+    else
+    {
+        /* 起きない。頼みごとは、いつもある */
+    }
+    if (isMine == false)
+    {
+        Lose(job);
+    }
+    else
+    {
+        if (reply.written == 1U)
         {
-            atomic_store(&job->status, NVM_FAILED);
+            job->next = NVM_SLOT_COUNT - 1U - job->next;
         }
         else
         {
-            /* 裏で進む */
+            /* どちらにも書けなかったか、両方に書けた。次も同じ欄から書く */
         }
+        if (reply.written == job->request.count)
+        {
+            job->status = NVM_DONE;
+        }
+        else
+        {
+            job->status = NVM_FAILED;
+        }
+    }
+}
+
+/* 返事を待っているときだけ、口を見る */
+static void Look(SaveJob *job, uint32_t flags)
+{
+    static NvM_SaveReply reply;
+    ReplyStep step;
+    bool isWaiting;
+
+    isWaiting = (job != NULL) && (job->status == NVM_BUSY);
+    step = REPLY_NONE;
+    if (isWaiting == true)
+    {
+        step = Receive(job->file, flags, &reply);
+    }
+    else
+    {
+        /* 結果はもう出ている */
+    }
+    if (step == REPLY_GOOD)
+    {
+        Accept(job, reply);
+    }
+    else if (step == REPLY_LOST)
+    {
+        Lose(job);
+    }
+    else
+    {
+        /* まだ来ていない */
+    }
+}
+
+/* 頼む前に、口が空なことを確かめる。余分な返事を、これから頼む分の返事と取り違えないため */
+static void CheckQuiet(SaveJob *job)
+{
+    static NvM_SaveReply extra;
+    ReplyStep step;
+
+    step = REPLY_LOST;
+    if (job != NULL)
+    {
+        step = Receive(job->file, (uint32_t)MSG_DONTWAIT, &extra);
+    }
+    else
+    {
+        /* 起きない。頼みごとは、いつもある */
+    }
+    if (step != REPLY_NONE)
+    {
+        Lose(job);
+    }
+    else
+    {
+        /* 空。頼んでよい */
+    }
+}
+
+static void Ask(SaveJob *job, uint64_t value, bool both)
+{
+    static uint8_t bytes[NVM_REQUEST_LENGTH];
+    ssize_t size;
+
+    if (job != NULL)
+    {
+        job->request.value = value;
+        job->request.first = (uint8_t)job->next;
+        job->request.count = CountSlots(both);
+        NvMMessage_PackRequest(bytes, job->request);
+        /* MSG_NOSIGNAL：相手がいなくても、合図で ECU を止めない */
+        size = send(job->file, bytes, NVM_REQUEST_LENGTH, MSG_DONTWAIT | MSG_NOSIGNAL);
+        if (size == (ssize_t)NVM_REQUEST_LENGTH)
+        {
+            job->status = NVM_BUSY;
+        }
+        else
+        {
+            job->status = NVM_FAILED; /* 1回で全部送る口なので、途中まで届くことはない */
+        }
+    }
+    else
+    {
+        /* 起きない。頼みごとは、いつもある */
     }
 }
 
 void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
 {
     SaveJob *job;
-    NvM_Status status;
+    bool canAsk;
 
     job = FindJob(blockId);
-    status = NVM_BUSY;
-    if (job != NULL)
+    Look(job, (uint32_t)MSG_DONTWAIT);
+    canAsk = (job != NULL) && (job->status != NVM_BUSY) && (!job->isLost);
+    if (canAsk == true)
     {
-        status = (NvM_Status)atomic_load(&job->status);
+        CheckQuiet(job);
+        canAsk = (job->isLost == false);
     }
     else
     {
-        /* 番号の置き場がない */
+        /* 頼めない。前の保存が終わっていないか、相手を信じられないか、設定にない番号 */
     }
-    if (status != NVM_BUSY)
+    if (canAsk == true)
     {
-        job->slot.value = value;
-        job->both = both;
-        atomic_store(&job->status, NVM_BUSY);
-        StartSave(job);
+        Ask(job, value, both);
+        for (;;)
+        {
+            if ((!WaitsInPlace) || (job->status != NVM_BUSY))
+            {
+                break; /* ふだんは待たない */
+            }
+            else
+            {
+                Look(job, 0U);
+            }
+        }
     }
     else
     {
-        /* 頼めない。前の保存が終わっていないか、番号の置き場がない */
+        /* 同上 */
     }
 }
 
@@ -269,92 +332,48 @@ NvM_Status NvM_GetStatus(uint16_t blockId)
     status = NVM_FAILED;
     if (job != NULL)
     {
-        status = (NvM_Status)atomic_load(&job->status);
+        Look(job, (uint32_t)MSG_DONTWAIT);
+        status = job->status;
     }
     else
     {
-        /* 番号の置き場がない */
+        /* 設定にない番号 */
     }
     return status;
 }
 
-/* 頼みごと1つに、保存のスレッドを1つ作る */
-static bool StartWorker(uint32_t index)
-{
-    int result;
-    bool ok;
-
-    result = sem_init(&Jobs[index].wake, 0, 0U);
-    if (result == 0)
-    {
-        result = pthread_create(&Jobs[index].worker, NULL, &Work, &Jobs[index]);
-    }
-    else
-    {
-        /* 起こすための印を作れない */
-    }
-    ok = (result == 0);
-    return ok;
-}
-
-/* 全部の頼みごとのスレッドを始める。1つでも始められなければ、残りを始めずに false */
-static bool StartWorkers(void)
+Std_ReturnType NvM_Start(bool waits)
 {
     uint32_t i;
     bool ok;
+    Std_ReturnType result;
 
-    ok = true;
-    for (i = 0U; i < JobCount; i++)
+    WaitsInPlace = waits;
+    JobCount = 0U;
+    ok = (Bsw_Ecu.messageCount <= BSW_MAX_MESSAGES);
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (ok == true)
         {
-            ok = StartWorker(i);
+            Jobs[i].request.blockId = Bsw_Messages[i].dataId;
+            Jobs[i].next = 0U;
+            Jobs[i].status = NVM_FAILED;
+            Jobs[i].isLost = false;
+            ok = NvMProcess_Start(Bsw_Messages[i].dataId, &Jobs[i].file);
         }
         else
         {
-            /* 前のスレッドを始められなかった */
+            /* 前のプロセスを作れなかった */
         }
-        if (ok == false)
+        if (ok == true)
         {
-            /* 数えない。NvM_Stop は、始めた分だけを止める */
-        }
-        else if (WorkerCount < BSW_MAX_MESSAGES)
-        {
-            WorkerCount++;
+            JobCount++;
         }
         else
         {
-            /* 起きない。頼みごとは BSW_MAX_MESSAGES まで */
+            /* 数えない。NvM_Stop は、作った分だけを終わらせる */
         }
     }
-    return ok;
-}
-
-Std_ReturnType NvM_Start(void)
-{
-    static sigset_t all;
-    static sigset_t before;
-    int filled;
-    int masked;
-    bool ok;
-    Std_ReturnType result;
-
-    /* 裏の処理は、合図（シグナル）を受けない。FreeRTOS の時計の合図は、OS のタスクだけが受ける */
-    filled = sigfillset(&all);
-    masked = pthread_sigmask(SIG_BLOCK, &all, &before);
-    ok = (filled == 0) && (masked == 0);
-    atomic_store(&StopRequested, false);
-    if (ok == true)
-    {
-        ok = StartWorkers();
-    }
-    else
-    {
-        /* 合図を止められない。スレッドを始めない */
-    }
-    Background = ok;
-    masked = pthread_sigmask(SIG_SETMASK, &before, NULL);
-    ok = ok && (masked == 0);
     result = E_NOT_OK;
     if (ok == true)
     {
@@ -362,22 +381,46 @@ Std_ReturnType NvM_Start(void)
     }
     else
     {
-        /* 始められない。呼ぶ側が、起動をやめる */
+        /* 作れない。呼ぶ側が、起動をやめる */
     }
     return result;
+}
+
+/* 頼む向きだけを閉じ、最後の返事を読んでから、口を閉じる。先に全部閉じると、最後の返事を読めない */
+static void Finish(SaveJob *job)
+{
+    if (job != NULL)
+    {
+        (void)shutdown(job->file, SHUT_WR); /* 失敗するのは、相手がもう終わったときだけ */
+        for (;;)
+        {
+            if (job->status != NVM_BUSY)
+            {
+                break;
+            }
+            else
+            {
+                Look(job, 0U);
+            }
+        }
+        (void)close(job->file); /* 終わる所。続けられないので、結果は見ない */
+        job->file = NO_FILE;    /* 2回呼ばれても、ほかの口を閉じない */
+        job->isLost = true;     /* もう頼めない。最後の結果（status）は残す */
+    }
+    else
+    {
+        /* 起きない。頼みごとは、いつもある */
+    }
 }
 
 void NvM_Stop(void)
 {
     uint32_t i;
 
-    atomic_store(&StopRequested, true);
-    for (i = 0U; i < WorkerCount; i++)
+    for (i = 0U; i < JobCount; i++)
     {
-        (void)sem_post(&Jobs[i].wake);            /* 失敗は、数の上限を超えたときだけ。1回しか足さない */
-        (void)pthread_join(Jobs[i].worker, NULL); /* 終わる所。続けられないので、結果は見ない */
-        (void)sem_destroy(&Jobs[i].wake);         /* 同上 */
+        Finish(&Jobs[i]);
     }
-    WorkerCount = 0U;
-    Background = false;
+    NvMProcess_WaitAll();
+    /* JobCount は残す。最後の結果を、止まったあとにも読めるようにするため */
 }

@@ -1,0 +1,432 @@
+/* 保存のプロセスの返事を確かめる側の単体テスト（SWR-013・SWR-024）。テストが保存のプロセスの役をする。
+ * プロセスを作る所（NvM_Process.c）だけを代役に替え、口（SOCK_SEQPACKET）は本物を使う */
+#include <errno.h>
+#include <signal.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "Bsw_Cfg.h"
+#include "NvM.h"
+#include "NvM_Message.h"
+#include "NvM_Process.h"
+#include "Std_Types.h"
+#include "count.h"
+#include "unity.h"
+
+#define BLOCK (7U)
+#define OTHER_BLOCK (8U)
+#define BLOCKS (2U)
+#define OLD (5U)
+#define NEW (0x1122334455667788U)
+#define NEWER (0x1122334455667789U)
+#define FOLDER_LENGTH (32U)
+#define ROOM (32U)
+#define SHORTEST (1U)
+#define MANY_LOOKS (1000U) /* 1回でも待つ形なら、ここでテストが時間切れになる */
+
+const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .messageCount = BLOCKS};
+const Bsw_MessageConfig Bsw_Messages[] = {{.name = "ONE", .dataId = BLOCK},
+                                          {.name = "TWO", .dataId = OTHER_BLOCK}};
+
+static char Folder[FOLDER_LENGTH];
+static int Workers[BLOCKS]; /* 保存のプロセスの側の口。並びは Bsw_Messages と同じ */
+static uint32_t Started;
+static bool Interrupted;   /* 次の recv を、合図で中断されたことにする */
+static bool MayWait;       /* 返事を待つ形の recv を許す */
+static bool Answers;       /* 待つ形の recv が来たら、正しい返事を入れる */
+static uint32_t WaitCount; /* 待つ形の recv の数 */
+
+ssize_t __real_recv(int file, void *data, size_t length, int flags);
+ssize_t __wrap_recv(int file, void *data, size_t length, int flags);
+
+static void Send(uint32_t worker, NvM_SaveReply reply, size_t length);
+static NvM_SaveReply MakeReply(uint8_t written, uint64_t value);
+static void Answer(uint8_t written, uint64_t value);
+static void ExpectRequest(uint32_t worker, uint8_t first, uint8_t count, uint64_t value);
+static void ExpectStatus(uint16_t blockId, NvM_Status expected);
+static void ExpectRefusedForever(void);
+static void Restart(void);
+static void SWR024_waits_for_reply_without_blocking(void);
+static void SWR024_saves_in_background_independently(void);
+static void SWR024_waits_in_place_when_asked(void);
+static void SWR024_stop_reads_last_reply(void);
+static void SWR013_request_bytes(void);
+static void SWR013_broken_reply_is_refused(void);
+static void SWR013_extra_reply_is_refused(void);
+static void SWR013_stopped_worker_is_refused(void);
+static void SWR013_partial_save_picks_next_slot(void);
+
+/* ---- 代役 ---- */
+
+bool NvMProcess_Start(uint16_t blockId, int *file)
+{
+    static int ends[2];
+
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_LESS_THAN_UINT32(BLOCKS, Started);
+    TEST_ASSERT_EQUAL_UINT16(Bsw_Messages[Started].dataId, blockId);
+    TEST_ASSERT_EQUAL_INT(0, socketpair(AF_UNIX, SOCK_SEQPACKET, 0, ends));
+    *file = ends[0];
+    Workers[Started] = ends[1];
+    Count_Up(&Started);
+    return true;
+}
+
+void NvMProcess_WaitAll(void)
+{
+    /* 本物のプロセスはない */
+}
+
+ssize_t __wrap_recv(int file, void *data, size_t length, int flags)
+{
+    ssize_t result;
+    uint32_t noWait;
+
+    noWait = (uint32_t)flags & (uint32_t)MSG_DONTWAIT;
+    if (noWait == 0U)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(MayWait, "返事を待つと、周期が止まる");
+        Count_Up(&WaitCount);
+    }
+    else
+    {
+        /* 待たない */
+    }
+    if ((noWait == 0U) && (Answers == true))
+    {
+        Answer(1U, NEW);
+    }
+    else
+    {
+        /* 返事を入れない */
+    }
+    if (Interrupted == true)
+    {
+        Interrupted = false;
+        errno = EINTR;
+        result = -1;
+    }
+    else
+    {
+        result = __real_recv(file, data, length, flags);
+    }
+    return result;
+}
+
+/* ---- 道具 ---- */
+
+void setUp(void)
+{
+    static uint64_t value;
+    uint32_t i;
+
+    Started = 0U;
+    Interrupted = false;
+    MayWait = false;
+    Answers = false;
+    WaitCount = 0U;
+    for (i = 0U; i < BLOCKS; i++)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(Bsw_Messages[i].dataId, OLD));
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Start(false));
+    for (i = 0U; i < BLOCKS; i++)
+    {
+        /* 2つの欄が同じ値なら、1つ目（0）を新しいとみなすので、次に書くのは 1 */
+        TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadCounter(Bsw_Messages[i].dataId, &value));
+        TEST_ASSERT_EQUAL_UINT64(OLD, value);
+    }
+}
+
+void tearDown(void)
+{
+    uint32_t i;
+
+    for (i = 0U; i < BLOCKS; i++)
+    {
+        (void)close(Workers[i]); /* もう閉じていることもある */
+    }
+    MayWait = true;
+    Answers = false; /* 相手はもういない */
+    NvM_Stop();
+}
+
+static void Restart(void)
+{
+    tearDown();
+    setUp();
+}
+
+/* reply のバイトの後ろに 0 を足した並びの、先頭から length バイトを送る */
+static void Send(uint32_t worker, NvM_SaveReply reply, size_t length)
+{
+    static uint8_t bytes[ROOM];
+
+    NvMMessage_PackReply(bytes, reply);
+    TEST_ASSERT_EQUAL_INT64(length, send(Workers[worker], bytes, length, 0));
+}
+
+static NvM_SaveReply MakeReply(uint8_t written, uint64_t value)
+{
+    NvM_SaveReply reply;
+
+    reply.blockId = BLOCK;
+    reply.written = written;
+    reply.value = value;
+    return reply;
+}
+
+static void Answer(uint8_t written, uint64_t value)
+{
+    NvM_SaveReply reply;
+
+    reply = MakeReply(written, value);
+    Send(0U, reply, NVM_REPLY_LENGTH);
+}
+
+static void ExpectRequest(uint32_t worker, uint8_t first, uint8_t count, uint64_t value)
+{
+    static uint8_t bytes[ROOM];
+    static NvM_SaveRequest request;
+    ssize_t size;
+    bool ok;
+
+    size = __real_recv(Workers[worker], bytes, ROOM, MSG_DONTWAIT);
+    TEST_ASSERT_EQUAL_INT64(NVM_REQUEST_LENGTH, size);
+    ok = NvMMessage_UnpackRequest(&request, bytes, (size_t)size);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_EQUAL_UINT16(Bsw_Messages[worker].dataId, request.blockId);
+    TEST_ASSERT_EQUAL_UINT8(first, request.first);
+    TEST_ASSERT_EQUAL_UINT8(count, request.count);
+    TEST_ASSERT_EQUAL_UINT64(value, request.value);
+}
+
+static void ExpectStatus(uint16_t blockId, NvM_Status expected)
+{
+    NvM_Status status;
+
+    status = NvM_GetStatus(blockId);
+    TEST_ASSERT_EQUAL_INT(expected, status);
+}
+
+/* そのプロセスを二度と使わない。正しい返事があとから来ても、次を頼んでも同じ。別のメッセージは通る */
+static void ExpectRefusedForever(void)
+{
+    static NvM_SaveReply other;
+    static NvM_SaveReply late;
+    static uint8_t bytes[ROOM];
+
+    ExpectStatus(BLOCK, NVM_FAILED);
+    late = MakeReply(1U, NEW);
+    NvMMessage_PackReply(bytes, late);
+    (void)send(Workers[0], bytes, NVM_REPLY_LENGTH, MSG_NOSIGNAL); /* もう読まれない。送れなくてもよい */
+    ExpectStatus(BLOCK, NVM_FAILED);
+    NvM_RequestCounter(BLOCK, NEWER, false);
+    ExpectStatus(BLOCK, NVM_FAILED);
+    NvM_RequestCounter(OTHER_BLOCK, NEW, false);
+    ExpectRequest(1U, 1U, 1U, NEW);
+    other.blockId = OTHER_BLOCK;
+    other.written = 1U;
+    other.value = NEW;
+    Send(1U, other, NVM_REPLY_LENGTH);
+    ExpectStatus(OTHER_BLOCK, NVM_DONE);
+}
+
+/* ---- 待たない（SWR-024） ---- */
+
+static void SWR024_waits_for_reply_without_blocking(void)
+{
+    uint32_t i;
+
+    NvM_RequestCounter(BLOCK, NEW, false);
+    for (i = 0U; i < MANY_LOOKS; i++)
+    {
+        ExpectStatus(BLOCK, NVM_BUSY);
+    }
+    Interrupted = true;
+    ExpectStatus(BLOCK, NVM_BUSY);
+    Answer(1U, NEW);
+    ExpectStatus(BLOCK, NVM_DONE);
+    ExpectStatus(BLOCK, NVM_DONE); /* もう一度見ても、変わらない */
+}
+
+static void SWR024_saves_in_background_independently(void)
+{
+    static NvM_SaveReply other;
+
+    NvM_RequestCounter(BLOCK, NEW, true);
+    NvM_RequestCounter(BLOCK, NEWER, true); /* 途中の保存の値を変えない */
+    NvM_RequestCounter(OTHER_BLOCK, NEWER, false);
+    ExpectRequest(0U, 1U, 2U, NEW);
+    TEST_ASSERT_EQUAL_INT64(-1, __real_recv(Workers[0], &other, 1U, MSG_DONTWAIT)); /* 2つ目は頼んでいない */
+    other.blockId = OTHER_BLOCK;
+    other.written = 1U;
+    other.value = NEWER;
+    Send(1U, other, NVM_REPLY_LENGTH);
+    ExpectStatus(OTHER_BLOCK, NVM_DONE);
+    ExpectStatus(BLOCK, NVM_BUSY);
+    Answer(2U, NEW);
+    ExpectStatus(BLOCK, NVM_DONE);
+}
+
+/* 手で時計を進めるときは、頼んだ所で返事を待つ。返事は、待ち始めた所で __wrap_recv が入れる */
+static void SWR024_waits_in_place_when_asked(void)
+{
+    tearDown();
+    Started = 0U;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Start(true));
+    MayWait = true;
+    Answers = true;
+    WaitCount = 0U;
+    NvM_RequestCounter(BLOCK, NEW, false);
+    TEST_ASSERT_EQUAL_UINT32(1U, WaitCount);
+    ExpectStatus(BLOCK, NVM_DONE);
+    TEST_ASSERT_EQUAL_UINT32(1U, WaitCount);
+}
+
+/* 終わるときは、頼んだ保存の返事を読んでから止まる */
+static void SWR024_stop_reads_last_reply(void)
+{
+    NvM_RequestCounter(BLOCK, NEW, false);
+    MayWait = true;
+    Answers = true;
+    NvM_Stop(); /* 返事は、待ち始めた所で届く */
+    TEST_ASSERT_EQUAL_UINT32(1U, WaitCount);
+    ExpectStatus(BLOCK, NVM_DONE);
+    NvM_RequestCounter(BLOCK, NEWER, false); /* 止まったあとは、頼めない */
+    ExpectStatus(BLOCK, NVM_DONE);
+}
+
+/* ---- 頼みごと ---- */
+
+static void SWR013_request_bytes(void)
+{
+    static const uint8_t expected[NVM_REQUEST_LENGTH] = {0x07U, 0x00U, 0x01U, 0x02U, 0x88U, 0x77U,
+                                                         0x66U, 0x55U, 0x44U, 0x33U, 0x22U, 0x11U};
+    static uint8_t bytes[ROOM];
+
+    NvM_RequestCounter(BLOCK, NEW, true);
+    TEST_ASSERT_EQUAL_INT64(NVM_REQUEST_LENGTH, __real_recv(Workers[0], bytes, ROOM, MSG_DONTWAIT));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, bytes, NVM_REQUEST_LENGTH);
+}
+
+/* ---- 壊れた返事（SWR-013） ---- */
+
+static void SWR013_broken_reply_is_refused(void)
+{
+    static const size_t lengths[] = {0U, SHORTEST, NVM_REPLY_LENGTH - 1U, NVM_REPLY_LENGTH + 1U, ROOM};
+    static NvM_SaveReply reply;
+    uint32_t i;
+
+    for (i = 0U; i < (sizeof(lengths) / sizeof(lengths[0])); i++)
+    {
+        /* 欠けた所が、前に受けた正しい返事と同じになるように、先に1回通す */
+        NvM_RequestCounter(BLOCK, NEW, false);
+        Answer(1U, NEW);
+        ExpectStatus(BLOCK, NVM_DONE);
+        NvM_RequestCounter(BLOCK, NEW, false);
+        reply = MakeReply(1U, NEW);
+        Send(0U, reply, lengths[i]);
+        ExpectRefusedForever();
+        Restart();
+    }
+    NvM_RequestCounter(BLOCK, NEW, false);
+    reply = MakeReply(1U, NEW);
+    reply.blockId = OTHER_BLOCK;
+    Send(0U, reply, NVM_REPLY_LENGTH);
+    ExpectRefusedForever();
+    Restart();
+    NvM_RequestCounter(BLOCK, NEW, false);
+    Answer(1U, NEWER);
+    ExpectRefusedForever();
+    Restart();
+    NvM_RequestCounter(BLOCK, NEW, false);
+    Answer(2U, NEW); /* 1つの欄しか頼んでいない */
+    ExpectRefusedForever();
+    Restart();
+    NvM_RequestCounter(BLOCK, NEW, false);
+    Answer(1U, NEW);
+    ExpectStatus(BLOCK, NVM_DONE);
+}
+
+/* 頼む前に届いていた返事を、次の頼みごとの返事と取り違えない */
+static void SWR013_extra_reply_is_refused(void)
+{
+    Answer(1U, NEW);
+    NvM_RequestCounter(BLOCK, NEW, false);
+    ExpectRefusedForever();
+    Restart();
+    NvM_RequestCounter(BLOCK, NEW, false);
+    Answer(1U, NEW);
+    ExpectStatus(BLOCK, NVM_DONE);
+}
+
+static void SWR013_stopped_worker_is_refused(void)
+{
+    NvM_RequestCounter(BLOCK, NEW, false);
+    (void)close(Workers[0]);
+    ExpectStatus(BLOCK, NVM_FAILED);
+    (void)signal(SIGPIPE, SIG_DFL); /* 送れないときの合図で、ECU が止まらない */
+    NvM_RequestCounter(BLOCK, NEWER, false);
+    ExpectStatus(BLOCK, NVM_FAILED);
+    Restart();
+    (void)close(Workers[0]); /* 頼む前に終わっていた */
+    NvM_RequestCounter(BLOCK, NEW, false);
+    ExpectStatus(BLOCK, NVM_FAILED);
+}
+
+/* 書けた欄の数で、次に書く欄を選ぶ。確かな欄には書かない */
+static void SWR013_partial_save_picks_next_slot(void)
+{
+    NvM_RequestCounter(BLOCK, NEW, true);
+    ExpectRequest(0U, 1U, 2U, NEW);
+    Answer(0U, NEW);
+    ExpectStatus(BLOCK, NVM_FAILED);
+    NvM_RequestCounter(BLOCK, NEW, true); /* 同じ欄から書き直す */
+    ExpectRequest(0U, 1U, 2U, NEW);
+    Answer(1U, NEW);
+    ExpectStatus(BLOCK, NVM_FAILED);
+    NvM_RequestCounter(BLOCK, NEWER, false); /* 1 には書けたので、残りの欄 */
+    ExpectRequest(0U, 0U, 1U, NEWER);
+    Answer(1U, NEWER);
+    ExpectStatus(BLOCK, NVM_DONE);
+    NvM_RequestCounter(BLOCK, NEW, true);
+    ExpectRequest(0U, 1U, 2U, NEW);
+    Answer(2U, NEW);
+    ExpectStatus(BLOCK, NVM_DONE);
+    NvM_RequestCounter(BLOCK, NEW, false); /* 両方に書けたら、同じ欄から */
+    ExpectRequest(0U, 1U, 1U, NEW);
+}
+
+int main(void)
+{
+    const char *made;
+    int failed;
+
+    (void)snprintf(Folder, FOLDER_LENGTH, "/tmp/reply_XXXXXX");
+    made = mkdtemp(Folder);
+    failed = EXIT_FAILURE;
+    if (made != NULL)
+    {
+        (void)setenv("VECU_NVM_DIR", Folder, 1);
+        UNITY_BEGIN();
+        RUN_TEST(SWR024_waits_for_reply_without_blocking);
+        RUN_TEST(SWR024_saves_in_background_independently);
+        RUN_TEST(SWR024_waits_in_place_when_asked);
+        RUN_TEST(SWR024_stop_reads_last_reply);
+        RUN_TEST(SWR013_request_bytes);
+        RUN_TEST(SWR013_broken_reply_is_refused);
+        RUN_TEST(SWR013_extra_reply_is_refused);
+        RUN_TEST(SWR013_stopped_worker_is_refused);
+        RUN_TEST(SWR013_partial_save_picks_next_slot);
+        failed = UNITY_END();
+    }
+    else
+    {
+        (void)fputs("仮のフォルダを作れない\n", stderr);
+    }
+    return failed;
+}

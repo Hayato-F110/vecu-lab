@@ -52,7 +52,7 @@ modules:
   - name: NvM（電源を切っても残す値）
     files: [bsw/platform/NvM*, bsw/include/NvM.h]
     may_use: [NvM.h, NvM_*.h, Csm_Types.h]
-    outside: [fcntl.h, pthread.h, semaphore.h, sys/stat.h, unistd.h]
+    outside: [fcntl.h, sys/file.h, sys/socket.h, sys/stat.h, sys/wait.h, unistd.h]
   - name: CanIf（CAN の口）
     files: [bsw/platform/CanIf.c, bsw/include/CanIf.h]
     may_use: [CanIf.h, SecPdu.h, Dem.h]
@@ -70,6 +70,7 @@ own:
   bsw/os/OsOwn.c: Os_Port.h
   bsw/os_freertos/OsFreeRtos.c: Os_Port.h
   bsw/platform/NvM_Key.c: NvM.h
+  bsw/platform/NvM_Lock.c: NvM.h
 
 # 取り込んだ側へ、名前を渡してよいヘッダー。ほかのヘッダーの中身は、使う側が自分で取り込む
 exports:
@@ -84,28 +85,28 @@ made_by_others: [tests/model/generated/*, tests/model/matlab_types/*]
 standard:
   assert.h: [assert]
   ctype.h: [isdigit]
-  errno.h: [errno, EAGAIN, EINTR, ENODEV, ENOENT]
-  signal.h: [sigaction, sigfillset, sigset_t, SIGALRM, SA_RESTART, SIG_BLOCK, SIG_SETMASK, pthread_sigmask, signal(), SIGPIPE, SIG_IGN]
-  stdatomic.h: [atomic_*]
+  errno.h: [errno, EAGAIN, EWOULDBLOCK, EINTR, ENODEV, ENOENT]
+  signal.h: [sigaction, sigfillset, sigset_t, SIGALRM, SA_RESTART, SIG_DFL, signal(), SIGPIPE, SIG_IGN]
   stdbool.h: [bool, "true", "false"]
   stddef.h: ["NULL", size_t]
   stdint.h: [uint8_t, uint16_t, uint32_t, uint64_t, int32_t, int64_t, UINT8_MAX, UINT16_MAX, UINT32_MAX, UINT64_MAX]
   stdio.h: [printf, puts, fprintf, snprintf, sscanf, fflush, stdout, stderr, rename(), perror]
   stdlib.h: [getenv, strtoul, EXIT_SUCCESS, EXIT_FAILURE, abort, atexit, atoi, qsort, setenv, mkdtemp, malloc, calloc, free()]
   string.h: [memcpy, memset, memcmp, strcmp, strlen, strnlen, explicit_bzero]
-  time.h: [clock_gettime, timespec, CLOCK_MONOTONIC]
+  time.h: [clock_gettime, nanosleep, timespec, CLOCK_MONOTONIC]
 outside:
+  dlfcn.h: [dlsym, RTLD_NEXT]
   fcntl.h: [open(), fcntl(), O_*, F_GETFD, F_GETFL, F_SETFL]
   poll.h: [poll(), pollfd, POLLIN]
-  pthread.h: [pthread_t, pthread_create, pthread_join]
-  semaphore.h: [sem_*]
-  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, STDOUT_FILENO, ssize_t, off_t, usleep, unlink(), symlink]
+  unistd.h: [read(), write(), pwrite(), close(), fsync(), STDIN_FILENO, STDOUT_FILENO, ssize_t, off_t, unlink(), symlink, dup2, fork(), pid_t, _exit]
   net/if.h: [ifreq, IFNAMSIZ]
   sanitizer/asan_interface.h: [__asan_*]
   sys/ioctl.h: [ioctl]
   sys/stat.h: [stat, fstat(), fchmod, mkfifo, S_ISREG, S_ISCHR, S_ISDIR, S_ISFIFO]
+  sys/file.h: [flock(), LOCK_*]
   sys/prctl.h: [prctl(), PR_*]
-  sys/socket.h: [socket(), bind(), setsockopt(), sockaddr, SOCK_*, PF_CAN, AF_CAN]
+  sys/socket.h: [socket(), socketpair(), bind(), setsockopt(), recv(), send(), shutdown(), sockaddr, SOCK_*, MSG_*, SHUT_*, PF_CAN, AF_CAN, AF_UNIX]
+  sys/wait.h: [waitpid]
   linux/can.h: [canfd_frame, sockaddr_can, CANFD_*, CAN_RAW]
   linux/can/raw.h: [SOL_CAN_RAW, CAN_RAW_*]
   wolfssl/options.h: [] # 名前は使わない。wolfSSL を作ったときの設定。ほかの wolfSSL のヘッダーより先に要る

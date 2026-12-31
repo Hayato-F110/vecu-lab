@@ -44,9 +44,11 @@ static bool PrepareStandard(void);
 static bool PrepareOutput(void);
 static bool PrepareHiding(void);
 static bool PrepareKeys(void);
+static void ReportCounters(void);
 static bool PrepareCounters(void);
 static bool PrepareStored(void);
 static bool PrepareCan(void);
+static bool PrepareLock(void);
 static bool PrepareSaving(void);
 static bool PrepareConsole(void);
 static bool Prepare(void);
@@ -154,7 +156,7 @@ static void Run(void)
 {
     EcuMOutput_Ready();
     Deadline = ReadClock();
-    for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のスレッドだけ */
+    for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のプロセスだけ */
     {
         if (Running == false)
         {
@@ -204,6 +206,12 @@ static bool PrepareKeys(void)
     return ready;
 }
 
+/* 直す場所は、環境変数の示すフォルダ */
+static void ReportCounters(void)
+{
+    (void)fprintf(stderr, "%s: カウンターを読めない（%s）\n", Bsw_Ecu.name, NVM_FOLDER);
+}
+
 static bool PrepareCounters(void)
 {
     Std_ReturnType result;
@@ -213,8 +221,7 @@ static bool PrepareCounters(void)
     ready = (result == E_OK);
     if (ready == false)
     {
-        /* 直す場所は、環境変数の示すフォルダ */
-        (void)fprintf(stderr, "%s: カウンターを読めない（%s）\n", Bsw_Ecu.name, NVM_FOLDER);
+        ReportCounters();
     }
     else
     {
@@ -252,29 +259,57 @@ static bool PrepareCan(void)
     return ready;
 }
 
-/* 手で時計を進めるときは、その場で保存を終える。試験の結果が、保存の速さで変わらないため */
+/* 保存先の錠（SWR-048）。保存のプロセスより先に取り、同じ錠を分け合う */
+static bool PrepareLock(void)
+{
+    Std_ReturnType result;
+    bool ready;
+
+    result = NvM_Lock();
+    ready = (result == E_OK);
+    if (result == E_NO_DATA)
+    {
+        ReportCounters();
+    }
+    else if (ready == false)
+    {
+        (void)fprintf(
+            stderr,
+            "%s: 保存先の錠を取れない（%s の lock_%s）。前の保存が終わらないか、同じ ECU が動いている\n",
+            Bsw_Ecu.name, NVM_FOLDER, Bsw_Ecu.name);
+    }
+    else
+    {
+        /* 取れた */
+    }
+    return ready;
+}
+
+/* 保存のプロセスを作る。手で時計を進めるときは、頼んだ所で終わりを待つ。試験の結果が、保存の速さで変わらないため
+ */
 static bool PrepareSaving(void)
 {
     Std_ReturnType result;
     bool ready;
 
-    result = E_OK;
-    if (ManualMode == false)
+    ready = PrepareLock();
+    result = E_NOT_OK;
+    if (ready == true)
     {
-        result = NvM_Start();
+        result = NvM_Start(ManualMode);
+        ready = (result == E_OK);
+        if (ready == false)
+        {
+            (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
+        }
+        else
+        {
+            /* 始められた */
+        }
     }
     else
     {
-        /* 裏の処理を使わない */
-    }
-    ready = (result == E_OK);
-    if (ready == false)
-    {
-        (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
-    }
-    else
-    {
-        /* 始められたか、使わない */
+        /* 理由は、失敗した所で出した */
     }
     return ready;
 }
@@ -385,7 +420,7 @@ static bool Prepare(void)
     ready = PrepareConsole();
     if (ready == true)
     {
-        ready = PrepareStored();
+        ready = PrepareSaving(); /* 鍵を読む前に、プロセスを分ける。あとだと、鍵の写しが残る（SWR-047） */
     }
     else
     {
@@ -393,7 +428,7 @@ static bool Prepare(void)
     }
     if (ready == true)
     {
-        ready = PrepareCan();
+        ready = PrepareStored();
     }
     else
     {
@@ -401,7 +436,7 @@ static bool Prepare(void)
     }
     if (ready == true)
     {
-        ready = PrepareSaving();
+        ready = PrepareCan();
     }
     else
     {
@@ -453,6 +488,7 @@ static Std_ReturnType StartOs(void)
 static void Stop(void)
 {
     NvM_Stop();
+    NvM_Unlock();
     SecPdu_DeInit();
     Csm_DeInit();
     EcuMMemory_Show();

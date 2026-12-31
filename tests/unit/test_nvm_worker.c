@@ -1,11 +1,11 @@
 /* 保存のプロセスの本体の単体テスト（SWR-013・SWR-024）。テストが ECU の役をする。
  * 頼みごとを先に口へ入れ、頼む向きを閉じてから本体を呼ぶので、1つの流れで動く */
+#include <fcntl.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <fcntl.h>
-#include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
