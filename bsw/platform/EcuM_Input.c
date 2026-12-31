@@ -6,7 +6,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stddef.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 #include <stdlib.h>
 #include <string.h>
 
@@ -30,8 +30,8 @@
 #define TICK_LENGTH (sizeof(TICK_COMMAND) - 1U)
 #define MAX_TICKS (10000U) /* 1行で進める回数の上限。これより大きいと、次の行を長い間読めない */
 
-static bool Running;
-static bool ManualMode;
+static bool KeepRunning;
+static bool ReadsTicks; /* tick の行を受ける（--manual のとき） */
 
 static bool ParseNumber(const char *text, unsigned long *value);
 static bool ParseTicks(const char *text, unsigned long *count);
@@ -209,7 +209,7 @@ static void HandleCommand(const char *line)
     {
         notQuit = strcmp(line, "quit");
         notTick = strncmp(line, TICK_COMMAND, TICK_LENGTH);
-        isTick = ManualMode && (notTick == 0);
+        isTick = ReadsTicks && (notTick == 0);
     }
     else
     {
@@ -229,7 +229,7 @@ static void HandleCommand(const char *line)
     }
     else if (notQuit == 0)
     {
-        Running = false;
+        KeepRunning = false;
     }
     else
     {
@@ -323,8 +323,8 @@ bool EcuMInput_Read(bool manual)
     static char chunk[LINE_LENGTH];
     ssize_t size;
 
-    ManualMode = manual;
-    Running = true;
+    ReadsTicks = manual;
+    KeepRunning = true;
     count = 0U;
     size = read(STDIN_FILENO, chunk, LINE_LENGTH);
     if (size > 0)
@@ -333,11 +333,12 @@ bool EcuMInput_Read(bool manual)
     }
     else
     {
-        Running = (size < 0) && (errno == EINTR); /* 0 は、入力が閉じた */
+        /* 0 は、入力が閉じた */
+        KeepRunning = (size < 0) && (errno == EINTR); /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */
     }
     for (i = 0U; i < count; i++)
     {
-        if (Running == true)
+        if (KeepRunning == true)
         {
             AddLetter(chunk[i]);
         }
@@ -346,5 +347,5 @@ bool EcuMInput_Read(bool manual)
             /* 終わりの合図のあとの行は、動かさない */
         }
     }
-    return Running;
+    return KeepRunning;
 }
