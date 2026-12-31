@@ -1,5 +1,5 @@
-/* 起動の途中の失敗の真似。LD_PRELOAD で ECU に入れ、環境変数 FAIL_CALL（fork か socketpair）の、
- * FAIL_AT 回目の呼び出しだけを失敗させる。ECU のコードは変えない */
+/* 起動の途中の失敗の真似。LD_PRELOAD で ECU に入れ、環境変数 FAIL_CALL（fork・socketpair・open）の、
+ * FAIL_AT 回目の呼び出しだけを失敗させる。open は /dev/null を開く分だけを数える。ECU のコードは変えない */
 #include <dlfcn.h>
 #include <errno.h>
 #include <stdbool.h>
@@ -16,12 +16,15 @@
 
 typedef pid_t (*ForkFunction)(void);
 typedef int (*PairFunction)(int family, int type, int protocol, int *ends);
+typedef int (*OpenFunction)(const char *path, int flags, mode_t mode);
 
 static uint32_t ForkCount;
 static uint32_t PairCount;
+static uint32_t OpenCount;
 
 static void Stop(void);
 static uint32_t FindFailure(const char *name);
+static bool CountNull(const char *path);
 
 /* 失敗させないまま、試験が合格になることを防ぐ */
 static void Stop(void)
@@ -130,6 +133,62 @@ int socketpair(int family, int type, int protocol, int *ends)
     {
         (void)memcpy(&real, &found, POINTER_LENGTH); /* 同上 */
         result = real(family, type, protocol, ends);
+    }
+    return result;
+}
+
+/* /dev/null を開く分だけを数える。数えたら true */
+static bool CountNull(const char *path)
+{
+    int difference;
+    bool isNull;
+
+    difference = 1;
+    if (path != NULL)
+    {
+        difference = strcmp(path, "/dev/null");
+    }
+    else
+    {
+        Stop();
+    }
+    isNull = (difference == 0) && (OpenCount < UINT32_MAX);
+    if (isNull == true)
+    {
+        OpenCount++;
+    }
+    else
+    {
+        /* ほかのファイル。数えない */
+    }
+    return isNull;
+}
+
+/* fcntl.h の宣言は引数の数が決まっていないので、取り込まない。mode を渡されないときの値は、使われない */
+int open(const char *path, int flags, mode_t mode)
+{
+    static OpenFunction real;
+    static void *found;
+    uint32_t failAt;
+    int result;
+    bool isNull;
+
+    failAt = FindFailure("open");
+    found = dlsym(RTLD_NEXT, "open");
+    result = -1;
+    isNull = CountNull(path);
+    if (found == NULL)
+    {
+        Stop();
+    }
+    else if ((isNull == true) && (OpenCount == failAt))
+    {
+        errno = ENFILE;
+    }
+    else
+    {
+        (void)memcpy(&real, &found, POINTER_LENGTH); /* 同上 */
+        result = real(path, flags, mode);
     }
     return result;
 }

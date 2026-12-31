@@ -1331,13 +1331,23 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 保存のプロセスが、ECU の入力と出力を持ち続ける": (
         NVM_PROCESS,
-        ("        input = dup2(nothing, STDIN_FILENO);\n        output = dup2(nothing, STDOUT_FILENO);\n"),
-        "        input = STDIN_FILENO;\n        output = STDOUT_FILENO;\n",
+        "    input = dup2(Nothing, STDIN_FILENO);\n    output = dup2(Nothing, STDOUT_FILENO);\n",
+        "    input = STDIN_FILENO;\n    output = STDOUT_FILENO;\n",
     ),
     "SWR-024 プロセスを分けられなくても起動する": (
         NVM_PROCESS,
         "    ok = (saver.process >= 0);\n",
         "    ok = true;\n",
+    ),
+    "SWR-024 /dev/null を開けなくても起動する": (
+        NVM_PROCESS,
+        "    if (Nothing >= 0)\n",
+        "    if (Nothing >= -1)\n",
+    ),
+    "SWR-024 分けたあとも、/dev/null を開いたままにする": (
+        NVM_PROCESS,
+        "        (void)close(Nothing); /* 新しいプロセスには",
+        "        /* 新しいプロセスには",
     ),
     "SWR-024 保存の処理を始められなくても起動する": (
         ECUM_STORED,

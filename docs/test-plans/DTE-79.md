@@ -156,7 +156,7 @@ ECU の側と保存のプロセスの側を、口（`socketpair`）の所で分�
 | 起動 | 前の保存が残り4秒なら、待ってから起動する。7秒なら、5秒たったところで理由を出して起動しない。終わったあとは起動する | `test_start_waits_up_to_five_seconds`（SWR-048） | 本当 |
 | 起動 | 同じ ECU を2つ動かすと、2つ目は起動しない。`ecu_a` と `ecu_b` は、同じ保存先でも両方動く | `test_second_instance_does_not_start`、今ある `test_ecus_sharing_nvm_folder_keep_separate_counters` | 手 |
 | 起動 | 錠のファイルが、リンク・パイプ・フォルダに替わっていると、すぐ理由を出して起動しない。消せば起動する | `test_odd_lock_file_stops_start` | 手 |
-| 起動 | N 個目の `fork`・`socketpair` を失敗させる（1個目・2個目・最後）と、理由を出し、終了コード1で終わる。保存のプロセスは残らない。失敗がなければ起動する | `test_does_not_start_without_save_process` | 手 |
+| 起動 | N 個目の `fork`・`socketpair`・`/dev/null` を開くことを失敗させる（1個目・2個目・最後）と、理由を出し、終了コード1で終わる。保存のプロセスは残らない。失敗がなければ起動する | `test_does_not_start_without_save_process` | 手 |
 | 起動 | 鍵・同じ鍵・カウンター・CAN のどれの失敗でも、理由は今と同じで、保存のプロセスは残らない | 今ある `test_start_guards.py`・`test_same_key.py`・`test_attacks.py` に足す | 手 |
 | 起動 | 保存先のフォルダがない・名前が長すぎるときは、錠の段階で断る。理由の文は、今と同じ「カウンターを読めない」 | 今ある `test_missing_nvm_folder_stops_start`・`test_too_long_nvm_path_stops_start` | 手 |
 | 正常に終わる | 遅い保存の途中で `quit` すると、ECU が終わった時点で、保存のプロセスが残らず、頼んだ値が入っている | `test_quit_finishes_saves` | 本当 |
@@ -183,7 +183,8 @@ ECU の側と保存のプロセスの側を、口（`socketpair`）の所で分�
 | 失敗したあとで、書く欄を替える（今ある外し方を書き直す） | `SWR013_partial_save_picks_next_slot` |
 | 錠をかけない・錠の結果を見ない | `test_second_instance_does_not_start` |
 | 錠のファイルがリンクでも開く | `test_odd_lock_file_stops_start` |
-| `fork` の失敗を見ない | `test_does_not_start_without_save_process` |
+| `fork` の失敗を見ない・`/dev/null` を開けなくても起動する（2つ、1つずつ） | `test_does_not_start_without_save_process` |
+| 分けたあとも、ECU が `/dev/null` を開いたままにする | `test_save_process_holds_only_its_files` |
 
 **外しても見つからないもの**：起動で待つ時間の長さ（5秒）は、本当の時計のテストだけが見る。守りを外す確かめでは流れないので、手で外し、落ちたことを PR に書く。
 
@@ -208,6 +209,7 @@ ECU の側と保存のプロセスの側を、口（`socketpair`）の所で分�
 
 ## 7. 残るリスク
 
+- 保存のプロセスが、分けた直後に標準入出力を替えられずに終わっても、ECU は起動してしまう。替える先は分ける前に開いてあるので、起きにくい。起きると、そのメッセージを断り続けるが、錠が開く側には倒れない
 - 保存のプロセスが動いている間に異常終了すると、そのメッセージは、電源を入れ直すまで断り続ける。キーが効かなくなるが、錠が開く側には倒れない
 - 記憶装置が壊れて `fsync` が終わらないと、保存のプロセスも終わらず、起動し直しても錠が空かない。起動しないので、錠が開く側には倒れない
 - 正しい形の嘘の返事は、見分けられない。送れるのは、同じ PC で ECU と同じ権限を持つ者だけで、その者は保存のファイルを直接書ける

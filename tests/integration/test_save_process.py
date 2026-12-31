@@ -340,7 +340,7 @@ def fail_library(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-@pytest.mark.parametrize("call", ["fork", "socketpair"])
+@pytest.mark.parametrize("call", ["fork", "socketpair", "open"])
 @pytest.mark.parametrize("at", ["1", "2", "last", "none"])
 def test_does_not_start_without_save_process(bench: Bench, fail_library: Path, call: str, at: str) -> None:
     """SWR-024：保存のプロセスを1つでも作れなければ、理由を出して起動しない。作った分も残さない。"""

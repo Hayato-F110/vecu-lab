@@ -26,6 +26,7 @@ typedef struct
 
 static Worker Workers[BSW_MAX_MESSAGES];
 static uint32_t WorkerCount;
+static int Nothing; /* 分ける前に開いた /dev/null。分けている間だけ使う */
 
 static bool CloseStandard(void);
 static void CloseOthers(void);
@@ -33,28 +34,19 @@ static void RunWorker(NvM_Port port, uint16_t blockId);
 static void Forget(const int *ends);
 static void Remember(Worker saver);
 static bool Split(const int *ends, uint16_t blockId);
+static bool SplitWithPort(uint16_t blockId, NvM_Port *port);
 
 /* ECU の入力を横取りせず、出力の読み手を待たせない。標準エラーは、試験の道具が誤りを書くために残す */
 static bool CloseStandard(void)
 {
-    int nothing;
     int input;
     int output;
     bool ok;
 
-    nothing = open(NOTHING, OPEN_NOTHING);
-    ok = (nothing >= 0);
-    if (ok == true)
-    {
-        input = dup2(nothing, STDIN_FILENO);
-        output = dup2(nothing, STDOUT_FILENO);
-        ok = (input == STDIN_FILENO) && (output == STDOUT_FILENO);
-        (void)close(nothing); /* 読み書きしない */
-    }
-    else
-    {
-        /* 開けない。呼ぶ側が、保存せずに終わる */
-    }
+    input = dup2(Nothing, STDIN_FILENO);
+    output = dup2(Nothing, STDOUT_FILENO);
+    ok = (input == STDIN_FILENO) && (output == STDOUT_FILENO);
+    (void)close(Nothing); /* 読み書きしない */
     return ok;
 }
 
@@ -149,7 +141,8 @@ static bool Split(const int *ends, uint16_t blockId)
     return ok;
 }
 
-bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
+/* 口を作ってから、プロセスを分ける */
+static bool SplitWithPort(uint16_t blockId, NvM_Port *port)
 {
     static int ends[ENDS];
     int made;
@@ -181,6 +174,25 @@ bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
     else
     {
         /* 作れない。呼ぶ側が、起動をやめる */
+    }
+    return ok;
+}
+
+/* /dev/null は、分ける前に開く。分けたあとで開けないと、ECU は気づかずに起動してしまう */
+bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
+{
+    bool ok;
+
+    ok = false;
+    Nothing = open(NOTHING, OPEN_NOTHING);
+    if (Nothing >= 0)
+    {
+        ok = SplitWithPort(blockId, port);
+        (void)close(Nothing); /* 新しいプロセスには、写しがある */
+    }
+    else
+    {
+        /* 開けない。呼ぶ側が、起動をやめる */
     }
     return ok;
 }
