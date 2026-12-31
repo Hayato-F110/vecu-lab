@@ -36,9 +36,9 @@ bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
     return true;
 }
 
-void NvMProcess_WaitAll(void)
+bool NvMProcess_HaveEnded(void)
 {
-    /* 本物のプロセスはない */
+    return true; /* 本物のプロセスはない */
 }
 
 /* 前のテストの口を閉じ、新しく始める */
@@ -52,7 +52,7 @@ void Serve_Reset(void)
     {
         /* 最初は、まだない */
     }
-    NvM_Stop();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Stop());
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Start(false));
 }
 

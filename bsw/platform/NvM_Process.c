@@ -1,7 +1,6 @@
 /* カウンターを保存する、別のプロセスを作る・終わりを待つ。保存の本体は NvM_Worker.c */
 #include "NvM_Process.h"
 
-#include <errno.h>
 #include <stddef.h>
 
 #include <fcntl.h>
@@ -14,6 +13,7 @@
 #include "NvM_Worker.h"
 
 #define ENDS (2U) /* 口は2つで1組：0 が頼む側（ECU）、1 が保存する側 */
+#define NO_PROCESS (-1)
 #define NOTHING ("/dev/null")
 #define OPEN_NOTHING (O_RDWR | O_CLOEXEC)
 #define PORT_KIND (SOCK_SEQPACKET | SOCK_CLOEXEC) /* 1回送った分が、1回で届く */
@@ -120,7 +120,7 @@ static bool Split(const int *ends, uint16_t blockId)
     Worker saver;
     bool ok;
 
-    saver.process = -1;
+    saver.process = NO_PROCESS;
     if (ends != NULL)
     {
         saver.process = fork();
@@ -185,31 +185,33 @@ bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
     return ok;
 }
 
-void NvMProcess_WaitAll(void)
+bool NvMProcess_HaveEnded(void)
 {
     uint32_t i;
+    bool allEnded;
 
+    allEnded = true;
     for (i = 0U; i < WorkerCount; i++)
     {
         pid_t ended;
-        int error;
-        bool isEnd;
 
-        for (;;)
+        ended = NO_PROCESS;
+        if (Workers[i].process != NO_PROCESS)
         {
-            errno = 0;
-            ended = waitpid(Workers[i].process, NULL, 0);
-            error = errno;
-            isEnd = (ended >= 0) || (error != EINTR);
-            if (isEnd == true)
-            {
-                break; /* 終わったか、もういない */
-            }
-            else
-            {
-                /* OS の時計の合図で起きた。待ち直す */
-            }
+            ended = waitpid(Workers[i].process, NULL, WNOHANG); /* 0 なら、まだ動いている */
+        }
+        else
+        {
+            /* 前に、終わったことを確かめた */
+        }
+        if (ended == 0)
+        {
+            allEnded = false;
+        }
+        else
+        {
+            Workers[i].process = NO_PROCESS; /* 終わったか、もういない */
         }
     }
-    WorkerCount = 0U;
+    return allEnded;
 }

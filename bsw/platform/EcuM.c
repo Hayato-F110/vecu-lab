@@ -46,7 +46,7 @@ static bool PrepareConsole(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
 static Std_ReturnType StartOs(void);
-static void Stop(void);
+static Std_ReturnType Stop(Std_ReturnType result);
 
 void EcuM_RunOneTick(void)
 {
@@ -325,13 +325,28 @@ static Std_ReturnType StartOs(void)
 
 /* 後始末。保存が終わってから鍵を消す。鍵を持たなくなったら、のぞける設定に戻す。
  * 戻さないと、終わりに動くメモリーの検査（試験のときだけ）が失敗する */
-static void Stop(void)
+static Std_ReturnType Stop(Std_ReturnType result)
 {
-    NvM_Stop();
+    Std_ReturnType saved;
+    Std_ReturnType last;
+
+    last = result;
+    saved = NvM_Stop();
+    if (saved != E_OK)
+    {
+        /* 記憶装置が答えないなど。待ち続けず、異常を示す終了コードで終わる。書けなくても、それで分かる */
+        (void)fprintf(stderr, "%s: 保存の処理が終わらない\n", Bsw_Ecu.name);
+        last = E_NOT_OK;
+    }
+    else
+    {
+        /* 頼まれた保存は、全部終わった */
+    }
     NvM_Unlock();
     SecPdu_DeInit();
     Csm_DeInit();
     EcuMMemory_Show();
+    return last;
 }
 
 Std_ReturnType EcuM_Run(char *const argv[])
@@ -362,6 +377,6 @@ Std_ReturnType EcuM_Run(char *const argv[])
     {
         /* 理由は、失敗した所で出した。OS を始めずに終わる */
     }
-    Stop();
+    result = Stop(result);
     return result;
 }

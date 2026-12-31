@@ -25,6 +25,7 @@ NVM_KEY = "bsw/platform/NvM_Key.c"
 NVM_FILE = "bsw/platform/NvM_File.c"
 NVM_LOCK = "bsw/platform/NvM_Lock.c"
 NVM_MESSAGE = "bsw/platform/NvM_Message.c"
+NVM_REPLY = "bsw/platform/NvM_Reply.c"
 NVM_PROCESS = "bsw/platform/NvM_Process.c"
 NVM_WORKER = "bsw/platform/NvM_Worker.c"
 KEYM = "bsw/keym/KeyM.c"
@@ -1214,9 +1215,34 @@ MUTANTS: dict[str, Change] = {
         "            job->status = NVM_DONE;\n",
     ),
     "SWR-024 返事が来るまで、周期を止めて待つ": (
+        NVM_REPLY,
+        "(MSG_DONTWAIT | MSG_TRUNC)",
+        "(MSG_TRUNC)",
+    ),
+    "SWR-024 終わるときに、返事を待つ時間の上限がない": (
         NVM,
-        "        Look(job, (uint32_t)MSG_DONTWAIT);\n        status = job->status;\n",
-        "        Look(job, 0U);\n        status = job->status;\n",
+        "    for (looks = 0U; looks < LONGEST_LOOKS; looks++)\n    {\n        if (finished == true)",
+        "    for (looks = 0U; looks < 100000U; looks++)\n    {\n        if (finished == true)",
+    ),
+    "SWR-024 頼んだ所で待つ時間の上限がない": (
+        NVM,
+        "    for (looks = 0U; looks < LONGEST_LOOKS; looks++)\n    {\n        isEnd",
+        "    for (looks = 0U; looks < 100000U; looks++)\n    {\n        isEnd",
+    ),
+    "SWR-024 終わるときに、返事が来なくても保存中のまま": (
+        NVM,
+        "            job->status = NVM_FAILED; /* 時間内に",
+        "            /* 時間内に",
+    ),
+    "SWR-024 終わるときに、返事を待たずに口を閉じる": (
+        NVM,
+        "        finished = finished && (Jobs[i].status != NVM_BUSY);\n",
+        "",
+    ),
+    "SWR-024 終わるときに、プロセスの終わりを待たない": (
+        NVM,
+        "    finished = NvMProcess_HaveEnded();\n",
+        "    finished = true;\n    (void)NvMProcess_HaveEnded();\n",
     ),
     "SWR-013 返事の長さを見ない": (
         NVM_MESSAGE,

@@ -10,5 +10,9 @@
 #define PORT_ENDS (2U)     /* 口は2つで1組 */
 
 NvM_SaveRequest Request_Make(uint8_t first, uint8_t count, uint64_t value);
+/* 保存のプロセスの返事を組み立てる */
+NvM_SaveReply Reply_Make(uint16_t blockId, uint8_t written, uint64_t value);
+/* 2つの頼みごとが、全部の欄で同じか */
+void Request_ExpectSame(NvM_SaveRequest expected, NvM_SaveRequest actual);
 
 #endif

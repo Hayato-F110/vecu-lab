@@ -11,7 +11,9 @@ void NvM_Unlock(void);
 /* 保存のプロセスを、設定のメッセージごとに1つ作る。作った時点のメモリーが写るので、鍵を読む前に呼ぶ（SWR-047）。
  * waits なら、頼んだ所で保存の終わりを待つ（手で時計を進める試験だけ） */
 Std_ReturnType NvM_Start(bool waits);
-void NvM_Stop(void); /* 頼まれた保存を終えてから、プロセスを終わらせる。始められなかったときも呼ぶ */
+/* 頼まれた保存を終えてから、プロセスを終わらせる。約2秒で終わらなければ、諦めて E_NOT_OK。
+ * 始められなかったときも呼ぶ */
+Std_ReturnType NvM_Stop(void);
 /* NvM_Start のあとに呼ぶ */
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value); /* 工場出荷の状態（なし）は E_NO_DATA */
 /* 終わるまで待つ保存。起動のときに使う。ファイルがなければ作る */

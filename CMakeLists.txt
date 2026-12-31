@@ -28,7 +28,7 @@ endif()
 set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Held.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
 
 # 電源を切っても残す値。別のプロセスを作る NvM_Process.c と、その本体 NvM_Worker.c は、使う所で足す（テストは代役に替えるため）
-set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c bsw/platform/NvM_Message.c)
+set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c bsw/platform/NvM_Message.c bsw/platform/NvM_Reply.c)
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -232,7 +232,7 @@ endforeach()
 
 # 保存のプロセスとのやり取り：頼む側（テストが保存のプロセスの役）、保存する側（テストが ECU の役）、バイトの並べ方
 add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/save_request.c tests/unit/count.c ${NVM_SOURCES})
-target_link_options(test_nvm_reply PRIVATE -Wl,--wrap=recv)
+target_link_options(test_nvm_reply PRIVATE -Wl,--wrap=recv,--wrap=nanosleep)
 add_executable(test_nvm_worker tests/unit/test_nvm_worker.c tests/unit/save_request.c tests/unit/count.c
   bsw/platform/NvM_Worker.c bsw/platform/NvM_Message.c bsw/platform/NvM_Slot.c bsw/platform/NvM_File.c)
 target_link_options(test_nvm_worker PRIVATE -Wl,--wrap=fsync,--wrap=send)

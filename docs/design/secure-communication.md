@@ -411,18 +411,33 @@ flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_
 
 ## SWR-047 終わるときに、メモリーの鍵を消す
 
-**判断**：正常に終わるときと起動に失敗したときに、鍵の表と、保存を待っている新しい鍵を 0 で消す。消すのは、頼んだ保存が終わり、保存先の錠を手放したあと。鍵を持っている間は、異常終了の記録（メモリーの中身の写し）を取らせない。
+**判断**：正常に終わるときと起動に失敗したときに、鍵の表と、保存を待っている新しい鍵を 0 で消す。消すのは、頼んだ保存が終わり、保存先の錠を手放したあと。保存が約2秒で終わらなければ、待つのを諦めて、鍵を消してから終わる。鍵を持っている間は、異常終了の記録（メモリーの中身の写し）を取らせない。
 
 コードは [EcuM.c](../../bsw/platform/EcuM.c) と [EcuM_Memory.c](../../bsw/platform/EcuM_Memory.c)。
 
 ```c
-static void Stop(void)
+static Std_ReturnType Stop(Std_ReturnType result)
 {
-    NvM_Stop();
+    Std_ReturnType saved;
+    Std_ReturnType last;
+
+    last = result;
+    saved = NvM_Stop();
+    if (saved != E_OK)
+    {
+        /* 記憶装置が答えないなど。待ち続けず、異常を示す終了コードで終わる。書けなくても、それで分かる */
+        (void)fprintf(stderr, "%s: 保存の処理が終わらない\n", Bsw_Ecu.name);
+        last = E_NOT_OK;
+    }
+    else
+    {
+        /* 頼まれた保存は、全部終わった */
+    }
     NvM_Unlock();
     SecPdu_DeInit();
     Csm_DeInit();
     EcuMMemory_Show();
+    return last;
 }
 ```
 
