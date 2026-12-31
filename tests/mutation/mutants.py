@@ -958,7 +958,7 @@ MUTANTS: dict[str, Change] = {
     "入力が閉じても終わらない": (
         ECUM_INPUT,
         "KeepRunning = (size < 0) && (errno == EINTR);",
-        "Running = true;",
+        "KeepRunning = true;",
     ),
     "終わりの命令のあとの行も実行する": (
         ECUM_INPUT,

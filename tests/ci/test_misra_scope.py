@@ -95,13 +95,28 @@ PLANTED = [
 ]
 
 
+def copy_sources(source: Path, target: Path) -> None:
+    """検査に渡すフォルダを写す。cppcheck が動いている間だけ置くファイルは除く。"""
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("*.dump", "*.ctu-info"))
+
+
+def test_copy_leaves_out_what_cppcheck_is_writing(tmp_path: Path) -> None:
+    """別の検査が同時に作って消す途中のファイルを、写さない。写す間に消えると、違反と関係なく落ちる。"""
+    source = tmp_path / "source"
+    (source / "part").mkdir(parents=True)
+    for name in ("Part.c", "Part.c.123.dump", "Part.c.123.ctu-info"):
+        (source / "part" / name).touch()
+    copy_sources(source, tmp_path / "copy")
+    assert [p.name for p in (tmp_path / "copy/part").iterdir()] == ["Part.c"]
+
+
 @pytest.mark.only_in_image
 def test_planted_violations_are_found(tmp_path: Path) -> None:
     """広げた所の違反と、道具が知らない定数（中を読めない所）で、検査が落ちる。"""
     # 元のファイルは変えず、写しに違反を入れる
     for part in (*WRITTEN, "config", "tools"):
-        shutil.copytree(ROOT / part, tmp_path / part)
-    shutil.copytree(ROOT / "build/cmake/generated", tmp_path / "generated")
+        copy_sources(ROOT / part, tmp_path / part)
+    copy_sources(ROOT / "build/cmake/generated", tmp_path / "generated")
     lines = {}
     for name, code, _ in PLANTED:
         text = (tmp_path / name).read_text(encoding="utf-8")
