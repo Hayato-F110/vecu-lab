@@ -1,7 +1,10 @@
 # MISRA C の逸脱。理由は docs/standard/03-coding.md「逸脱の一覧」
 missingIncludeSystem
+# MISRA C のルールではない。C の決まり45（変数は関数の先頭で宣言する）と逆のことを勧める
+variableScope
 # DEV-001：設定の配列の長さは ECU ごとに違う
 misra-c2012-8.11:bsw/include/Bsw_Cfg.h
 misra-c2012-8.11:bsw/include/Os.h
-# DEV-002：呼ぶ側（bsw/platform）が検査の範囲の外にある
-misra-c2012-8.7
+# DEV-002：片方の ECU だけが、ほかのファイルから呼ぶ関数
+misra-c2012-8.7:bsw/secpdu/SecPdu.c
+misra-c2012-8.7:bsw/platform/EcuM_Output.c

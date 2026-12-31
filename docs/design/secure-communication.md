@@ -376,9 +376,13 @@ if (isClosed == true)
 
 ```c
 /* リンクをたどらない。名前付きパイプの相手を待たない（ふつうのファイルの読み書きは、変わらない） */
-#define OPEN_SAFELY (O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-/* すでにあれば失敗にする。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない */
-#define OPEN_NEW (O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC)
+flags = access | (uint32_t)O_NOFOLLOW | (uint32_t)O_NONBLOCK | (uint32_t)O_CLOEXEC;
+```
+
+仮のファイルは、すでにあれば失敗にする（`O_EXCL`）。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない。
+
+```c
+flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_CLOEXEC;
 ```
 
 **採らなかったら**：

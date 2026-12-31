@@ -546,12 +546,12 @@ MUTANTS: dict[str, Change] = {
         "        ok = RemoveLeftover(path);\n",
         "        (void)RemoveLeftover;\n",
     ),
-    "SWR-046 すでにある仮のファイルに書く": (NVM_FILE, "O_CREAT | O_EXCL", "O_CREAT | O_TRUNC"),
-    "SWR-046 リンクをたどる": (NVM_FILE, "(O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)", "(O_NONBLOCK | O_CLOEXEC)"),
+    "SWR-046 すでにある仮のファイルに書く": (NVM_FILE, "(uint32_t)O_EXCL", "(uint32_t)O_TRUNC"),
+    "SWR-046 リンクをたどる": (NVM_FILE, "access | (uint32_t)O_NOFOLLOW", "access"),
     "SWR-046 名前付きパイプの相手を待つ": (
         NVM_FILE,
-        "(O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)",
-        "(O_NOFOLLOW | O_CLOEXEC)",
+        "(uint32_t)O_NOFOLLOW | (uint32_t)O_NONBLOCK",
+        "(uint32_t)O_NOFOLLOW",
     ),
     "SWR-046 ふつうのファイルかを見ない": (
         NVM_FILE,
@@ -957,12 +957,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "入力が閉じても終わらない": (
         ECUM_INPUT,
-        "Running = (size < 0) && (errno == EINTR);",
-        "Running = true;",
+        "KeepRunning = (size < 0) && (errno == EINTR);",
+        "KeepRunning = true;",
     ),
     "終わりの命令のあとの行も実行する": (
         ECUM_INPUT,
-        "        if (Running == true)\n",
+        "        if (KeepRunning == true)\n",
         "        if (i < count)\n",
     ),
     "解析（C） 長さを見ない": (

@@ -97,6 +97,12 @@ BROKEN = {
         HEADER,
         "",
     ),
+    "列挙型と変数が、大文字と小文字だけ違う": (
+        CONFUSING,
+        "enum Mode\n{\nMODE_A = 0\n};\n" + body("uint8_t mode;\nmode = a;\n(void)mode;"),
+        HEADER,
+        "",
+    ),
     "関数と変数が、大文字と小文字だけ違う": (
         CONFUSING,
         "static void Sync(void);\nstatic void Sync(void)\n{\n(void)Get();\n}\n"

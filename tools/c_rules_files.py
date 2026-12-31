@@ -34,7 +34,7 @@ WRAP = re.compile(r"^__(?:wrap|real)_")
 FUZZER_ENTRIES = {"LLVMFuzzerInitialize", "LLVMFuzzerTestOneInput"}
 
 # 名前を付ける宣言（変数・引数・関数・型・構造体の欄）
-NAMED_KINDS = {"VarDecl", "ParmVarDecl", "FunctionDecl", "TypedefDecl", "RecordDecl", "FieldDecl"}
+NAMED_KINDS = {"VarDecl", "ParmVarDecl", "FunctionDecl", "TypedefDecl", "RecordDecl", "EnumDecl", "FieldDecl"}
 
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
