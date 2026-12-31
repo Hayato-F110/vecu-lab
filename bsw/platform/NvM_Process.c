@@ -10,14 +10,17 @@
 #include <unistd.h>
 
 #include "Bsw_Cfg.h"
+#include "NvM_Port.h"
 #include "NvM_Worker.h"
 
 #define ENDS (2U) /* 口は2つで1組：0 が頼む側（ECU）、1 が保存する側 */
 #define NOTHING ("/dev/null")
+#define OPEN_NOTHING (O_RDWR | O_CLOEXEC)
+#define PORT_KIND (SOCK_SEQPACKET | SOCK_CLOEXEC) /* 1回送った分が、1回で届く */
 
 typedef struct
 {
-    int file; /* 頼む側の口。次のプロセスに残さないために覚える */
+    NvM_Port port; /* 頼む側の口。次のプロセスに残さないために覚える */
     pid_t process;
 } Worker;
 
@@ -26,8 +29,9 @@ static uint32_t WorkerCount;
 
 static bool CloseStandard(void);
 static void CloseOthers(void);
-static void RunWorker(int file, uint16_t blockId);
+static void RunWorker(NvM_Port port, uint16_t blockId);
 static void Forget(const int *ends);
+static void Remember(Worker saver);
 static bool Split(const int *ends, uint16_t blockId);
 
 /* ECU の入力を横取りせず、出力の読み手を待たせない。標準エラーは、試験の道具が誤りを書くために残す */
@@ -38,7 +42,7 @@ static bool CloseStandard(void)
     int output;
     bool ok;
 
-    nothing = open(NOTHING, O_RDWR | O_CLOEXEC);
+    nothing = open(NOTHING, OPEN_NOTHING);
     ok = (nothing >= 0);
     if (ok == true)
     {
@@ -61,12 +65,12 @@ static void CloseOthers(void)
 
     for (i = 0U; i < WorkerCount; i++)
     {
-        (void)close(Workers[i].file); /* 写しを手放すだけ。失敗しても、続けられることはない */
+        (void)close(Workers[i].port.file); /* 写しを手放すだけ。失敗しても、続けられることはない */
     }
 }
 
 /* 新しいプロセスの側。戻らない。exit だと、写ってきた ECU の出力の残りを、もう一度書いてしまう */
-static void RunWorker(int file, uint16_t blockId)
+static void RunWorker(NvM_Port port, uint16_t blockId)
 {
     bool ready;
 
@@ -74,7 +78,7 @@ static void RunWorker(int file, uint16_t blockId)
     ready = CloseStandard();
     if (ready == true)
     {
-        NvMWorker_Serve(file, blockId);
+        NvMWorker_Serve(port, blockId);
     }
     else
     {
@@ -96,33 +100,47 @@ static void Forget(const int *ends)
     }
 }
 
+/* 作ったプロセスを数える */
+static void Remember(Worker saver)
+{
+    if (WorkerCount < BSW_MAX_MESSAGES)
+    {
+        Workers[WorkerCount] = saver;
+        WorkerCount++;
+    }
+    else
+    {
+        /* 起きない。作る前に確かめている */
+    }
+}
+
 /* プロセスを分ける。新しいほうは、ここから戻らない */
 static bool Split(const int *ends, uint16_t blockId)
 {
-    pid_t process;
+    Worker saver;
     bool ok;
 
-    process = -1;
+    saver.process = -1;
     if (ends != NULL)
     {
-        process = fork();
+        saver.process = fork();
     }
     else
     {
         /* 起きない。口は、いつもある */
     }
-    ok = (process >= 0);
-    if (process == 0)
+    ok = (saver.process >= 0);
+    if (saver.process == 0)
     {
         (void)close(ends[0]); /* 頼む側の口。持ったままだと、ECU が止まっても終わりが届かない */
-        RunWorker(ends[1], blockId);
+        saver.port.file = ends[1];
+        RunWorker(saver.port, blockId);
     }
     else if (ok == true)
     {
         (void)close(ends[1]); /* 保存する側の口。持ったままだと、相手が終わっても気づけない */
-        Workers[WorkerCount].file = ends[0];
-        Workers[WorkerCount].process = process;
-        WorkerCount++;
+        saver.port.file = ends[0];
+        Remember(saver);
     }
     else
     {
@@ -131,17 +149,17 @@ static bool Split(const int *ends, uint16_t blockId)
     return ok;
 }
 
-bool NvMProcess_Start(uint16_t blockId, int *file)
+bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
 {
     static int ends[ENDS];
     int made;
     bool ok;
 
     made = -1;
-    ok = (file != NULL) && (WorkerCount < BSW_MAX_MESSAGES);
+    ok = (port != NULL) && (WorkerCount < BSW_MAX_MESSAGES);
     if (ok == true)
     {
-        made = socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends);
+        made = socketpair(AF_UNIX, PORT_KIND, 0, ends);
     }
     else
     {
@@ -158,7 +176,7 @@ bool NvMProcess_Start(uint16_t blockId, int *file)
     }
     if (ok == true)
     {
-        *file = ends[0];
+        port->file = ends[0];
     }
     else
     {
@@ -175,13 +193,15 @@ void NvMProcess_WaitAll(void)
     {
         pid_t ended;
         int error;
+        bool isEnd;
 
         for (;;)
         {
             errno = 0;
             ended = waitpid(Workers[i].process, NULL, 0);
             error = errno;
-            if ((ended >= 0) || (error != EINTR))
+            isEnd = (ended >= 0) || (error != EINTR);
+            if (isEnd == true)
             {
                 break; /* 終わったか、もういない */
             }

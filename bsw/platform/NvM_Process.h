@@ -2,11 +2,12 @@
 #ifndef NVM_PROCESS_H
 #define NVM_PROCESS_H
 
+#include "NvM_Port.h"
 #include "Std_Types.h"
 
-/* 番号 blockId のカウンターを保存するプロセスを1つ作り、頼む側の口を file に入れる。
+/* 番号 blockId のカウンターを保存するプロセスを1つ作り、頼む側の口を port に入れる。
  * 作った時点のメモリーが写るので、鍵を読む前に呼ぶ（SWR-047） */
-bool NvMProcess_Start(uint16_t blockId, int *file);
+bool NvMProcess_Start(uint16_t blockId, NvM_Port *port);
 /* 作ったプロセスの全部が終わるまで待つ。頼む側の口を全部閉じてから呼ぶ */
 void NvMProcess_WaitAll(void);
 

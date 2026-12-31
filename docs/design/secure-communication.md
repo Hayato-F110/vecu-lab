@@ -411,7 +411,7 @@ flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_
 
 ## SWR-047 終わるときに、メモリーの鍵を消す
 
-**判断**：正常に終わるときと起動に失敗したときに、鍵の表と、保存を待っている新しい鍵を 0 で消す。鍵を持っている間は、異常終了の記録（メモリーの中身の写し）を取らせない。
+**判断**：正常に終わるときと起動に失敗したときに、鍵の表と、保存を待っている新しい鍵を 0 で消す。消すのは、頼んだ保存が終わり、保存先の錠を手放したあと。鍵を持っている間は、異常終了の記録（メモリーの中身の写し）を取らせない。
 
 コードは [EcuM.c](../../bsw/platform/EcuM.c) と [EcuM_Memory.c](../../bsw/platform/EcuM_Memory.c)。
 
@@ -419,6 +419,7 @@ flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_
 static void Stop(void)
 {
     NvM_Stop();
+    NvM_Unlock();
     SecPdu_DeInit();
     Csm_DeInit();
     EcuMMemory_Show();

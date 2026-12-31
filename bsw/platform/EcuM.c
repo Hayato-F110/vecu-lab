@@ -20,9 +20,8 @@
 #include "EcuM_Memory.h"
 #include "EcuM_Output.h"
 #include "EcuM_Standard.h"
-#include "KeyM.h"
+#include "EcuM_Stored.h"
 #include "NvM.h"
-#include "NvM_Folder.h"
 #include "Os.h"
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
@@ -42,14 +41,7 @@ static void RunRealTime(void);
 static void Run(void);
 static bool PrepareStandard(void);
 static bool PrepareOutput(void);
-static bool PrepareHiding(void);
-static bool PrepareKeys(void);
-static void ReportCounters(void);
-static bool PrepareCounters(void);
-static bool PrepareStored(void);
 static bool PrepareCan(void);
-static bool PrepareLock(void);
-static bool PrepareSaving(void);
 static bool PrepareConsole(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
@@ -173,63 +165,6 @@ static void Run(void)
     }
 }
 
-/* 鍵を読み、同じ値の鍵がないことを確かめる。失敗したら、理由を標準エラーに出して false */
-static bool PrepareKeys(void)
-{
-    static uint8_t first;
-    static uint8_t second;
-    Std_ReturnType result;
-    bool ready;
-
-    ready = false;
-    result = Csm_Init();
-    if (result != E_OK)
-    {
-        /* 直す場所は、環境変数の示すフォルダ */
-        (void)fprintf(stderr, "%s: 鍵を読めない（%s）\n", Bsw_Ecu.name, NVM_KEY_FOLDER);
-    }
-    else
-    {
-        result = KeyM_Init(&first, &second);
-        ready = (result == E_OK);
-        if (ready == false)
-        {
-            /* どのファイルを書き直すかが分かるように、番号を出す。値は出さない */
-            (void)fprintf(stderr, "%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n", Bsw_Ecu.name,
-                          (unsigned int)first, (unsigned int)second);
-        }
-        else
-        {
-            /* 鍵がそろった */
-        }
-    }
-    return ready;
-}
-
-/* 直す場所は、環境変数の示すフォルダ */
-static void ReportCounters(void)
-{
-    (void)fprintf(stderr, "%s: カウンターを読めない（%s）\n", Bsw_Ecu.name, NVM_FOLDER);
-}
-
-static bool PrepareCounters(void)
-{
-    Std_ReturnType result;
-    bool ready;
-
-    result = SecPdu_Init();
-    ready = (result == E_OK);
-    if (ready == false)
-    {
-        ReportCounters();
-    }
-    else
-    {
-        /* 読めた */
-    }
-    return ready;
-}
-
 static bool PrepareCan(void)
 {
     const char *interfaceName;
@@ -255,61 +190,6 @@ static bool PrepareCan(void)
     else
     {
         /* 開けた */
-    }
-    return ready;
-}
-
-/* 保存先の錠（SWR-048）。保存のプロセスより先に取り、同じ錠を分け合う */
-static bool PrepareLock(void)
-{
-    Std_ReturnType result;
-    bool ready;
-
-    result = NvM_Lock();
-    ready = (result == E_OK);
-    if (result == E_NO_DATA)
-    {
-        ReportCounters();
-    }
-    else if (ready == false)
-    {
-        (void)fprintf(
-            stderr,
-            "%s: 保存先の錠を取れない（%s の lock_%s）。前の保存が終わらないか、同じ ECU が動いている\n",
-            Bsw_Ecu.name, NVM_FOLDER, Bsw_Ecu.name);
-    }
-    else
-    {
-        /* 取れた */
-    }
-    return ready;
-}
-
-/* 保存のプロセスを作る。手で時計を進めるときは、頼んだ所で終わりを待つ。試験の結果が、保存の速さで変わらないため
- */
-static bool PrepareSaving(void)
-{
-    Std_ReturnType result;
-    bool ready;
-
-    ready = PrepareLock();
-    result = E_NOT_OK;
-    if (ready == true)
-    {
-        result = NvM_Start(ManualMode);
-        ready = (result == E_OK);
-        if (ready == false)
-        {
-            (void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
-        }
-        else
-        {
-            /* 始められた */
-        }
-    }
-    else
-    {
-        /* 理由は、失敗した所で出した */
     }
     return ready;
 }
@@ -350,48 +230,6 @@ static bool PrepareOutput(void)
     return ready;
 }
 
-/* 鍵を読む前に、メモリーの中を見せない設定にする（SWR-047） */
-static bool PrepareHiding(void)
-{
-    bool ready;
-
-    ready = EcuMMemory_Hide();
-    if (ready == false)
-    {
-        (void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
-    }
-    else
-    {
-        /* 鍵を読んでよい */
-    }
-    return ready;
-}
-
-/* 保存した鍵とカウンター。鍵が正しいと分かってから、カウンターを読む */
-static bool PrepareStored(void)
-{
-    bool ready;
-
-    ready = PrepareHiding();
-    if (ready == true)
-    {
-        ready = PrepareKeys();
-    }
-    else
-    {
-        /* 理由は、失敗した所で出した。鍵を読まない */
-    }
-    if (ready == true)
-    {
-        ready = PrepareCounters();
-    }
-    else
-    {
-        /* 理由は、失敗した所で出した */
-    }
-    return ready;
-}
-
 /* 標準入力・標準出力・標準エラー。ほかのファイルや CAN の口を開く前に準備する */
 static bool PrepareConsole(void)
 {
@@ -420,7 +258,9 @@ static bool Prepare(void)
     ready = PrepareConsole();
     if (ready == true)
     {
-        ready = PrepareSaving(); /* 鍵を読む前に、プロセスを分ける。あとだと、鍵の写しが残る（SWR-047） */
+        /* 鍵を読む前に、プロセスを分ける。あとだと、鍵の写しが残る（SWR-047）。
+         * 手で時計を進めるときは、保存の終わりを待つ。試験の結果が、保存の速さで変わらないため */
+        ready = EcuMStored_StartSaving(ManualMode);
     }
     else
     {
@@ -428,7 +268,7 @@ static bool Prepare(void)
     }
     if (ready == true)
     {
-        ready = PrepareStored();
+        ready = EcuMStored_Read();
     }
     else
     {

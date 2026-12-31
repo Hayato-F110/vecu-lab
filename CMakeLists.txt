@@ -158,7 +158,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c ${NVM_SOURCES} bsw/platform/NvM_Process.c bsw/platform/NvM_Worker.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c bsw/platform/EcuM_Stored.c ${NVM_SOURCES} bsw/platform/NvM_Process.c bsw/platform/NvM_Worker.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os)
@@ -231,9 +231,9 @@ foreach(name test_nvm test_nvm_key)
 endforeach()
 
 # 保存のプロセスとのやり取り：頼む側（テストが保存のプロセスの役）、保存する側（テストが ECU の役）、バイトの並べ方
-add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/count.c ${NVM_SOURCES})
+add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/save_request.c tests/unit/count.c ${NVM_SOURCES})
 target_link_options(test_nvm_reply PRIVATE -Wl,--wrap=recv)
-add_executable(test_nvm_worker tests/unit/test_nvm_worker.c tests/unit/count.c
+add_executable(test_nvm_worker tests/unit/test_nvm_worker.c tests/unit/save_request.c tests/unit/count.c
   bsw/platform/NvM_Worker.c bsw/platform/NvM_Message.c bsw/platform/NvM_Slot.c bsw/platform/NvM_File.c)
 target_link_options(test_nvm_worker PRIVATE -Wl,--wrap=fsync,--wrap=send)
 add_executable(test_nvm_message tests/unit/test_nvm_message.c bsw/platform/NvM_Message.c)

@@ -27,7 +27,7 @@ modules:
   - name: 起動と周期の処理
     files: [bsw/platform/EcuM*, bsw/include/EcuM.h, bsw/include/IoHwAb.h, bsw/include/Dem.h]
     # 全部の部品を準備して、周期ごとに呼ぶ役なので、どの層も見える。Crypto.h だけは Csm に任せる
-    may_use: [EcuM.h, EcuM_Input.h, EcuM_Memory.h, EcuM_Output.h, EcuM_Standard.h, IoHwAb.h, Dem.h, Os.h, Rte_Cbk.h, SecPdu.h, Challenge.h, KeyM.h, BswM.h, Csm.h, NvM.h, NvM_Folder.h, CanIf.h]
+    may_use: [EcuM.h, EcuM_Input.h, EcuM_Memory.h, EcuM_Output.h, EcuM_Standard.h, EcuM_Stored.h, IoHwAb.h, Dem.h, Os.h, Rte_Cbk.h, SecPdu.h, Challenge.h, KeyM.h, BswM.h, Csm.h, NvM.h, NvM_Folder.h, CanIf.h]
     outside: [fcntl.h, poll.h, sys/prctl.h, sys/stat.h, unistd.h]
   - name: SecPdu（暗号化・認証・再送の検知）
     files: [bsw/secpdu/*, bsw/include/SecPdu.h]
@@ -85,7 +85,7 @@ made_by_others: [tests/model/generated/*, tests/model/matlab_types/*]
 standard:
   assert.h: [assert]
   ctype.h: [isdigit]
-  errno.h: [errno, EAGAIN, EWOULDBLOCK, EINTR, ENODEV, ENOENT]
+  errno.h: [errno, EAGAIN, EWOULDBLOCK, EINTR, EMFILE, ENODEV, ENOENT]
   signal.h: [sigaction, sigfillset, sigset_t, SIGALRM, SA_RESTART, SIG_DFL, signal(), SIGPIPE, SIG_IGN]
   stdbool.h: [bool, "true", "false"]
   stddef.h: ["NULL", size_t]

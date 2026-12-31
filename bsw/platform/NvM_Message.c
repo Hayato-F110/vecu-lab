@@ -39,6 +39,7 @@ static void PutNumber(uint8_t *bytes, uint64_t value, uint32_t length)
 static uint64_t GetNumber(const uint8_t *bytes, uint32_t length)
 {
     uint32_t i;
+    uint32_t shift;
     uint64_t value;
 
     value = 0U;
@@ -46,7 +47,8 @@ static uint64_t GetNumber(const uint8_t *bytes, uint32_t length)
     {
         for (i = 0U; i < length; i++)
         {
-            value |= (uint64_t)bytes[i] << (BITS_PER_BYTE * i);
+            shift = BITS_PER_BYTE * i;
+            value |= (uint64_t)bytes[i] << shift;
         }
     }
     else

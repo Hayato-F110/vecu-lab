@@ -3,7 +3,6 @@
 #ifndef NVM_CALLS_H
 #define NVM_CALLS_H
 
-#include <stddef.h>
 #include <sys/stat.h>
 
 #include "Std_Types.h"
@@ -16,7 +15,5 @@ void Serve_Reset(void); /* 保存の口も作り直す。環境変数を決め�
 const char *Files_Name(struct stat status);
 bool Files_IsFolder(struct stat status);
 void Files_PutLink(const char *path);
-/* 呼び出しの数に入れずに閉じる */
-int Calls_CloseUncounted(int file);
 
 #endif

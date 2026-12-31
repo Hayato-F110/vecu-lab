@@ -17,6 +17,7 @@ ECUM = "bsw/platform/EcuM.c"
 ECUM_INPUT = "bsw/platform/EcuM_Input.c"
 ECUM_MEMORY = "bsw/platform/EcuM_Memory.c"
 ECUM_STANDARD = "bsw/platform/EcuM_Standard.c"
+ECUM_STORED = "bsw/platform/EcuM_Stored.c"
 ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
@@ -587,12 +588,12 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-047 異常終了の記録を取らせる": (ECUM_MEMORY, "SetVisibility(HIDDEN)", "SetVisibility(VISIBLE)"),
     "SWR-037 起動のときに比べない": (
-        ECUM,
+        ECUM_STORED,
         "result = KeyM_Init(&first, &second);",
         "result = ((first + second) != 0U) ? E_NOT_OK : E_OK;",
     ),
     "SWR-037 カウンターを読んだあとで比べる": (
-        ECUM,
+        ECUM_STORED,
         "result = KeyM_Init(&first, &second);",
         (
             "result = SecPdu_Init();\n        if (result == E_OK) {\n"
@@ -600,10 +601,11 @@ MUTANTS: dict[str, Change] = {
         ),
     ),
     "SWR-037 CAN の口を開いたあとで比べる": (
-        ECUM,
+        ECUM_STORED,
         "result = KeyM_Init(&first, &second);",
         (
-            'result = CanIf_Init(getenv("VECU_CAN_IF"));\n        if (result == E_OK) {\n'
+            "{ extern Std_ReturnType CanIf_Init(const char *); extern char *getenv(const char *);\n"
+            '        result = CanIf_Init(getenv("VECU_CAN_IF")); }\n        if (result == E_OK) {\n'
             "            result = KeyM_Init(&first, &second);\n        }"
         ),
     ),
@@ -1193,17 +1195,17 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 頼まれた保存を残して止まる": (
         NVM_WORKER,
-        "    error = errno;\n    if (size > 0)\n",
+        "    error = errno;\n    hasRequest = (request != NULL)",
         # 0x2000 は POLLRDHUP。相手が閉じていたら、届いている頼みごとを捨てる
         (
             "    error = errno;\n"
             "    {\n"
             "        extern int poll(void *, unsigned long, int);\n"
-            "        struct { int file; short want; short got; } look = {file, 0x2000, 0};\n"
+            "        struct { int file; short want; short got; } look = {port.file, 0x2000, 0};\n"
             "        (void)poll(&look, 1UL, 0);\n"
             "        if (look.got != 0) { size = 0; }\n"
             "    }\n"
-            "    if (size > 0)\n"
+            "    hasRequest = (request != NULL)"
         ),
     ),
     "SWR-024 返事を待たずに、保存できたことにする": (
@@ -1229,7 +1231,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-013 返事の値を見ない": (
         NVM,
         "(reply.value == job->request.value) &&",
-        "(reply.value == reply.value) &&",
+        "(job->request.count > 0U) &&",
     ),
     "SWR-013 返事の、書けた欄の数を見ない": (
         NVM,
@@ -1258,10 +1260,10 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 書き込む前に返事をする": (
         NVM_WORKER,
-        "            reply.written = Save(request);\n            canReply = Reply(file, reply);\n",
+        "            reply.written = Save(request);\n            canReply = SendReply(port, reply);\n",
         (
             "            reply.written = request.count;\n"
-            "            canReply = Reply(file, reply);\n"
+            "            canReply = SendReply(port, reply);\n"
             "            (void)Save(request);\n"
         ),
     ),
@@ -1282,13 +1284,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-047 鍵を読んだあとに、保存のプロセスを分ける": (
         ECUM,
-        "        ready = PrepareSaving(); ",
-        "        (void)Csm_Init();\n        ready = PrepareSaving(); ",
+        "        ready = EcuMStored_StartSaving(ManualMode);\n",
+        "        (void)Csm_Init();\n        ready = EcuMStored_StartSaving(ManualMode);\n",
     ),
     "SWR-024 ほかの保存のプロセスの口を閉じない": (
         NVM_PROCESS,
-        "(void)close(Workers[i].file);",
-        "(void)Workers[i].file;",
+        "(void)close(Workers[i].port.file);",
+        "(void)Workers[i].port.file;",
     ),
     "SWR-024 保存のプロセスが、頼む側の口を持ち続ける": (
         NVM_PROCESS,
@@ -1302,13 +1304,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 プロセスを分けられなくても起動する": (
         NVM_PROCESS,
-        "    ok = (process >= 0);\n",
+        "    ok = (saver.process >= 0);\n",
         "    ok = true;\n",
     ),
     "SWR-024 保存の処理を始められなくても起動する": (
-        ECUM,
-        "        result = NvM_Start(ManualMode);\n",
-        "        (void)NvM_Start(ManualMode);\n        result = E_OK;\n",
+        ECUM_STORED,
+        "        result = NvM_Start(waits);\n",
+        "        (void)NvM_Start(waits);\n        result = E_OK;\n",
     ),
     "SWR-048 保存のプロセスが、錠を手放す": (
         NVM_PROCESS,
@@ -1317,7 +1319,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-048 錠をかけない": (
         NVM_LOCK,
-        "locked = flock(LockFile, LOCK_EX | LOCK_NB);",
+        "locked = flock(LockFile, LOCK_NOW);",
         "locked = 0;",
     ),
     "SWR-048 錠を取れなくても起動する": (

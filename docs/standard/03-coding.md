@@ -295,7 +295,7 @@ flowchart LR
 | DEV-006 | 2.1（たどり着けないコードを置かない）・14.3（条件をいつも同じ結果にしない） | ポインターの引数の NULL の確かめと、そのあとの分かれ道 | C の決まり18 を優先する。呼ぶ側が今は必ず値を渡していても、あとで変わったときに、NULL の先を読まないため | 通らない道は、[coverage-gaps.md](../coverage-gaps.md) に1つずつ理由を書く |
 | DEV-007 | 8.13（指す先を変えないポインターに `const` を付ける） | `OsFreeRtos.c` の `RunnableLoop` と、`EcuM.c` の `IsManual` | 引数の型を、FreeRTOS（`void *`）と C の標準（`main` の `argv`）が決めている | 中では読むだけ |
 | DEV-008 | 17.11（戻らない関数に、戻らないという宣言を付ける） | `OsFreeRtos.c` の `RunnableLoop` | 宣言の書き方（`_Noreturn`）は新しい言語の機能で、ルール 1.4 の検査が断る | 関数の前に「終わらない」と書く。呼ぶのは FreeRTOS だけで、戻ったあとに続く処理がない |
-| DEV-009 | 21.6（標準の入出力の関数を使わない） | `bsw/platform` の `EcuM.c`・`EcuM_Input.c`・`EcuM_Output.c`・`NvM_File.c`・`NvM_Lock.c` | PC の上で、入力・出力・起動の失敗の理由を文字でやり取りする。使うのは `snprintf`・`sscanf`・`fprintf(stderr)` だけ | 書く長さと読む長さに、いつも上限を付ける。実機にはない層で、SWC と通信の部品からは使えない（C のインクルードの決まり E） |
+| DEV-009 | 21.6（標準の入出力の関数を使わない） | `bsw/platform` の `EcuM.c`・`EcuM_Input.c`・`EcuM_Output.c`・`EcuM_Stored.c`・`NvM_File.c`・`NvM_Lock.c` | PC の上で、入力・出力・起動の失敗の理由を文字でやり取りする。使うのは `snprintf`・`sscanf`・`fprintf(stderr)` だけ | 書く長さと読む長さに、いつも上限を付ける。実機にはない層で、SWC と通信の部品からは使えない（C のインクルードの決まり E） |
 | DEV-010 | 21.8（環境の関数を使わない） | `EcuM.c`・`NvM_File.c`・`NvM_Lock.c` の `getenv` | 鍵とカウンターの置き場所と、CAN の口の名前を、起動のときに受け取る | 置き場所がなければ起動しない。信用する理由は、上の「環境変数を信用する理由」 |
 | DEV-011 | 21.10（標準の時刻の関数を使わない） | `EcuM.c`・`NvM_Lock.c` の `time.h` | 周期を作る時計（`clock_gettime`）と、錠を待つ間の休み（`nanosleep`）に要る。型がこのヘッダーにある | 日付や暦の関数は使わない。後戻りしない時計だけを読む |
 | DEV-012 | 22.10（`errno` を設定する標準の関数のすぐあとでだけ、`errno` を見る） | `CanIf.c`・`EcuM_Input.c`・`NvM.c`・`NvM_File.c`・`NvM_Lock.c`・`NvM_Process.c`・`NvM_Worker.c` の、`read`・`open`・`unlink`・`recv`・`flock`・`waitpid` のあと | Linux の関数も `errno` で失敗の理由を返すが、C の標準の関数ではないので、道具が数えない | 失敗したときだけ、ほかの関数を呼ぶ前に見る |

@@ -405,15 +405,6 @@ int __wrap_close(int file)
     return result;
 }
 
-/* 数えずに閉じる。テストの道具の口に使う */
-int Calls_CloseUncounted(int file)
-{
-    int result;
-
-    result = __real_close(file);
-    return result;
-}
-
 int __wrap_rename(const char *from, const char *to)
 {
     int result;

@@ -53,6 +53,7 @@ static const char *const Names[] = {"empty",     "cycle",   "receive", "frame", 
 
 static Call Calls[MAX_CALLS];
 static uint32_t CallCount;
+static uint32_t LostCount; /* Calls に入らなかった数 */
 /* この呼び出しの中で、フレームが届いたか・行き先へ渡したか。本体の側だけが使う */
 static bool HasFrame;
 static bool HasDelivery;
@@ -164,7 +165,6 @@ static void SlowDown(void)
 static void Finish(uint32_t probe, uint64_t start, bool worked)
 {
     uint64_t end;
-    uint32_t index;
     bool isSlow;
 
     isSlow = IsSlowRunnable(probe);
@@ -177,17 +177,20 @@ static void Finish(uint32_t probe, uint64_t start, bool worked)
         /* 遅くする処理ではない */
     }
     end = ReadNow();
-    index = CallCount;
-    CallCount++;
-    if (index < MAX_CALLS)
+    if (CallCount < MAX_CALLS)
     {
-        Calls[index].ns = end - start;
-        Calls[index].probe = probe;
-        Calls[index].worked = worked;
+        Calls[CallCount].ns = end - start;
+        Calls[CallCount].probe = probe;
+        Calls[CallCount].worked = worked;
+        CallCount++;
+    }
+    else if (LostCount < UINT32_MAX)
+    {
+        LostCount++; /* WriteRecord が知らせる */
     }
     else
     {
-        /* あふれた。件数だけを数え、WriteRecord が知らせる */
+        /* 数えきれない。あふれたことは、もう分かる */
     }
 }
 
@@ -387,7 +390,8 @@ static uint64_t *FindSaveStart(uint16_t blockId)
     return found;
 }
 
-/* カウンターの保存は、頼んでから、周期の処理が終わりに気づくまで。書くのは別のプロセスなので、直には測れない */
+/* カウンターの保存は、頼んでから、周期の処理が終わりに気づくまで。
+ * 書くのは別のプロセスなので、直には測れない */
 void __wrap_NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
 {
     uint64_t start;
@@ -411,14 +415,16 @@ NvM_Status __wrap_NvM_GetStatus(uint16_t blockId)
     NvM_Status status;
     uint64_t *saveStart;
     bool isEnd;
+    bool isDone;
 
     status = __real_NvM_GetStatus(blockId);
     saveStart = FindSaveStart(blockId);
     isEnd = (saveStart != NULL) && (status != NVM_BUSY);
     isEnd = isEnd && (*saveStart != 0U);
+    isDone = (status == NVM_DONE);
     if (isEnd == true)
     {
-        Finish((uint32_t)PROBE_SAVE_COUNTER, *saveStart, status == NVM_DONE);
+        Finish((uint32_t)PROBE_SAVE_COUNTER, *saveStart, isDone);
         *saveStart = 0U;
     }
     else
@@ -467,20 +473,7 @@ static void WriteRecord(void)
 {
     const char *path;
     FILE *file;
-    uint32_t count;
-    uint32_t lost;
 
-    count = CallCount;
-    lost = 0U;
-    if (count > MAX_CALLS)
-    {
-        lost = count - MAX_CALLS;
-        count = MAX_CALLS;
-    }
-    else
-    {
-        /* 全部を記録できている */
-    }
     file = NULL;
     path = getenv("VECU_TIMING_FILE");
     if (path != NULL)
@@ -493,8 +486,8 @@ static void WriteRecord(void)
     }
     if (file != NULL)
     {
-        (void)fprintf(file, "timing 1 %u\n", (unsigned int)lost); /* 書けなければ、読む側が気づく */
-        WriteCalls(file, count);
+        (void)fprintf(file, "timing 1 %u\n", (unsigned int)LostCount); /* 書けなければ、読む側が気づく */
+        WriteCalls(file, CallCount);
         (void)fclose(file); /* 同上 */
     }
     else

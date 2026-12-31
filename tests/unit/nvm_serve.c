@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "NvM.h"
+#include "NvM_Port.h"
 #include "NvM_Process.h"
 #include "NvM_Worker.h"
 #include "nvm_bench.h"
@@ -13,22 +14,25 @@
 
 #define ENDS (2U)
 #define ROOM (32U)
-#define NO_FILE (-1)
 
-static int Worker = NO_FILE; /* 保存する側の口 */
+static NvM_Port Worker; /* 保存する側の口 */
+static bool HasWorker;
+
+int __real_close(int file); /* テストの道具の口は、呼び出しの数に入れずに閉じる */
 
 static void Pass(int from, int to);
 static void ServeOne(void);
 
-bool NvMProcess_Start(uint16_t blockId, int *file)
+bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
 {
     static int ends[ENDS];
 
     TEST_ASSERT_EQUAL_UINT16(BLOCK, blockId);
-    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_NOT_NULL(port);
     TEST_ASSERT_EQUAL_INT(0, socketpair(AF_UNIX, SOCK_SEQPACKET, 0, ends));
-    *file = ends[0];
-    Worker = ends[1];
+    port->file = ends[0];
+    Worker.file = ends[1];
+    HasWorker = true;
     return true;
 }
 
@@ -40,7 +44,14 @@ void NvMProcess_WaitAll(void)
 /* 前のテストの口を閉じ、新しく始める */
 void Serve_Reset(void)
 {
-    (void)Calls_CloseUncounted(Worker); /* 最初は、まだない */
+    if (HasWorker == true)
+    {
+        (void)__real_close(Worker.file); /* もう使わない */
+    }
+    else
+    {
+        /* 最初は、まだない */
+    }
     NvM_Stop();
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Start(false));
 }
@@ -60,14 +71,16 @@ static void Pass(int from, int to)
 static void ServeOne(void)
 {
     static int inner[ENDS];
+    static NvM_Port port;
 
     TEST_ASSERT_EQUAL_INT(0, socketpair(AF_UNIX, SOCK_SEQPACKET, 0, inner));
-    Pass(Worker, inner[0]);
+    Pass(Worker.file, inner[0]);
     TEST_ASSERT_EQUAL_INT(0, shutdown(inner[0], SHUT_WR));
-    NvMWorker_Serve(inner[1], BLOCK);
-    Pass(inner[0], Worker);
-    (void)Calls_CloseUncounted(inner[0]);
-    (void)Calls_CloseUncounted(inner[1]);
+    port.file = inner[1];
+    NvMWorker_Serve(port, BLOCK);
+    Pass(inner[0], Worker.file);
+    (void)__real_close(inner[0]);  /* 届いた分は、もう渡した */
+    (void)__real_close(port.file); /* 同上 */
 }
 
 void Bench_Save(uint64_t value, bool both)

@@ -5,9 +5,9 @@
 
 #include <errno.h>
 #include <stddef.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 #include <stdlib.h>
-#include <time.h>
+#include <time.h> /* cppcheck-suppress misra-c2012-21.10 ; DEV-011 */
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -18,20 +18,22 @@
 #include "NvM_File.h"
 #include "NvM_Folder.h"
 
-#define OWNER_ONLY (0600) /* ファイルの権限：持ち主だけが読み書きできる */
+#define OWNER_ONLY (0x180U) /* ファイルの権限：持ち主だけが読み書きできる（8進数の 600） */
 /* リンクをたどらない。名前付きパイプの相手を待たない */
 #define OPEN_LOCK (O_RDONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+#define LOCK_NOW (LOCK_EX | LOCK_NB) /* 1人だけが使う。空いていなくても、待たない */
 #define LONGEST_WAIT_MS (5000U)
 #define RETRY_MS (10U)
 #define NS_PER_MS (1000000)
-#define NO_FILE (-1)
 
-static int LockFile = NO_FILE;
+static int LockFile;
+static bool IsOpen; /* LockFile が、開いたファイルの番号か */
 
 static bool MakePath(char *path);
 static bool OpenLock(const char *path);
 static bool TryLock(bool *mustWait);
 static bool WaitForLock(void);
+static bool TakeLock(const char *path);
 
 static bool MakePath(char *path)
 {
@@ -39,7 +41,7 @@ static bool MakePath(char *path)
     int written;
     bool ok;
 
-    folder = getenv(NVM_FOLDER);
+    folder = getenv(NVM_FOLDER); /* cppcheck-suppress misra-c2012-21.8 ; DEV-010 */
     ok = (path != NULL) && (folder != NULL);
     if (ok == true)
     {
@@ -65,6 +67,7 @@ static bool OpenLock(const char *path)
     {
         LockFile = open(path, OPEN_LOCK, OWNER_ONLY);
         ok = (LockFile >= 0);
+        IsOpen = ok;
     }
     else
     {
@@ -93,7 +96,7 @@ static bool TryLock(bool *mustWait)
     if (mustWait != NULL)
     {
         errno = 0;
-        locked = flock(LockFile, LOCK_EX | LOCK_NB);
+        locked = flock(LockFile, LOCK_NOW);
         error = errno;
         ok = (locked == 0);
         *mustWait = (!ok) && ((error == EWOULDBLOCK) || (error == EINTR));
@@ -128,23 +131,18 @@ static bool WaitForLock(void)
     return ok;
 }
 
-Std_ReturnType NvM_Lock(void)
+static bool TakeLock(const char *path)
 {
-    static char path[NVM_PATH_LENGTH];
-    Std_ReturnType result;
     bool ok;
 
-    result = E_NO_DATA; /* 保存先のフォルダを使えない */
-    ok = MakePath(path);
-    ok = ok && NvMFile_CheckFolder(NVM_FOLDER, false);
-    if (ok == true)
+    ok = false;
+    if (path != NULL)
     {
-        result = E_NOT_OK;
         ok = OpenLock(path);
     }
     else
     {
-        /* 置き場所の間違い */
+        /* 名前がない */
     }
     if (ok == true)
     {
@@ -153,6 +151,34 @@ Std_ReturnType NvM_Lock(void)
     else
     {
         /* 錠のファイルを開けない */
+    }
+    return ok;
+}
+
+Std_ReturnType NvM_Lock(void)
+{
+    static char path[NVM_PATH_LENGTH];
+    Std_ReturnType result;
+    bool ok;
+
+    result = E_NO_DATA; /* 保存先のフォルダを使えない */
+    ok = MakePath(path);
+    if (ok == true)
+    {
+        ok = NvMFile_CheckFolder(NVM_FOLDER, false);
+    }
+    else
+    {
+        /* 名前を作れない */
+    }
+    if (ok == true)
+    {
+        result = E_NOT_OK;
+        ok = TakeLock(path);
+    }
+    else
+    {
+        /* 置き場所の間違い */
     }
     if (ok == true)
     {
@@ -167,10 +193,10 @@ Std_ReturnType NvM_Lock(void)
 
 void NvM_Unlock(void)
 {
-    if (LockFile != NO_FILE)
+    if (IsOpen == true)
     {
         (void)close(LockFile); /* 何も書いていない */
-        LockFile = NO_FILE;
+        IsOpen = false;
     }
     else
     {

@@ -77,12 +77,15 @@ sequenceDiagram
 | 場所 | 変えること |
 | --- | --- |
 | `bsw/platform/NvM.c` | スレッド・セマフォ・アトミックをなくす。頼む・返事を確かめる・状態を返す |
-| `bsw/platform/NvM_Worker.c`・`.h`（新規） | プロセスを作る・終わりを待つ・保存のプロセスの本体 |
+| `bsw/platform/NvM_Process.c`・`.h`（新規） | プロセスを作る・終わりを待つ。本体と分けるのは、単体テストで、ここだけを代役に替えるため |
+| `bsw/platform/NvM_Worker.c`・`.h`（新規） | 保存のプロセスの本体 |
+| `bsw/platform/NvM_Lock.c`（新規） | 保存先の錠（SWR-048） |
+| `bsw/platform/NvM_Port.h`（新規） | 口の型 |
 | `bsw/platform/NvM_Message.c`・`.h`（新規） | 頼みごとと返事のバイトの並べ方。別のファイルにするのは、代役を使うテストでも、本物の並べ方を通すため |
-| `bsw/platform/NvM_File.c` | `_Thread_local` をなくす。錠をかける |
-| `bsw/platform/EcuM.c` | 保存の準備を、鍵を読む前に移す |
+| `bsw/platform/NvM_File.c` | `_Thread_local` をなくす |
+| `bsw/platform/EcuM.c` | 保存の準備を、鍵を読む前に移す。500行を超えるので、鍵とカウンターの準備を `EcuM_Stored.c`・`.h` に分ける |
 | `tools/c_rules*.py`・`config/c_includes.yaml` | スレッドの部品を禁止にする |
-| `docs/standard/03-c-rules.md` | 規約を1つ足す（C08「同時に動く処理」）：`<threads.h>`・`<stdatomic.h>`・`_Atomic`・`_Thread_local`・`pthread`・`semaphore.h` を使わない。**テストの C も対象**（`timing.c`・`slow_fsync.c`・`compare.c`・`nvm_calls.c`・`nvm_files.c` を直し、`nvm_waits.c` はなくなる） |
+| `docs/standard/03-coding.md` | 規約を1つ足す（決まり42「同時に動く処理」）：`<threads.h>`・`<stdatomic.h>`・`_Atomic`・`_Thread_local`・`pthread`・`semaphore.h` を使わない。**テストの C も対象**（`timing.c`・`slow_fsync.c`・`compare.c`・`nvm_calls.c`・`nvm_files.c` を直し、`nvm_waits.c` はなくなる） |
 | `02-requirements.md` | SWR-024 の「裏で」の説明。**SWR-048（新規）**：「同じ ECU の前の保存が終わるまで、起動を最長 5 秒待つ。終わらなければ起動しない」 |
 | `03-coding.md`・`01-architecture.md`・`06-safety-and-security.md`・`docs/design/secure-communication.md`（DD-013）・`docs/standard-mapping/` | スレッドの説明を、プロセスの説明に替える |
 | `tests/timing/`・`docs/timing.md` | 保存の時間を、「頼んでから、返事に気づくまで」で測る（保存は別のプロセスなので、今の測り方では数えられない） |
