@@ -103,16 +103,16 @@ flowchart TB
         b7["実装"]:::ok
         b8["確かめ"]:::ok
         b9["見直し"]:::ok
-        b14["開発のあとの手順<br/>鍵を書く・替える・消す"]:::ok
+        b14["開発のあとの手順<br/>鍵を書く・<br/>替える・消す"]:::ok
     end
     subgraph c8["6章・8章：続ける活動"]
         b10["外の部品の確かめ"]:::ok
-        b11["弱点の情報を集める"]:::ok
+        b11["弱点の情報を<br/>集める"]:::ok
         b15["弱点を分けて、<br/>対処を決める"]:::ok
     end
     subgraph c6["6章・11章・15章：判断と論証"]
         b16["妥当性の確認"]:::ng
-        b12["残るリスクの見直し"]:::ok
+        b12["残るリスクの<br/>見直し"]:::ok
         b13["論証"]:::ng
     end
     b1 --> b2 --> b3 --> b4 --> b6 --> b5 --> b7 --> b8 --> b9
@@ -162,7 +162,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    out["ECU の外<br/>CAN・キー・車速・ドア"]:::ng
+    out["ECU の外<br/>CAN・キー<br/>車速・ドア"]:::ng
     subgraph input["① 入力を最初に受ける"]
         p1["CanIf・RTE<br/>KeyReceiver<br/>SpeedSender<br/>EcuM・Dem・IoHwAb"]:::warn
     end
@@ -252,9 +252,9 @@ flowchart TB
     act["規格の活動"]:::base --> q1{"そのまま<br/>行えるか"}:::warn
     q1 -- はい --> do["行う<br/>活動の計画"]:::ok
     q1 -- いいえ --> q2{"目的を、別の<br/>やり方で<br/>果たせるか"}:::warn
-    q2 -- はい --> alt["形を変える<br/>PC の上の確かめ<br/>見直しの回数<br/>鍵の更新だけ行う運用"]:::main
+    q2 -- はい --> alt["形を変える<br/>PC の上の確かめ<br/>見直しの回数<br/>運用は鍵の更新だけ"]:::main
     q2 -- 活動がない --> none["しない<br/>供給者・生産"]:::base
-    q2 -- 果たせない --> lack["足りないまま残す<br/>独立した評価・監査"]:::ng
+    q2 -- 果たせない --> lack["足りないまま残す<br/>独立した評価<br/>組織の監査"]:::ng
     alt --> back["前提が変わったら<br/>見直す"]:::warn
     none --> back
     lack --> back

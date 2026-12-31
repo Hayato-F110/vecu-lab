@@ -4,7 +4,6 @@ import re
 
 from test_safety_goals import requirements
 from test_standard_mapping import (
-    EASE,
     IMPACT,
     RISK,
     ROOT,
@@ -38,25 +37,34 @@ def goals() -> dict[str, list[str]]:
     return tara(GOALS, r"CG-\d{3}")
 
 
-def test_remaining_risk_follows_the_paths() -> None:
+def remaining() -> list[list[str]]:
+    """対策のあとに残る道筋。1つの脅威に、道筋の数だけ行がある。"""
+    text = (STANDARD / "06-safety-and-security.md").read_text(encoding="utf-8")
+    return table(text.partition(f"### {REMAINING}")[2].partition("\n### ")[0], r"TS-\d{3}")
+
+
+def test_every_path_that_is_not_stopped_remains() -> None:
+    """断るテストがない・防げない道筋は、全部、残る道筋にある。残らない脅威は「なし」が1行だけ。"""
+    rows = remaining()
+    assert {row[0] for row in rows} == set(treatments())
+    written = sorted((row[1], row[0]) for row in rows if row[1] != "なし")
+    not_stopped = {(path, cells[0]) for path, cells in paths().items() if NOT_STOPPED.search(cells[-1])}
+    assert not_stopped <= set(written)
+    assert len(written) == len(set(written))
+    assert all(paths()[path][0] == threat for path, threat in written)
+    for threat in (row[0] for row in rows if row[1] == "なし"):
+        assert [row[0] for row in rows].count(threat) == 1, threat
+
+
+def test_remaining_risk_follows_the_path() -> None:
     """対策のあとの値が、残る道筋のしやすさと影響から決まり、受け入れた人と日がある。"""
-    names = [name for _, name in EASE]
-    left = tara(REMAINING, r"TS-\d{3}")
-    assert set(left) == set(treatments())
-    for name, (attacks, impact, ease, value, reason, accepted) in left.items():
-        written = ids(attacks, "AP")
-        own = {path: cells for path, cells in paths().items() if cells[0] == name}
-        assert (
-            {path for path, cells in own.items() if NOT_STOPPED.search(cells[-1])} <= written <= set(own)
-        ), name
-        assert ease == min((scores()[path][6] for path in written), key=names.index, default="とても低い"), (
-            name
-        )
-        assert IMPACT.index(impact) <= IMPACT.index(risks()[name][0]), name
-        assert int(value) == RISK[impact][ease], name
-        assert reason, name
+    for threat, path, impact, ease, value, reason, accepted in remaining():
+        assert ease == ("とても低い" if path == "なし" else scores()[path][6]), path
+        assert IMPACT.index(impact) <= IMPACT.index(risks()[threat][0]), path
+        assert int(value) == RISK[impact][ease], path
+        assert reason, path
         wanted = "線より下" if int(value) <= ACCEPTABLE else r"まだ|オーナー、\d{4}-\d{2}-\d{2}"
-        assert re.fullmatch(wanted, accepted), name
+        assert re.fullmatch(wanted, accepted), path
 
 
 def test_every_reduced_threat_has_one_goal() -> None:
