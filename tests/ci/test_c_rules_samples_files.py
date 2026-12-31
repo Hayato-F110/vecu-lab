@@ -6,6 +6,7 @@ import c_rules
 import pytest
 from c_rules_files import (
     COMMENT,
+    CONCURRENT,
     CONFUSING,
     GUARD,
     IN_HEADER,
@@ -43,6 +44,22 @@ FUZZER_ENTRY = (
 
 # 名前 → （決まり、part.c、part.h、other.c）
 BROKEN = {
+    # 同時に動く処理の部品
+    "threads.h": (CONCURRENT, "#include <threads.h>\n" + EMPTY, HEADER, ""),
+    "stdatomic.h": (CONCURRENT, "#include <stdatomic.h>\n" + EMPTY, HEADER, ""),
+    "pthread.h": (CONCURRENT, "#  include <pthread.h>\n" + EMPTY, HEADER, ""),
+    "semaphore.h": (CONCURRENT, "#include <semaphore.h>\n" + EMPTY, HEADER, ""),
+    "引用符の stdatomic.h": (CONCURRENT, '#include "stdatomic.h"\n' + EMPTY, HEADER, ""),
+    "ヘッダーの pthread.h": (CONCURRENT, EMPTY, header("#include <pthread.h>\n"), ""),
+    "_Atomic": (CONCURRENT, "static _Atomic int X;\n" + body("X = 1;"), HEADER, ""),
+    "_Thread_local": (CONCURRENT, "static _Thread_local int X;\n" + body("X = 1;"), HEADER, ""),
+    "__thread": (CONCURRENT, "static __thread int X;\n" + body("X = 1;"), HEADER, ""),
+    "__atomic_store_n": (
+        CONCURRENT,
+        "static int X;\n" + body("__atomic_store_n(&X, 1, __ATOMIC_SEQ_CST);"),
+        HEADER,
+        "",
+    ),
     "外から呼ばれない関数": (STATIC_FUNCTION, EMPTY, HEADER, ""),
     "libFuzzer の入口に似た名前の関数": (
         STATIC_FUNCTION,
@@ -120,6 +137,13 @@ BROKEN = {
     "501行のファイル": (LONG_FILE, EMPTY + "/* x */\n" * 496, HEADER, ""),
 }
 GOOD = {
+    "コメントと文字列の中の _Atomic": (
+        CONCURRENT,
+        "/* _Atomic <pthread.h> */\n" + body('static const char *p;\np = "_Thread_local";\n(void)p;'),
+        HEADER,
+        "",
+    ),
+    "名前の一部が atomic": (CONCURRENT, "static int My_atomic_x;\n" + body("My_atomic_x = 1;"), HEADER, ""),
     "ほかのファイルから呼ばれる関数": (
         " P：" + STATIC_FUNCTION,
         function("P", "(void)0;"),

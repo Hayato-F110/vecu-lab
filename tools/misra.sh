@@ -7,6 +7,6 @@
 ecu=$1
 generated=$2
 exec cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --addon=misra --enable=style \
-  --suppressions-list=config/misra-suppressions.txt --library=posix -D_GNU_SOURCE -D__linux__ -DIFNAMSIZ=16 -DENOENT=2 \
+  --suppressions-list=config/misra-suppressions.txt --library=posix -D_GNU_SOURCE -D__linux__ -DIFNAMSIZ=16 -DENOENT=2 -DEINTR=4 -DEAGAIN=11 \
   -I bsw/include -I bsw/os -I bsw/platform -I "$generated/$ecu" \
   bsw/secpdu bsw/challenge bsw/keym bsw/bswm bsw/csm bsw/crypto bsw/os bsw/platform "$ecu" "$generated/$ecu"

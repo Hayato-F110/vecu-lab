@@ -1,4 +1,4 @@
-/* カウンターのファイルの、1つの欄の読み書き。NvM.c だけが使う */
+/* カウンターのファイルの、1つの欄の読み書き。NvM.c（読む）と NvM_Worker.c（書く）が使う */
 #ifndef NVM_SLOT_H
 #define NVM_SLOT_H
 
@@ -8,8 +8,7 @@
 #define NVM_SLOT_COUNT (2U)
 #define NVM_RECORD_LENGTH (2U * sizeof(uint64_t)) /* 値と、その反転 */
 
-/* 1つのカウンターの、書く場所と値。保存のスレッドは同時に動くので、作業用の path と record
- * もカウンターごとに持つ */
+/* 1つのカウンターの、書く場所と値。path と record は作業用 */
 typedef struct
 {
     uint32_t next; /* 次に書く欄。書けた欄の反対。失敗したら変えない（確かな欄を残すため） */

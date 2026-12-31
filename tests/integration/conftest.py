@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -47,6 +47,9 @@ SENSOR_PERIOD_TICKS = 5
 SENSOR_PERIOD_S = 0.05
 LOCKED, UNLOCKED = 0, 1  # 錠の状態（lock_command の値）
 CAN_FD_LENGTHS = [0, 8, 24, 48, 64]  # 長さの誤りを試すときに使う、CAN FD で送れる長さの一部
+
+SLOW_FSYNC = Path(__file__).with_name("slow_fsync.c")
+SlowSave = Callable[[int], None]
 
 
 def protect(
@@ -100,6 +103,7 @@ class Ecu:
         self._sensor_works = True
         self._writing = threading.Lock()
         self._ending = threading.Event()
+        self.end_codes = (0, -signal.SIGKILL)  # 試験台を閉じるときに、許す終了コード
         self.process = subprocess.Popen(
             [str(BUILD / f"{name}{SUFFIX}"), *(["--manual"] if manual else [])],
             stdin=subprocess.PIPE,
@@ -423,7 +427,7 @@ class Bench:
                 ecu.stop()
             except (OSError, subprocess.TimeoutExpired) as error:
                 failures.append(f"{ecu.name} を止められない：{error}")
-            if ecu.process.wait() not in (0, -signal.SIGKILL):
+            if ecu.process.wait() not in ecu.end_codes:
                 failures.append(f"{ecu.name} が {ecu.process.returncode} で終わった：{ecu.errors()}")
         self.bus.shutdown()
         assert not failures, "\n".join(failures)
@@ -475,6 +479,34 @@ def tool(bench: Bench, tmp_path: Path) -> "KeyTool":
     folder.mkdir()
     KeyTool.initialize(folder)
     return KeyTool(folder, bench.update_keys, bench.speed_key)
+
+
+@pytest.fixture(scope="session")
+def slow_library(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    path = tmp_path_factory.mktemp("slow") / "slow_fsync.so"
+    subprocess.run(["gcc", "-shared", "-fPIC", "-O2", "-o", str(path), str(SLOW_FSYNC)], check=True)
+    return path
+
+
+@pytest.fixture
+def slow_save(bench: Bench, slow_library: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SlowSave:
+    """これから始める ECU の fsync を、指定した ms だけ遅くする関数。動いている間も変えられる。"""
+    setting = tmp_path / "slow_ms"
+    original = bench.env
+
+    def env(name: str) -> dict[str, str]:
+        extra = {"LD_PRELOAD": str(slow_library), "SLOW_FSYNC_FILE": str(setting)}
+        # ASan は、自分より先に入ったものがあると止まる。ここでは、わざと先に入れている
+        return {**original(name), **extra, "ASAN_OPTIONS": "verify_asan_link_order=0"}
+
+    def change(milliseconds: int) -> None:
+        temporary = setting.with_suffix(".new")
+        temporary.write_text(str(milliseconds))
+        temporary.replace(setting)
+
+    monkeypatch.setattr(bench, "env", env)
+    change(0)
+    return change
 
 
 def next_period(ecu_a: Ecu) -> None:

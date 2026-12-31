@@ -388,6 +388,7 @@ UNUSED = {
     "memcmp": (r"\bmemcmp\b", ["Rule 21.14", "Rule 21.16"]),
     "tgmath.h": (r"\btgmath\.h\b", ["Rule 21.22", "Rule 21.23"]),
     "C の標準のスレッド": (r"\bthreads\.h\b", ["Rule 21.26", *(f"Rule 22.{n}" for n in range(11, 21))]),
+    "アトミックな型": (r"\b_Atomic\b|\bstdatomic\.h\b", ["Rule 9.7", "Rule 12.6", "Rule 21.25"]),
     "ファイルの関数と動的なメモリー": (
         r"\bf(?:open|reopen|close|read|write|getc|gets|putc|puts|scanf|seek|tell|flush)\s*\(|\bFILE\b|\bEOF\b"
         r"|\b(?:m|c|re)alloc\b|\bfree\s*\(",

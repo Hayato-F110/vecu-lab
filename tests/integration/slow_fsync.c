@@ -31,7 +31,7 @@ static void Stop(void)
 
 static uint32_t ReadDelay(void)
 {
-    static _Thread_local char text[TEXT_LENGTH];
+    static char text[TEXT_LENGTH];
     const char *path;
     int file;
     ssize_t length;
@@ -88,7 +88,7 @@ static struct timespec ToTime(uint32_t milliseconds)
 
 int fsync(int file)
 {
-    static _Thread_local struct timespec rest; /* 保存のスレッドが何本あっても、壊し合わない */
+    static struct timespec rest;
     uint32_t milliseconds;
     uint32_t tries;
     int slept;
