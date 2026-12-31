@@ -36,6 +36,22 @@
 | 未確認 | 番号があることだけが分かる。内容は書いていない。GitHub で番号を探すと、規格や、それを元にした中国の国家標準（GB/T 34590）の全文の写しに見えるファイルがあるが、読んでいない。規格を載せる許可の表示が見つからず、中国の[公式の公開の仕組み](https://openstd.samr.gov.cn/bzgk/gb/)も、国際規格を元にした標準（GB/T 34590 はこれに当たる）は題名などの情報だけを公開すると書いているため。ISO の著作権のページは読めず、確かめられていない |
 | 要約は裏付けなし | 内容は書いてあるが、正しいことを公開資料で裏付けられていない（ISO/SAE 21434 だけ） |
 
+## GitHub の公開資料での裏付け
+
+2026-12-31 に、要求の番号で GitHub のコードを検索し、**ライセンスの表示がある資料だけ**を、この一覧と比べた。規格の全文の写しに見えるファイルと、許可の表示がない資料は、中身を読んでいない。
+
+| 規格 | 比べた資料 | 結果 | 一覧を変えた所 |
+| --- | --- | --- | --- |
+| ISO 26262 | Eclipse S-CORE・Ferrocene・Slint・standards-atlas・AutomotiveNotes | 番号だけだった要求の多くに、推定の内容を付けた。残りは「未確認」10件 | 列「確かさ」。「題名だけ」の87件は、新しい資料がなく、変えていない |
+| ISO/SAE 21434 | Threat-Radar tmodel・AVCDL | 「裏付けなし」のうち、中身か短い題を確かめられたものを直した | 列「確かさ」。残りは下の7件 |
+| MISRA C:2025 | [rumoca_lean](https://github.com/CogniPilot/rumoca_lean)（Apache-2.0、`7d05bd07fcdf`）・[threadx-loongarch64](https://github.com/zuwasi/threadx-loongarch64)（MIT、`a84105a5`） | 番号は、前の資料で223件全部、後の資料で219件が一致。後の資料にない4件（Dir 1.1・1.2・2.1・3.1）は、前の資料にある | なし |
+| IATF 16949 | [review-council](https://github.com/BLB3DPrinting/review-council)（MIT、`1d11fd72dc1f`） | IATF が足した103件のうち、102件の番号が一致 | なし |
+| ISO 9001:2015 | [omgbwa-yasse/skills](https://github.com/omgbwa-yasse/skills)（MIT、`a56bc190173d`）・[iso-skills](https://github.com/mhmtacikel/iso-skills)（Apache-2.0、`7d7865b161d8`） | 56件の番号が、2つを合わせると全部一致（前の資料で53件、後の資料で49件。残りは、上の番号にまとめて書いてあるとみられる） | なし |
+
+番号の一致は、要約の中身が正しいことまでは示さない。どの資料も、規格を作った団体のものではない。
+
+ISO/SAE 21434 で、要約の裏付けが見つからなかった7件：RC-05-10・RC-05-13・RC-05-15・RC-05-16・PM-06-13・RC-07-05・RC-10-06。7件とも「勧める」「してよい」の項目で、「しなければならない」（RQ）ではない。
+
 ## 直すとき
 
 正本は、このフォルダの CSV。Excel は手で直さず、CSV を直して `uv run --script tools/requirements_xlsx.py` で作り直す。
