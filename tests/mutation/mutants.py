@@ -1229,10 +1229,11 @@ MUTANTS: dict[str, Change] = {
         "    for (looks = 0U; looks < LONGEST_LOOKS; looks++)\n    {\n        isEnd",
         "    for (looks = 0U; looks < 100000U; looks++)\n    {\n        isEnd",
     ),
-    "SWR-024 終わるときに、返事が来なくても保存中のまま": (
+    # 「保存中のまま」にする外し方では、口を閉じたあとの読み込みが失敗し、結果が変わらない
+    "SWR-024 終わるときに、返事が来なくても、保存できたことにする": (
         NVM,
         "            job->status = NVM_FAILED; /* 時間内に",
-        "            /* 時間内に",
+        "            job->status = NVM_DONE; /* 時間内に",
     ),
     "SWR-024 終わるときに、返事を待たずに口を閉じる": (
         NVM,

@@ -178,7 +178,7 @@ ECU の側と保存のプロセスの側を、口（`socketpair`）の所で分�
 | ほかの保存のプロセスの口を閉じない・ECU の側の口を閉じない・標準入出力を閉じない・錠を閉じる（4つ、1つずつ） | `test_save_process_holds_only_its_files` |
 | 返事を待つ形で読む（`MSG_DONTWAIT` を外す） | `SWR024_waits_for_reply_without_blocking` |
 | 頼む前の、余分な返事を見ない | `SWR013_broken_reply_is_refused` |
-| 終わるときに待つ上限を外す・返事を待たない・プロセスの終わりを待たない・返事が来なくても保存中のまま（4つ、1つずつ） | `SWR024_stop_*` の3つ |
+| 終わるときに待つ上限を外す・返事を待たない・プロセスの終わりを待たない・返事が来なくても、保存できたことにする（4つ、1つずつ） | `SWR024_stop_*` の3つ |
 | 頼んだ所で待つ上限を外す | `SWR024_gives_up_waiting_in_place` |
 | 失敗したあとで、書く欄を替える（今ある外し方を書き直す） | `SWR013_partial_save_picks_next_slot` |
 | 錠をかけない・錠の結果を見ない | `test_second_instance_does_not_start` |
