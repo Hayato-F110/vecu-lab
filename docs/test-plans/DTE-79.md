@@ -88,7 +88,7 @@ sequenceDiagram
 | `docs/standard/03-coding.md` | 規約を1つ足す（決まり42「同時に動く処理」）：`<threads.h>`・`<stdatomic.h>`・`_Atomic`・`_Thread_local`・`pthread`・`semaphore.h` を使わない。**テストの C も対象**（`timing.c`・`slow_fsync.c`・`compare.c`・`nvm_calls.c`・`nvm_files.c` を直し、`nvm_waits.c` はなくなる） |
 | `02-requirements.md` | SWR-024 の「裏で」の説明。**SWR-048（新規）**：「同じ ECU の前の保存が終わるまで、起動を最長 5 秒待つ。終わらなければ起動しない」 |
 | `03-coding.md`・`01-architecture.md`・`06-safety-and-security.md`・`docs/design/secure-communication.md`（DD-013）・`docs/standard-mapping/` | スレッドの説明を、プロセスの説明に替える |
-| `tests/timing/`・`docs/timing.md` | 保存の時間を、「頼んでから、返事に気づくまで」で測る（保存は別のプロセスなので、今の測り方では数えられない） |
+| `tests/timing/`・`docs/timing.md` | 保存の時間を、「頼んでから、返事に気づくまで」で測る（保存は別のプロセスなので、今の測り方では数えられない）。待つ時間が主になるので、「遅くした処理だけが遅い」ことのテストでは、この行を見ない |
 
 FreeRTOS の Linux 版は、部品の中でスレッドを使う。外の部品なので変えず、自分で書く C だけを規約の対象にする（実機では、OS のタスクになる）。
 
