@@ -57,7 +57,7 @@ Simulink が生成した C（[tests/model/generated/](../../tests/model/generate
 
 | 部品 | 使う所 | 実物がある所 | 版の固定 | 版の更新 | 自分たちが直す所 |
 | --- | --- | --- | --- | --- | --- |
-| FreeRTOS V11.3.3（MIT） | FreeRTOS の版の ECU | イメージの `/opt/freertos/` | 版の名前＋コミットの番号 | 手作業 | `bsw/os_freertos/` |
+| FreeRTOS V11.3.4（MIT） | FreeRTOS の版の ECU | イメージの `/opt/freertos/` | 版の名前＋コミットの番号 | 手作業 | `bsw/os_freertos/` |
 | wolfSSL v5.9.6-stable（GPLv3） | ECU の暗号の計算 | イメージの `/opt/wolfssl/` | 同上 | 手作業 | `bsw/crypto/`、Dockerfile の `./configure` の指定 |
 | Unity v2.7.0（MIT） | C の単体テストだけ | イメージの `/opt/unity/` | 同上 | 手作業 | `tests/unit/` |
 | Python の部品（cryptography・pytest など。ほとんどが MIT・BSD・Apache-2.0。`python-can` は LGPL-3.0、`pathspec` は MPL-2.0、`typing-extensions` は PSF-2.0、`cffi` は MIT-0） | 生成器・試験・静的解析 | イメージの `/opt/venv/`、手元の `.venv/` | `uv.lock`（版とハッシュ） | PR が自動で作られる | `pyproject.toml` の範囲と設定 |
