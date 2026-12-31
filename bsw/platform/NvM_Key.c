@@ -1,5 +1,4 @@
-/* 不揮発メモリーの真似のうち、鍵の読み書き。カウンターは NvM.c、ファイルの読み書きは NvM_File.c。
- * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」） */
+/* 不揮発メモリーの真似のうち、鍵の読み書き。カウンターは NvM.c、ファイルの読み書きは NvM_File.c。 */
 #include "NvM.h"
 
 #include <stddef.h>

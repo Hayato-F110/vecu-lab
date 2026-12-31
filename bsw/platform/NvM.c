@@ -1,9 +1,8 @@
 /* 不揮発メモリーの真似（PC の上のファイル）のうち、カウンターと、裏で進む保存。鍵は NvM_Key.c、
- * カウンターのファイルの形と読み書きは NvM_Slot.c。
- * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」）。 */
+ * カウンターのファイルの形と読み書きは NvM_Slot.c。 */
 #include "NvM.h"
 
-#include <signal.h>
+#include <signal.h> /* cppcheck-suppress misra-c2012-21.5 ; DEV-005 */
 #include <stdatomic.h>
 #include <stddef.h>
 
@@ -170,7 +169,7 @@ static void *Work(void *parameter)
     SaveJob *job;
     bool stop;
 
-    job = parameter;
+    job = parameter; /* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */
     stop = (parameter == NULL);
     for (;;)
     {
@@ -288,7 +287,7 @@ static bool StartWorker(uint32_t index)
     result = sem_init(&Jobs[index].wake, 0, 0U);
     if (result == 0)
     {
-        result = pthread_create(&Jobs[index].worker, NULL, Work, &Jobs[index]);
+        result = pthread_create(&Jobs[index].worker, NULL, &Work, &Jobs[index]);
     }
     else
     {

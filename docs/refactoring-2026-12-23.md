@@ -520,6 +520,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/ci/test_check_script.py` | 1・8 | 残すもの：期待の値・入力の列 1 |
 | `tests/ci/test_coverage_gaps.py` | なし | 線を超えた所がない |
 | `tests/ci/test_dockerfile.py` | なし | 線を超えた所がない |
+| `tests/ci/test_misra_scope.py` | — | MISRA C の範囲を広げる変更で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/ci/test_mutation_parts.py` | 4 | `mutate.py` を分けたので、読む先を合わせた |
 | `tests/ci/test_mutation_texts.py` | 4・9 | `mutate.py` を分けたので、読む先を合わせた |
 | `tests/ci/test_new_versions.py` | 2・16 | — |
@@ -720,6 +721,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/coverage_gaps.py` | 2 | — |
 | `tools/fuzz.sh` | 2・6 | — |
 | `tools/ide_setup.py` | 6 | — |
+| `tools/misra.sh` | なし | MISRA C の範囲を広げる変更で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/new_versions.py` | なし | 線を超えた所がない |
 | `tools/os_compare.sh` | なし | 線を超えた所がない |
 | `tools/timing.sh` | なし | 処理ごとの時間を測る変更で足した。測る入口。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
