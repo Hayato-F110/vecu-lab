@@ -1,0 +1,11 @@
+flowchart TB
+    now["今：評価を受けない<br/>達成したとは言わない"]:::warn --> q{"次のどれかが<br/>起きたか"}:::warn
+    q -- 車や実物の ECU で使う --> need["独立した人の<br/>評価を受ける"]:::ng
+    q -- イメージや<br/>バイナリを配る --> need
+    q -- 製品に使うと<br/>知らせを受けた --> need
+    q -- 起きていない --> alt["代わりにすること<br/>別の Claude・攻撃のテスト<br/>守りを外す確かめ"]:::main --> now
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

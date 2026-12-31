@@ -1,0 +1,15 @@
+flowchart TB
+    act["規格の活動"]:::base --> q1{"そのまま<br/>行えるか"}:::warn
+    q1 -- はい --> do["行う<br/>活動の計画"]:::ok
+    q1 -- いいえ --> q2{"目的を、別の<br/>やり方で<br/>果たせるか"}:::warn
+    q2 -- はい --> alt["形を変える<br/>PC の上の確かめ<br/>見直しの回数<br/>鍵の更新だけ行う運用"]:::main
+    q2 -- 活動がない --> none["しない<br/>供給者・生産"]:::base
+    q2 -- 果たせない --> lack["足りないまま残す<br/>独立した評価・監査"]:::ng
+    alt --> back["前提が変わったら<br/>見直す"]:::warn
+    none --> back
+    lack --> back
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

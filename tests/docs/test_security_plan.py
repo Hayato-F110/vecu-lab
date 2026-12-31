@@ -8,6 +8,7 @@ from test_standard_mapping import ROOT, STANDARD, is_there, table
 
 PLAN = "08-security-plan.md"
 OWN = "### 自分で作る部品"
+TOOLS = "### 作る道具と検査"
 BOUGHT = "### 外の部品"
 ANSWERS = {"関わる", "関わらない"}
 HEADS = {"部品", "活動", "---"}
@@ -38,17 +39,17 @@ def test_every_part_is_judged(title: str) -> None:
     rows = cells_of(title)
     own = [re.split("（", cells[0])[0] for cells in parts()]
     assert [cells[0] for cells in rows] == (own if title == OWN else outside_names())
-    for name, answer, reason in rows:
+    for name, answer, reason in [*rows, *cells_of(TOOLS)]:
         assert answer in ANSWERS, name
         assert (re.search("[①②③④]", reason) is not None) == (answer == "関わる") or "①〜③" in reason, name
         assert reason, name
 
 
 def test_every_activity_is_planned() -> None:
-    """どの活動にも、目的・責任者・人と道具・時期・成果物がある。"""
+    """どの活動にも、目的・責任者・人と道具・先に要るもの・時期・成果物がある。"""
     title = "## 活動の計画"
     head = next(cells for cells in table(section(PLAN, title), r".+") if cells[0] == "活動")
-    assert head == ["活動", "目的", "責任者", "使う人と道具", "時期", "成果物", "規格の章"]
+    assert head == ["活動", "目的", "責任者", "使う人と道具", "先に要るもの", "時期", "成果物", "規格の章"]
     for cells in cells_of(title):
         assert len(cells) == len(head), cells[0]
         assert all(cells), cells[0]
@@ -68,6 +69,16 @@ def test_promised_reviews_are_in_the_steps(path: str, wanted: list[str]) -> None
     """計画で約束した見直しと脅威の分析が、ふだんの手順に入っている。"""
     text = (ROOT / path).read_text(encoding="utf-8")
     assert [words for words in wanted if words not in text] == []
+
+
+def test_every_change_of_the_plan_has_its_approval() -> None:
+    """計画を変えた日・中身・課題と、オーナーが承認した日（まだなら「まだ」）がある。"""
+    rows = [cells for cells in table(section(PLAN, "## 計画の更新"), r"\d{4}-\d{2}-\d{2}")]
+    assert rows
+    for day, change, issue, approval in rows:
+        assert change, day
+        assert re.fullmatch(r"DTE-\d+", issue), day
+        assert re.match(r"\d{4}-\d{2}-\d{2}|\*\*まだ\*\*", approval), day
 
 
 def test_every_linked_work_product_exists() -> None:

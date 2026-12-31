@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図34個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図42個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -42,6 +42,14 @@
 | [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
 | [first-hour.mmd](first-hour.mmd) | 最初の1時間でやること | 流れ図 | [standard/README.md](../standard/README.md) |
+| [security-plan-overview.mmd](security-plan-overview.mmd) | サイバーセキュリティの計画の節のつながり | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-roles.mmd](security-roles.mmd) | サイバーセキュリティの役割と、兼ねている所 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-activities.mmd](security-activities.mmd) | サイバーセキュリティの活動の順番と、まだないもの | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-parts.mmd](security-parts.mmd) | 部品が、守りのどこに当たるか | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-tailoring.mmd](security-tailoring.mmd) | 規格の活動を、行う・変える・省くの分け方 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-evaluation.mmd](security-evaluation.mmd) | 独立した評価を受けることに変える条件 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-disciplines.mmd](security-disciplines.mmd) | 関係する分野とのつなぎ方 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-information.mmd](security-information.mmd) | 情報を置いてよい所の見分け方 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
 | [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
 | [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |

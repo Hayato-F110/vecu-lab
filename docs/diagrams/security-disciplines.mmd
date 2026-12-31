@@ -1,0 +1,15 @@
+flowchart LR
+    sec["サイバー<br/>セキュリティ"]:::main
+    saf["機能安全<br/>けがにつながる"]:::warn
+    it["IT のセキュリティ<br/>リポジトリ・CI・PC"]:::base
+    pri["プライバシー<br/>車の中を見られる"]:::base
+    qua["品質<br/>記録で示す"]:::base
+    sec -- 同じ文書で分析 --- saf
+    sec -- 部品の版と権限 --- it
+    sec -- 影響の点数 --- pri
+    sec -- 同じ流れと記録 --- qua
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

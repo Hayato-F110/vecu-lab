@@ -3,10 +3,26 @@
 import re
 
 from test_safety_goals import requirements
-from test_standard_mapping import ROOT, STANDARD, ids, paths, table, tara, treatments
+from test_standard_mapping import (
+    EASE,
+    IMPACT,
+    RISK,
+    ROOT,
+    STANDARD,
+    ids,
+    paths,
+    risks,
+    scores,
+    table,
+    tara,
+    treatments,
+)
 
 GOALS = "サイバーセキュリティの目標（9章）"
 REDUCED = "減らす"
+REMAINING = "対策のあとの値と、受け入れた人（15.8・15.9）"
+NOT_STOPPED = re.compile(r"^なし|防げない|断れない")  # 断るテストの欄が、こうなら残る道筋
+ACCEPTABLE = 2  # 受け入れてよい線
 PROTECTIONS = re.compile(r"SWR-0[1-4]\d")  # 通信の守り・鍵の更新・車速の要求
 DOCKERFILE = ROOT / "docker/Dockerfile"
 PLACES = {  # 決めた手順と条件 → 書く文書
@@ -20,6 +36,27 @@ PLACES = {  # 決めた手順と条件 → 書く文書
 def goals() -> dict[str, list[str]]:
     """ID → 目標・脅威・対策の要求・確かめる攻撃の道筋。番号は「〜」で縮めずに書く。"""
     return tara(GOALS, r"CG-\d{3}")
+
+
+def test_remaining_risk_follows_the_paths() -> None:
+    """対策のあとの値が、残る道筋のしやすさと影響から決まり、受け入れた人と日がある。"""
+    names = [name for _, name in EASE]
+    left = tara(REMAINING, r"TS-\d{3}")
+    assert set(left) == set(treatments())
+    for name, (attacks, impact, ease, value, reason, accepted) in left.items():
+        written = ids(attacks, "AP")
+        own = {path: cells for path, cells in paths().items() if cells[0] == name}
+        assert (
+            {path for path, cells in own.items() if NOT_STOPPED.search(cells[-1])} <= written <= set(own)
+        ), name
+        assert ease == min((scores()[path][6] for path in written), key=names.index, default="とても低い"), (
+            name
+        )
+        assert IMPACT.index(impact) <= IMPACT.index(risks()[name][0]), name
+        assert int(value) == RISK[impact][ease], name
+        assert reason, name
+        wanted = "線より下" if int(value) <= ACCEPTABLE else r"まだ|オーナー、\d{4}-\d{2}-\d{2}"
+        assert re.fullmatch(wanted, accepted), name
 
 
 def test_every_reduced_threat_has_one_goal() -> None:

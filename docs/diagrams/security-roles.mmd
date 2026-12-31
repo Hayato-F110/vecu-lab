@@ -1,0 +1,17 @@
+flowchart LR
+    owner["決める人<br/>オーナー"]:::warn
+    subgraph ai["同じ AI（Claude）が兼ねる"]
+        make["作る人<br/>分析・設計・実装"]:::main
+        see["見直す人<br/>作った会話を<br/>知らない Claude"]:::main
+    end
+    none["独立して<br/>評価する人<br/>いない"]:::ng
+    owner -- 方針・承認 --> make
+    make -- 差分 --> see
+    see -- 指摘 --> make
+    make -- 指摘の仕分け --> owner
+    see -. 代わりにならない .-> none
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

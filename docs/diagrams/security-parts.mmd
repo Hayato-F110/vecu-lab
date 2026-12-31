@@ -1,0 +1,24 @@
+flowchart LR
+    out["ECU の外<br/>CAN・キー・車速・ドア"]:::ng
+    subgraph input["① 入力を最初に受ける"]
+        p1["CanIf・RTE<br/>KeyReceiver<br/>SpeedSender<br/>EcuM・Dem・IoHwAb"]:::warn
+    end
+    subgraph crypto["② 鍵・暗号・再送の検知"]
+        p2["SecPdu・Challenge<br/>KeyM・Csm・Crypto<br/>NvM"]:::warn
+    end
+    subgraph decide["③ 錠を動かすかを決める"]
+        p3["SmartUnlock"]:::warn
+    end
+    subgraph support["④ 壊れる・誤ると、守りが効かない"]
+        p4["BswM・Os<br/>ECU の入口・FreeRTOS"]:::warn
+        p6["作る道具と検査<br/>生成器・CI・Hook<br/>Linux・Claude Code"]:::warn
+    end
+    p5["関わらない<br/>規格などの写し<br/>比較だけの C"]:::base
+    out --> input --> crypto --> decide
+    support -.-> crypto
+    support -.-> decide
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
