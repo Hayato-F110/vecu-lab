@@ -57,10 +57,53 @@ def test_what_comes_first_is_an_activity_in_an_earlier_row() -> None:
         done.add(cells[0])
 
 
-def test_every_missing_work_product_has_an_issue() -> None:
+def planned_issues() -> set[int]:
+    """backlog の、スプリント5〜7の表にある課題の番号。「〜」でつないだ範囲は、間も数える。"""
+    text = (ROOT / "docs/backlog.md").read_text(encoding="utf-8")
+    found: set[int] = set()
+    for line in re.findall(r"^\| [5-7] \|.*$", text, re.MULTILINE):
+        for first, last in re.findall(r"DTE-(\d+)(?:〜DTE-(\d+))?", line.split("|")[4]):
+            found |= set(range(int(first), int(last or first) + 1))
+    return found
+
+
+def test_every_missing_work_product_has_a_planned_issue() -> None:
+    """成果物がない・一部だけの活動と、「まだ」の段階・確証レビューは、backlog にある課題を指す。"""
+    planned = planned_issues()
+    assert planned
+    states = [cells[6] for cells in rows(ACTIVITIES)]
+    states += [cells[-1] for title in (STAGES, REVIEWED) for cells in rows(title)]
+    for cell in states:
+        numbers = {int(number) for number in re.findall(r"DTE-(\d+)", cell)}
+        if re.search(r"まだ|一部だけ|で作る|満たさないまま", cell):
+            assert numbers, cell
+        assert numbers <= planned, cell
     for cells in rows(ACTIVITIES):
-        if "](" not in cells[6]:
-            assert re.search(r"まだない.*DTE-\d+", cells[6]), cells[0]
+        assert "](" in cells[6] or "まだない" in cells[6] or "コメント" in cells[6] or "PR の" in cells[6], (
+            cells[0]
+        )
+
+
+def test_plan_was_approved_on_a_date() -> None:
+    """対応表は、計画で決めたことを根拠に「満たす」とする。案のままでは、根拠にならない。"""
+    head = (STANDARD / PLAN).read_text(encoding="utf-8").partition("\n## ")[0]
+    assert re.search(r"オーナーの承認日：\d{4}-\d{2}-\d{2}", head)
+
+
+def test_one_person_in_two_roles_has_safeguards() -> None:
+    """責任者と安全管理者を同じ人が兼ねる間の、歯止め・やめる条件・確かめていないこと。"""
+    text = section(PLAN, "### 兼務への備え")
+    for words in ("認めない理由", "延ばす", "受け入れる", "次の段階へ進む", "別の人にする", "確かめていない"):
+        assert words in text, words
+
+
+def test_work_before_the_concepts_is_reviewed_after_them() -> None:
+    """2つの構想より先に進めた分析と変更は、構想ができたら見直す。"""
+    lines = section(PLAN, "### 構想がそろうまでの特例").splitlines()
+    assert any(re.search(r"安全分析.*DTE-\d+.*見直す", line) for line in lines)
+    waiting = next(line for line in lines if line.startswith("- **待つ**"))
+    for words in ("安全の目標", "守り方", "ECU の外からの", "新しい機能"):
+        assert words in waiting, words
 
 
 def test_every_link_is_there() -> None:
@@ -76,9 +119,11 @@ def test_every_link_is_there() -> None:
 def test_confirmation_without_an_independent_person_is_not_met() -> None:
     """確証方策は、独立した人がいない間は、計画でも対応表でも「満たす」にしない。"""
     assert {cells[0] for cells in rows(CONFIRM)} >= {"確証レビュー", "機能安全の監査", "機能安全の評価"}
-    for cells in rows(CONFIRM):
-        assert cells[4].startswith("満たさない"), cells[0]
     verdicts = {row["番号"]: row["判定"] for row in read(ROOT / "docs/standard-mapping/iso-26262.csv")}
+    numbers = {"確証レビュー": "2-6.4.10", "機能安全の監査": "2-6.4.11", "機能安全の評価": "2-6.4.12"}
+    words = {"足りない": "満たさない", "対象外": "対象外"}  # 計画と対応表で、同じ判定にする
+    for cells in rows(CONFIRM):
+        assert cells[4].startswith(words[verdicts[numbers[cells[0]]]]), cells[0]
     wanted = re.compile(r"2-6\.4\.(9|10|11|12)(\.\d+)?")
     assert [
         number for number, verdict in verdicts.items() if wanted.fullmatch(number) and verdict == "満たす"
@@ -92,12 +137,12 @@ def test_every_reviewed_work_product_has_a_person_and_a_state() -> None:
     for name in ("安全計画", "危険の分析", "機能安全の構想", "技術安全の構想", "安全分析", "安全の論証"):
         assert name in names
     for cells in rows(REVIEWED):
-        assert re.match(r"(行った|まだ)", cells[3]), cells[0]
+        assert re.match(r"(行った（\d{4}-\d{2}-\d{2}、DTE-\d+|まだ)", cells[3]), cells[0]
 
 
 def test_plan_does_not_claim_to_have_reached_safety() -> None:
     text = (STANDARD / PLAN).read_text(encoding="utf-8")
-    for words in ("準拠", "機能安全を達成"):
+    for words in ("準拠", "機能安全を達成", "規格を満た"):
         for line in text.splitlines():
             assert words not in line or "言わない" in line, line
 

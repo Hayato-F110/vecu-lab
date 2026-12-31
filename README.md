@@ -52,25 +52,13 @@ flowchart LR
 
 | スプリント | 期間 | ゴール | 状態 |
 | --- | --- | --- | --- |
-| 1 | 12/22〜12/23 | 暗号化した1フレームで解錠し、10秒で再ロックする。それを CI でも確かめられる | 完了 |
+| 1 | 12/22〜12/23 | 暗号化した1フレームで解錠し、10秒で再ロックする。それを CI でも確かめられる | 完了（[完了条件と証拠](docs/retro/sprint-1.md#スプリント1の完了条件)） |
 | 2 | 12/23〜12/25 | 止めておいたフレームの悪用や、でたらめな入力に耐え、鍵も更新できる | 完了 |
 | 3 | 12/23〜12/27 | 標準の手順だけで新しい信号を足せる。別の OS・言語・モデルとの違いを説明できる | 完了 |
 | 4 | 12/28〜12/29 | プロジェクトの完了（未完了の課題をゼロにする） | 未達（残りは5〜7へ。[ふりかえり](docs/retro/sprint-4.md)） |
 | 5 | 12/30〜01/02 | C のコードを変えるたびに MISRA C の違反が自動で見つかり、故障と攻撃への備えを説明できる | 進行中 |
 | 6 | 01/06〜01/12 | 安全の論証を除き、6つの規格のどの要求にも、証拠か足りない理由を示せる | 予定 |
 | 7 | 01/13〜01/19 | 初見の技術者が標準だけで小さい課題を進められ、結果を上司・同僚に報告できる | 予定 |
-
-### スプリント1の完了条件
-
-12/23 の[ふりかえり](docs/retro/sprint-1.md)で、5つとも達成を確かめました。
-
-| # | 完了条件 | 証拠 |
-| --- | --- | --- |
-| 1 | 2つの ECU の役割と層の境界が、文書とコードで一致している | [構成の文書](docs/standard/01-architecture.md)、[ecu_a/](ecu_a/)・[ecu_b/](ecu_b/)・[bsw/](bsw/) |
-| 2 | 標準の骨子・ID の体系・チェックリストがある | [docs/standard/](docs/standard/README.md)、[進め方と ID](docs/standard/05-process.md) |
-| 3 | YAML から RTE と BSW の設定のコードが生成され、ビルドで使われている | [config/system.yaml](config/system.yaml)、[CMakeLists.txt](CMakeLists.txt) |
-| 4 | 暗号化した CAN FD の1フレームで解錠し、10秒で再ロックすることを、自動テストで確かめている | [結合テスト](tests/integration/test_smart_unlock_e2e.py)、[攻撃のテスト](tests/integration/test_attacks.py) |
-| 5 | 同じ検査が GitHub Actions で通る | [ci.yml](.github/workflows/ci.yml)、[CI の実行の一覧](https://github.com/Hayato-F110/vecu-lab/actions/workflows/ci.yml) |
 
 ## 動かし方
 
