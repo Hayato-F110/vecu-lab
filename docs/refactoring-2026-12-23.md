@@ -534,6 +534,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_refactoring_results.py` | なし | 残すもの：期待の値・入力の列 1 |
 | `tests/docs/test_requirements_list.py` | — | 新しく作った。規格の要求の一覧（Excel）が、正本の CSV と同じことを確かめる |
 | `tests/docs/test_safety_goals.py` | — | 新しく作った。危険の分析の値と、安全の目標から要求・テストまでのつながりを確かめる |
+| `tests/docs/test_safety_plan.py` | — | 新しく作った。安全計画の表に、抜けがないことを確かめる |
 | `tests/docs/test_security_plan.py` | — | 新しく作った。サイバーセキュリティの計画の表に、抜けがないことを確かめる |
 | `tests/docs/test_standard_mapping.py` | — | 新しく作った。標準と規格の対応表に、抜け・切れた場所・合わない件数がないことを確かめる |
 | `tests/fuzz/fuzz.h` | 4・16 | `fuzz_rx.c` から分けた。共有する宣言・型・定数だけを置く |
@@ -855,6 +856,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/standard/06-safety-and-security.md` | なし | 線を超えた所がない |
 | `docs/standard/07-code-origin.md` | 6・13 | — |
 | `docs/standard/08-security-plan.md` | — | 新しく作った。サイバーセキュリティの計画 |
+| `docs/standard/09-safety-plan.md` | — | 新しく作った。安全計画 |
 | `docs/standard/README.md` | なし | 線を超えた所がない |
 | `docs/timing.md` | なし | 処理ごとの時間を測る変更で足した。測った結果と、重い処理の理由。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `docs/timing/freertos/ecu_a.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
