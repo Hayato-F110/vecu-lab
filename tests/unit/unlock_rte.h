@@ -26,9 +26,9 @@ VehicleMotion_t Fake_Motion(void);
 uint32_t Fake_MotionWrites(void);
 uint32_t Fake_SpeedReads(void);
 
-/* SWC を count 周期動かす。Request は、要求を届けて1周期動かす */
+/* SWC を count 周期動かす。SendRequest は、要求を届けて1周期動かす */
 void Steps(uint32_t count);
-void Request(KeyRequest_t request);
+void SendRequest(KeyRequest_t request);
 void RequestUnlock(void);
 
 #endif

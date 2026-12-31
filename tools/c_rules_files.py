@@ -20,6 +20,7 @@ COMMENT = "/* */ でないコメント"
 RECURSION = "自分を呼んでいる"
 LONG_FUNCTION = "関数が長い"
 LONG_FILE = "ファイルが長い"
+CONFUSING = "大文字と小文字だけが違う名前がある"
 
 # コメントと文字列を、先に始まったほうから順に読む。文字列の中の // は、コメントではない
 TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
@@ -31,6 +32,9 @@ WRAP = re.compile(r"^__(?:wrap|real)_")
 
 # libFuzzer が呼ぶ入口。main と同じで、C の中ではだれも呼ばず、引数と戻り値の形も決まっている
 FUZZER_ENTRIES = {"LLVMFuzzerInitialize", "LLVMFuzzerTestOneInput"}
+
+# 名前を付ける宣言（変数・引数・関数・型・構造体の欄）
+NAMED_KINDS = {"VarDecl", "ParmVarDecl", "FunctionDecl", "TypedefDecl", "RecordDecl", "EnumDecl", "FieldDecl"}
 
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
@@ -50,6 +54,19 @@ def check_text(file: str) -> Iterator[Found]:
         yield file, line, "", DEFINE
     if file.endswith(".h") and not HEADER_GUARD.fullmatch(code):
         yield file, 1, "", GUARD
+
+
+def confusing_names(declarations: list[Node]) -> Iterator[Found]:
+    """1つのファイルの中の、大文字と小文字だけが違う名前。外の部品が決めた名前は、宣言がここにないので入らない。"""
+    made: dict[tuple[str, str], dict[str, int]] = defaultdict(dict)  # （ファイル、小文字の名前）→ 名前 → 行
+    for part in (part for node in declarations for part in descendants(node)):
+        if part["kind"] in NAMED_KINDS and "name" in part:
+            at = place(part["loc"])
+            made[at.file, part["name"].lower()].setdefault(part["name"], at.line)
+    for (file, _), lines in made.items():
+        if len(lines) > 1:
+            name = min(lines)  # 大文字で始まるほうを知らせる
+            yield file, lines[name], name, CONFUSING
 
 
 def has_body(node: Node) -> bool:

@@ -58,6 +58,7 @@ flowchart LR
 | --- | --- |
 | C の言葉（予約語、`bool`・`NULL`、標準の型） | Runnable が `int`、型が `uint16`（生成すると `uint16_t` になる） |
 | BSW の名前（`bsw/include/` のヘッダーが決める関数・型・定数） | Runnable が `Os_Start`、型 `E` の値が `OK`（生成すると `E_OK` になる） |
+| 大文字と小文字だけが違う名前の組（型・Runnable・口。C の決まり49） | 2つの Runnable が `Step` と `step`。Runnable が `Value`（生成した関数の引数 `value` と紛らわしい） |
 | 末尾に改行のある名前 | `io: "door_state\n"` |
 
 C の言葉と BSW の名前の一覧は、`tools/vecugen/reserved.py` にある。BSW のヘッダーに名前を足したら、ここにも足す（忘れると、テストが落ちる）。標準ライブラリの関数と定数（`printf`・`UINT8_MAX` など）との重なりは見ない。

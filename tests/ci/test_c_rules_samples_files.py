@@ -6,6 +6,7 @@ import c_rules
 import pytest
 from c_rules_files import (
     COMMENT,
+    CONFUSING,
     GUARD,
     IN_HEADER,
     LONG_FILE,
@@ -83,6 +84,38 @@ BROKEN = {
         HEADER,
         "",
     ),
+    "ファイルの変数と引数が、大文字と小文字だけ違う": (
+        CONFUSING,
+        "static uint8_t Speed;\nvoid P(uint8_t speed);\nvoid P(uint8_t speed)\n{\nSpeed = speed;\n}\n"
+        + EMPTY,
+        HEADER,
+        "",
+    ),
+    "型と変数が、大文字と小文字だけ違う": (
+        CONFUSING,
+        "typedef uint8_t Job;\n" + body("Job job;\njob = a;\n(void)job;"),
+        HEADER,
+        "",
+    ),
+    "列挙型と変数が、大文字と小文字だけ違う": (
+        CONFUSING,
+        "enum Mode\n{\nMODE_A = 0\n};\n" + body("uint8_t mode;\nmode = a;\n(void)mode;"),
+        HEADER,
+        "",
+    ),
+    "関数と変数が、大文字と小文字だけ違う": (
+        CONFUSING,
+        "static void Sync(void);\nstatic void Sync(void)\n{\n(void)Get();\n}\n"
+        + body("uint8_t sync;\nsync = a;\n(void)sync;\nSync();"),
+        HEADER,
+        "",
+    ),
+    "構造体の欄と変数が、大文字と小文字だけ違う": (
+        CONFUSING,
+        "typedef struct\n{\nuint32_t count;\n} Box;\nstatic uint8_t Count;\n" + body("Count = a;"),
+        HEADER,
+        "",
+    ),
     # check が #include を1行足し、EMPTY は4行
     "501行のファイル": (LONG_FILE, EMPTY + "/* x */\n" * 496, HEADER, ""),
 }
@@ -133,6 +166,19 @@ GOOD = {
         "",
     ),
     "500行のファイル": (LONG_FILE, EMPTY + "/* x */\n" * 495, HEADER, ""),
+    # 外の名前は選べない。自分の関数が、中で外の関数を呼ぶ形は残る
+    "外の部品の型と変数": (
+        CONFUSING,
+        "#include <stdio.h>\n" + body("static FILE *file;\n(void)file;"),
+        HEADER,
+        "",
+    ),
+    "同じ名前の引数": (
+        CONFUSING,
+        "static void P(uint8_t speed);\nstatic void P(uint8_t speed)\n{\n(void)speed;\n}\n" + body("P(a);"),
+        HEADER,
+        "",
+    ),
 }
 
 

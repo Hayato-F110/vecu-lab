@@ -1,10 +1,11 @@
 /* PC の上の出力（標準出力）。試験が読むもので、書けなくても、読まれなくても、錠の動きを変えない（SWR-044）。
+ * 書けなかった記録の行は捨てる。書けなかった出力の値（錠への指示など）は、最後の値だけを覚えて出し直す。
  * 出力の行：ready / io <名前> <値> <tick> / event <出来事> <対象> <tick> / done <tick>
  */
 #include "EcuM_Output.h"
 
 #include <stddef.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -18,11 +19,25 @@
 /* 1行の長さ。4096 バイト（Linux の PIPE_BUF）以下なら、
  * パイプには全部書けるか、1文字も書かれないかのどちらか */
 #define LINE_LENGTH (128U)
+#define MAX_IO (255U) /* ioCount の型の最大値。番号は 0〜254 */
+
+/* まだ書けていない出力の値 */
+typedef struct
+{
+    uint32_t tick; /* 値を決めた周期 */
+    uint8_t value;
+    bool isWaiting;
+} UnsentValue;
 
 static char Line[LINE_LENGTH];
+static UnsentValue WaitingValues[MAX_IO]; /* 出力の番号ごと */
 
 static size_t WriteOnce(size_t sent, size_t end);
-static void WriteLine(size_t length);
+static size_t FitLength(size_t length);
+static bool WriteLine(size_t length);
+static bool SendValue(uint8_t ioIndex);
+static bool SendUnsent(void);
+static void ForgetUnsent(void);
 static bool StopWaiting(void);
 
 /* Line の、sent から end の前までを1回書き、書けた文字の数を返す。書けなければ 0 */
@@ -46,16 +61,12 @@ static size_t WriteOnce(size_t sent, size_t end)
     return advanced;
 }
 
-/* Line を書く。printf はためてから書くので、書けなかった分があとの行に混ざる。
- * パイプは1回で全部書ける。端末は、途中で合図が来ると書けた分だけで戻るので、残りを書く。
- * 行を作れなかったとき（snprintf が負の数を返したとき）は、とても大きい長さになり、書かない */
-static void WriteLine(size_t length)
+/* 書く長さを返す。行に収まらなければ 0。
+ * 行を作れなかったとき（snprintf が負の数を返したとき）は、とても大きい長さになるので、0 になる */
+static size_t FitLength(size_t length)
 {
-    size_t sent;
     size_t end;
-    uint32_t i;
 
-    sent = 0U;
     end = 0U;
     if (length < LINE_LENGTH)
     {
@@ -65,6 +76,22 @@ static void WriteLine(size_t length)
     {
         /* 行に収まらない。途中で切れた行は書かない */
     }
+    return end;
+}
+
+/* Line を書く。途中で書けなくなったら false。printf はためてから書くので、書けなかった分があとの行に混ざる。
+ * パイプは1回で全部書ける。端末は、途中で合図が来ると書けた分だけで戻るので、残りを書く。
+ * 収まらない行は書かない。何回試しても書けないので、出し直させない（true を返す） */
+static bool WriteLine(size_t length)
+{
+    size_t sent;
+    size_t end;
+    uint32_t i;
+    bool ok;
+
+    ok = true;
+    sent = 0U;
+    end = FitLength(length);
     for (i = 0U; i < LINE_LENGTH; i++) /* 1回に1文字以上進むので、行の長さの回数で足りる */
     {
         if (sent < end)
@@ -76,6 +103,7 @@ static void WriteLine(size_t length)
             if (advanced == 0U)
             {
                 end = 0U; /* 書けない残りは捨てる。待つと、施錠と CAN の処理が止まる */
+                ok = false;
             }
             else
             {
@@ -86,6 +114,57 @@ static void WriteLine(size_t length)
         {
             /* 書き終えたか、あきらめた */
         }
+    }
+    return ok;
+}
+
+/* 待っている値を1つ書く。行の全部を書けたときだけ、届いたとみなす */
+static bool SendValue(uint8_t ioIndex)
+{
+    UnsentValue *unsent;
+    int length;
+    bool ok;
+
+    unsent = &WaitingValues[ioIndex];
+    length = snprintf(Line, LINE_LENGTH, "io %s %u %lu\n", Bsw_IoNames[ioIndex], (unsigned int)unsent->value,
+                      (unsigned long)unsent->tick);
+    ok = WriteLine((size_t)length);
+    unsent->isWaiting = (ok == false);
+    return ok;
+}
+
+/* 待っている値を、番号の順に書く。1つ書けなければ、残りは次の機会にする。全部書けたら true。
+ * Line を使うので、行を作る前に呼ぶ */
+static bool SendUnsent(void)
+{
+    uint8_t i;
+    bool ok;
+
+    ok = true;
+    for (i = 0U; i < Bsw_Ecu.ioCount; i++)
+    {
+        bool isNext;
+
+        isNext = ok && WaitingValues[i].isWaiting;
+        if (isNext == true)
+        {
+            ok = SendValue(i);
+        }
+        else
+        {
+            /* 待っていないか、前の値が書けなかった */
+        }
+    }
+    return ok;
+}
+
+static void ForgetUnsent(void)
+{
+    uint32_t i;
+
+    for (i = 0U; i < MAX_IO; i++)
+    {
+        WaitingValues[i].isWaiting = false;
     }
 }
 
@@ -121,6 +200,7 @@ Std_ReturnType EcuMOutput_Init(void)
     bool isPipe;
     bool ready;
 
+    ForgetUnsent();
     result = E_NOT_OK;
     error = fstat(STDOUT_FILENO, &output);
     isPipe = (error == 0) && S_ISFIFO(output.st_mode);
@@ -131,7 +211,7 @@ Std_ReturnType EcuMOutput_Init(void)
     }
     else
     {
-        /* ファイルか端末か、開いていない。そのまま使う */
+        /* ファイルか端末。そのまま使う（閉じていれば、先に /dev/null で埋めてある） */
     }
     if (ready == true)
     {
@@ -144,35 +224,47 @@ Std_ReturnType EcuMOutput_Init(void)
     return result;
 }
 
+void EcuMOutput_MainFunction(void)
+{
+    (void)SendUnsent(); /* 書けなければ、次の周期にまた試す */
+}
+
 void EcuMOutput_Ready(void)
 {
     int length;
 
-    length = snprintf(Line, LINE_LENGTH, "ready\n");
-    WriteLine((size_t)length);
+    length = snprintf(Line, LINE_LENGTH, "ready\n"); /* 起動した直後。待っている値はない */
+    (void)WriteLine((size_t)length);
 }
 
 void EcuMOutput_Done(uint32_t tick)
 {
     int length;
+    bool ready;
 
-    length = snprintf(Line, LINE_LENGTH, "done %lu\n", (unsigned long)tick);
-    WriteLine((size_t)length);
+    ready = SendUnsent();
+    if (ready == true)
+    {
+        length = snprintf(Line, LINE_LENGTH, "done %lu\n", (unsigned long)tick);
+        (void)WriteLine((size_t)length); /* 記録の行は、失われてよい */
+    }
+    else
+    {
+        /* 空いた場所を先に埋めて、値を遅らせない */
+    }
 }
 
 Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
 {
     Std_ReturnType result;
-    uint32_t tick;
-    int length;
 
     result = E_NOT_OK;
     if (ioIndex < Bsw_Ecu.ioCount)
     {
-        tick = Os_GetTick();
-        length = snprintf(Line, LINE_LENGTH, "io %s %u %lu\n", Bsw_IoNames[ioIndex], (unsigned int)value,
-                          (unsigned long)tick);
-        WriteLine((size_t)length);
+        WaitingValues[ioIndex].tick = Os_GetTick();
+        WaitingValues[ioIndex].value = value; /* 前の値が待っていても、置き換える */
+        WaitingValues[ioIndex].isWaiting = true;
+        (void)SendUnsent(); /* 書けなければ、毎周期の処理が出し直す */
         result = E_OK;
     }
     else
@@ -188,15 +280,16 @@ void Dem_Report(const char *event, const char *source)
     int length;
     bool ready;
 
-    ready = (event != NULL) && (source != NULL);
+    ready = SendUnsent();
+    ready = ready && (event != NULL) && (source != NULL);
     if (ready == true)
     {
         tick = Os_GetTick();
         length = snprintf(Line, LINE_LENGTH, "event %s %s %lu\n", event, source, (unsigned long)tick);
-        WriteLine((size_t)length);
+        (void)WriteLine((size_t)length); /* 記録の行は、失われてよい */
     }
     else
     {
-        /* 書くものがない */
+        /* 書けない値が残っているか、書くものがない */
     }
 }

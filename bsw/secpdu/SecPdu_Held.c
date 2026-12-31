@@ -22,15 +22,14 @@ typedef struct
     uint32_t tick;    /* 届いた時刻 */
     uint8_t payload[BSW_MAX_PAYLOAD];
     bool active;
-    bool dropped;     /* 捨てたフレーム。番号を覚えるだけで、中身は渡さない */
-    bool keyReplaced; /* 待っている間に、守っていた鍵が替わった */
+    bool dropped; /* 捨てたフレーム。番号を覚えるだけで、中身は渡さない */
     bool busyReported;
 } HeldFrame;
 
-static uint64_t Counter[BSW_MAX_MESSAGES]; /* 受けるメッセージだけ：最後に受け入れた値 */
-static HeldFrame Held[BSW_MAX_MESSAGES];
-#define HELD_LENGTH ((uint32_t)sizeof(Held))
-static uint8_t Order[BSW_MAX_MESSAGES]; /* Held の番号を、届いた順に並べる */
+static uint64_t AcceptedCounters[BSW_MAX_MESSAGES]; /* 受けるメッセージだけ：最後に受け入れた値 */
+static HeldFrame HeldFrames[BSW_MAX_MESSAGES];
+#define HELD_LENGTH ((uint32_t)sizeof(HeldFrames))
+static uint8_t Order[BSW_MAX_MESSAGES]; /* HeldFrames の番号を、届いた順に並べる */
 static uint8_t HeldCount;
 static bool DataDelivered; /* 起動してから、届いた周期より後で、SWC に渡した（捨てた）ことがある */
 /* 最後に渡した（捨てた）周期。時計が一周して同じ番号になっても、鍵の更新が1周期遅れるだけ */
@@ -38,9 +37,11 @@ static uint32_t DeliveredTick;
 
 static Std_ReturnType Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
 static bool IsForSwc(uint8_t messageIndex);
-static void Discard(uint8_t messageIndex, const char *reason);
+static void Discard(uint8_t messageIndex);
 static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped);
-static bool Release(uint8_t messageIndex);
+static void Drop(uint8_t messageIndex);
+static void DropLate(void);
+static void Release(uint8_t messageIndex);
 static void Reject(uint8_t messageIndex);
 static void TellLost(uint8_t messageIndex, bool lost);
 static void Finish(uint8_t messageIndex, bool stored);
@@ -55,12 +56,12 @@ void SecPduHeld_Init(void)
 {
     HeldCount = 0U;
     DataDelivered = false;
-    SecPdu_Wipe((uint8_t *)Held, HELD_LENGTH);
+    SecPdu_Wipe((uint8_t *)HeldFrames, HELD_LENGTH);
 }
 
 void SecPduHeld_SetCounter(uint8_t messageIndex, uint64_t counter)
 {
-    Counter[messageIndex] = counter;
+    AcceptedCounters[messageIndex] = counter;
 }
 
 uint64_t SecPduHeld_GetLast(uint8_t messageIndex)
@@ -68,8 +69,8 @@ uint64_t SecPduHeld_GetLast(uint8_t messageIndex)
     const HeldFrame *held;
     uint64_t last;
 
-    held = &Held[messageIndex];
-    last = Counter[messageIndex];
+    held = &HeldFrames[messageIndex];
+    last = AcceptedCounters[messageIndex];
     if (held->active == true)
     {
         last = held->highest; /* 保存中の値とも比べる */
@@ -123,20 +124,12 @@ static bool IsForSwc(uint8_t messageIndex)
     return forSwc;
 }
 
-/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える */
-static void Discard(uint8_t messageIndex, const char *reason)
+/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える。理由は、呼ぶ側が先に記録する */
+static void Discard(uint8_t messageIndex)
 {
     const Bsw_MessageConfig *message;
 
     message = &Bsw_Messages[messageIndex];
-    if (reason != NULL)
-    {
-        Dem_Report(reason, message->name);
-    }
-    else
-    {
-        Dem_Report("UNKNOWN", message->name); /* 起きない。呼ぶ側は、いつも理由を渡す */
-    }
     if (message->role == BSW_ROLE_CHALLENGE)
     {
         Challenge_OnLost(message->commandIndex);
@@ -153,13 +146,12 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
     HeldFrame *held;
     bool both;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     held->counter = counter;
     held->highest = counter;
     held->tick = Os_GetTick();
     held->active = true;
     held->dropped = dropped;
-    held->keyReplaced = false;
     held->busyReported = false;
     if (HeldCount < BSW_MAX_MESSAGES)
     {
@@ -175,34 +167,56 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, bool dropped)
     NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, counter, both);
 }
 
-/* カウンターを保存できたフレームを渡す。遅すぎて渡さなかったら false。
- * 時計が一周しても、待った時間は正しい（符号なしの引き算の折り返しを、わざと使う）。
- * 例外は、保存が一周の時間より長く止まったとき（docs/standard/06-safety-and-security.md の「残るリスク」） */
-static bool Release(uint8_t messageIndex)
+/* 待っているフレームを、その場で捨てる。番号の保存は続ける（流されても断れるように） */
+static void Drop(uint8_t messageIndex)
+{
+    HeldFrame *held;
+
+    held = &HeldFrames[messageIndex];
+    Discard(messageIndex);
+    SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);
+    held->dropped = true;
+}
+
+/* 保存が間に合わなかったフレームを、期限の周期に捨てる。渡すときには、時刻を見ない。
+ * 毎周期見るので、待った時間が時計の一周に届く前に、必ず捨てる */
+static void DropLate(void)
+{
+    uint32_t now;
+    uint8_t i;
+
+    now = Os_GetTick();
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
+    {
+        uint32_t waited;
+        bool late;
+
+        waited = now - HeldFrames[i].tick;
+        late = HeldFrames[i].active && (!HeldFrames[i].dropped) && (waited >= Bsw_Ecu.holdLimitTicks);
+        if (late == true)
+        {
+            Dem_Report("NVM_LATE", Bsw_Messages[i].name);
+            Drop(i);
+            TellLost(i, true);
+        }
+        else
+        {
+            /* 待っていないか、もう捨てたか、まだ時間内 */
+        }
+    }
+}
+
+/* カウンターを保存できたフレームを渡す */
+static void Release(uint8_t messageIndex)
 {
     const HeldFrame *held;
-    uint32_t now;
-    uint32_t waited;
     Std_ReturnType result;
-    bool inTime;
 
-    held = &Held[messageIndex];
-    now = Os_GetTick();
-    waited = now - held->tick;
+    held = &HeldFrames[messageIndex];
     result = E_OK;
-    inTime = true;
     if (held->dropped == true)
     {
-        /* 捨てたことは、届いたときに記録した */
-    }
-    else if (held->keyReplaced == true)
-    {
-        Discard(messageIndex, "KEY_REPLACED");
-    }
-    else if (waited >= Bsw_Ecu.holdLimitTicks)
-    {
-        Discard(messageIndex, "NVM_LATE");
-        inTime = false;
+        /* 捨てたことは、捨てたときに記録した */
     }
     else
     {
@@ -214,9 +228,8 @@ static bool Release(uint8_t messageIndex)
     }
     else
     {
-        /* 渡したか、理由を記録して捨てた */
+        /* 渡したか、もう捨てた */
     }
-    return inTime;
 }
 
 /* カウンターを保存できなかったフレームを断る。
@@ -225,11 +238,12 @@ static void Reject(uint8_t messageIndex)
 {
     const HeldFrame *held;
 
-    held = &Held[messageIndex];
-    Discard(messageIndex, "NVM_WRITE_FAILED");
+    held = &HeldFrames[messageIndex];
+    Dem_Report("NVM_WRITE_FAILED", Bsw_Messages[messageIndex].name);
+    Discard(messageIndex);
     if (held->dropped == true)
     {
-        Counter[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
+        AcceptedCounters[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
     }
     else
     {
@@ -261,12 +275,9 @@ static void Finish(uint8_t messageIndex, bool stored)
 {
     HeldFrame *held;
     bool newerDropped;
-    bool inTime;
-    bool lost;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     newerDropped = (held->highest > held->counter); /* 待つ間に、次のフレームを捨てた */
-    inTime = true;
     held->active = false;
     if (stored == false)
     {
@@ -275,12 +286,11 @@ static void Finish(uint8_t messageIndex, bool stored)
     else
     {
         /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
-        Counter[messageIndex] = held->counter;
-        inTime = Release(messageIndex);
+        AcceptedCounters[messageIndex] = held->counter;
+        Release(messageIndex);
     }
     SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);
-    lost = newerDropped || (!inTime);
-    TellLost(messageIndex, lost);
+    TellLost(messageIndex, newerDropped);
     if (newerDropped == true)
     {
         /* 待つ間に捨てたフレームの番号も覚える。録っておいて、あとで流しても通らない */
@@ -328,7 +338,7 @@ static void FinishFirst(uint8_t messageIndex, bool stored)
 
     now = Os_GetTick();
     forSwc = IsForSwc(messageIndex);
-    older = forSwc && (Held[messageIndex].tick != now); /* 片付けると、届いた時刻が替わることがある */
+    older = forSwc && (HeldFrames[messageIndex].tick != now); /* 片付けると、届いた時刻が替わることがある */
     RemoveFirst();
     Finish(messageIndex, stored);
     if (older == true)
@@ -383,6 +393,7 @@ void SecPdu_MainFunction(void)
     uint8_t done;
     bool more;
 
+    DropLate(); /* 渡すより先に見る。同じ周期に保存が終わった古いフレームを、渡さない */
     more = true;
     /* 持つのはメッセージごとに1つまでなので、この回数で足りる。残っても、次の周期に続ける */
     for (done = 0U; done < BSW_MAX_MESSAGES; done++)
@@ -398,6 +409,7 @@ void SecPdu_MainFunction(void)
     }
 }
 
+/* 捨てたことを SWC に伝えない。車速の鍵は替えられないため。替えられるようにするなら、TellLost で伝える */
 void SecPdu_DropHeld(uint8_t keyId)
 {
     uint8_t i;
@@ -406,14 +418,15 @@ void SecPdu_DropHeld(uint8_t keyId)
     {
         bool affected;
 
-        affected = Held[i].active && (Bsw_Messages[i].keyId == keyId);
+        affected = HeldFrames[i].active && (!HeldFrames[i].dropped) && (Bsw_Messages[i].keyId == keyId);
         if (affected == true)
         {
-            Held[i].keyReplaced = true;
+            Dem_Report("KEY_REPLACED", Bsw_Messages[i].name);
+            Drop(i);
         }
         else
         {
-            /* 待っていないか、別の鍵で守られたフレーム */
+            /* 待っていないか、もう捨てたか、別の鍵で守られたフレーム */
         }
     }
 }
@@ -441,10 +454,10 @@ static void NotifyArrival(uint8_t messageIndex)
 /* 待つ間に次のフレームを捨てたことを、1回だけ記録する */
 static void ReportBusy(uint8_t messageIndex)
 {
-    if (Held[messageIndex].busyReported == false)
+    if (HeldFrames[messageIndex].busyReported == false)
     {
         Dem_Report("NVM_BUSY", Bsw_Messages[messageIndex].name);
-        Held[messageIndex].busyReported = true;
+        HeldFrames[messageIndex].busyReported = true;
     }
     else
     {
@@ -457,7 +470,7 @@ void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *paylo
 {
     HeldFrame *held;
 
-    held = &Held[messageIndex];
+    held = &HeldFrames[messageIndex];
     if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
     {
         /* 認証に通った要求1回で使い終わる。このあと断っても、同じ問いで試し直させない */

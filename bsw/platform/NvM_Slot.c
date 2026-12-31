@@ -1,12 +1,8 @@
 /* 不揮発メモリーの真似のうち、カウンターのファイルの形と読み書き。同じ形の欄が2つあり、古いほうへ上書きする。
- * いつ書くかは NvM.c、ファイルの読み書きは NvM_File.c、置き場所を示す環境変数の名前は NvM_Folder.h。
- * 標準入出力を使うので、MISRA C の適用の外とする層（docs/standard/03-coding.md「適用の範囲」） */
+ * いつ書くかは NvM.c、ファイルの読み書きは NvM_File.c、置き場所を示す環境変数の名前は NvM_Folder.h。 */
 #include "NvM_Slot.h"
 
 #include <stddef.h>
-
-#include <fcntl.h>
-#include <unistd.h>
 
 #include "NvM.h"
 #include "NvM_Folder.h"
@@ -17,14 +13,12 @@
  * 記憶装置が1度に書く大きさ（4096 バイト）より離し、片方を書く間に、もう片方が壊れないようにする */
 #define SLOT_DISTANCE (4096U)
 #define COUNTER_FILE_LENGTH (SLOT_DISTANCE + NVM_RECORD_LENGTH)
-#define OPEN_TO_WRITE (O_WRONLY | O_CLOEXEC)
 
 static NvM_FileName CounterFile(uint16_t blockId);
 static void MakeRecord(uint8_t *record, uint64_t value);
 static bool ReadRecord(const uint8_t *record, uint64_t *value);
 static Std_ReturnType PickNewest(const uint8_t *content, NvM_Slot *slot, uint64_t *value);
 static Std_ReturnType CheckMissing(void);
-static bool Overwrite(NvM_Slot *slot, int file);
 
 /* 読む側と書く側で、名前の部品を1か所にそろえる。違うと「ファイルなし＝工場出荷」と読み違え、再送を断れない
  */
@@ -62,6 +56,7 @@ static void MakeRecord(uint8_t *record, uint64_t value)
 static bool ReadRecord(const uint8_t *record, uint64_t *value)
 {
     uint32_t i;
+    uint32_t shift;
     uint8_t wrong;
     bool ok;
 
@@ -72,7 +67,8 @@ static bool ReadRecord(const uint8_t *record, uint64_t *value)
         *value = 0U;
         for (i = 0U; i < INVERTED_AT; i++)
         {
-            *value |= (uint64_t)record[i] << (BITS_PER_BYTE * i);
+            shift = BITS_PER_BYTE * i;
+            *value |= (uint64_t)record[i] << shift;
             wrong |= (uint8_t)(record[i] ^ record[INVERTED_AT + i] ^ BYTE_MASK);
         }
         ok = (wrong == 0U);
@@ -205,41 +201,14 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
     return result;
 }
 
-/* 1つの欄に上書きし、記憶装置まで書き込む */
-static bool Overwrite(NvM_Slot *slot, int file)
-{
-    off_t at;
-    ssize_t size;
-    int synced;
-    int closed;
-    bool ok;
-
-    size = -1;
-    if (slot != NULL)
-    {
-        MakeRecord(slot->record, slot->value);
-        at = (off_t)slot->next * (off_t)SLOT_DISTANCE;
-        size = pwrite(file, slot->record, NVM_RECORD_LENGTH, at);
-    }
-    else
-    {
-        /* 起きない。頼みごとは、いつもある */
-    }
-    synced = fsync(file);
-    closed = close(file);
-    ok = (size == (ssize_t)NVM_RECORD_LENGTH) && (synced == 0) && (closed == 0);
-    return ok;
-}
-
 /* 1つの欄を選んで上書きする */
 bool NvMSlot_Write(NvM_Slot *slot)
 {
     NvM_FileName name;
-    int file;
+    NvM_FilePart part;
     bool ok;
 
     ok = false;
-    file = -1;
     if (slot != NULL)
     {
         name = CounterFile(slot->blockId);
@@ -251,20 +220,15 @@ bool NvMSlot_Write(NvM_Slot *slot)
     }
     if (ok == true)
     {
-        file = open(slot->path, OPEN_TO_WRITE);
+        MakeRecord(slot->record, slot->value);
+        part.data = slot->record;
+        part.length = NVM_RECORD_LENGTH;
+        part.at = slot->next * SLOT_DISTANCE;
+        ok = NvMFile_Overwrite(slot->path, part);
     }
     else
     {
         /* 名前が長すぎるか、環境変数がない */
-    }
-    ok = (file >= 0);
-    if (ok == true)
-    {
-        ok = Overwrite(slot, file);
-    }
-    else
-    {
-        /* ファイルを開けない。書かずに失敗にする */
     }
     return ok;
 }

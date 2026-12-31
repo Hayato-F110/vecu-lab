@@ -17,11 +17,11 @@ import jinja2
 import pytest
 import yaml
 from broken import CONFIG, ROOT, SCHEMA, first_swc, reload
-from variants import VARIANTS
+from variants import INSIDE_BSW, VARIANTS
 from vecugen import generate
 from vecugen.generate import render, write_all
 from vecugen.model import MAX_INPUTS, ConfigError, load
-from vecugen.names import macros, port_id
+from vecugen.names import declared, macros, port_id
 
 ECUS = 2
 # 1つの ECU につき、Rte.c・Bsw_Cfg.c と、Rte.h を作る
@@ -172,6 +172,29 @@ def test_macro_list_matches_generated_code(config: dict[str, Any]) -> None:
         assert sorted(re.findall(r"^#define (\w+)", text, re.MULTILINE)) == sorted(macros(config, ecu))
 
 
+def test_declared_names_cover_the_generated_header(config: dict[str, Any]) -> None:
+    """大文字と小文字だけの違いを比べる一覧（vecugen/names.py）に、Rte.h が宣言する名前の抜けがない。"""
+    for ecu in config["ecus"]:
+        header = render(config, ecu)["Rte.h"]
+        found = set(re.findall(r"^typedef \w+ (\w+);", header, re.MULTILINE))
+        found |= set(re.findall(r"^\w+ (\w+)\(", header, re.MULTILINE))
+        found |= set(re.findall(r"(\w+)\);$", header, re.MULTILINE)) - {"void"}
+        assert "value" in found
+        assert found <= set(declared(config, ecu))
+
+
+def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> None:
+    """Rte.c の中だけの名前は、決まった頭に、型か受ける口の名前を付けたもの。それも一覧にある。"""
+    for ecu in config["ecus"]:
+        source = render(config, ecu)["Rte.c"]
+        names = set(re.findall(r"^static [\w ]+ (\w+)[;(]", source, re.MULTILINE))
+        listed = set(declared(config, ecu))
+        for name in names:
+            head, _, rest = name.partition("_")
+            assert head in {"IsValid", "Store", "Buffer", "Fresh", "ReceivedTick"}, name
+            assert (f"{rest}_t" if head == "IsValid" else f"Buffer_{rest}") in listed, name
+
+
 def only_ports(c: dict[str, Any], key: str) -> None:
     """ecu_b の口を、つなぎ先が key のものと、車の状態だけにする。"""
     ports = first_swc(c, "ecu_b")["ports"]
@@ -256,3 +279,10 @@ def test_time_is_counted_by_the_period(tmp_path: Path) -> None:
 
     header = render(load_changed(slow, tmp_path), "ecu_b")["Rte.h"]
     assert "#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT ((uint32_t)500U)" in header
+
+
+def test_names_said_to_be_inside_bsw_are_there() -> None:
+    """名前が変わると、「BSW の中の名前と同じ Runnable」の設定が、何もぶつけないまま合格する。"""
+    code = "".join(path.read_text(encoding="utf-8") for path in sorted((ROOT / "bsw").rglob("*.c")))
+    made = set(re.findall(r"^(?:static .*?|\} )(\w+)(?:\(.*\))?;", code, re.MULTILINE))
+    assert set(INSIDE_BSW) - made == set()

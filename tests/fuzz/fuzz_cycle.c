@@ -101,7 +101,7 @@ static void ExpectTimeouts(void)
 {
     const FuzzSetup *setup;
     Model *model;
-    Exchange *exchange;
+    ExchangeState *exchange;
     uint8_t i;
     uint8_t command;
     bool expired;

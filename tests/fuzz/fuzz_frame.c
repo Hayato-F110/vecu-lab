@@ -4,7 +4,7 @@
 
 #include "fuzz_check.h"
 
-#define INCOMING_SIZE (sizeof(Incoming))
+#define INCOMING_SIZE (sizeof(IncomingFrame))
 #define SLOT_MASK (SLOTS - 1U) /* SLOTS は2の累乗 */
 #define ID_BYTES (4U)
 #define SIZES (CANFD_MTU + 1U)
@@ -19,11 +19,11 @@ static uint32_t StashCount;
 
 static uint32_t RawId(void);
 static uint8_t RawLength(uint8_t shape);
-static void RawFrame(Incoming *incoming);
-static void Replay(Incoming *incoming);
-static void Unstash(Incoming *incoming);
-static bool FillFrame(uint8_t op, Incoming *incoming);
-static void TraceFrame(Verdict verdict);
+static void RawFrame(IncomingFrame *incoming);
+static void Replay(IncomingFrame *incoming);
+static void Unstash(IncomingFrame *incoming);
+static bool FillFrame(uint8_t op, IncomingFrame *incoming);
+static void TraceFrame(FuzzVerdict verdict);
 
 void Fuzz_ForgetStash(void)
 {
@@ -69,7 +69,7 @@ static uint8_t RawLength(uint8_t shape)
     return length;
 }
 
-static void RawFrame(Incoming *incoming)
+static void RawFrame(IncomingFrame *incoming)
 {
     uint32_t i;
     uint32_t length;
@@ -98,7 +98,7 @@ static void RawFrame(Incoming *incoming)
 
 void Fuzz_StashFrame(void)
 {
-    static Incoming made;
+    static IncomingFrame made;
     Judgement judged;
     uint32_t slot;
 
@@ -113,7 +113,7 @@ void Fuzz_StashFrame(void)
 }
 
 /* 通ったフレームの、送り直し */
-static void Replay(Incoming *incoming)
+static void Replay(IncomingFrame *incoming)
 {
     const Model *model;
     uint8_t kept;
@@ -130,7 +130,7 @@ static void Replay(Incoming *incoming)
 }
 
 /* 取っておいたフレームを、いま流す */
-static void Unstash(Incoming *incoming)
+static void Unstash(IncomingFrame *incoming)
 {
     uint8_t kept;
     uint8_t slot;
@@ -146,7 +146,7 @@ static void Unstash(Incoming *incoming)
 }
 
 /* 操作のとおりに作る。フレームの操作でないか、使えるフレームがなければ false */
-static bool FillFrame(uint8_t op, Incoming *incoming)
+static bool FillFrame(uint8_t op, IncomingFrame *incoming)
 {
     const Model *model;
     bool made;
@@ -210,7 +210,7 @@ bool Fuzz_MakeFrame(uint8_t op)
     return made;
 }
 
-static void TraceFrame(Verdict verdict)
+static void TraceFrame(FuzzVerdict verdict)
 {
     const FuzzSetup *setup;
     const Flow *flow;

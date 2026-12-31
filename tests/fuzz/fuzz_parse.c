@@ -31,9 +31,10 @@ static const char *const SeenNames[SEEN_COUNT] = {"対象外", "長さの誤り"
                                                   "正しい（全長48）"};
 static uint64_t Seen[SEEN_COUNT];
 
-static const SecPdu_ParseEntry Table[ENTRIES] = {{.canId = 0x100U, .payloadLength = 8U, .isTx = false},
-                                                 {.canId = 0x101U, .payloadLength = 8U, .isTx = true},
-                                                 {.canId = 0x102U, .payloadLength = 24U, .isTx = false}};
+static const SecPdu_ParseEntry KnownFrames[ENTRIES] = {
+    {.canId = 0x100U, .payloadLength = 8U, .isTx = false},
+    {.canId = 0x101U, .payloadLength = 8U, .isTx = true},
+    {.canId = 0x102U, .payloadLength = 24U, .isTx = false}};
 
 static void Report(void);
 static uint8_t ChooseLength(uint8_t choice);
@@ -129,7 +130,7 @@ static void Compare(SecPdu_Frame frame)
     SecPdu_ParseTable table;
     bool same;
 
-    table.entries = Table;
+    table.entries = KnownFrames;
     table.length = ENTRIES;
     SecPdu_Parse(table, frame, &c);
     Rust_Parse(table, frame, &rust);

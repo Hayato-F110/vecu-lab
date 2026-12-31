@@ -6,8 +6,8 @@
 static void NoteArrived(uint8_t index);
 static void ExpectArrival(Judgement judged);
 static void ExpectAccepted(struct canfd_frame frame, Judgement judged);
-static void SawAttackRejected(Judgement judged, Origin origin, bool wasValid);
-static void ExpectRejected(const Incoming *incoming, Judgement judged);
+static void SawAttackRejected(Judgement judged, FrameOrigin origin, bool wasValid);
+static void ExpectRejected(const IncomingFrame *incoming, Judgement judged);
 
 /* 問いが届いた。時間は、届いた時点で見る（SWR-022） */
 static void NoteArrived(uint8_t index)
@@ -32,7 +32,7 @@ static void NoteArrived(uint8_t index)
 /* 認証に通ったフレームが届いた。前の分の保存を待っていれば、番号だけを覚えて捨てる */
 static void ExpectArrival(Judgement judged)
 {
-    const Pending *pending;
+    const PendingFrame *pending;
 
     pending = Fuzz_FindPending(judged.index);
     if (pending == NULL)
@@ -80,7 +80,7 @@ static void ExpectAccepted(struct canfd_frame frame, Judgement judged)
 }
 
 /* 攻撃の形のフレームを断った場面まで届いたか */
-static void SawAttackRejected(Judgement judged, Origin origin, bool wasValid)
+static void SawAttackRejected(Judgement judged, FrameOrigin origin, bool wasValid)
 {
     const char *sight;
     bool isReplay;
@@ -120,10 +120,10 @@ static void SawAttackRejected(Judgement judged, Origin origin, bool wasValid)
 }
 
 /* 断った理由の記録 */
-static void ExpectRejected(const Incoming *incoming, Judgement judged)
+static void ExpectRejected(const IncomingFrame *incoming, Judgement judged)
 {
     static const char *const reasons[] = {"", "LENGTH_INVALID", "FRESHNESS_FAILED", "CHALLENGE_MISSING",
-                                          "AUTH_FAILED"}; /* Verdict の順 */
+                                          "AUTH_FAILED"}; /* FuzzVerdict の順 */
     bool isOld;
     bool given;
 
@@ -149,7 +149,7 @@ static void ExpectRejected(const Incoming *incoming, Judgement judged)
     }
 }
 
-void Fuzz_ExpectFrame(const Incoming *incoming, Judgement judged)
+void Fuzz_ExpectFrame(const IncomingFrame *incoming, Judgement judged)
 {
     bool given;
 

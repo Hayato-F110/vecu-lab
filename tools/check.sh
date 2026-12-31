@@ -49,7 +49,7 @@ run clang-format sh -c 'find bsw ecu_a ecu_b tests -path tests/model/generated -
 # 行の長さは、設定に書いた名前の長さで変わり、設定を書く人には直せないので、見ない
 run clang-format-generated sh -c 'sed "s/^ColumnLimit:.*/ColumnLimit: 0/" .clang-format > /tmp/generated.clang-format \
   && find build/cmake/generated -name "*.[ch]" -exec clang-format --style=file:/tmp/generated.clang-format --dry-run --Werror {} +'
-# C の書き方の決まり（docs/standard/03-coding.md の41個のうち35個と、分かれ道の数）。例外は config/c_rules.yaml。
+# C の書き方の決まり（docs/standard/03-coding.md のうち、道具で見られるものと、分かれ道の数）。例外は config/c_rules.yaml。
 # テストの C も見る。Simulink が生成した C は、手で直さないので、外の部品として扱う
 run c-rules python tools/c_rules.py --generated "$CMAKE_DIR/generated" -I bsw/include -I bsw/os -I bsw/os_freertos -I bsw/platform \
   -I bsw/secpdu -I bsw/bswm -I bsw/keym -I ecu_a/swc -I ecu_b/swc -I tests/unit -I tests/model -I tests/fuzz \
@@ -59,16 +59,14 @@ run c-rules python tools/c_rules.py --generated "$CMAKE_DIR/generated" -I bsw/in
 run c-includes python tools/c_includes.py --generated "$CMAKE_DIR/generated"
 run cppcheck cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --enable=warning,performance,portability \
   --suppress=missingIncludeSystem -I bsw/include -D_GNU_SOURCE bsw ecu_a ecu_b
-# MISRA C の適用の範囲（docs/standard/03-coding.md）：SWC・生成した RTE・PC に頼らない BSW
+# MISRA C：手書きの C と生成した C の全部（docs/standard/03-coding.md「適用の範囲」）
 for ecu in ecu_a ecu_b; do
-  run "misra-$ecu" cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --addon=misra --enable=style \
-    --suppressions-list=config/misra-suppressions.txt \
-    -I bsw/include -I "$CMAKE_DIR/generated/$ecu" bsw/secpdu bsw/challenge bsw/keym bsw/bswm bsw/csm bsw/os "$ecu/swc" "$CMAKE_DIR/generated/$ecu"
+  run "misra-$ecu" sh tools/misra.sh "$ecu" "$CMAKE_DIR/generated"
 done
 # FreeRTOS の版で、自分で書いた所だけ。/opt の中は外の部品なので、指摘を出さない。
-# 2.5（使っていないマクロ）は、bsw/include/ のマクロを使う部品が、ここに入っていないので外す
+# 2.5（使っていないマクロ）と 8.7（ほかで使わない関数）は、使う側の部品が、ここに入っていないので外す
 run misra-freertos cppcheck --std=c11 -q --error-exitcode=1 --inline-suppr --addon=misra --enable=style \
-  --suppressions-list=config/misra-suppressions.txt --suppress='*:/opt/freertos/*' --suppress=misra-c2012-2.5 -D_GNU_SOURCE -D__linux__ \
+  --suppressions-list=config/misra-suppressions.txt --suppress='*:/opt/freertos/*' --suppress=misra-c2012-2.5 --suppress=misra-c2012-8.7 -D_GNU_SOURCE -D__linux__ \
   -I bsw/include -I bsw/os -I bsw/os_freertos -I /opt/freertos/include \
   -I /opt/freertos/portable/ThirdParty/GCC/Posix bsw/os/Os.c bsw/os_freertos
 wait
