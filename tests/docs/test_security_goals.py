@@ -2,13 +2,16 @@
 
 import re
 
+import test_standard_mapping
 from test_safety_goals import requirements
 from test_standard_mapping import (
     IMPACT,
     RISK,
     ROOT,
+    SIDES,
     STANDARD,
     ids,
+    impacts,
     paths,
     risks,
     scores,
@@ -66,6 +69,24 @@ def test_remaining_risk_follows_the_path() -> None:
         assert reason, path
         wanted = "線より下" if int(value) <= ACCEPTABLE else DECIDED
         assert re.fullmatch(wanted, accepted), path
+
+
+def test_basis_shows_how_each_value_was_calculated() -> None:
+    """計算の根拠の表が、点数・損害・値の表と同じ。"""
+    basis = tara("値の計算の根拠", r"AP-\d{3}")
+    left = {row[1]: row for row in remaining() if row[1] != "なし"}
+    assert basis.keys() == left.keys()
+    for path, (total, ease, damage, value) in basis.items():
+        threat, _, impact, _, risk, *_ = left[path]
+        *five, points, wanted, _ = scores()[path]
+        assert (total, ease) == (f"{' ＋ '.join(five)} ＝ {points}", wanted), path
+        name = damage[:6]
+        assert name in ids(test_standard_mapping.threats()[threat][-1], "DS"), path
+        *four, worst, _ = impacts()[name]
+        heavy = "・".join(side for side, level in zip(SIDES, four, strict=True) if level == worst)
+        assert damage == f"{name}（{heavy}が「{impact}」）", path
+        assert worst == impact, path
+        assert value == f"{impact} × {ease} ＝ {risk}", path
 
 
 def test_every_reduced_threat_has_one_goal() -> None:

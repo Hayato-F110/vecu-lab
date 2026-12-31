@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図61個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図62個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -38,6 +38,7 @@
 | [issue-flow.mmd](issue-flow.mmd) | 1つの課題の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [defect-flow.mmd](defect-flow.mmd) | 不具合の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [regulation-to-evidence.mmd](regulation-to-evidence.mmd) | 規制から証拠まで | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [risk-value.mmd](risk-value.mmd) | リスクの値の計算 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [replay-attack.mmd](replay-attack.mmd) | 再送を断る仕組みと、断れない場合 | シーケンス図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
