@@ -7,7 +7,7 @@
 **判断**：CAN FD の 32 バイトに、カウンター 8・暗号文 8・認証タグ（改ざんを見つけるための値）16 を、削らずに入れる。
 
 ```c
-expected = SECPDU_OVERHEAD + table.entries[index].payloadLength;
+expected = (uint32_t)table.entries[index].payloadLength + SECPDU_OVERHEAD;
 if (frame.length != expected)
 {
     result->status = SECPDU_PARSE_BAD_LENGTH;
@@ -91,8 +91,8 @@ if (stored == false)
 else
 {
     /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
-    Counter[messageIndex] = held->counter;
-    inTime = Release(messageIndex);
+    AcceptedCounters[messageIndex] = held->counter;
+    Release(messageIndex);
 }
 ```
 
@@ -200,6 +200,7 @@ ready = (status != NVM_BUSY) && (!mustWait);
 - 周期の中で待つと：保存（fsync）1回に 80 ms かかるとき、再ロックが最大 0.72 秒遅れた。その間は解錠のまま。22 ms 以上では、解錠の手順が 200 ms に間に合わない（2026-12-24 に測った）
 - 保存できた順に渡すと：先に届いた車速（走行中）を、あとから届いた解錠の要求が追い越す。1つ前の「停車中」で、走り出した車を解錠しうる
 - 持つ時間に上限がないと：何秒も前の「停車中」を、いま届いた値として使う。だから 200 ms 以上かかったら渡さない
+- 古さを、保存が終わって渡すときにだけ見ると：32ビットの時計は約497日で一周するので、保存がそこまで止まると、古い解錠の要求や鍵の更新が、時間内に届いたように見えて渡る。保存を待つ間は、古い車速と新しい鍵もメモリーに残る。だから、毎周期見て、200 ms たった周期に捨て、番号だけを残す
 - 遅れた車速を、ただ捨てると：「走行中」が届いたと分かっているのに、前の「停車中」で解錠する。だから車速を「分からない」にする
 - 「停車中か」を、渡すときだけ見ると：走行中に届いた鍵の更新が、保存を待つ間に停車して通る
 - 待つ間に捨てたフレームの番号を忘れると：走行中に送り直された鍵の更新を録っておき、停車してから流すと通る。だから、捨てた番号も覚えて保存する
@@ -252,11 +253,11 @@ ready = (status != NVM_BUSY) && (!mustWait);
 ```c
 if (known == true)
 {
-    Motion = motion;
+    CurrentMotion = motion;
 }
 else
 {
-    Motion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
+    CurrentMotion = BSWM_MOTION_UNKNOWN; /* 決まりにない値で、前の「停車中」を残さない */
 }
 ```
 
@@ -312,3 +313,116 @@ if (firstKeyId != secondKeyId)
 **落ちるテスト**：`test_same_keys_stop_start`、`SWR037_any_same_pair_stops_start`。
 
 **車載でいうと**：出荷の検査で、全部の ECU に同じ試験用の鍵が残っていないかを確かめるのに当たる。
+
+## SWR-010 復号に失敗した出力を消す
+
+**判断**：認証に失敗したら、エラーを返すだけでなく、復号の出力の置き場を 0 で消す。
+
+コードは [Crypto.c](../../bsw/crypto/Crypto.c)。
+
+```c
+if (error == 0)
+{
+    result = E_OK;
+}
+else
+{
+    /* 認証に通っていない平文を残さない。wolfSSL は、失敗した出力の中身を決めていない */
+    Crypto_Wipe(output, in.inputLength);
+}
+```
+
+**採らなかったら**：攻撃者が作ったフレームでも、出力の置き場には、復号の途中の値が残りうる。今のコードは戻り値を見て捨てるので、すぐに解錠はされない。しかし、あとから戻り値の確かめを1つ忘れると、認証に通っていない値がそのまま「解錠の要求」になる。消しておけば、忘れても中身は 0 になる。
+
+**代わりに受け入れたこと**：断るたびに、消す処理が1回増える。
+
+**落ちるテスト**：`SWR010_failed_decrypt_clears_output`。正しいフレームの中身を消さないことは `SWR010_valid_decrypt_keeps_plaintext` が見る。
+
+**車載でいうと**：SecOC の確かめに落ちた PDU を、上の層の置き場に残さないのと同じ。
+
+**ISO/SAE 21434 との対応**：守りを重ねる設計（1つの誤りで破れないようにする）。
+
+## SWR-045 閉じた標準入力を、先に埋める
+
+**判断**：標準入力・標準出力・標準エラー（0〜2番）が閉じたまま起動したら、ほかのファイルを開く前に、その番号を `/dev/null`（何も出てこないファイル）で埋める。できなければ起動しない。
+
+コードは [EcuM_Standard.c](../../bsw/platform/EcuM_Standard.c)。
+
+```c
+state = fcntl(number, F_GETFD);
+isClosed = ok && (state < 0);
+if (isClosed == true)
+{
+    opened = open("/dev/null", O_RDWR);
+    ok = (opened == number);
+}
+```
+
+**採らなかったら**：Linux は、ファイルや通信の口を開くと、空いているいちばん小さい番号を付ける。標準入力が閉じていると、CAN の口が0番、つまり標準入力の番号になる。攻撃者が、暗号化していないフレームに `set key_input 1`（キーを押した、という入力の行）を入れて流すと、`ecu_a` はそれをキーの操作として読む。そして、正しい鍵で暗号化した解錠の要求を、自分で送ってしまう。暗号の守りは1つも破られていないのに、ドアが開く。
+
+**代わりに受け入れたこと**：`/dev/null` が開けない環境では起動しない。その場合のテストはない。
+
+**落ちるテスト**：`test_can_frame_is_not_read_as_input`、`SWR045_closed_numbers_become_dev_null`。
+
+**車載でいうと**：試験用の入力の口が、設定の誤りで通信の線につながるのに当たる。量産では、試験用の口そのものを外す。
+
+**ISO/SAE 21434 との対応**：攻撃の道筋の分析で、起動の条件や OS のふるまいも入口に数える例。
+
+## SWR-046 保存のファイルは、ふつうのファイルだけを開く
+
+**判断**：鍵とカウンターのファイルは、リンク・名前付きパイプ・フォルダなら開かない。書くときの仮のファイルは、残っていれば消し、必ず新しく作る。
+
+コードは [NvM_File.c](../../bsw/platform/NvM_File.c)。
+
+```c
+/* リンクをたどらない。名前付きパイプの相手を待たない（ふつうのファイルの読み書きは、変わらない） */
+flags = access | (uint32_t)O_NOFOLLOW | (uint32_t)O_NONBLOCK | (uint32_t)O_CLOEXEC;
+```
+
+仮のファイルは、すでにあれば失敗にする（`O_EXCL`）。先に置かれたリンクの先へ書かず、ゆるい権限も引き継がない。
+
+```c
+flags = (uint32_t)O_WRONLY | (uint32_t)O_CREAT | (uint32_t)O_EXCL | (uint32_t)O_CLOEXEC;
+```
+
+**採らなかったら**：
+
+- 仮のファイルの名前で、先にリンクを置かれると：ECU はリンクの先のファイルを、鍵やカウンターの中身で上書きして壊す
+- 仮のファイルを、だれでも読める権限で先に置かれると：その権限のまま、新しい鍵が書かれる
+- 名前付きパイプを置かれると：相手が来るまで開く処理が戻らず、起動が止まる
+
+**代わりに受け入れたこと**：置き場所のフォルダに書ける人が、ファイルそのものを替えるのは防げない。持ち主と権限も確かめない（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。
+
+**落ちるテスト**：`test_leftover_new_file_is_replaced`、`test_odd_stored_file_stops_start`、`SWR046_does_not_write_through_link`、`SWR046_pipe_is_not_factory_state`。
+
+**車載でいうと**：NvM のブロックを読む前に、そこが本当に決めた領域かを確かめるのに当たる。Linux を積んだ ECU では、このまま当てはまる。
+
+**規格との対応**：CERT C の、ファイルの扱い（FIO）の決まり。
+
+## SWR-047 終わるときに、メモリーの鍵を消す
+
+**判断**：正常に終わるときと起動に失敗したときに、鍵の表と、保存を待っている新しい鍵を 0 で消す。鍵を持っている間は、異常終了の記録（メモリーの中身の写し）を取らせない。
+
+コードは [EcuM.c](../../bsw/platform/EcuM.c) と [EcuM_Memory.c](../../bsw/platform/EcuM_Memory.c)。
+
+```c
+static void Stop(void)
+{
+    NvM_Stop();
+    SecPdu_DeInit();
+    Csm_DeInit();
+    EcuMMemory_Show();
+}
+```
+
+消す関数には、ふつうの `memset` でなく `explicit_bzero` を使う。「このあと使わない値を消す処理」は、コンパイラーが要らないとみなして省くことがあるため。
+
+**採らなかったら**：ECU を異常終了させると、メモリーの写しがファイルに残り、鍵がそのまま入る。攻撃者は、暗号を破らずに、残ったファイルを読むだけで鍵を手に入れる。鍵の表だけを消す設計にすると、更新の途中で終わったときに、保存を待っている新しい鍵が残る。
+
+**代わりに受け入れたこと**：ECU が落ちたとき、メモリーの写しを使った調べ方ができない。強制終了のときは、消す処理が動かない。
+
+**落ちるテスト**：`test_keys_are_gone_after_run`、`test_memory_is_not_dumped`、`SWR047_keys_are_wiped_and_unusable`。
+
+**車載でいうと**：鍵を HSM の外に出さず、デバッグの口を閉じるのと同じねらい。HSM のない PC では、鍵が見える時間と場所を減らす。
+
+**ISO/SAE 21434 との対応**：資産（鍵）の機密性。使い終わった鍵を消すことも、守る範囲に入る。

@@ -32,9 +32,9 @@ typedef struct
     bool arrived; /* 問いは時間内に届いた。カウンターの保存を待っている */
 } WaitingRequest;
 
-static IssuedChallenge Issued[BSW_MAX_MESSAGES];
+static IssuedChallenge IssuedChallenges[BSW_MAX_MESSAGES];
 static WaitingRequest Waiting[BSW_MAX_MESSAGES];
-#define ISSUED_LENGTH (sizeof(Issued))
+#define ISSUED_LENGTH (sizeof(IssuedChallenges))
 #define WAITING_LENGTH (sizeof(Waiting))
 
 static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick);
@@ -44,7 +44,7 @@ static void Issue(uint8_t commandIndex);
 
 /* 時計の値が 0 に戻っても、符号なしの引き算なので正しい経過になる。ただし、経過が時計の一周より
  * 短い間だけ。それより長く残る値は、Challenge_MainFunction が片付ける。
- * 例外は、問いが届いて保存を待つ間（docs/standard/06-safety-and-security.md の「残るリスク」） */
+ * 問いが届いて保存を待つ時間は、SecPdu_Held.c が打ち切る */
 static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick)
 {
     uint32_t now;
@@ -59,7 +59,7 @@ static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick)
 
 void Challenge_Init(void)
 {
-    (void)memset(Issued, 0, ISSUED_LENGTH);
+    (void)memset(IssuedChallenges, 0, ISSUED_LENGTH);
     (void)memset(Waiting, 0, WAITING_LENGTH);
 }
 
@@ -67,11 +67,11 @@ static void ExpireIssued(uint8_t commandIndex)
 {
     bool within;
 
-    within = IsWithinTime(commandIndex, Issued[commandIndex].startTick);
+    within = IsWithinTime(commandIndex, IssuedChallenges[commandIndex].startTick);
     if (within == false)
     {
         /* 片付けないと、時計が一周したときに、また時間内に見える。止めておいた要求が通ってしまう */
-        Issued[commandIndex].valid = false;
+        IssuedChallenges[commandIndex].valid = false;
     }
     else
     {
@@ -181,7 +181,7 @@ static void Issue(uint8_t commandIndex)
     Std_ReturnType made;
     Std_ReturnType sent;
 
-    issued = &Issued[commandIndex];
+    issued = &IssuedChallenges[commandIndex];
     challengeIndex = Bsw_Messages[commandIndex].challengeIndex;
     sent = E_NOT_OK;
     issued->valid = false;
@@ -244,7 +244,7 @@ bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
     bool within;
     bool valid;
 
-    issued = &Issued[commandIndex];
+    issued = &IssuedChallenges[commandIndex];
     within = IsWithinTime(commandIndex, issued->startTick);
     valid = (challenge != NULL) && issued->valid && within;
     if (valid == true)
@@ -260,5 +260,5 @@ bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
 
 void Challenge_Use(uint8_t commandIndex)
 {
-    Issued[commandIndex].valid = false;
+    IssuedChallenges[commandIndex].valid = false;
 }

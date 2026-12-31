@@ -128,17 +128,17 @@ typedef enum
     FROM_INPUT,
     FROM_REPLAY,
     FROM_STASH
-} Origin;
+} FrameOrigin;
 
 typedef struct
 {
     struct canfd_frame frame;
     uint32_t size;
-    Origin origin;
+    FrameOrigin origin;
     uint8_t failure;  /* 処理する間に起こす失敗の種類 */
     bool wasValid;    /* 取っておいたときに流していれば、通っていた */
     bool choseOldKey; /* わざと、前の解錠用の鍵で作った（作ったあとで鍵が替わったものは数えない） */
-} Incoming;
+} IncomingFrame;
 
 typedef struct
 {
@@ -146,7 +146,7 @@ typedef struct
     uint32_t opsLeft;
     bool hasFirst; /* 周期の最初のフレームを current に作ってある */
     bool hasNext;  /* 同じ周期に、次のフレームも届く */
-    Incoming current;
+    IncomingFrame current;
 } Flow;
 
 enum
@@ -247,8 +247,8 @@ bool Fuzz_IsRunning(void);
 void Fuzz_UseOperation(void);
 
 /* ---- fuzz_frame.c・fuzz_build.c：フレーム ---- */
-void Fuzz_BuildFrame(Incoming *incoming);
-void Fuzz_BreakFrame(Incoming *incoming);
+void Fuzz_BuildFrame(IncomingFrame *incoming);
+void Fuzz_BreakFrame(IncomingFrame *incoming);
 void Fuzz_ForgetStash(void); /* 前の入力で取っておいたフレームは、忘れる */
 void Fuzz_StashFrame(void);
 /* フレームの操作なら、Flow の current に作って true */

@@ -24,7 +24,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 static void ExpectStart(uint8_t command, const uint8_t *payload);
 static void Transmit(void);
-static void ExpectStopped(Pending pending, bool written);
+static void ExpectStopped(PendingFrame pending, bool written);
 static void StopSave(uint8_t index, bool written);
 static void StopWhileSaving(uint8_t keep);
 static void RunCycles(void);
@@ -43,7 +43,7 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     static const uint8_t zero[BSW_MAX_PAYLOAD] = {0U};
     const World *world;
     Model *model;
-    Exchange *exchange;
+    ExchangeState *exchange;
     Sending start;
     bool given;
 
@@ -94,7 +94,7 @@ static void Transmit(void)
 }
 
 /* 模型：途中の保存が、書けていたか、消えたか */
-static void ExpectStopped(Pending pending, bool written)
+static void ExpectStopped(PendingFrame pending, bool written)
 {
     if (written == true)
     {
@@ -111,7 +111,7 @@ static void ExpectStopped(Pending pending, bool written)
 static void StopSave(uint8_t index, bool written)
 {
     World *world;
-    const Pending *pending;
+    const PendingFrame *pending;
     bool keeps;
 
     world = Fuzz_EditWorld();

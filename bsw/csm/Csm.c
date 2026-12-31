@@ -101,6 +101,18 @@ Std_ReturnType Csm_Init(void)
     return result;
 }
 
+void Csm_DeInit(void)
+{
+    uint32_t i;
+
+    /* 使っていない置き場も消す。読み込みに失敗した鍵が、数えないまま残っていても消える */
+    for (i = 0U; i < BSW_MAX_MESSAGES; i++)
+    {
+        Crypto_Wipe(Slots[i].value, CSM_KEY_LENGTH);
+    }
+    SlotCount = 0U;
+}
+
 Std_ReturnType Csm_AeadEncrypt(uint8_t keyId, Csm_AeadInput in, Csm_AeadOutput out)
 {
     const uint8_t *key;

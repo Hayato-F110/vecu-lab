@@ -40,7 +40,7 @@ typedef enum
     PROBE_WRITE_KEY,
     PROBE_SAVE_COUNTER,
     PROBE_RUNNABLE /* いちばん後ろ。これに Runnable の番号を足す */
-} Probe;
+} ProbeId;
 
 typedef struct
 {
@@ -62,9 +62,9 @@ static uint64_t CycleStart;
 /* 保存は番号ごとに別のスレッドなので、始まりの時刻もスレッドごとに持つ。0 は、始まっていない */
 static _Thread_local uint64_t SaveStart;
 
-static uint64_t Now(void);
+static uint64_t ReadNow(void);
 static const char *NameOf(uint32_t probe);
-static bool IsSlow(uint32_t probe);
+static bool IsSlowRunnable(uint32_t probe);
 static void SlowDown(void);
 static void Finish(uint32_t probe, uint64_t start, bool worked);
 static void WriteCalls(FILE *file, uint32_t count);
@@ -88,7 +88,7 @@ __typeof__(NvM_WriteKey) __real_NvM_WriteKey, __wrap_NvM_WriteKey;
 __typeof__(pwrite) __real_pwrite, __wrap_pwrite;
 __typeof__(fsync) __real_fsync, __wrap_fsync;
 
-static uint64_t Now(void)
+static uint64_t ReadNow(void)
 {
     static _Thread_local struct timespec now;
     uint64_t time;
@@ -116,7 +116,7 @@ static const char *NameOf(uint32_t probe)
 }
 
 /* VECU_TIMING_SLOW に書いた処理か */
-static bool IsSlow(uint32_t probe)
+static bool IsSlowRunnable(uint32_t probe)
 {
     const char *slow;
     const char *name;
@@ -145,10 +145,10 @@ static void SlowDown(void)
     uint64_t elapsed;
     uint32_t i;
 
-    start = Now();
+    start = ReadNow();
     for (i = 0U; i < MAX_WAITS; i++)
     {
-        elapsed = Now();
+        elapsed = ReadNow();
         elapsed -= start;
         if (elapsed >= SLOW_NS)
         {
@@ -168,7 +168,7 @@ static void Finish(uint32_t probe, uint64_t start, bool worked)
     uint32_t index;
     bool isSlow;
 
-    isSlow = IsSlow(probe);
+    isSlow = IsSlowRunnable(probe);
     if (isSlow == true)
     {
         SlowDown();
@@ -177,7 +177,7 @@ static void Finish(uint32_t probe, uint64_t start, bool worked)
     {
         /* 遅くする処理ではない */
     }
-    end = Now();
+    end = ReadNow();
     index = atomic_fetch_add(&CallCount, 1U);
     if (index < MAX_CALLS)
     {
@@ -195,7 +195,7 @@ static void Finish(uint32_t probe, uint64_t start, bool worked)
 /* 1周期は、ここから Os_RunTick の終わりまで（EcuM.c の RunOneTick） */
 void __wrap_Os_AdvanceTick(void)
 {
-    CycleStart = Now();
+    CycleStart = ReadNow();
     __real_Os_AdvanceTick();
 }
 
@@ -211,7 +211,7 @@ void __wrap_Os_RunTask(uint8_t index)
     uint32_t probe;
 
     probe = (uint32_t)PROBE_RUNNABLE + index;
-    start = Now();
+    start = ReadNow();
     __real_Os_RunTask(index);
     Finish(probe, start, true);
 }
@@ -221,7 +221,7 @@ void __wrap_CanIf_MainFunction(void)
     uint64_t start;
 
     HasFrame = false;
-    start = Now();
+    start = ReadNow();
     __real_CanIf_MainFunction();
     Finish((uint32_t)PROBE_RECEIVE, start, HasFrame);
 }
@@ -231,7 +231,7 @@ void __wrap_SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t len
 {
     uint64_t start;
 
-    start = Now();
+    start = ReadNow();
     __real_SecPdu_RxIndication(canId, data, length);
     if (data != NULL)
     {
@@ -249,7 +249,7 @@ void __wrap_SecPdu_MainFunction(void)
     uint64_t start;
 
     HasDelivery = false;
-    start = Now();
+    start = ReadNow();
     __real_SecPdu_MainFunction();
     Finish((uint32_t)PROBE_DELIVER, start, HasDelivery);
 }
@@ -304,7 +304,7 @@ void __wrap_Challenge_MainFunction(void)
 {
     uint64_t start;
 
-    start = Now();
+    start = ReadNow();
     __real_Challenge_MainFunction();
     Finish((uint32_t)PROBE_CHALLENGE, start, true);
 }
@@ -316,7 +316,7 @@ Std_ReturnType __wrap_Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8
     bool isGiven;
 
     isGiven = (key != NULL) && (output != NULL);
-    start = Now();
+    start = ReadNow();
     result = __real_Crypto_Decrypt(key, in, output);
     if (isGiven == true)
     {
@@ -334,7 +334,7 @@ Std_ReturnType __wrap_Crypto_Encrypt(const uint8_t *key, Csm_AeadInput in, Csm_A
     uint64_t start;
     Std_ReturnType result;
 
-    start = Now();
+    start = ReadNow();
     result = __real_Crypto_Encrypt(key, in, out);
     if (key != NULL)
     {
@@ -352,7 +352,7 @@ Std_ReturnType __wrap_NvM_WriteKey(uint8_t keyId, const uint8_t *key)
     uint64_t start;
     Std_ReturnType result;
 
-    start = Now();
+    start = ReadNow();
     result = __real_NvM_WriteKey(keyId, key);
     if (key != NULL)
     {
@@ -372,7 +372,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     uint64_t start;
     ssize_t result;
 
-    start = Now();
+    start = ReadNow();
     result = __real_pwrite(file, data, length, offset);
     if (data != NULL)
     {
@@ -410,7 +410,7 @@ static void MeasureEmpty(void)
 
     for (i = 0U; i < EMPTY_CALLS; i++)
     {
-        start = Now();
+        start = ReadNow();
         Finish((uint32_t)PROBE_EMPTY, start, true);
     }
 }

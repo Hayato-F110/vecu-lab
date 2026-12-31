@@ -362,13 +362,136 @@ def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
     assert len({found[number] for number in numbers}) == 1, {number: found[number] for number in numbers}
 
 
+# 手書きの C と生成した C で使っていない機能 → （使っていれば見つかる形、「使うなら正しく」の決まり）
+UNUSED = {
+    "アセンブリ言語": (r"\b(?:asm|__asm|__asm__)\b", ["Dir 4.2", "Dir 4.3"]),
+    "浮動小数点": (r"\b(?:float|double)\b", ["Dir 4.15", "Rule 14.1"]),
+    "ビットフィールド": (r"^[ \t]*\w[\w \t]*[ \t]:[^;?\n]+;", ["Rule 6.1", "Rule 6.2"]),
+    "共用体": (r"\bunion\b", ["Rule 6.3", "Rule 19.3"]),
+    "整数の定数を作るマクロ": (r"\bU?INT(?:8|16|32|64|MAX)_C\b", ["Rule 7.5"]),
+    "配置の境界の指定": (r"_Alignas|\balignas\b", ["Rule 8.15", "Rule 8.16", "Rule 8.17"]),
+    "goto": (r"\bgoto\b", ["Rule 15.2", "Rule 15.3"]),
+    "大きさを書いた配列の引数": (
+        r"\[\s*static\b|\b(?:\w+_t|bool|char|int)[ \t*]+\w+\[[^\]]+\][ \t]*[,)]",
+        ["Rule 17.5"],
+    ),
+    "戻らない関数の宣言": (r"_Noreturn|noreturn", ["Rule 17.9", "Rule 17.10"]),
+    "マクロの # と ##": (r"^\s*#\s*define\b.*#", ["Rule 20.11", "Rule 20.12"]),
+    "memcmp": (r"\bmemcmp\b", ["Rule 21.14", "Rule 21.16"]),
+    "tgmath.h": (r"\btgmath\.h\b", ["Rule 21.22", "Rule 21.23"]),
+    "C の標準のスレッド": (r"\bthreads\.h\b", ["Rule 21.26", *(f"Rule 22.{n}" for n in range(11, 21))]),
+    "ファイルの関数と動的なメモリー": (
+        r"\bf(?:open|reopen|close|read|write|getc|gets|putc|puts|scanf|seek|tell|flush)\s*\(|\bFILE\b|\bEOF\b"
+        r"|\b(?:m|c|re)alloc\b|\bfree\s*\(",
+        [f"Rule 22.{n}" for n in range(1, 8)],
+    ),
+    "型ごとの選択": (r"\b_Generic\b", [f"Rule 23.{n}" for n in range(1, 9)]),
+}
+# 検査の範囲（docs/standard/03-coding.md「MISRA C の扱い」）と、生成する C のひな形
+# MISRA C の検査は、流れている間だけ、同じフォルダに *.dump を置く。同時に流れるので、読まない
+C_SUFFIXES = {".c", ".h", ".j2"}
+MISRA_SCOPE = ["bsw", "ecu_a", "ecu_b", "tools/vecugen/templates"]
+
+
+def misra_code() -> str:
+    """範囲の C を、コメントを消してつなげたもの。"""
+    files = [
+        path
+        for part in MISRA_SCOPE
+        for path in sorted((ROOT / part).rglob("*.*"))
+        if path.suffix in C_SUFFIXES
+    ]
+    assert files
+    return "\n".join(
+        re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.DOTALL) for path in files
+    )
+
+
+# 8進の定数。cppcheck は、010U のように文字の付いたものを見つけない
+OCTAL = r"(?<![\w.])0[0-7]+[uUlL]*\b(?!\.)"
+
+
+@pytest.mark.parametrize("code", ["x = 010U;", "x = 010;", "Use(0600UL);", "#define MODE (0600U)"])
+def test_octal_constant_is_found(code: str) -> None:
+    assert re.search(OCTAL, code)
+
+
+@pytest.mark.parametrize(
+    "code", ["x = 0U;", "x = 0x10U;", "x = 100U;", "x = 1.05;", "x = 0.07;", "Name_010 = 1U;"]
+)
+def test_other_numbers_are_not_octal(code: str) -> None:
+    assert not re.search(OCTAL, code)
+
+
+def test_no_octal_constant_in_the_code() -> None:
+    assert re.findall(OCTAL, misra_code()) == []
+
+
+# コンパイラーは、同じ機能を、前後に __ の付いた名前でも書ける
+OTHER_SPELLINGS = [
+    ("アセンブリ言語", 'asm("nop");'),
+    ("アセンブリ言語", '__asm("nop");'),
+    ("アセンブリ言語", '__asm__ volatile("" : : : "memory");'),
+    ("戻らない関数の宣言", "static void Stop(void) __attribute__((noreturn));"),
+    ("戻らない関数の宣言", "static void Stop(void) __attribute__((__noreturn__));"),
+    ("ビットフィールド", "    uint32_t ready : 1;"),
+    ("ビットフィールド", "    uint32_t ready : 1, failed : 1;"),
+    ("ビットフィールド", "    uint32_t : 4;"),
+    ("ビットフィールド", "    uint32_t ready : (WIDTH + 1U);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t key[static 16]);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t id, const uint8_t key[KEY_LENGTH]);"),
+    ("大きさを書いた配列の引数", "void Set(uint8_t key[16], uint8_t id);"),
+    ("ファイルの関数と動的なメモリー", 'file = fopen(path, "r");'),
+    ("ファイルの関数と動的なメモリー", "data = malloc(length);"),
+]
+
+
+@pytest.mark.parametrize(("feature", "code"), OTHER_SPELLINGS)
+def test_other_spellings_are_found(feature: str, code: str) -> None:
+    assert re.search(UNUSED[feature][0], code, re.MULTILINE)
+
+
+def test_work_files_of_the_checker_are_not_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in ("Part.c", "Part.h", "Part.c.j2", "Part.c.1.dump"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    monkeypatch.setattr("test_standard_mapping.MISRA_SCOPE", [str(tmp_path)])
+    assert misra_code().split() == ["Part.c", "Part.c.j2", "Part.h"]
+
+
+@pytest.mark.parametrize("feature", UNUSED)
+def test_feature_said_to_be_unused_is_not_in_the_code(feature: str) -> None:
+    """使い始めたら落ちる。そのときは、下の決まりの判定を付け直す。"""
+    assert re.findall(UNUSED[feature][0], misra_code(), re.MULTILINE) == []
+
+
+def test_unused_feature_rule_is_the_same() -> None:
+    """使っていない機能の、使い方の決まりは「対象外」。機能そのものを禁じる決まりは「対象外」にしない。"""
+    verdict = {
+        row["番号"]: row["判定"] for name in ("misra-c", "cert-c") for row in read(FOLDER / f"{name}.csv")
+    }
+    usage = {number for _, numbers in UNUSED.values() for number in numbers}
+    assert {number for number in usage if verdict[number] != "対象外"} == set()
+    assert {n for n, v in verdict.items() if n.startswith(("Rule", "Dir")) and v == "対象外"} == usage
+    ban = {
+        "Rule 15.1",
+        "Rule 18.8",
+        "Rule 19.2",
+        "Rule 21.3",
+        "Rule 21.21",
+        "Rule 21.24",
+        "ENV33-C",
+        "MSC30-C",
+    }
+    assert {number for number in ban if verdict[number] == "対象外"} == set()
+
+
 @pytest.mark.parametrize(
     "name, number, words",
     [
         # CAN の口の名前は、ないと既定の値で起動する（ほかの2つの環境変数と違う）
         ("cert-c", "ENV04-C", ["vcan0"]),
-        # 「評価を行う」要求の番号を引く
-        ("iso-26262", "2-6.4.12", ["RQ-06-25", "RQ-06-27"]),
+        # 「評価を行う」要求のうち、同じ「対象外」の番号を引く（「足りない」の番号は引かない）
+        ("iso-26262", "2-6.4.12", ["RQ-06-26", "RQ-06-27"]),
         # 対象外にする理由と、別の行で「足りない」とした点のつながり
         ("iso-26262", "6-7.4.11", ["9-7.4"]),
         # 設計の部品へたどる表がある

@@ -17,15 +17,16 @@
 
 /* 1周期に読むフレームの上限。大量のフレームを送られても、Runnable の実行を止めないため（SWR-016） */
 #define MAX_FRAMES_PER_TICK (64U)
-#define SOCKET_KIND (SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC)
+#define NAME_LENGTH ((size_t)IFNAMSIZ) /* 口の名前の長さ。終わりの印も入る */
 #define REQUEST_LENGTH (sizeof(struct ifreq))
 #define ADDRESS_LENGTH (sizeof(struct sockaddr_can))
 #define ENABLE_LENGTH (sizeof(int))
 #define FRAME_LENGTH (sizeof(struct canfd_frame))
 
 static int Socket; /* 閉じている間は -1。CanIf_Init が、使う前に入れる */
-static char Interface[IFNAMSIZ];
-static bool Failed; /* 読めないことを記録ずみ。続く間は、くり返し記録しない */
+static char Interface[NAME_LENGTH];
+/* 読めないことを記録ずみ。続く間は、くり返し記録しない */
+static bool Failed; /* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
 
 static void Close(void);
 static bool Attach(void);
@@ -60,7 +61,7 @@ static bool Attach(void)
     enable = 1;
     (void)memset(&request, 0, REQUEST_LENGTH);
     (void)memset(&address, 0, ADDRESS_LENGTH);
-    (void)memcpy(request.ifr_name, Interface, IFNAMSIZ);
+    (void)memcpy(request.ifr_name, Interface, NAME_LENGTH);
     enabled = setsockopt(Socket, SOL_CAN_RAW, CAN_RAW_FD_FRAMES, &enable, ENABLE_LENGTH);
     found = ioctl(Socket, SIOCGIFINDEX, &request);
     ok = (enabled == 0) && (found == 0);
@@ -80,12 +81,14 @@ static bool Attach(void)
 
 static Std_ReturnType Open(void)
 {
+    uint32_t kind;
     Std_ReturnType result;
     bool ok;
 
     result = E_OK;
     ok = false;
-    Socket = socket(PF_CAN, SOCKET_KIND, CAN_RAW);
+    kind = (uint32_t)SOCK_RAW | (uint32_t)SOCK_NONBLOCK | (uint32_t)SOCK_CLOEXEC;
+    Socket = socket(PF_CAN, (int)kind, CAN_RAW);
     if (Socket >= 0)
     {
         ok = Attach();
@@ -118,7 +121,7 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
     if (interfaceName != NULL)
     {
         length = strlen(interfaceName);
-        fits = (length < IFNAMSIZ);
+        fits = (length < NAME_LENGTH);
     }
     else
     {
@@ -209,8 +212,9 @@ static bool ReadFrame(void)
     isFd = (size == (ssize_t)CANFD_MTU) && (frame.len <= CANFD_MAX_DLEN);
     if (more == false)
     {
+        /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */
         empty = (size == 0) || (errno == EAGAIN) || (errno == EINTR);
-        gone = (!empty) && (errno == ENODEV);
+        gone = (!empty) && (errno == ENODEV); /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */
         HandleReadError(empty, gone);
     }
     else if (isFd == true)

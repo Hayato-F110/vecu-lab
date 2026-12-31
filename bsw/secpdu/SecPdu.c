@@ -14,7 +14,7 @@
 #include "SecPdu_Tx.h"
 
 static SecPdu_ParseEntry ParseTable[BSW_MAX_MESSAGES]; /* 設定の表から、外側の解析に要る欄だけを写す */
-static uint8_t Payload[BSW_MAX_PAYLOAD];               /* 復号した中身。使い終わったら、すぐ消す */
+static uint8_t DecryptedPayload[BSW_MAX_PAYLOAD];      /* 復号した中身。使い終わったら、すぐ消す */
 static bool Initialized;
 
 static Std_ReturnType SaveFirst(uint8_t messageIndex, Std_ReturnType read, uint64_t stored);
@@ -116,6 +116,12 @@ Std_ReturnType SecPdu_Init(void)
     return result;
 }
 
+void SecPdu_DeInit(void)
+{
+    Initialized = false;
+    SecPduHeld_Init();
+}
+
 Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result;
@@ -183,7 +189,7 @@ static bool ReadChallenge(uint8_t messageIndex, uint8_t *challenge)
     return ready;
 }
 
-/* 認証に通ったら、復号した中身を Payload に入れて E_OK */
+/* 認証に通ったら、復号した中身を DecryptedPayload に入れて E_OK */
 static Std_ReturnType Authenticate(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *data)
 {
     static SecPdu_Binding binding;
@@ -203,7 +209,7 @@ static Std_ReturnType Authenticate(uint8_t messageIndex, SecPdu_Freshness fresh,
         in.input = &data[SECPDU_COUNTER_LENGTH];
         in.inputLength = message->payloadLength;
         in.tag = &data[SECPDU_COUNTER_LENGTH + message->payloadLength];
-        result = Csm_AeadDecrypt(message->keyId, in, Payload);
+        result = Csm_AeadDecrypt(message->keyId, in, DecryptedPayload);
     }
     else
     {
@@ -272,9 +278,9 @@ static void Accept(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *
     }
     else
     {
-        SecPduHeld_Add(messageIndex, fresh.counter, Payload);
+        SecPduHeld_Add(messageIndex, fresh.counter, DecryptedPayload);
     }
-    SecPdu_Wipe(Payload, BSW_MAX_PAYLOAD);
+    SecPdu_Wipe(DecryptedPayload, BSW_MAX_PAYLOAD);
 }
 
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)

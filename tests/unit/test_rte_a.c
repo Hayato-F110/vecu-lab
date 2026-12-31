@@ -26,7 +26,7 @@ static uint32_t Transmits;
 static uint8_t SentIndex;
 static uint8_t SentPayload[BSW_MAX_PAYLOAD];
 static Std_ReturnType TransmitResult;
-static uint8_t Motion;
+static uint8_t SavedMotion;
 
 static void SWR015_undefined_value_is_not_sent(void);
 static void SWR015_value_goes_to_its_own_message(void);
@@ -53,7 +53,7 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
 
 void BswM_SetVehicleMotion(uint8_t motion)
 {
-    Motion = motion;
+    SavedMotion = motion;
 }
 
 void setUp(void)
@@ -166,9 +166,9 @@ static void SWR036_motion_reaches_bsw(void)
 
     for (i = 0U; i < MOTIONS; i++)
     {
-        Motion = NOT_SET;
+        SavedMotion = NOT_SET;
         TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_VehicleMotion(motions[i]));
-        TEST_ASSERT_EQUAL_UINT8(motions[i], Motion);
+        TEST_ASSERT_EQUAL_UINT8(motions[i], SavedMotion);
     }
 }
 

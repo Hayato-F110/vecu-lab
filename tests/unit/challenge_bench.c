@@ -37,7 +37,7 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
 
 const uint8_t Bench_Unlock[LENGTH] = {1U};
 const uint8_t Bench_Zero[LENGTH] = {0U};
-static const uint8_t Key[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッセージも、同じ鍵を使う */
+static const uint8_t SharedKey[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッセージも、同じ鍵を使う */
 
 static uint32_t Tick;
 static uint8_t Sent[SENT_KINDS][FRAME_LENGTH]; /* CAN ID ごとの、最後に送ったフレーム */
@@ -207,7 +207,7 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
     (void)keyId;
     TEST_ASSERT_NOT_NULL(key);
-    (void)memcpy(key, Key, CSM_KEY_LENGTH);
+    (void)memcpy(key, SharedKey, CSM_KEY_LENGTH);
     return E_OK;
 }
 
@@ -249,7 +249,7 @@ void Craft(uint8_t *frame, uint32_t id, const uint8_t *payload)
     message.challenge = NULL;
     message.id = id;
     message.length = LENGTH;
-    Frame_Make(frame, Key, message);
+    Frame_Make(frame, SharedKey, message);
 }
 
 void CraftCommand(uint8_t *frame, uint64_t counter, const uint8_t *challenge)
@@ -263,7 +263,7 @@ void CraftCommand(uint8_t *frame, uint64_t counter, const uint8_t *challenge)
     message.challenge = challenge;
     message.id = CMD_ID;
     message.length = LENGTH;
-    Frame_Make(frame, Key, message);
+    Frame_Make(frame, SharedKey, message);
 }
 
 void Receive(uint32_t id, const uint8_t *frame)
@@ -288,7 +288,7 @@ void RequestChallenge(uint8_t *challenge)
     reading.payload = challenge;
     reading.id = CHALLENGE_ID;
     reading.length = LENGTH;
-    result = Frame_Read(Sent[CHALLENGE], Key, reading);
+    result = Frame_Read(Sent[CHALLENGE], SharedKey, reading);
     TEST_ASSERT_EQUAL_UINT8(E_OK, result);
 }
 

@@ -1,12 +1,12 @@
 /* 起動と、PC の上の時計。入力の行は EcuM_Input.c、出力の行は EcuM_Output.c */
 #include "EcuM.h"
 
-#include <signal.h>
+#include <signal.h> /* cppcheck-suppress misra-c2012-21.5 ; DEV-005 */
 #include <stddef.h>
-#include <stdio.h>
+#include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#include <time.h> /* cppcheck-suppress misra-c2012-21.10 ; DEV-011 */
 
 #include <poll.h>
 #include <unistd.h>
@@ -17,7 +17,9 @@
 #include "Challenge.h"
 #include "Csm.h"
 #include "EcuM_Input.h"
+#include "EcuM_Memory.h"
 #include "EcuM_Output.h"
+#include "EcuM_Standard.h"
 #include "KeyM.h"
 #include "NvM.h"
 #include "NvM_Folder.h"
@@ -30,7 +32,7 @@
 #define OPTION_AT (1U) /* argv の中の、引数の位置。0 はプログラムの名前 */
 
 static bool Running;
-static bool Manual;
+static bool ManualMode;
 static uint64_t Deadline; /* 次の周期を始める時刻（ns）。CLOCK_MONOTONIC の値 */
 
 static uint64_t ReadClock(void);
@@ -38,15 +40,19 @@ static void WaitForInput(void);
 static void AdvanceDeadline(void);
 static void RunRealTime(void);
 static void Run(void);
+static bool PrepareStandard(void);
 static bool PrepareOutput(void);
+static bool PrepareHiding(void);
 static bool PrepareKeys(void);
 static bool PrepareCounters(void);
 static bool PrepareStored(void);
 static bool PrepareCan(void);
 static bool PrepareSaving(void);
+static bool PrepareConsole(void);
 static bool Prepare(void);
 static bool IsManual(char *const argv[]);
 static Std_ReturnType StartOs(void);
+static void Stop(void);
 
 void EcuM_RunOneTick(void)
 {
@@ -55,6 +61,7 @@ void EcuM_RunOneTick(void)
     CanIf_MainFunction();
     Challenge_MainFunction();
     Os_RunTick();
+    EcuMOutput_MainFunction();
 }
 
 static uint64_t ReadClock(void)
@@ -73,6 +80,7 @@ static void WaitForInput(void)
     static struct pollfd input;
     static struct timespec left;
     uint64_t now;
+    uint64_t rest;
     int count;
     bool arrived;
 
@@ -84,7 +92,8 @@ static void WaitForInput(void)
     left.tv_nsec = 0;
     if (Deadline > now)
     {
-        left.tv_nsec = (long)(Deadline - now);
+        rest = Deadline - now;
+        left.tv_nsec = (long)rest;
     }
     else
     {
@@ -94,7 +103,7 @@ static void WaitForInput(void)
     arrived = (count > 0) && (input.revents != 0);
     if (arrived == true)
     {
-        Running = EcuMInput_Read(Manual);
+        Running = EcuMInput_Read(ManualMode);
     }
     else
     {
@@ -151,9 +160,9 @@ static void Run(void)
         {
             break; /* 終わるのは PC の試験だけ。実機は、電源が切れるまで動く */
         }
-        else if (Manual == true)
+        else if (ManualMode == true)
         {
-            Running = EcuMInput_Read(Manual);
+            Running = EcuMInput_Read(ManualMode);
         }
         else
         {
@@ -220,7 +229,7 @@ static bool PrepareCan(void)
     Std_ReturnType result;
     bool ready;
 
-    interfaceName = getenv("VECU_CAN_IF");
+    interfaceName = getenv("VECU_CAN_IF"); /* cppcheck-suppress misra-c2012-21.8 ; DEV-010 */
     if (interfaceName == NULL)
     {
         interfaceName = "vcan0";
@@ -250,7 +259,7 @@ static bool PrepareSaving(void)
     bool ready;
 
     result = E_OK;
-    if (Manual == false)
+    if (ManualMode == false)
     {
         result = NvM_Start();
     }
@@ -266,6 +275,23 @@ static bool PrepareSaving(void)
     else
     {
         /* 始められたか、使わない */
+    }
+    return ready;
+}
+
+/* 閉じた標準入力・標準出力・標準エラーを埋める。ほかのファイルや CAN の口を開く前に呼ぶ（SWR-045） */
+static bool PrepareStandard(void)
+{
+    bool ready;
+
+    ready = EcuMStandard_Fill();
+    if (ready == false)
+    {
+        (void)fprintf(stderr, "%s: 閉じた標準入出力を埋められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
+    }
+    else
+    {
+        /* 3つとも開いている */
     }
     return ready;
 }
@@ -289,15 +315,57 @@ static bool PrepareOutput(void)
     return ready;
 }
 
+/* 鍵を読む前に、メモリーの中を見せない設定にする（SWR-047） */
+static bool PrepareHiding(void)
+{
+    bool ready;
+
+    ready = EcuMMemory_Hide();
+    if (ready == false)
+    {
+        (void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */
+    }
+    else
+    {
+        /* 鍵を読んでよい */
+    }
+    return ready;
+}
+
 /* 保存した鍵とカウンター。鍵が正しいと分かってから、カウンターを読む */
 static bool PrepareStored(void)
 {
     bool ready;
 
-    ready = PrepareKeys();
+    ready = PrepareHiding();
+    if (ready == true)
+    {
+        ready = PrepareKeys();
+    }
+    else
+    {
+        /* 理由は、失敗した所で出した。鍵を読まない */
+    }
     if (ready == true)
     {
         ready = PrepareCounters();
+    }
+    else
+    {
+        /* 理由は、失敗した所で出した */
+    }
+    return ready;
+}
+
+/* 標準入力・標準出力・標準エラー。ほかのファイルや CAN の口を開く前に準備する */
+static bool PrepareConsole(void)
+{
+    bool ready;
+
+    ready = PrepareStandard();
+    if (ready == true)
+    {
+        ready = PrepareOutput();
     }
     else
     {
@@ -314,7 +382,7 @@ static bool Prepare(void)
 
     BswM_Init();
     Rte_Start();
-    ready = PrepareOutput();
+    ready = PrepareConsole();
     if (ready == true)
     {
         ready = PrepareStored();
@@ -343,6 +411,7 @@ static bool Prepare(void)
 }
 
 /* 引数が --manual の1つだけか */
+/* cppcheck-suppress constParameter ; DEV-007：main の argv の型は、C の標準が決めている */
 static bool IsManual(char *const argv[])
 {
     int difference;
@@ -366,7 +435,7 @@ static Std_ReturnType StartOs(void)
 {
     Std_ReturnType result;
 
-    result = Os_Start(Run);
+    result = Os_Start(&Run);
     if (result != E_OK)
     {
         /* 書けなくても、終了コードで分かる */
@@ -379,6 +448,16 @@ static Std_ReturnType StartOs(void)
     return result;
 }
 
+/* 後始末。保存が終わってから鍵を消す。鍵を持たなくなったら、のぞける設定に戻す。
+ * 戻さないと、終わりに動くメモリーの検査（試験のときだけ）が失敗する */
+static void Stop(void)
+{
+    NvM_Stop();
+    SecPdu_DeInit();
+    Csm_DeInit();
+    EcuMMemory_Show();
+}
+
 Std_ReturnType EcuM_Run(char *const argv[])
 {
     Std_ReturnType result;
@@ -389,10 +468,10 @@ Std_ReturnType EcuM_Run(char *const argv[])
      * 書き込みは失敗を返すだけになる。SIGPIPE に対しては失敗しないので、結果を見ない */
     (void)signal(SIGPIPE, SIG_IGN);
     Running = true;
-    Manual = false;
+    ManualMode = false;
     if (argv != NULL)
     {
-        Manual = IsManual(argv);
+        ManualMode = IsManual(argv);
     }
     else
     {
@@ -407,6 +486,6 @@ Std_ReturnType EcuM_Run(char *const argv[])
     {
         /* 理由は、失敗した所で出した。OS を始めずに終わる */
     }
-    NvM_Stop();
+    Stop();
     return result;
 }
