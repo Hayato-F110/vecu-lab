@@ -114,6 +114,11 @@ MUTANTS: dict[str, Change] = {
         "#define MAX_FRAMES_PER_TICK (64U)",
         "#define MAX_FRAMES_PER_TICK (1U)",
     ),
+    "SWR-016 1周期の上限を外す": (
+        CANIF,
+        "#define MAX_FRAMES_PER_TICK (64U)",
+        "#define MAX_FRAMES_PER_TICK (100000U)",
+    ),
     "SWR-003 1周期早く施錠する": (
         SWC,
         "ElapsedTicks >= SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT",

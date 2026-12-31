@@ -1,0 +1,12 @@
+flowchart TB
+    find["安全の異常を見つける<br/>目標を破りうる誤り・計画からのずれ"]:::ng --> bug["課題に書く<br/>安全の目標と、危険な出来事の番号"]:::base
+    bug --> when["いつ直すかを<br/>オーナーが決める"]:::warn --> q{"どう終わらせるか"}:::warn
+    q -- 直す --> test["再現するテストで<br/>効き目を確かめる"]:::main --> reason["終わりにした理由を<br/>課題に書く"]:::base
+    q -- 残す --> risk["残るリスクに書き<br/>オーナーが受け入れる"]:::warn --> reason
+    q -- 終わらない --> tell["残る危うさを、責任者に知らせる"]:::ng --> when
+    reason --> see["別の Claude が見直す"]:::main --> done["終わり"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

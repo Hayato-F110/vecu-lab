@@ -113,7 +113,9 @@ def test_flood_of_garbage(bench: Bench, door: Ecu) -> None:
     bench.request_challenge(door)
     for _ in range(garbage):
         bench.inject(secrets.token_bytes(32))
-    door.tick(5)  # 1周期に読むのは64個まで
+    door.tick()
+    assert len(door.events) == 64  # SWR-016：1周期に読むのは64個まで。残りは次の周期で読む
+    door.tick(4)
     assert door.io["lock_command"] == LOCKED
     # でたらめな値のカウンターは大きいので、ほとんどが認証で落ちる
     assert len(door.events) == garbage
