@@ -14,6 +14,8 @@ MISRA = (ROOT / "tools/misra.sh").read_text(encoding="utf-8").replace("\\\n", " 
 SUPPRESSIONS = ROOT / "config/misra-suppressions.txt"
 WRITTEN = ("bsw", "ecu_a", "ecu_b")
 RULE = re.compile(r"misra-c2012-(\d+\.\d+)")
+# MISRA C のルールではない知らせ。ここにない名前は、逸脱の番号を求める
+NOT_MISRA = {"missingIncludeSystem", "variableScope", "constParameter", "constParameterCallback"}
 
 
 def written_files() -> list[Path]:
@@ -50,28 +52,99 @@ def deviations() -> dict[str, set[str]]:
     return {number: set(re.findall(r"\b\d+\.\d+\b", rule)) for number, rule in rows}
 
 
-def suppressed() -> list[tuple[str, str, str]]:
-    """検査から外す指定の、（場所、ルール、逸脱の番号）。"""
+def rule_of(name: str) -> str:
+    """外す知らせの名前から、ルールの番号。「*」など、1つのルールに決まらないものは空（番号と合わず、落ちる）。"""
+    rule = RULE.fullmatch(name)
+    return rule[1] if rule else ""
+
+
+def in_list(text: str) -> list[tuple[str, str, str]]:
+    """外す指定のファイルの、（場所、ルール、逸脱の番号）。"""
     found = []
     number = ""
-    for line in SUPPRESSIONS.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         if line.startswith("#"):
             number = next(iter(re.findall(r"DEV-\d+", line)), "")
-        elif rule := RULE.search(line):
-            found.append((line, rule[1], number))
-    for part in WRITTEN:
-        for file in sorted((ROOT / part).rglob("*.[ch]")):
-            for line in file.read_text(encoding="utf-8").splitlines():
-                if "cppcheck-suppress" in line and (rule := RULE.search(line)):
-                    number = next(iter(re.findall(r"DEV-\d+", line)), "")
-                    found.append((f"{file.relative_to(ROOT)}: {line.strip()}", rule[1], number))
+        elif (name := line.split(":")[0].strip()) and name not in NOT_MISRA:
+            found.append((line, rule_of(name), number))
     return found
 
 
-def test_every_suppression_has_a_deviation() -> None:
+def in_source(text: str) -> list[tuple[str, str, str]]:
+    """C のコメントで外す指定の、（場所、ルール、逸脱の番号）。"""
+    found = []
+    for line in text.splitlines():
+        for part in line.split("cppcheck-suppress")[1:]:
+            comment = part.split("*/")[0]
+            number = next(iter(re.findall(r"DEV-\d+", comment)), "")
+            names = re.sub(r"^-\w+", "", comment.split(";")[0])  # -file や -begin は、外す範囲の指定
+            for name in set(re.findall(r"[^\s,\[\]]+", names)) - NOT_MISRA:
+                found.append((line.strip(), rule_of(name), number))
+    return found
+
+
+def suppressed() -> list[tuple[str, str, str]]:
+    """検査から外す指定の全部。コマンドに書くものは test_commands_suppress_only_known_things が見る。"""
+    found = in_list(SUPPRESSIONS.read_text(encoding="utf-8"))
+    for part in WRITTEN:
+        for file in sorted((ROOT / part).rglob("*.[ch]")):
+            found += in_source(file.read_text(encoding="utf-8"))
+    return found
+
+
+def without_deviation(found: list[tuple[str, str, str]]) -> list[str]:
+    """逸脱の番号がないか、その番号が認めていないルールを外す所。"""
     listed = deviations()
-    for where, rule, number in suppressed():
-        assert rule in listed.get(number, set()), where
+    return [where for where, rule, number in found if rule not in listed.get(number, set())]
+
+
+def test_every_suppression_has_a_deviation() -> None:
+    assert not without_deviation(suppressed())
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "misra-c2012-10.1:bsw/platform/NvM_File.c",
+        "misra-c2012-*:bsw/platform/NvM_File.c",
+        "*:bsw/platform/NvM_File.c",
+        "*",
+    ],
+)
+def test_list_without_deviation_is_found(line: str) -> None:
+    """ルールを決めずに、ファイルごと外す書き方も見つける。"""
+    assert without_deviation(in_list(f"# 理由だけで、番号がない\n{line}\n")) == [line]
+    assert not without_deviation(in_list("# DEV-002：理由\nmisra-c2012-8.7:bsw/secpdu/SecPdu.c\n"))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "/* cppcheck-suppress misra-c2012-10.1 */",
+        "/* cppcheck-suppress [misra-c2012-11.5, misra-c2012-10.1] ; DEV-004 */",
+        "/* cppcheck-suppress-file misra-c2012-10.1 ; DEV-004 */",
+        "/* cppcheck-suppress-begin * ; DEV-004 */",
+        "/* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */ /* cppcheck-suppress misra-c2012-10.1 */",
+    ],
+)
+def test_comment_without_deviation_is_found(line: str) -> None:
+    """1行に2つ以上のルールを書いても、範囲やファイルごと外しても見つける。"""
+    assert line in without_deviation(in_source(line))
+    assert not without_deviation(in_source("/* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */"))
+
+
+def test_commands_suppress_only_known_things() -> None:
+    """コマンドに足した指定も、理由（tools/check.sh のコメント）を見直すまで落ちる。"""
+    listed = "--suppressions-list=config/misra-suppressions.txt"
+    freertos = next(line for line in CHECK.splitlines() if line.startswith("run misra-freertos "))
+    assert re.findall(r"--suppress\S*", MISRA) == [listed]
+    assert re.findall(r"--suppress\S*", freertos) == [
+        listed,
+        "--suppress='*:/opt/freertos/*'",
+        "--suppress=misra-c2012-2.5",
+        "--suppress=misra-c2012-8.7",
+    ]
+    assert re.findall(r"--suppress\S*", CHECK.replace(freertos, "")) == ["--suppress=missingIncludeSystem"]
 
 
 # 検査から外す指定のない逸脱。無料の道具が見ないルールか、別の名前で知らせるもの
