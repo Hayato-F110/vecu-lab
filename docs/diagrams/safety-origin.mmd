@@ -1,0 +1,12 @@
+flowchart TB
+    q1["前の製品はない<br/>環境だけの変更も違う"]:::base --> new["新しい開発<br/>活動を省かない"]:::main
+    chg["始めたあとの変更"]:::base --> imp["変更の影響を見る<br/>危険〜テスト"]:::main
+    new -.-> chg
+    imp --> q3{"範囲・場面・<br/>目標・ASIL・<br/>人が変わるか"}:::warn
+    q3 -- はい --> plan["この計画も見直す"]:::warn
+    q3 -- いいえ --> go["計画はそのまま<br/>課題を進める"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

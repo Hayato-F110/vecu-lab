@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant D as ドア
+    participant B as ecu_b
+    participant O as 出力（パイプ）
+    participant L as 錠の模擬
+    Note over O: 読まれずに、いっぱい
+    D->>B: 閉
+    Note over B: 10秒たつ。閉なので施錠と決める
+    B-xO: 施錠（書けないので、覚えておく）
+    D->>B: 開
+    Note over B: ECU の中は施錠のまま。<br/>覚えた指示は、見直さない
+    Note over O: 詰まりが取れる
+    B->>O: 覚えていた施錠を出す
+    O->>L: 施錠
+    Note over D,L: 開いたドアに施錠が届く（SG-001 を破る）

@@ -81,7 +81,7 @@ NOT_TEXT = re.compile(r"\.png$|^tests/fuzz/regressions/")
 SKIPPED_FOLDERS = {"build", "worktrees", "agent-reports", "node_modules"}
 OUTSIDE = re.compile(
     r"docs/(devlog|retro|test-plans|manual|reference)/|docs/(handoff|backlog)\.md|tests/model/(recorded|generated)/"
-    r"|uv\.lock|tools/[a-z_]+\.py\.lock|\.claude/settings\.local\.json|\.env"
+    r"|\.vscode/|uv\.lock|tools/[a-z_]+\.py\.lock|\.claude/settings\.local\.json|\.env"
 )
 FIRST = re.compile(
     r"tools/(vecugen/|c_rules\.py|judge\.py)|tests/gen/|tests/ci/test_(c_rules|judge)\.py|config/c_rules\.yaml"
@@ -101,7 +101,7 @@ DATE = re.compile(
 TRACE = re.compile(rf"\b[A-Z][A-Z\d]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern}", re.ASCII)
 # 残すもの：標準でたどれる番号（docs/standard/05-process.md）、外の規格・脆弱性の番号、記録の文書の名前
 KEPT = re.compile(
-    r"\b(?:SWR|SYS|SG|HE|DD|AS|DS|TS|AP|DEV|RK|CVE|OSV|PYSEC|AES|UTF|GPL|ISO|SHA|R\d\d|C)-\d+"
+    r"\b(?:SWR|SYS|SG|HE|SA|DF|DD|AS|DS|TS|AP|DEV|RK|CVE|OSV|PYSEC|AES|UTF|GPL|ISO|SHA|R\d\d|C)-\d+"
     r"|docs/(?:test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md",
     re.ASCII,
 )

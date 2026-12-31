@@ -1,0 +1,17 @@
+flowchart LR
+    part["部品と故障の型<br/>14 × 4"]:::base -- 影響をたどる --> fmea["FMEA<br/>部品ごとの故障（SA）"]:::main
+    cc["1つの原因で<br/>一緒に起こる故障（DF）"]:::base --> fta
+    goal["安全の目標<br/>SG-001〜004"]:::base -- 原因をたどる --> fta["FTA<br/>原因の木<br/>（目標ごと）"]:::main
+    fmea --> fta
+    fmea --> q{"対策があり、<br/>テストで<br/>確かめたか"}:::warn
+    cc --> q
+    q -- はい --> ok["対策あり"]:::ok
+    q -- いいえ --> risk["残るリスク<br/>受け入れは<br/>オーナーが決める"]:::ng
+    fmea -- どの目標も破らない --> safe["安全に影響しない"]:::ok
+    risk --> judge["目標ごとの判断"]:::main
+    fta --> judge
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
