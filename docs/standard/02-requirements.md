@@ -70,7 +70,7 @@ flowchart LR
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` | — | — |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` | SG-001 | B |
 | SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` | SG-001 | B |
-| SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、標準出力（パイプ）が読まれずにいっぱいでも、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった記録の行は失われてよい。書けなかった出力の値（錠への指示など）は、最後の値だけを、書けるようになったら、記録の行より先に出し直す | SYS-002 | `test_output.py` の全部、`SWR044_*` | SG-003 | B |
+| SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、標準出力（パイプ）が読まれずにいっぱいでも、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった記録の行は失われてよい。書けなかった出力の値（錠への指示など）は、最後の値だけを、書けるようになったら、記録の行より先に出し直す | SYS-002 | `test_output.py` の全部、`SWR044_*` | SG-001・SG-003・SG-004 | B |
 | SWR-045 | 標準入力・標準出力・標準エラー（0〜2番）が閉じたまま起動しても、CAN のフレームを入力の行として読まず、出力の行をほかのファイルに混ぜない。閉じている番号を、ほかのファイルを開く前に `/dev/null` で埋める。できなければ起動しない | SYS-005 | `SWR045_*`、`test_can_frame_is_not_read_as_input` | SG-001・SG-003・SG-004 | B |
 
 ### 状態の図と表（SmartUnlock）
@@ -137,7 +137,7 @@ flowchart TB
 | SWR-013 | 受け入れたカウンターを保存し、再起動のあとも SWR-012 を守る。値は2つの欄に交互に書き、途中で止まっても、前の値か新しい値のどちらかを読む。読むときは、壊れていない欄の大きいほうを使う。鍵の更新のカウンターは、両方の欄に書いてから渡す。保存できない・両方の欄が壊れている・読めない・保存先のフォルダがない・設定（メッセージの数）が上限を超えるときは受け入れない | SYS-005 | `SWR013_*`、`test_replay_after_ecu_restart`、`test_broken_counter_file_stops_start`、`test_missing_nvm_folder_stops_start`、`test_too_long_nvm_path_stops_start`、`test_message_limit.c` | SG-003・SG-004 | B |
 | SWR-014 | 送り手は、同じ鍵で同じカウンターを二度と使わない（再起動・書き込みの失敗・使い切り・保存先を別の ECU と分け合う・保存した欄の片方が壊れる場合を含む）。使う範囲は、起動のときと、残りが半分になったときに、先に両方の欄へ保存しておく。保存した範囲を使い切ったら送らない | SYS-005 | `SWR014_*`、`test_sender_restart_does_not_reuse_counter`、`test_ecus_sharing_nvm_folder_keep_separate_counters` | SG-004 | B |
 | SWR-015 | 長さ・CAN ID・値の範囲が決まりと違うものを断る。開始の合図（UnlockStart・SpeedStart）は、中身が全部 0 でなければ断り、問いを出さない。標準入力の行は、値 0 の文字が混ざったものと、`tick` の回数が 10000 を超えるものを断る。鍵の更新の中身は SWR-030 | SYS-005 | `SWR015_*`、`test_start_undefined_payload`、`SWR020_undefined_start_keeps_challenge`、`test_frame_for_other_message`、`test_other_frame_kinds_are_ignored`、`test_authenticated_but_undefined_value`、`test_unknown_line_is_reported_and_ignored`（模擬の入力）、`test_zero_byte_in_line_is_rejected`、`test_tick_limit` | SG-004 | B |
-| SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` | SG-003 | B |
+| SWR-016 | 1周期に読むフレームを 64 個までにし、大量のフレームで SWC を止めない | SYS-005 | `test_flood_of_garbage` | SG-001・SG-003・SG-004 | B |
 | SWR-017 | 廃止。SWR-032 に替えた | — | — | — | — |
 | SWR-018 | 断った理由を、出来事として記録する | SYS-005 | `test_attacks.py`・`test_challenge.py`（各テストの `events`） | — | — |
 | SWR-019 | CAN の口が止まった・消えたら、続く間に1回だけ記録し、戻ったら受信を再開する。起動のときに口を開けなければ、起動しない。止まっている間に送れなかった要求は、記録して捨てる | SYS-001 | `test_reports_and_recovers_when_can_goes_down`、`test_reopens_when_can_interface_is_recreated`、`test_missing_can_interface_stops_start`、`test_request_is_not_sent_later_when_can_is_down` | — | — |

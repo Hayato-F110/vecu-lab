@@ -6,11 +6,11 @@ stateDiagram-v2
     state "結合" as join
     state "論証" as argue
     [*] --> concept
-    concept --> system: 計画の承認・目標・機能安全の構想
+    concept --> system: 計画の承認・対象の定義・目標・機能安全の構想
     system --> soft: 技術安全の構想と、目標に合うかの確かめ
-    soft --> code: 要求と設計案の承認・テストの一覧
+    soft --> code: 要求と設計案の承認・テストの一覧・安全分析の見直し
     code --> join: 単体のテストと静的解析が、全部通る
-    join --> argue: 結合のテスト・残るリスクの受け入れ
+    join --> argue: 結合のテスト・対策のテスト・残るリスクの受け入れ
     note right of concept : 機能安全の構想がないまま進んだ
     note right of system : 技術安全の構想がないまま進んだ
     note right of join : まだ進めない

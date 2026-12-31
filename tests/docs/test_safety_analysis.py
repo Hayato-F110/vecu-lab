@@ -14,7 +14,8 @@ ANALYSIS = ROOT / "docs/design/safety-analysis.md"
 MODES = {"出ない", "誤る", "遅れる", "余分に出る"}
 # ISO 26262-9 の附属書 C の分け方。買った本文では確かめていない
 CAUSES = {"共有の資源", "共有の入力", "通信", "同じ作り", "環境", "思わぬ干渉"}
-COLUMNS = 7  # 2つの表のどちらも、番号のほかの欄の数
+COLUMNS = 7  # 2つの表のどちらも、番号と「原因の木」のほかの欄の数
+TREE = 4  # 「原因の木」の欄の位置（番号を除いて数える）
 SAFE = "安全に影響しない"
 COVERED = "対策あり"
 RESIDUAL = re.compile(r"残るリスク「(.+)」")
@@ -22,20 +23,26 @@ TEST_NAME = re.compile(r"`(test_\w+|SWR\d{3}_\w+)(\.c|\.py)?`")
 
 
 def rows(first: str) -> dict[str, list[str]]:
-    found = table(ANALYSIS.read_text(encoding="utf-8"), first)
+    text = ANALYSIS.read_text(encoding="utf-8").partition("\n### 攻撃への守りが外れる故障\n")[0]
+    found = table(text, first)
     assert found, first
     assert len({cells[0] for cells in found}) == len(found), "番号の重なり"
     return {cells[0]: cells[1:] for cells in found}
 
 
+def without_tree(first: str) -> dict[str, list[str]]:
+    """「原因の木」の欄を除いた行。"""
+    return {number: cells[:TREE] + cells[TREE + 1 :] for number, cells in rows(first).items()}
+
+
 def failures() -> dict[str, list[str]]:
     """部品・故障の型・原因の例・影響・気づき方と対策・テスト・扱い。"""
-    return rows(r"SA-\d{3}")
+    return without_tree(r"SA-\d{3}")
 
 
 def common_causes() -> dict[str, list[str]]:
     """きっかけ・共有するもの・一緒に失うもの・起こりうるかと理由・対策・テスト・扱い。"""
-    return rows(r"DF-\d{3}")
+    return without_tree(r"DF-\d{3}")
 
 
 def ecu_parts() -> dict[str, list[str]]:
@@ -106,6 +113,40 @@ def test_remaining_failures_are_in_the_judgement_of_each_goal() -> None:
             if RESIDUAL.fullmatch(cells[-1]) and goal in ids(" ".join(cells[2:4]), "SG")
         }
         assert left - judged(goal) == set(), goal
+
+
+def without_goal(found: dict[str, list[str]]) -> list[str]:
+    """残るリスクになるのに、どの目標を破るかを書いていない故障。書き忘れると、上の確かめから漏れる。"""
+    return [
+        number
+        for number, cells in found.items()
+        if RESIDUAL.fullmatch(cells[-1]) and not ids(" ".join(cells[2:4]), "SG")
+    ]
+
+
+def test_remaining_failures_name_the_goal_they_break() -> None:
+    assert without_goal({**failures(), **common_causes()}) == []
+
+
+def test_forgotten_goal_is_found() -> None:
+    found = failures()
+    number = next(n for n, cells in found.items() if RESIDUAL.fullmatch(cells[-1]))
+    found[number] = [re.sub(r"SG-\d{3}", "", cell) for cell in found[number]]
+    assert without_goal(found) == [number]
+
+
+def test_lost_protections_point_to_real_rows() -> None:
+    """攻撃への守りが外れる故障の表が、実際にある故障と脅威を指す。"""
+    text = ANALYSIS.read_text(encoding="utf-8").partition("\n### 攻撃への守りが外れる故障\n")[2]
+    lines = [cells for cells in table(text, r"(?:SA|DF)-.+")]
+    assert lines
+    known = {**failures(), **common_causes()}
+    threats = set(
+        re.findall(r"^\| (TS-\d{3}) \|", (STANDARD / "06-safety-and-security.md").read_text("utf-8"), re.M)
+    )
+    for cells in lines:
+        assert set(re.findall(r"(?:SA|DF)-\d{3}", cells[0])) <= known.keys(), cells[0]
+        assert ids(cells[2], "TS") and ids(cells[2], "TS") <= threats, cells[0]
 
 
 @pytest.mark.parametrize(
@@ -217,3 +258,92 @@ def test_part_has_grounds_for_its_asil() -> None:
 
 def test_every_kind_of_common_cause_is_considered() -> None:
     assert {cells[0] for cells in common_causes().values()} == CAUSES
+
+
+# ---- 図と表 ----
+
+NUMBER = r"(?:SA|DF)-\d{3}"
+
+
+def figure(name: str) -> str:
+    return (ROOT / "docs/diagrams" / name).read_text(encoding="utf-8")
+
+
+def tree_causes(tree: str) -> dict[str, set[str]]:
+    """原因の木の箱を、色（ok は対策あり、ほかは残るリスク）で分けた、故障の番号。"""
+    found: dict[str, set[str]] = {"ok": set(), "left": set()}
+    for text, color in re.findall(r'\["([^"]+)"\]:::(\w+)', tree):
+        found["ok" if color == "ok" else "left"] |= set(re.findall(NUMBER, text))
+    return found
+
+
+def covered(goal: str) -> set[str]:
+    """対策がないと、その目標を破る故障。「SG-001 は守れる」と書いたものは除く。"""
+    both = {**failures(), **common_causes()}
+    return {
+        number
+        for number, cells in both.items()
+        if cells[-1] == COVERED and goal in ids(" ".join(cells[2:4]).replace(f"{goal} は守れる", ""), "SG")
+    }
+
+
+def tree_problems(goal: str, tree: str) -> set[str]:
+    drawn = tree_causes(tree)
+    return (drawn["left"] ^ judged(goal)) | (drawn["ok"] ^ covered(goal))
+
+
+def tree_of(goal: str) -> str:
+    return figure(f"fta-{goal.lower().replace('-', '')}.mmd")
+
+
+def test_cause_trees_match_tables() -> None:
+    assert {goal: found for goal in goals() if (found := tree_problems(goal, tree_of(goal)))} == {}
+
+
+@pytest.mark.parametrize("goal", ["SG-001", "SG-002", "SG-003", "SG-004"])
+def test_every_lost_cause_in_tree_is_found(goal: str) -> None:
+    tree = tree_of(goal)
+    for number in set(re.findall(NUMBER, tree)):
+        assert tree_problems(goal, tree.replace(number, "")) == {number}
+
+
+def test_structure_shows_every_part() -> None:
+    boxes = re.findall(r'\["([^"]+)"\]:::warn', figure("safety-structure.mmd"))
+    assert sorted(boxes) == sorted(ecu_parts())
+
+
+def test_common_cause_figure_shows_every_cause() -> None:
+    found: dict[str, bool] = {}
+    for text, color in re.findall(r'\["([^"]+)"\]:::(\w+)', figure("safety-common-causes.mmd")):
+        found |= {number: color == "ok" for number in re.findall(NUMBER, text)}
+    assert found == {number: cells[-1] == COVERED for number, cells in common_causes().items()}
+
+
+def test_lost_protection_figure_matches_table() -> None:
+    text = ANALYSIS.read_text(encoding="utf-8").partition("\n### 攻撃への守りが外れる故障\n")[2]
+    listed = {n for cells in table(text, r"(?:SA|DF)-.+") for n in re.findall(NUMBER, cells[0])}
+    assert set(re.findall(NUMBER, figure("safety-lost-protections.mmd"))) == listed
+
+
+def drawn_in(number: str) -> set[str]:
+    return {goal for goal in goals() if number in tree_of(goal)}
+
+
+def test_tables_say_which_tree_has_the_failure() -> None:
+    """表の「原因の木」の欄が、その故障を描いた木と同じ。なければ「—」。"""
+    both = {**rows(r"SA-\d{3}"), **rows(r"DF-\d{3}")}
+    assert {n: cells[TREE] for n, cells in both.items()} == {
+        n: "・".join(sorted(drawn_in(n))) or "—" for n in both
+    }
+
+
+def test_comparison_table_has_current_counts() -> None:
+    """突き合わせの表：木の故障の数。"""
+    written = {cells[0]: [int(c) for c in cells[1:3]] for cells in table(comparison(), r"SG-\d{3}")}
+    trees = {goal: tree_causes(tree_of(goal)) for goal in goals()}
+    assert written == {goal: [len(found["left"]), len(found["ok"])] for goal, found in trees.items()}
+
+
+def comparison() -> str:
+    text = ANALYSIS.read_text(encoding="utf-8")
+    return text.partition("\n### 表との突き合わせ\n")[2].partition("\n### ")[0]

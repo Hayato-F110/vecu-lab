@@ -1,0 +1,27 @@
+flowchart LR
+    top["走行中に解錠する<br/>（SG-004）"]:::ng
+    top --> g1{{"同時に"}}:::main
+    g1 --> b2["走行している"]:::base
+    g1 --> g3{{"または<br/>解錠の指示が出る"}}:::main
+    g3 --> g4{{"同時に"}}:::main
+    g4 --> b5["解錠の要求が届く<br/>（正しい操作）"]:::base
+    g4 --> g6{{"または<br/>「停車中」と思っている"}}:::main
+    g6 --> b7["ecu_a の車速が、<br/>もっともらしく誤る<br/>SA-006・DF-004"]:::warn
+    g6 --> b8["走り出した直後の<br/>約 1.1 秒<br/>SA-003・SA-005<br/>SA-007・SA-013<br/>SA-015・SA-017<br/>SA-019・SA-021<br/>SA-033・SA-037<br/>SA-041・SA-043<br/>SA-049"]:::warn
+    g6 --> b9["ECU が止まる・<br/>周期が遅れる<br/>SA-027・SA-035<br/>SA-047・SA-051<br/>DF-002・DF-014"]:::warn
+    g6 --> b10["大量のフレームで<br/>遅れる<br/>SA-008・SA-044"]:::warn
+    g6 --> b11["古い車速を、<br/>もう一度使う<br/>SA-020・SA-024<br/>SA-050"]:::ok
+    g3 --> g12{{"同時に"}}:::main
+    g12 --> b13["攻撃者が、録った・<br/>偽のフレームを流す"]:::base
+    g12 --> g14{{"または<br/>断れない"}}:::main
+    g14 --> b15["同じ問いが<br/>くり返し出る<br/>SA-022・DF-015"]:::warn
+    g14 --> b16["フレームの通し番号が<br/>0 に戻り、同じ番号を<br/>2回使う<br/>DF-003"]:::warn
+    g14 --> b17["認証・問い・鍵の<br/>守りが外れる<br/>SA-018・SA-023<br/>SA-026・SA-034<br/>SA-036・SA-042<br/>DF-007・DF-012"]:::ok
+    g3 --> b18["出力の詰まりが取れ、<br/>古い解錠の指示が出る<br/>SA-057・DF-013"]:::ng
+    g3 --> b19["値・指示・<br/>錠の状態が誤る<br/>SA-010・SA-046<br/>DF-001・DF-009<br/>DF-011"]:::warn
+    g3 --> b20["要求なしに解錠する・<br/>別の口の値を渡す<br/>SA-002・SA-012<br/>SA-014・DF-008"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
