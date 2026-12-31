@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図34個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図43個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -42,6 +42,15 @@
 | [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
 | [first-hour.mmd](first-hour.mmd) | 最初の1時間でやること | 流れ図 | [standard/README.md](../standard/README.md) |
+| [safety-plan-overview.mmd](safety-plan-overview.mmd) | 安全計画の節のつながり | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-origin.mmd](safety-origin.mmd) | 新しい開発か変更かの判断 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-roles.mmd](safety-roles.mmd) | 安全の役割と、兼ねている所 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-activities.mmd](safety-activities.mmd) | 安全の活動の順番と、まだないもの | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-gates.mmd](safety-gates.mmd) | 次の段階へ進む条件 | 状態遷移図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-exception.mmd](safety-exception.mmd) | 構想がないときに、始めてよい課題の見分け方 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-confirmation.mmd](safety-confirmation.mmd) | 証拠が足りるかの確かめと、残る穴 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-history.mmd](safety-history.mmd) | 安全の活動を行った順番 | 年表 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-anomaly.mmd](safety-anomaly.mmd) | 安全の異常の扱い | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
 | [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |

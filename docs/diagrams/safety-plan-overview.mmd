@@ -1,0 +1,14 @@
+flowchart LR
+    who["だれが<br/>役割と、要る力"]:::base --> plan["安全計画"]:::main
+    origin["何から始めるか<br/>新しい開発"]:::base --> plan
+    plan --> act["何をするか<br/>活動の計画"]:::main
+    act --> gate{"次の段階へ<br/>進んでよいか"}:::warn
+    gate -- 満たす --> conf["証拠が足りるかの確かめ"]:::warn
+    gate -- 満たさない --> wait["足りないものを<br/>課題に書く"]:::ng --> act
+    conf --> upd["計画の更新<br/>スプリントの終わりなど"]:::ok --> plan
+    ano["安全の異常"]:::ng --> act
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

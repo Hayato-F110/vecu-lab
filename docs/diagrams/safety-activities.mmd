@@ -1,0 +1,56 @@
+flowchart TB
+    subgraph p2a["2部：決まりと計画"]
+        a1["方針と決まり"]:::ok
+        a2["安全計画"]:::ok
+    end
+    subgraph p3["3部：構想"]
+        a3["対象の定義"]:::ok
+        a4["危険の分析"]:::ok
+        a5["安全の目標"]:::ok
+        a6["機能安全の構想"]:::warn
+    end
+    subgraph p4["4部：システム"]
+        a7["技術安全の構想"]:::ng
+        a13["目標を果たしたかの確かめ"]:::ng
+    end
+    subgraph p6["6部：ソフト"]
+        a8["安全の要求"]:::ok
+        a9["設計"]:::ok
+        a10["安全分析"]:::ok
+        a11["実装"]:::ok
+        a12["確かめ"]:::ok
+        a15["コードの見直し"]:::ok
+    end
+    subgraph p8["8部：支える工程"]
+        a16["支える工程"]:::ok
+        a14["安全の文書の検証"]:::ok
+    end
+    subgraph p2b["2部：判断と論証"]
+        a17["残るリスクの見直し"]:::ok
+        a18["安全の論証"]:::ng
+        a19["証拠が足りるかの確かめ"]:::ok
+    end
+    a1 --> a2
+    a2 --> a3
+    a3 --> a4
+    a4 --> a5
+    a5 --> a6
+    a6 --> a7
+    a7 --> a8
+    a8 --> a9
+    a9 --> a10
+    a10 --> a11
+    a11 --> a12
+    a12 --> a13
+    a8 --> a14
+    a11 --> a15
+    a2 --> a16
+    a10 --> a17
+    a13 --> a18
+    a17 --> a18
+    a2 --> a19
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

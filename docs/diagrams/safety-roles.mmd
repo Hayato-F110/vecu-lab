@@ -1,0 +1,20 @@
+flowchart LR
+    subgraph owner["同じ人（オーナー）が兼ねる"]
+        head["プロジェクトの責任者<br/>時間・費用・残るリスク"]:::warn
+        safe["安全管理者<br/>計画・進んでよいか・異常の終わり"]:::warn
+    end
+    subgraph ai["同じ AI（Claude）が兼ねる"]
+        make["作る人<br/>分析・設計・実装・テスト"]:::main
+        see["見直す人<br/>作った会話を知らない Claude"]:::main
+    end
+    none["独立して確かめる人<br/>いない"]:::ng
+    head -- 決める --> safe
+    safe -- 頼む --> make
+    make -- 成果物 --> see
+    see -- 指摘と「認めない理由」 --> safe
+    see -. 代わりにならない .-> none
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
