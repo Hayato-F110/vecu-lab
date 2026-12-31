@@ -184,7 +184,15 @@ bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
     bool ok;
 
     ok = false;
-    Nothing = open(NOTHING, OPEN_NOTHING);
+    Nothing = -1;
+    if (port != NULL)
+    {
+        Nothing = open(NOTHING, OPEN_NOTHING);
+    }
+    else
+    {
+        /* 口を渡す所がない */
+    }
     if (Nothing >= 0)
     {
         ok = SplitWithPort(blockId, port);
