@@ -15,6 +15,7 @@ import test_mutation_texts
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools/check.sh"
+WRONG_USE = 2  # 使い方の誤りの終了コード。1 は検査の NG
 NAMES = set(re.findall(r"^run ([\w-]+) ", SCRIPT.read_text(encoding="utf-8"), re.MULTILINE))
 
 
@@ -162,12 +163,12 @@ int main(void)
 @pytest.mark.parametrize(
     ("source", "problem"),
     [
-        pytest.param(HEAD + CLEAR + MAIN + "\n" * 500, c_rules_files.LONG_FILE, id="DTE-78 の500行の上限"),
-        pytest.param(HEAD + NO_CHECK + MAIN, c_rules_flow.NULL, id="DTE-78 の NULL の確かめ"),
+        pytest.param(HEAD + CLEAR + MAIN + "\n" * 500, c_rules_files.LONG_FILE, id="500行の上限"),
+        pytest.param(HEAD + NO_CHECK + MAIN, c_rules_flow.NULL, id="NULL の確かめ"),
         pytest.param(
             HEAD + CLEAR.replace("static ", "") + MAIN,
             c_rules_files.STATIC_FUNCTION,
-            id="DTE-79 の static の付け忘れ",
+            id="static の付け忘れ",
         ),
     ],
 )
@@ -182,7 +183,7 @@ def test_broken_c_rules_fall(
 
 
 def test_stale_original_text_falls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """DTE-73 の1つ目：C の書き方を変え、守りを外す確かめの「元の文」が古くなった。"""
+    """C の書き方を変え、守りを外す確かめの「元の文」が古くなった。"""
     for name in {change[0] for _, change in test_mutation_texts.changes()}:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
@@ -199,7 +200,7 @@ def test_stale_original_text_falls(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 @pytest.mark.only_in_image
 def test_undeclared_function_falls(tmp_path: Path) -> None:
-    """DTE-73 の2つ目：比べ用の C が、宣言の見えない関数を使い、モデルとの比べでビルドできない。"""
+    """比べ用の C が、宣言の見えない関数を使い、モデルとの比べでビルドできない。"""
     source = tmp_path / "row.c"
     source.write_text(
         "#include <string.h>\n\nvoid Row_Clear(char *row)\n{\n    explicit_bzero(row, 1U);\n}\n",
@@ -216,7 +217,7 @@ def test_undeclared_function_falls(tmp_path: Path) -> None:
 def test_unknown_name_stops_the_script(names: list[str]) -> None:
     """名前を間違えた検査を、飛ばして合格にしない。ビルドの前に止まる。"""
     result = subprocess.run(["sh", SCRIPT, *names], capture_output=True, text=True, timeout=30)
-    assert result.returncode == 2
+    assert result.returncode == WRONG_USE
     assert "知らない検査" in result.stdout
     assert "OK" not in result.stdout
 
