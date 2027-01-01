@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdio.h> /* cppcheck-suppress misra-c2012-21.6 ; DEV-009 */
 #include <stdlib.h>
+#include <string.h>
 #include <time.h> /* cppcheck-suppress misra-c2012-21.10 ; DEV-011 */
 
 #include <fcntl.h>
@@ -17,17 +18,13 @@
 #include "Bsw_Cfg.h"
 #include "NvM_Folder.h"
 #include "NvM_Place.h"
+#include "Posix.h"
 
-#define OWNER_ONLY (0x180U) /* ファイルの権限：持ち主だけが読み書きできる（8進数の 600） */
-/* リンクをたどらない。名前付きパイプの相手を待たない */
-#define OPEN_LOCK (O_RDONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-#define LOCK_NOW (LOCK_EX | LOCK_NB) /* 1人だけが使う。空いていなくても、待たない */
+#define OWNER_ONLY (0x180U)        /* ファイルの権限：持ち主だけが読み書きできる（8進数の 600） */
+#define NAME_FORMAT ("%s/lock_%s") /* 保存先のフォルダと、ECU の名前 */
 #define LONGEST_WAIT_MS (5000U)
 #define RETRY_MS (10U)
 #define NS_PER_MS (1000000)
-
-static int LockFile;
-static uint8_t IsOpen; /* LockFile が、開いたファイルの番号か */
 
 static uint8_t MakePath(char *path);
 static uint8_t OpenLock(const char *path);
@@ -35,18 +32,32 @@ static uint8_t TryLock(uint8_t *mustWait);
 static uint8_t WaitForLock(void);
 static uint8_t TakeLock(const char *path);
 
+static const struct stat NoStatus = {0};
+
+static int LockFile;
+static uint8_t IsOpen; /* LockFile が、開いたファイルの番号か */
+
 static uint8_t MakePath(char *path)
 {
     const char *folder;
     int written;
+    size_t length;
     uint8_t ok;
 
     folder = getenv(NVM_FOLDER); /* cppcheck-suppress misra-c2012-21.8 ; DEV-010 */
-    ok = (path != NULL) && (folder != NULL);
-    if (ok == TRUE)
+    ok = FALSE;
+    if ((path != NULL) && (folder != NULL))
     {
-        written = snprintf(path, NVM_PATH_LENGTH, "%s/lock_%s", folder, Bsw_Ecu.name);
-        ok = (written > 0) && ((size_t)written < NVM_PATH_LENGTH);
+        written = snprintf(path, NVM_PATH_LENGTH, NAME_FORMAT, folder, Bsw_Ecu.name);
+        length = (size_t)written;
+        if ((written > NO_BYTES) && (length < NVM_PATH_LENGTH))
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            /* 長すぎる。途中で切れた名前を使わない */
+        }
     }
     else
     {
@@ -59,35 +70,50 @@ static uint8_t MakePath(char *path)
 static uint8_t OpenLock(const char *path)
 {
     static struct stat status;
+    uint32_t flags;
+    uint32_t kind;
     int error;
     uint8_t ok;
 
-    ok = (path != NULL);
-    if (ok == TRUE)
+    ok = FALSE;
+    LockFile = POSIX_FAILED;
+    if (path != NULL)
     {
-        LockFile = open(path, OPEN_LOCK, OWNER_ONLY);
-        ok = (LockFile >= 0);
-        IsOpen = ok;
+        /* リンクをたどらない。名前付きパイプの相手を待たない */
+        flags = (uint32_t)O_RDONLY | (uint32_t)O_CREAT | (uint32_t)O_NOFOLLOW | (uint32_t)O_NONBLOCK |
+                (uint32_t)O_CLOEXEC;
+        LockFile = open(path, (int)flags, OWNER_ONLY);
     }
     else
     {
         /* 名前がない */
     }
-    if (ok == TRUE)
+    if (LockFile >= FIRST_FILE)
     {
+        IsOpen = TRUE;
         error = fstat(LockFile, &status);
-        ok = (error == 0) && S_ISREG(status.st_mode);
+        kind = (uint32_t)status.st_mode & (uint32_t)S_IFMT;
+        if ((error == POSIX_OK) && (kind == S_IFREG))
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            /* ふつうのファイルではない */
+        }
     }
     else
     {
-        /* リンクかフォルダか、作れない */
+        IsOpen = FALSE; /* リンクかフォルダか、作れない */
     }
+    status = NoStatus;
     return ok;
 }
 
 /* 1回だけ試す。ほかが使っているか、合図で中断されたら、mustWait を TRUE にする */
 static uint8_t TryLock(uint8_t *mustWait)
 {
+    uint32_t how;
     int locked;
     int error;
     uint8_t ok;
@@ -95,11 +121,23 @@ static uint8_t TryLock(uint8_t *mustWait)
     ok = FALSE;
     if (mustWait != NULL)
     {
+        *mustWait = FALSE;
+        how = (uint32_t)LOCK_EX | (uint32_t)LOCK_NB; /* 1人だけが使う。空いていなくても、待たない */
         errno = 0;
-        locked = flock(LockFile, LOCK_NOW);
+        locked = flock(LockFile, (int)how);
         error = errno;
-        ok = (locked == 0);
-        *mustWait = (!ok) && ((error == EWOULDBLOCK) || (error == EINTR));
+        if (locked == POSIX_OK)
+        {
+            ok = TRUE;
+        }
+        else if ((error == EWOULDBLOCK) || (error == EINTR))
+        {
+            *mustWait = TRUE;
+        }
+        else
+        {
+            /* 待っても取れない失敗 */
+        }
     }
     else
     {
@@ -128,6 +166,7 @@ static uint8_t WaitForLock(void)
             ok = TryLock(&mustWait);
         }
     }
+    mustWait = FALSE;
     return ok;
 }
 
@@ -188,6 +227,7 @@ Std_ReturnType NvM_Lock(void)
     {
         NvM_Unlock(); /* 開いただけのファイルを残さない */
     }
+    explicit_bzero(path, NVM_PATH_LENGTH);
     return result;
 }
 

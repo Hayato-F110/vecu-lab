@@ -12,6 +12,7 @@
 #define REQUEST_VALUE_AT (4U)
 #define WRITTEN_AT (2U)
 #define REPLY_VALUE_AT (3U)
+#define NO_SLOTS (0U)
 
 static void PutNumber(uint8_t *bytes, uint64_t value, uint32_t length);
 static uint64_t GetNumber(const uint8_t *bytes, uint32_t length);
@@ -91,14 +92,22 @@ uint8_t NvMMessage_UnpackRequest(NvM_SaveRequest *request, const uint8_t *bytes,
 {
     uint8_t ok;
 
-    ok = (request != NULL) && (bytes != NULL) && (length == NVM_REQUEST_LENGTH);
-    if (ok == TRUE)
+    ok = FALSE;
+    if ((request != NULL) && (bytes != NULL) && (length == NVM_REQUEST_LENGTH))
     {
         request->blockId = (uint16_t)GetNumber(bytes, ID_LENGTH);
         request->first = bytes[FIRST_AT];
         request->count = bytes[COUNT_AT];
         request->value = GetNumber(&bytes[REQUEST_VALUE_AT], VALUE_LENGTH);
-        ok = (request->first < NVM_SLOT_COUNT) && (request->count > 0U) && (request->count <= NVM_SLOT_COUNT);
+        if ((request->first < NVM_SLOT_COUNT) && (request->count > NO_SLOTS) &&
+            (request->count <= NVM_SLOT_COUNT))
+        {
+            ok = TRUE;
+        }
+        else
+        {
+            /* ない欄を頼んでいる */
+        }
     }
     else
     {
@@ -111,12 +120,13 @@ uint8_t NvMMessage_UnpackReply(NvM_SaveReply *reply, const uint8_t *bytes, size_
 {
     uint8_t ok;
 
-    ok = (reply != NULL) && (bytes != NULL) && (length == NVM_REPLY_LENGTH);
-    if (ok == TRUE)
+    ok = FALSE;
+    if ((reply != NULL) && (bytes != NULL) && (length == NVM_REPLY_LENGTH))
     {
         reply->blockId = (uint16_t)GetNumber(bytes, ID_LENGTH);
         reply->written = bytes[WRITTEN_AT];
         reply->value = GetNumber(&bytes[REPLY_VALUE_AT], VALUE_LENGTH);
+        ok = TRUE;
     }
     else
     {

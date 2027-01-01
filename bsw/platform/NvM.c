@@ -5,6 +5,7 @@
 #include "NvM.h"
 
 #include <stddef.h>
+#include <string.h>
 #include <time.h> /* cppcheck-suppress misra-c2012-21.10 ; DEV-011 */
 
 #include <sys/socket.h>
@@ -20,7 +21,7 @@
 #define NO_FILE (-1)
 #define LONGEST_LOOKS (2000U) /* 返事を待つときに見る回数。1回ごとに 1 ms 休むので、約2秒 */
 #define PAUSE_NS (1000000)
-#define SEND_FLAGS (MSG_DONTWAIT | MSG_NOSIGNAL) /* 相手がいなくても、合図で ECU を止めない */
+#define ONE_SLOT (1U)
 
 /* 保存のプロセス1つと、最後の頼みごと。メッセージごとに1つ持つ */
 typedef struct
@@ -31,10 +32,6 @@ typedef struct
     NvM_Port port;  /* 保存のプロセスとの口 */
     uint8_t isLost; /* 返事が壊れていたか、相手が終わった。電源を入れ直すまで使わない */
 } SaveJob;
-
-static SaveJob Jobs[BSW_MAX_MESSAGES];
-static uint32_t JobCount;
-static uint8_t WaitsInPlace; /* 頼んだ所で返事を待つ。手で時計を進める試験だけ */
 
 static SaveJob *FindJob(uint16_t blockId);
 static uint8_t CountSlots(uint8_t both);
@@ -48,6 +45,13 @@ static void Ask(SaveJob *job, uint64_t value, uint8_t both);
 static uint8_t StartJob(SaveJob *job, uint16_t blockId);
 static uint8_t HasFinished(void);
 static void EndJob(SaveJob *job);
+
+static const NvM_Slot NoSlot = {.next = 0U};
+static const NvM_SaveReply NoReply = {.blockId = 0U};
+
+static SaveJob Jobs[BSW_MAX_MESSAGES];
+static uint32_t JobCount;
+static uint8_t WaitsInPlace; /* 頼んだ所で返事を待つ。手で時計を進める試験だけ */
 
 /* 番号の頼みごとを探す。なければ NULL */
 static SaveJob *FindJob(uint16_t blockId)
@@ -75,12 +79,10 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
     static NvM_Slot slot;
     SaveJob *job;
     Std_ReturnType result;
-    uint8_t usable;
 
     job = FindJob(blockId);
     result = E_NOT_OK;
-    usable = (job != NULL) && (value != NULL);
-    if (usable == TRUE)
+    if ((job != NULL) && (value != NULL))
     {
         slot.blockId = blockId;
         slot.next = 0U;
@@ -91,6 +93,7 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
     {
         /* 設定にない番号か、値を書く所がない */
     }
+    slot = NoSlot;
     return result;
 }
 
@@ -129,15 +132,14 @@ static void CheckReply(SaveJob *job, NvM_SaveReply reply)
 {
     uint8_t isMine;
 
-    isMine = FALSE;
-    if (job != NULL)
+    if ((job != NULL) && (reply.blockId == job->request.blockId) && (reply.value == job->request.value) &&
+        (reply.written <= job->request.count))
     {
-        isMine = (reply.blockId == job->request.blockId) && (reply.value == job->request.value) &&
-                 (reply.written <= job->request.count);
+        isMine = TRUE;
     }
     else
     {
-        /* 起きない。頼みごとは、いつもある */
+        isMine = FALSE;
     }
     if (isMine == FALSE)
     {
@@ -145,7 +147,7 @@ static void CheckReply(SaveJob *job, NvM_SaveReply reply)
     }
     else
     {
-        if (reply.written == 1U)
+        if (reply.written == ONE_SLOT)
         {
             job->next = NVM_SLOT_COUNT - 1U - job->next;
         }
@@ -169,11 +171,9 @@ static void Look(SaveJob *job)
 {
     static NvM_SaveReply reply;
     NvM_ReplyStep step;
-    uint8_t isWaiting;
 
-    isWaiting = (job != NULL) && (job->status == NVM_BUSY);
     step = REPLY_NONE;
-    if (isWaiting == TRUE)
+    if ((job != NULL) && (job->status == NVM_BUSY))
     {
         step = NvMReply_Read(job->port, &reply);
     }
@@ -193,6 +193,7 @@ static void Look(SaveJob *job)
     {
         /* まだ来ていない */
     }
+    reply = NoReply;
 }
 
 /* 1 ms 休む。早く起きても、見る回数が決まっているので、待ちすぎない */
@@ -207,12 +208,10 @@ static void Rest(void)
 static void WaitInPlace(SaveJob *job)
 {
     uint32_t looks;
-    uint8_t isEnd;
 
     for (looks = 0U; looks < LONGEST_LOOKS; looks++)
     {
-        isEnd = (!WaitsInPlace) || (job == NULL) || (job->status != NVM_BUSY);
-        if (isEnd == TRUE)
+        if ((WaitsInPlace == FALSE) || (job == NULL) || (job->status != NVM_BUSY))
         {
             break; /* ふだんは待たない */
         }
@@ -247,11 +246,13 @@ static void CheckQuiet(SaveJob *job)
     {
         /* 空。頼んでよい */
     }
+    extra = NoReply;
 }
 
 static void Ask(SaveJob *job, uint64_t value, uint8_t both)
 {
     static uint8_t bytes[NVM_REQUEST_LENGTH];
+    uint32_t flags;
     ssize_t size;
 
     if (job != NULL)
@@ -260,7 +261,9 @@ static void Ask(SaveJob *job, uint64_t value, uint8_t both)
         job->request.first = (uint8_t)job->next;
         job->request.count = CountSlots(both);
         NvMMessage_PackRequest(bytes, job->request);
-        size = send(job->port.file, bytes, NVM_REQUEST_LENGTH, SEND_FLAGS);
+        /* 待たない。相手がいなくても、合図で ECU を止めない */
+        flags = (uint32_t)MSG_DONTWAIT | (uint32_t)MSG_NOSIGNAL;
+        size = send(job->port.file, bytes, NVM_REQUEST_LENGTH, (int)flags);
         if (size == (ssize_t)NVM_REQUEST_LENGTH)
         {
             job->status = NVM_BUSY;
@@ -274,6 +277,7 @@ static void Ask(SaveJob *job, uint64_t value, uint8_t both)
     {
         /* 起きない。頼みごとは、いつもある */
     }
+    explicit_bzero(bytes, NVM_REQUEST_LENGTH);
 }
 
 void NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
@@ -283,11 +287,18 @@ void NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
 
     job = FindJob(blockId);
     Look(job);
-    canAsk = (job != NULL) && (job->status != NVM_BUSY) && (!job->isLost);
-    if (canAsk == TRUE)
+    canAsk = FALSE;
+    if ((job != NULL) && (job->status != NVM_BUSY) && (job->isLost == FALSE))
     {
         CheckQuiet(job);
-        canAsk = (job->isLost == FALSE);
+        if (job->isLost == FALSE)
+        {
+            canAsk = TRUE;
+        }
+        else
+        {
+            /* 余分な返事があったか、相手が終わった */
+        }
     }
     else
     {
@@ -352,7 +363,14 @@ Std_ReturnType NvM_Start(uint8_t waits)
 
     WaitsInPlace = waits;
     JobCount = 0U;
-    ok = (Bsw_Ecu.messageCount <= BSW_MAX_MESSAGES);
+    if (Bsw_Ecu.messageCount <= BSW_MAX_MESSAGES)
+    {
+        ok = TRUE;
+    }
+    else
+    {
+        ok = FALSE; /* 置く所が足りない */
+    }
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         if (ok == TRUE)
@@ -394,7 +412,14 @@ static uint8_t HasFinished(void)
     for (i = 0U; i < JobCount; i++)
     {
         Look(&Jobs[i]);
-        finished = finished && (Jobs[i].status != NVM_BUSY);
+        if (Jobs[i].status == NVM_BUSY)
+        {
+            finished = FALSE;
+        }
+        else
+        {
+            /* 結果が出た */
+        }
     }
     return finished;
 }

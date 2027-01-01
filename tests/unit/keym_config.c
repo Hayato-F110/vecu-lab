@@ -2,8 +2,8 @@
 #include "keym_config.h"
 
 #include "Bsw_Cfg.h"
-#include "exchange.h"
 #include "KeyM.h"
+#include "exchange.h"
 
 const Bsw_EcuConfig Bsw_Ecu = {
     .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};

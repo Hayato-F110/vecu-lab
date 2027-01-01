@@ -1179,8 +1179,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 失敗したあとで、書く欄を替える": (
         NVM,
-        "if (reply.written == 1U)",
-        "if (reply.written <= 1U)",
+        "if (reply.written == ONE_SLOT)",
+        "if (reply.written <= ONE_SLOT)",
     ),
     "SWR-013 小さいほうの欄を読む": (
         NVM_SLOT,
@@ -1195,7 +1195,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-013 欄を記憶装置に書き込まない": (NVM_FILE, "synced = fsync(file);", "synced = POSIX_OK;"),
     "SWR-024 頼まれた保存を残して止まる": (
         NVM_WORKER,
-        "    error = errno;\n    hasRequest = (request != NULL)",
+        "    error = errno;\n    if ((request != NULL)",
         # 0x2000 は POLLRDHUP。相手が閉じていたら、届いている頼みごとを捨てる
         (
             "    error = errno;\n"
@@ -1205,7 +1205,7 @@ MUTANTS: dict[str, Change] = {
             "        (void)poll(&look, 1UL, 0);\n"
             "        if (look.got != 0) { size = 0; }\n"
             "    }\n"
-            "    hasRequest = (request != NULL)"
+            "    if ((request != NULL)"
         ),
     ),
     "SWR-024 返事を待たずに、保存できたことにする": (
@@ -1215,8 +1215,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 返事が来るまで、周期を止めて待つ": (
         NVM_REPLY,
-        "(MSG_DONTWAIT | MSG_TRUNC)",
-        "(MSG_TRUNC)",
+        "(uint32_t)MSG_DONTWAIT | (uint32_t)MSG_TRUNC",
+        "(uint32_t)MSG_TRUNC",
     ),
     "SWR-024 終わるときに、返事を待つ時間の上限がない": (
         NVM,
@@ -1225,8 +1225,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 頼んだ所で待つ時間の上限がない": (
         NVM,
-        "    for (looks = 0U; looks < LONGEST_LOOKS; looks++)\n    {\n        isEnd",
-        "    for (looks = 0U; looks < 100000U; looks++)\n    {\n        isEnd",
+        "    for (looks = 0U; looks < LONGEST_LOOKS; looks++)\n    {\n        if ((Waits",
+        "    for (looks = 0U; looks < 100000U; looks++)\n    {\n        if ((Waits",
     ),
     # 「保存中のまま」にする外し方では、口を閉じたあとの読み込みが失敗し、結果が変わらない
     "SWR-024 終わるときに、返事が来なくても、保存できたことにする": (
@@ -1236,13 +1236,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 終わるときに、返事を待たずに口を閉じる": (
         NVM,
-        "        finished = finished && (Jobs[i].status != NVM_BUSY);\n",
-        "",
+        "        if (Jobs[i].status == NVM_BUSY)\n        {\n            finished = FALSE;",
+        "        if (Jobs[i].status == NVM_BUSY)\n        {",
     ),
     "SWR-024 終わるときに、プロセスの終わりを待たない": (
         NVM,
         "    finished = NvMProcess_HaveEnded();\n",
-        "    finished = true;\n    (void)NvMProcess_HaveEnded();\n",
+        "    finished = TRUE;\n    (void)NvMProcess_HaveEnded();\n",
     ),
     "SWR-013 返事の長さを見ない": (
         NVM_MESSAGE,
@@ -1261,8 +1261,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 返事の、書けた欄の数を見ない": (
         NVM,
-        "(reply.written <= job->request.count);",
-        "(job->request.count > 0U);",
+        "(reply.written <= job->request.count))",
+        "(job->request.count > 0U))",
     ),
     "SWR-013 壊れた返事のあとも、そのプロセスを使う": (
         NVM,
@@ -1305,8 +1305,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-013 頼みごとの、欄の数を見ない": (
         NVM_MESSAGE,
-        " && (request->count <= NVM_SLOT_COUNT);",
-        ";",
+        " &&\n            (request->count <= NVM_SLOT_COUNT))",
+        ")",
     ),
     "SWR-047 鍵を読んだあとに、保存のプロセスを分ける": (
         ECUM_PREPARE,
@@ -1320,7 +1320,7 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 保存のプロセスが、頼む側の口を持ち続ける": (
         NVM_PROCESS,
-        "        (void)close(ends[0]); /* 頼む側の口",
+        "        (void)close(ends[ASK_END]); /* 頼む側の口",
         "        /* 頼む側の口",
     ),
     "SWR-024 保存のプロセスが、ECU の入力と出力を持ち続ける": (
@@ -1330,13 +1330,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-024 プロセスを分けられなくても起動する": (
         NVM_PROCESS,
-        "    ok = (saver.process >= 0);\n",
-        "    ok = true;\n",
+        "    else if (saver.process > NEW_PROCESS)\n",
+        "    else if (saver.process != NEW_PROCESS)\n",
     ),
     "SWR-024 /dev/null を開けなくても起動する": (
         NVM_PROCESS,
-        "    if (Nothing >= 0)\n",
-        "    if (Nothing >= -1)\n",
+        "    if (Nothing >= FIRST_FILE)\n",
+        "    if (Nothing >= POSIX_FAILED)\n",
     ),
     "SWR-024 分けたあとも、/dev/null を開いたままにする": (
         NVM_PROCESS,
@@ -1355,8 +1355,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-048 錠をかけない": (
         NVM_LOCK,
-        "locked = flock(LockFile, LOCK_NOW);",
-        "locked = 0;",
+        "locked = flock(LockFile, (int)how);",
+        "locked = 0;\n        (void)how;",
     ),
     "SWR-048 錠を取れなくても起動する": (
         NVM_LOCK,
@@ -1365,13 +1365,13 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-048 錠のファイルが、リンクでも開く": (
         NVM_LOCK,
-        "O_CREAT | O_NOFOLLOW |",
-        "O_CREAT |",
+        "(uint32_t)O_CREAT | (uint32_t)O_NOFOLLOW |",
+        "(uint32_t)O_CREAT |",
     ),
     "SWR-048 錠のファイルが、ふつうのファイルかを見ない": (
         NVM_LOCK,
-        "(error == 0) && S_ISREG(status.st_mode)",
-        "(error == 0)",
+        "(error == POSIX_OK) && (kind == S_IFREG)",
+        "(error == POSIX_OK) && (kind != 0U)",
     ),
     # 数で書いた定数。ビルドは止まらないので、ずれたらテストが落ちることを確かめる（規約の C08-02）
     "C08-02 鍵の更新の中の、鍵の位置をずらす": (KEYM, "#define KEY_OFFSET (8U)", "#define KEY_OFFSET (7U)"),

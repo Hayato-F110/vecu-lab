@@ -2,7 +2,6 @@
 #ifndef KEYM_CONFIG_H
 #define KEYM_CONFIG_H
 
-
 #define UPDATE_KEY (2U)
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
