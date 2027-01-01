@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDER = ROOT / "docs/standard-mapping"
@@ -372,12 +373,7 @@ def test_same_lack_has_same_verdict(numbers: set[str]) -> None:
 
 # 手書きの C と生成した C で使っていない機能 → （使っていれば見つかる形、「使うなら正しく」の決まり）
 UNUSED = {
-    "アセンブリ言語": (r"\b(?:asm|__asm|__asm__)\b", ["Dir 4.2", "Dir 4.3"]),
-    "浮動小数点": (r"\b(?:float|double)\b", ["Dir 4.15", "Rule 14.1"]),
     "ビットフィールド": (r"^[ \t]*\w[\w \t]*[ \t]:[^;?\n]+;", ["Rule 6.1", "Rule 6.2"]),
-    "共用体": (r"\bunion\b", ["Rule 6.3", "Rule 19.3"]),
-    "整数の定数を作るマクロ": (r"\bU?INT(?:8|16|32|64|MAX)_C\b", ["Rule 7.5"]),
-    "配置の境界の指定": (r"_Alignas|\balignas\b", ["Rule 8.15", "Rule 8.16", "Rule 8.17"]),
     "goto": (r"\bgoto\b", ["Rule 15.2", "Rule 15.3"]),
     "大きさを書いた配列の引数": (
         r"\[\s*static\b|\b(?:\w+_t|bool|char|int)[ \t*]+\w+\[[^\]]+\][ \t]*[,)]",
@@ -386,15 +382,27 @@ UNUSED = {
     "戻らない関数の宣言": (r"_Noreturn|noreturn", ["Rule 17.9", "Rule 17.10"]),
     "マクロの # と ##": (r"^\s*#\s*define\b.*#", ["Rule 20.11", "Rule 20.12"]),
     "memcmp": (r"\bmemcmp\b", ["Rule 21.14", "Rule 21.16"]),
-    "tgmath.h": (r"\btgmath\.h\b", ["Rule 21.22", "Rule 21.23"]),
-    "C の標準のスレッド": (r"\bthreads\.h\b", ["Rule 21.26", *(f"Rule 22.{n}" for n in range(11, 21))]),
     "アトミックな型": (r"\b_Atomic\b|\bstdatomic\.h\b", ["Rule 9.7", "Rule 12.6", "Rule 21.25"]),
     "ファイルの関数と動的なメモリー": (
         r"\bf(?:open|reopen|close|read|write|getc|gets|putc|puts|scanf|seek|tell|flush)\s*\(|\bFILE\b|\bEOF\b"
         r"|\b(?:m|c|re)alloc\b|\bfree\s*\(",
         [f"Rule 22.{n}" for n in range(1, 8)],
     ),
-    "型ごとの選択": (r"\b_Generic\b", [f"Rule 23.{n}" for n in range(1, 9)]),
+}
+# 使っていない機能のうち、tools/c_rules.py が毎回断るもの
+# 機能 → （config/c_banned.yaml にある言葉、使い方の決まり）
+BANNED = {
+    "アセンブリ言語": ({"asm", "__asm", "__asm__"}, ["Dir 4.2", "Dir 4.3"]),
+    "浮動小数点": ({"float", "double"}, ["Dir 4.15", "Rule 14.1"]),
+    "共用体": ({"union"}, ["Rule 6.3", "Rule 19.3"]),
+    "整数の定数を作るマクロ": (
+        {f"{sign}INT{size}_C" for sign in ("", "U") for size in ("8", "16", "32", "64", "MAX")},
+        ["Rule 7.5"],
+    ),
+    "配置の境界の指定": ({"_Alignas", "alignas"}, ["Rule 8.15", "Rule 8.16", "Rule 8.17"]),
+    "tgmath.h": ({"tgmath.h"}, ["Rule 21.22", "Rule 21.23"]),
+    "C の標準のスレッド": ({"threads.h"}, ["Rule 21.26", *(f"Rule 22.{n}" for n in range(11, 21))]),
+    "型ごとの選択": ({"_Generic"}, [f"Rule 23.{n}" for n in range(1, 9)]),
 }
 # 検査の範囲（docs/standard/03-coding.md「MISRA C の扱い」）と、生成する C のひな形
 # MISRA C の検査は、流れている間だけ、同じフォルダに *.dump を置く。同時に流れるので、読まない
@@ -438,9 +446,6 @@ def test_no_octal_constant_in_the_code() -> None:
 
 # コンパイラーは、同じ機能を、前後に __ の付いた名前でも書ける
 OTHER_SPELLINGS = [
-    ("アセンブリ言語", 'asm("nop");'),
-    ("アセンブリ言語", '__asm("nop");'),
-    ("アセンブリ言語", '__asm__ volatile("" : : : "memory");'),
     ("戻らない関数の宣言", "static void Stop(void) __attribute__((noreturn));"),
     ("戻らない関数の宣言", "static void Stop(void) __attribute__((__noreturn__));"),
     ("ビットフィールド", "    uint32_t ready : 1;"),
@@ -473,12 +478,41 @@ def test_feature_said_to_be_unused_is_not_in_the_code(feature: str) -> None:
     assert re.findall(UNUSED[feature][0], misra_code(), re.MULTILINE) == []
 
 
+def banned_in_product() -> set[str]:
+    """製品の C で、1つの例外もなく断る言葉とヘッダー。"""
+    groups = yaml.safe_load((ROOT / "config/c_banned.yaml").read_text(encoding="utf-8"))["groups"]
+    return {
+        name
+        for group in groups
+        if all(file.startswith("tests/") for file in group.get("allowed") or {})
+        for name in [*group.get("words", []), *group.get("headers", [])]
+    }
+
+
+@pytest.mark.parametrize("feature", BANNED)
+def test_feature_said_to_be_banned_is_refused(feature: str) -> None:
+    """断る表から消すと落ちる。そのときは、下の決まりの判定を付け直す。"""
+    assert BANNED[feature][0] - banned_in_product() == set()
+
+
+def test_reason_names_the_check_that_looks() -> None:
+    """根拠をたどった人が、実際に見ている検査に着く。"""
+    reason = {row["番号"]: row["満たし方・理由"] for row in read(FOLDER / "misra-c.csv")}
+    groups = [
+        (UNUSED, "tests/docs/test_standard_mapping.py"),
+        (BANNED, "tools/c_rules.py が、毎回断る。一覧は config/c_banned.yaml"),
+    ]
+    for features, check in groups:
+        numbers = [number for _, rules in features.values() for number in rules]
+        assert [number for number in numbers if check not in reason[number]] == []
+
+
 def test_unused_feature_rule_is_the_same() -> None:
     """使っていない機能の、使い方の決まりは「対象外」。機能そのものを禁じる決まりは「対象外」にしない。"""
     verdict = {
         row["番号"]: row["判定"] for name in ("misra-c", "cert-c") for row in read(FOLDER / f"{name}.csv")
     }
-    usage = {number for _, numbers in UNUSED.values() for number in numbers}
+    usage = {number for _, numbers in [*UNUSED.values(), *BANNED.values()] for number in numbers}
     assert {number for number in usage if verdict[number] != "対象外"} == set()
     assert {n for n, v in verdict.items() if n.startswith(("Rule", "Dir")) and v == "対象外"} == usage
     ban = {

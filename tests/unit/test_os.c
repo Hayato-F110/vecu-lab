@@ -73,9 +73,9 @@ static void EveryTwentieth(void)
     Record(2U);
 }
 
-const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
-                                  {.entry = EverySecond, .periodTicks = SECOND_PERIOD},
-                                  {.entry = EveryTwentieth, .periodTicks = TWENTIETH_PERIOD}};
+const Os_TaskConfig Os_Tasks[] = {{.entry = &EveryTick, .periodTicks = 1U},
+                                  {.entry = &EverySecond, .periodTicks = SECOND_PERIOD},
+                                  {.entry = &EveryTwentieth, .periodTicks = TWENTIETH_PERIOD}};
 const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Body(void)
@@ -143,7 +143,7 @@ int main(void)
 {
     int failed;
 
-    StartResult = Os_Start(Body);
+    StartResult = Os_Start(&Body);
 
     UNITY_BEGIN();
     RUN_TEST(body_runs_once_and_returns);

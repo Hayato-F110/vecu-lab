@@ -73,7 +73,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 
     (void)argc;
     (void)argv;
-    result = atexit(Report);
+    result = atexit(&Report);
     return result;
 }
 

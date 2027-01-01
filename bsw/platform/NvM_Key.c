@@ -8,7 +8,7 @@
 #include "NvM_File.h"
 #include "NvM_Folder.h"
 
-#define KEY_RECORD_LENGTH (CSM_KEY_LENGTH * 2U) /* 鍵 16 バイトと、その反転 16 バイト */
+#define KEY_RECORD_LENGTH (2U * (size_t)CSM_KEY_LENGTH) /* 鍵 16 バイトと、その反転 16 バイト */
 
 static NvM_FileName KeyFile(uint8_t keyId);
 

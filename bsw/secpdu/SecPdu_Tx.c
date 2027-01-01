@@ -14,7 +14,7 @@
 
 /* カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
 #define RESERVE_AGAIN_AT (512U) /* 残りがこれだけになったら、次を予約する */
-#define COUNTER_RESERVE (2U * RESERVE_AGAIN_AT)
+#define COUNTER_RESERVE (2U * (uint64_t)RESERVE_AGAIN_AT)
 #define COUNTER_LIMIT (UINT64_MAX - COUNTER_RESERVE) /* これを超えたら、次を予約できない */
 
 static uint64_t LastUsed[BSW_MAX_MESSAGES];   /* 最後に使った値 */

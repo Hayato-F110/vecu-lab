@@ -3,7 +3,8 @@
 使い方：python tools/c_rules.py --generated <生成した C> -I <自分のヘッダー> --outside <外のヘッダー> …
 
 文字の並びで探すと、コメントの中の if や、else if を数え間違える。構文の木なら、マクロの中の関数も見られる。
-例外と、まだ直していない数は config/c_rules.yaml に書く。1つでも破っていれば 1 で終わる。
+例外と、まだ直していない数は config/c_rules.yaml に、使わない言葉は config/c_banned.yaml に書く。
+1つでも破っていれば 1 で終わる。
 """
 
 import argparse
@@ -16,6 +17,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import c_rules_banned
 import c_rules_files
 import c_rules_flow
 import c_rules_forms
@@ -78,6 +80,10 @@ class Checker:
         is_outside = any(path.is_relative_to(folder) for folder in self.others)
         return not is_outside and any(path.is_relative_to(folder) for folder in self.own)
 
+    def texts(self, source: str) -> set[str]:
+        """文字で見るファイル。マクロだけのヘッダーは構文の木に出ないので、フォルダのヘッダーを全部足す。"""
+        return {source} | {str(header) for folder in self.own for header in folder.glob("*.h")}
+
     def outside(self, tree: Node) -> set[str]:
         """外のヘッダーが宣言した関数。引数と戻り値は、外の部品が決めている。"""
         functions = [node for node in children(tree) if node["kind"] == "FunctionDecl"]
@@ -114,10 +120,28 @@ class Checker:
         self.found |= {
             named(violation) for violation in c_rules_files.confusing_names(own) if self.is_own(violation[0])
         }
-        # マクロだけのヘッダーは、構文の木に出てこない。フォルダにあるヘッダーを、全部読む
-        headers = {str(header) for folder in self.own for header in folder.glob("*.h")}
-        for file in {source} | headers:
+        for file in self.texts(source):
             self.found |= {named(violation) for violation in c_rules_files.check_text(file)}
+
+    def check_banned(self, source: str, tree: Node, banned: c_rules_banned.Banned) -> None:
+        """使わないと決めた関数・言葉・ヘッダー（config/c_banned.yaml）。"""
+
+        def report(file: str, line: int, function: str, name: str) -> None:
+            rule = f"{c_rules_banned.BANNED}（{name}）"
+            self.found.add(Violation(name_of(file), line, function, rule))
+
+        for node in children(tree):
+            if not self.is_own(place(node["loc"]).file):
+                continue
+            for name, at in banned.check_calls(node):
+                if self.is_own(at.file) and banned.is_refused("functions", name, name_of(at.file)):
+                    report(at.file, at.line, node.get("name", ""), name)
+            for at in banned.check_fractions(node):
+                if self.is_own(at.file) and banned.is_refused("words", "double", name_of(at.file)):
+                    report(at.file, at.line, node.get("name", ""), c_rules_banned.FRACTION)
+        for file in self.texts(source):
+            for line, name in banned.check_text(Path(file).read_text(encoding="utf-8"), name_of(file)):
+                report(file, line, "", name)
 
     def check_sizes(self, source: Path, tree: Node, options: list[str]) -> str:
         """構造体の大きさを、実際にコンパイルして確かめる。大きさのほかの理由で止まったら、その文を返す。"""
@@ -251,6 +275,7 @@ def read_tree(source: Path, options: list[str]) -> tuple[Node, str]:
 def read_options(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="C の書き方の決まりを確かめる")
     parser.add_argument("--config", type=Path, default=ROOT / "config/c_rules.yaml")
+    parser.add_argument("--banned", type=Path, default=ROOT / "config/c_banned.yaml")
     parser.add_argument("--generated", type=Path, help="生成した C の場所。下に ECU ごとのフォルダがある")
     parser.add_argument("-I", dest="own", type=Path, action="append", default=[], help="自分のヘッダーの場所")
     parser.add_argument("--outside", action="append", default=[], help="外の部品のヘッダーの場所")
@@ -279,6 +304,7 @@ def main(arguments: list[str]) -> int:
     found: set[Violation] = set()
     total = 0
     program = c_rules_files.Program()
+    banned = c_rules_banned.Banned(options.banned)
     for source in options.files:
         own = own_folders(source, options, config)
         includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
@@ -290,6 +316,7 @@ def main(arguments: list[str]) -> int:
         checker = Checker([path.resolve() for path in [*own, source.parent]], others)
         checker.check(tree)
         checker.check_values(str(source), tree, program)
+        checker.check_banned(str(source), tree, banned)
         if error := checker.check_sizes(source, tree, includes):
             problems.append(f"構造体の大きさを確かめられない：{name_of(str(source))}\n{error}")
         found |= checker.found
@@ -301,6 +328,7 @@ def main(arguments: list[str]) -> int:
             problems.append(f"関数が1つも見つからない：{name_of(str(source))}")
     found |= {named(violation) for violation in program.check()}
     problems += apply_config(found, config)
+    problems += banned.unused(name_of(str(source)) for source in options.files)
     print("\n".join(problems))
     print(f"ファイル {len(options.files)}個、関数 {total}個、問題 {len(problems)}件")
     return 1 if problems else 0

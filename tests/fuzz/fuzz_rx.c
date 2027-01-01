@@ -59,7 +59,7 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     exchange->arrived = false; /* 前の操作への問いには答えない */
     exchange->waitingTick = world->tick;
     (void)memcpy(exchange->waitingPayload, payload, BSW_MAX_PAYLOAD);
-    Fuzz_SawBoth(Fuzz_IsWaiting, "BOTH_WAITING");
+    Fuzz_SawBoth(&Fuzz_IsWaiting, "BOTH_WAITING");
 }
 
 /* SWC が送る：キーの操作か、車速 */
@@ -338,7 +338,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     (void)argv;
     result = 0;
     Fuzz_Prepare();
-    (void)atexit(Fuzz_PrintSummary); /* 登録できなければ、fuzz.sh が SUMMARY の行がないことで気づく */
+    (void)atexit(&Fuzz_PrintSummary); /* 登録できなければ、fuzz.sh が SUMMARY の行がないことで気づく */
     return result;
 }
 

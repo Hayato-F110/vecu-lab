@@ -15,8 +15,11 @@ CONDITION = "条件が1つの比較でない"
 ARGUMENT = "引数に式を書いている"
 CALL_IN_EXPRESSION = "式の中で関数を呼んでいる"
 RETURN_VALUE = "return に式を書いている"
+POINTER_ORDER = "ポインターの大小を比べている"
+BARE_FUNCTION = "関数の名前に & がない"
 
-COMPARISONS = {"==", "!=", "<", "<=", ">", ">="}
+ORDERS = {"<", "<=", ">", ">="}
+COMPARISONS = {"==", "!="} | ORDERS
 LITERALS = {"IntegerLiteral", "CharacterLiteral", "FloatingLiteral", "StringLiteral"}
 NAMED = {"VarDecl", "ParmVarDecl", "FieldDecl", "TypedefDecl", "FunctionDecl"}
 DEFINE_LINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\([^)\n]*\))?((?:\\\n|[^\n])*)", re.MULTILINE)
@@ -124,6 +127,29 @@ def void_pointers(declaration: Node, allowed: set[str], given: set[str]) -> Iter
             yield part
 
 
+def is_pointer(node: Node) -> bool:
+    """ポインターの値か。typedef で付けた名前は、元の型に戻した desugaredQualType で見る。"""
+    written = node.get("type", {})
+    return "*" in written.get("desugaredQualType", written.get("qualType", ""))
+
+
+def is_order_of_pointers(node: Node) -> bool:
+    """違う配列を指すポインターの大小は、C の規格で決まっていない（MISRA C 18.3）。"""
+    return node.get("opcode") in ORDERS and any(is_pointer(part) for part in children(node))
+
+
+def bare_functions(node: Node) -> Iterator[Node]:
+    """呼び出しでも & 付きでもない、関数の名前。() の書き忘れと見分けられない（MISRA C 17.12）。
+
+    マクロに渡した名前は、マクロの中で呼ばれるので通す（Unity の RUN_TEST など）。
+    """
+    for index, part in enumerate(children(node)):
+        if part.get("castKind") != "FunctionToPointerDecay" or (node["kind"] == "CallExpr" and index == 0):
+            continue
+        if not part["range"]["begin"].get("expansionLoc", {}).get("isMacroArgExpansion"):
+            yield part
+
+
 def broken_forms(node: Node) -> Iterator[tuple[str, Node]]:
     """式か文1つの、破っている決まりと、その式。"""
     condition = condition_of(node)
@@ -131,6 +157,9 @@ def broken_forms(node: Node) -> Iterator[tuple[str, Node]]:
         yield CONDITION, node
     if node["kind"] in ("ConditionalOperator", "BinaryConditionalOperator"):
         yield TERNARY, node
+    if is_order_of_pointers(node):
+        yield POINTER_ORDER, node
+    yield from ((BARE_FUNCTION, part) for part in bare_functions(node))
     if is_call(node):
         # AtomicExpr は、呼ばれる関数を持たず、引数だけを持つ
         given = children(node)[node["kind"] == "CallExpr" :]

@@ -19,6 +19,9 @@ ECUM_MEMORY = "bsw/platform/EcuM_Memory.c"
 ECUM_STANDARD = "bsw/platform/EcuM_Standard.c"
 ECUM_STORED = "bsw/platform/EcuM_Stored.c"
 ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
+BSW_CFG_H = "bsw/include/Bsw_Cfg.h"
+KEYM_H = "bsw/include/KeyM.h"
+CSM_TYPES_H = "bsw/include/Csm_Types.h"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
@@ -34,7 +37,7 @@ CRYPTO = "bsw/crypto/Crypto.c"
 CANIF = "bsw/platform/CanIf.c"
 BSWM = "bsw/bswm/BswM.c"
 # 車の状態を、BswM.h を取り込んでいない部品で読む式。値は 1 が走行中、2 が停車中
-MOTION = "({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); })"
+MOTION = "(__extension__({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); }))"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
@@ -1379,13 +1382,51 @@ MUTANTS: dict[str, Change] = {
         "(error == 0) && S_ISREG(status.st_mode)",
         "(error == 0)",
     ),
+    # 別々に決めた定数どうしの関係を破る。初めの3つは tests/unit/test_constants.c が見る。
+    # 鍵の更新の長さを鍵の長さ以下にする壊し方は、いつも偽になる条件の警告で、ビルドが止まるので入れない
+    "定数 いちばん長いフレームが、CAN FD に入らない": (
+        BSW_CFG_H,
+        "#define BSW_MAX_PAYLOAD (40U)",
+        "#define BSW_MAX_PAYLOAD (41U)",
+    ),
+    "定数 鍵の更新が、中身の入れ物に入らない": (
+        KEYM_H,
+        "#define KEYM_UPDATE_LENGTH (24U)",
+        "#define KEYM_UPDATE_LENGTH (41U)",
+    ),
+    "定数 nonce の中で、カウンターがメッセージの番号と重なる": (
+        CSM_TYPES_H,
+        "#define CSM_NONCE_LENGTH (12U)",
+        "#define CSM_NONCE_LENGTH (9U)",
+    ),
+    "定数 保存の2つの置き場所が重なる": (
+        NVM_SLOT,
+        "#define SLOT_DISTANCE (4096U)",
+        "#define SLOT_DISTANCE (8U)",
+    ),
+    "定数 入力の行が、時計の命令より短い": (
+        ECUM_INPUT,
+        "#define LINE_LENGTH (128U)",
+        "#define LINE_LENGTH (5U)",
+    ),
 }
 
 # ファジング（tools/fuzz.sh）だけで見つかるかを見る。CI と同じ種・件数で流し、期待した番号で止まれば OK。
 # 番号は docs/test-plans/DTE-15.md の F-1〜F-8
 # 守りの名前 → （流す ECU、期待する番号、（ファイル、元の文、外した文））
-# 流す ECU が parse のものは、C と Rust の解析を比べる版（docs/test-plans/DTE-20.md の #9）。単体は流さない
+# 流す ECU が parse のものは、C と Rust の解析を比べる版（docs/test-plans/DTE-20.md の #9）。
+# line のものは、入力の行の版。どちらも、単体は流さない
 FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
+    "入力の行 時計の行の、回数の上限を見ない": (
+        "line",
+        "LINE",
+        (ECUM_INPUT, "        ok = ok && (*count <= MAX_TICKS);\n", ""),
+    ),
+    "入力の行 値 0 の文字を、そのまま読む": (
+        "line",
+        "LINE",
+        (ECUM_INPUT, "        replaced = '?';", "        replaced = letter;"),
+    ),
     # 専用の版でなく、ECU ごとの版でも、違いを見つけられるか
     "Rust カウンターの並びを逆にする（ecu_b のフレーム）": (
         "ecu_b",
@@ -1564,9 +1605,9 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "比べる前に止まった",
         (
             FUZZ,
-            "    (void)atexit(Fuzz_PrintSummary);",
+            "    (void)atexit(&Fuzz_PrintSummary);",
             '    for (int i = 1; i < *argc; i++) { if (!strcmp((*argv)[i], "-runs=5000")) { abort(); } }\n'
-            "    (void)atexit(Fuzz_PrintSummary);",
+            "    (void)atexit(&Fuzz_PrintSummary);",
         ),
     ),
     "W-4 保存を、いつもその場で終える": (

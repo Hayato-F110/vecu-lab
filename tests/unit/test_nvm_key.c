@@ -25,6 +25,7 @@
 #define PERMISSION_BITS (0777U)
 #define PATH_LENGTH (128U)
 #define SUFFIX_LENGTH (4U)
+#define SUFFIX_SIZE (5U) /* 終わりの文字も入れた大きさ */
 
 static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
 static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
@@ -156,21 +157,21 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(step);
         Bench_SetStopAfter(NO_STEP);
-        Bench_StopInChild(StoreNewKey);
+        Bench_StopInChild(&StoreNewKey);
         isNew = (step > RENAME_STEP);
         ExpectStoredKey(isNew);
 
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(NO_STEP);
         Bench_SetStopAfter(step);
-        Bench_StopInChild(StoreNewKey);
+        Bench_StopInChild(&StoreNewKey);
         isNew = (step >= RENAME_STEP);
         ExpectStoredKey(isNew);
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     Bench_SetStopAfter(NO_STEP);
     Bench_SetHalfWrite(true);
-    Bench_StopInChild(StoreNewKey);
+    Bench_StopInChild(&StoreNewKey);
     ExpectStoredKey(false);
     /* 途中のファイルが残っていても、次の更新は通る */
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
@@ -243,8 +244,8 @@ static void NewPath(char *path)
     length = strlen(stored);
     TEST_ASSERT_LESS_THAN_size_t(PATH_LENGTH, length);
     stem = length - SUFFIX_LENGTH;
-    (void)strcpy(path, stored);
-    (void)strcpy(&path[stem], ".new");
+    (void)memcpy(path, stored, stem);
+    (void)memcpy(&path[stem], ".new", SUFFIX_SIZE);
 }
 
 /* 先に置かれた仮のファイルの権限のまま鍵を書くと、ほかの人が鍵を読める */
