@@ -21,6 +21,15 @@ def number(name: str) -> int:
     return int(found[1])
 
 
+def test_source_multiplies_in_64_bits() -> None:
+    """掛ける前に 64 ビットへ広げ、同じ組の数だけずらす。広げる位置を間違えても、警告は出ない。"""
+    lines = [line.strip() for line in SOURCE.splitlines() if "_MULTIPLIER" in line and "#define" not in line]
+    assert lines == [
+        "part = ((uint64_t)time.tv_nsec * THOUSANDTH_MULTIPLIER) >> THOUSANDTH_SHIFT;",
+        "most = (uint32_t)(((uint64_t)Wanted * MOST * HUNDREDTH_MULTIPLIER) >> HUNDREDTH_SHIFT);",
+    ]
+
+
 @pytest.mark.parametrize(
     ("name", "divisor", "largest"),
     [("THOUSANDTH", 1000, LARGEST_NS), ("HUNDREDTH", 100, number("MAX_RUNS") * number("MOST"))],

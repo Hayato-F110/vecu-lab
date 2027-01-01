@@ -57,6 +57,7 @@ WORDS = {
     "register": body("register uint8_t x;\nx = a;\n(void)x;"),
     "float": "typedef float Real;\n",
     "double": "typedef double Real;\n",
+    "_Float16": "typedef _Float16 Real;\n",
     "_Complex": "typedef _Complex int Real;\n",
     "_Generic": body("(void)_Generic(a, uint8_t: 2, default: 1);"),
     "_Noreturn": "_Noreturn void P(void);\n",
@@ -135,7 +136,15 @@ def test_fractions_are_refused_everywhere() -> None:
     """小数を使ってよいファイルはない（オーナーの決定）。製品の C も、テストの C も、測る道具の C も同じ。"""
     rows = yaml.safe_load((c_rules.ROOT / "config/c_banned.yaml").read_text(encoding="utf-8"))["groups"]
     (row,) = [row for row in rows if "double" in row.get("words", [])]
-    assert {"float", "double", "_Complex"} <= set(row["words"])
+    # コンパイラーが警告なしで受け付ける、ほかの名前の小数の型も断る
+    sizes = {f"_Float{size}" for size in (16, 32, 64, 128)} | {
+        "_Float32x",
+        "_Float64x",
+        "__float128",
+        "__fp16",
+    }
+    decimals = {f"_Decimal{size}" for size in (32, 64, 128)}
+    assert {"float", "double", "_Complex"} | sizes | decimals <= set(row["words"])
     assert not {"allowed", "tests_may_use"} & set(row)
 
 

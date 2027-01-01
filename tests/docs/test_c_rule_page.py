@@ -36,6 +36,19 @@ def test_no_number_is_lost() -> None:
         assert numbers == list(range(1, len(numbers) + 1))
 
 
+def test_other_pages_have_right_count() -> None:
+    """決まりの件数を書いたほかの文書も、同じ数。"""
+    docs = Path(__file__).parents[2] / "docs"
+    for name in (
+        "standard/README.md",
+        "standard/03-coding.md",
+        "standard/03-c-rules.md",
+        "design/build-and-test.md",
+    ):
+        found = re.findall(r"C の書き方の決まり(\d+)件", (docs / name).read_text(encoding="utf-8"))
+        assert found and set(found) == {str(len(RULES))}, name
+
+
 def test_table_of_contents_has_right_counts() -> None:
     rows = re.findall(r"^\| \[(C\d\d)\]\(#\S+\) \| .+ \| (\d+) \|$", PAGE, re.MULTILINE)
     assert rows == [(chapter, str(sum(rule.startswith(chapter) for rule in RULES))) for chapter, _ in rows]
