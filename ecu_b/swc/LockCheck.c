@@ -3,23 +3,27 @@
 #include "LockCheck.h"
 
 #define NO_REASON ((UnlockDenied_t)0U) /* 解錠をやめる理由はない */
+#define NOT_STARTED (0U)               /* まだ1周期も数えていない */
 
 static LockState_t ReadLock(void);
+static LockState_t KeepKnown(LockState_t lock);
 static void JudgeUnknown(LockState_t lock);
-static void ReportFault(void);
+static void ReportLockFault(void);
 static void Try(void);
 static void Watch(DoorState_t door, VehicleMotion_t motion);
-static LockCheck_Result FollowHand(LockState_t before, LockState_t lock);
+static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock);
 static LockCheck_Result Advance(LockState_t lock);
 static void FinishCheck(void);
 static LockCheck_Result RetryLock(LockState_t lock);
 static LockCheck_Result RetryUnlock(LockState_t lock);
 
-static LockState_t LastKnown = LOCKSTATE_UNKNOWN; /* 最後に分かった錠の状態 */
-static uint32_t StartTicks;                       /* 起動してからの周期。待つ時間まで数える */
-static uint8_t IsUnknown;                         /* 故障の原因1：錠の状態が分からない */
-static uint8_t IsStuck;                           /* 故障の原因2：指示しても動かなかった */
-static FaultState_t LockFault;                    /* 最後に知らせた故障。0 の FAULTSTATE_NONE から始まる */
+static LockState_t LastKnown; /* 最後に分かった錠の状態 */
+static uint32_t StartTicks;   /* 起動してからの周期。待つ時間まで数える */
+static uint8_t IsUnknown;     /* 故障の原因1：錠の状態が分からない */
+static uint8_t IsStuck;       /* 故障の原因2：指示しても動かなかった */
+/* 単体テストが戻せるように、ファイルの範囲に置く */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static FaultState_t LockFault; /* 最後に知らせた故障。0 の FAULTSTATE_NONE から始まる */
 
 /* 今の指示と、その確かめ */
 static uint8_t IsChecking;
@@ -51,6 +55,32 @@ static LockState_t ReadLock(void)
     return lock;
 }
 
+/* 最後に分かった錠の状態を覚え、その前の値を返す。JudgeUnknown が周期を数える前に呼ぶ */
+static LockState_t KeepKnown(LockState_t lock)
+{
+    LockState_t before;
+
+    if (StartTicks == NOT_STARTED)
+    {
+        /* 起動して最初の周期。電源を入れたときの 0（施錠）を、分かった値としない */
+        LastKnown = LOCKSTATE_UNKNOWN;
+    }
+    else
+    {
+        /* 2周期目から */
+    }
+    before = LastKnown;
+    if (lock != LOCKSTATE_UNKNOWN)
+    {
+        LastKnown = lock;
+    }
+    else
+    {
+        /* 最後に分かった値を残す。分かるようになったときに、変わったかを見るため */
+    }
+    return before;
+}
+
 /* 起動の直後は、決めた時間まで、届かなくても故障としない（SWR-052） */
 static void JudgeUnknown(LockState_t lock)
 {
@@ -74,7 +104,7 @@ static void JudgeUnknown(LockState_t lock)
 }
 
 /* 原因のどちらかがあれば故障。変わったときだけ知らせる */
-static void ReportFault(void)
+static void ReportLockFault(void)
 {
     FaultState_t now;
 
@@ -113,7 +143,14 @@ static void Try(void)
         /* 解錠 */
     }
     (void)Rte_Write_SmartUnlock_LockOutput(command); /* 書けなくても分からない。錠の状態で確かめる */
-    Tries++;                                         /* 呼ぶ側が、上限より小さいことを確かめた */
+    if (Tries < SMARTUNLOCK_LOCK_TRIES)
+    {
+        Tries++;
+    }
+    else
+    {
+        /* 呼ぶ側が、上限より小さいことを確かめた。ここには来ない */
+    }
     CheckTicks = 0U;
 }
 
@@ -176,7 +213,7 @@ static void Watch(DoorState_t door, VehicleMotion_t motion)
 }
 
 /* 指示を待っていないのに、錠の状態が変わった。中の人が手で動かした（SWR-054） */
-static LockCheck_Result FollowHand(LockState_t before, LockState_t lock)
+static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock)
 {
     LockCheck_Result result;
 
@@ -264,7 +301,14 @@ static LockCheck_Result Advance(LockState_t lock)
     LockCheck_Result result;
 
     result = LOCKRESULT_NONE;
-    CheckTicks++; /* 下の回数で 0 に戻すか、確かめを終える */
+    if (CheckTicks < SMARTUNLOCK_STEP_LOCK_CHECK_COUNT)
+    {
+        CheckTicks++;
+    }
+    else
+    {
+        /* 下で 0 に戻すか、確かめを終えるので、ここには来ない */
+    }
     if (CheckTicks < SMARTUNLOCK_STEP_LOCK_CHECK_COUNT)
     {
         /* まだ待つ */
@@ -302,19 +346,11 @@ LockCheck_Result LockCheck_Judge(DoorState_t door, VehicleMotion_t motion)
 
     result = LOCKRESULT_NONE;
     lock = ReadLock();
+    before = KeepKnown(lock);
     JudgeUnknown(lock);
-    before = LastKnown;
-    if (lock != LOCKSTATE_UNKNOWN)
-    {
-        LastKnown = lock;
-    }
-    else
-    {
-        /* 最後に分かった値を残す。分かるようになったときに、変わったかを見るため */
-    }
     if (IsChecking == FALSE)
     {
-        result = FollowHand(before, lock);
+        result = JudgeHand(before, lock);
     }
     else if (lock == Target)
     {
@@ -325,6 +361,6 @@ LockCheck_Result LockCheck_Judge(DoorState_t door, VehicleMotion_t motion)
         Watch(door, motion);
         result = Advance(lock);
     }
-    ReportFault();
+    ReportLockFault();
     return result;
 }

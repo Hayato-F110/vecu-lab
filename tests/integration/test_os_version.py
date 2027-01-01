@@ -18,7 +18,7 @@ EVENT = re.compile(r"event COMMAND_INVALID stdin \d+")  # 最後の数字は時�
 DOOR_FAULT = "io door_fault 1 1"  # ドアの状態を入れていないので、異常の知らせが1回出る
 # 車速も届かない。1秒より長く動いたときだけ出る（SWR-051）。止まった分だけ、番号が進む
 SPEED_FAULT = re.compile(r"io speed_lost_fault 1 \d+")
-# 錠の状態も入れていない。200 ms より長く動くと、1回出る（SWR-052）
+# 錠の状態も入れていない。SWC が 200 ms の分の回数だけ動いたときだけ出る（SWR-052）
 LOCK_FAULT = re.compile(r"io lock_fault 1 \d+")
 SKIP = re.compile(r"event CYCLES_SKIPPED clock \d+")
 
@@ -65,11 +65,15 @@ def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
     # 書き出しを待つ間、ECU は止まっていた。そのことも知らせる（SWR-049）。PC が混むと、2回以上止まりうる
     skips = [line for line in lines if SKIP.fullmatch(line)]
     assert skips
-    # ドアと錠の状態を入れていないので、異常の知らせが1回ずつ出る。長く動くと、車速の知らせも1回出る
+    # ドアの状態を入れていないので、異常の知らせが1回出る。長く動くと、錠と車速の知らせも1回ずつ出る。
+    # 書き出しを待たされた間の周期は飛ばすので（SWR-049）、錠の知らせが出る前に終わることもある
     rest = [line for line in lines if line not in events and line not in skips]
     assert rest[:2] == ["ready", DOOR_FAULT]
-    assert len([line for line in rest[2:] if LOCK_FAULT.fullmatch(line)]) == 1
-    assert len([line for line in rest[2:] if SPEED_FAULT.fullmatch(line)]) == len(rest[2:]) - 1 <= 1
+    locks = [line for line in rest[2:] if LOCK_FAULT.fullmatch(line)]
+    speeds = [line for line in rest[2:] if SPEED_FAULT.fullmatch(line)]
+    assert len(locks) <= 1
+    assert len(speeds) <= 1
+    assert len(locks) + len(speeds) == len(rest[2:])
     assert ecu.returncode == 0
 
 

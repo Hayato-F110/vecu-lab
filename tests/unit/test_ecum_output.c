@@ -32,6 +32,8 @@
 #define AT_500_MS (60U)
 #define VALUE_OFF (0U)
 #define VALUE_ON (1U)
+#define EVENT_NAME ("EVENT")
+#define SOURCE_NAME ("source")
 
 ssize_t __wrap_write(int file, const void *data, size_t length);
 static void Keep(const char *data, size_t size);
@@ -297,7 +299,7 @@ static void SWR044_space_is_kept_for_refused_output(void)
     CurrentTick = BEFORE_500_MS;
     EcuMOutput_MainFunction();
     EcuMOutput_Done(BEFORE_500_MS);
-    Dem_Report("EVENT", "source");
+    Dem_Report(EVENT_NAME, SOURCE_NAME);
     TEST_ASSERT_EQUAL_STRING("", Written);
     CurrentTick = AT_500_MS;
     EcuMOutput_Done(AT_500_MS);

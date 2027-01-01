@@ -1,0 +1,47 @@
+{# Rte_Valid.c のひな形。型の決まりにある値かを確かめる関数を作る。形を直すのはここ。値は generate.py が渡す #}
+/* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
+/* Rte_Valid.h の中身。Rte.c と分けたのは、口と型を足しても、1つのファイルを短く保つため */
+#include "Rte_Valid.h"
+
+#include "Rte.h"
+
+{% for name, value, _ in ranges %}
+#define {{ name }} ({{ value }}U)
+{% if loop.last %}
+
+{% endif %}
+{% endfor %}
+{% for t in checked %}
+uint8_t Rte_IsValid_{{ t.name }}(uint8_t value)
+{
+    uint8_t valid;
+
+    switch (value)
+    {
+{% for value_name in t["values"] %}
+        case {{ t.name | upper }}_{{ value_name }}:
+{% endfor %}
+            valid = TRUE;
+            break;
+        default:
+{% if t.range is defined %}
+            /* 設定の range。範囲の外は断る */
+            if ({% for name, _, sign in t.range_macros %}{% if t.range_macros | length > 1 %}({% endif %}value {{ sign }} {{ name }}{% if t.range_macros | length > 1 %}){% endif %}{% if not loop.last %} && {% endif %}{% endfor %})
+            {
+                valid = TRUE;
+            }
+            else
+            {
+                valid = FALSE;
+            }
+{% else %}
+            valid = FALSE;
+{% endif %}
+            break;
+    }
+    return valid;
+}
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}

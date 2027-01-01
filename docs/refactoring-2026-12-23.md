@@ -391,6 +391,8 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tools/vecugen/reserved.py` | — | DTE-50 で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tools/vecugen/templates/Bsw_Cfg.c.j2` | 1・3・10 | 数字は、欄の名前が意味を示すので残す |
 | `tools/vecugen/templates/Rte.c.j2` | 1・3・10・14・15・16・17 | — |
+| `tools/vecugen/templates/Rte_Valid.c.j2` | 16 | DTE-84 で、`Rte.c` が500行を超えたので、型の値の確かめを分けた |
+| `tools/vecugen/templates/Rte_Valid.h.j2` | — | 同上。`Rte.c` だけが使う宣言 |
 | `tools/vecugen/templates/Rte.h.j2` | 1・10・14 | — |
 | `tools/c_rules.py` | 3・6・10・14 | この PR で新しく作った |
 | `tools/judge.py` | 6・10・16 | この PR で新しく作った。残りを数える |

@@ -17,8 +17,8 @@ modules:
     may_use: [Rte.h, LockCheck.h] # LockCheck.h は、SmartUnlock の中の錠の担当。外の部品ではない
     standard: false
   - name: RTE（生成した C）
-    files: [generated/*/Rte.c, generated/*/Rte.h]
-    may_use: [Rte.h, Rte_Cbk.h, SecPdu.h, BswM.h, IoHwAb.h, Os.h]
+    files: [generated/*/Rte.c, generated/*/Rte.h, generated/*/Rte_Valid.c, generated/*/Rte_Valid.h]
+    may_use: [Rte.h, Rte_Valid.h, Rte_Cbk.h, SecPdu.h, BswM.h, IoHwAb.h, Os.h]
   - name: RTE の、下の層から呼ばれる入口
     files: [bsw/include/Rte_Cbk.h]
   - name: 生成した設定

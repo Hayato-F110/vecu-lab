@@ -54,6 +54,7 @@ FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
 FUZZ_START = "tests/fuzz/fuzz_start.c"
 MAINTENANCE = "tests/integration/maintenance.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
+RTE_VALID = "tools/vecugen/templates/Rte_Valid.c.j2"
 GENERATE = "tools/vecugen/generate.py"
 MODEL = "tools/vecugen/model.py"
 NAMES = "tools/vecugen/names.py"
@@ -120,7 +121,7 @@ MUTANTS: dict[str, Change] = {
         "if (current > COUNTER_LIMIT)",
         "if (FALSE)",
     ),
-    "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return TRUE;"),
+    "SWR-015 値の範囲を見ない": (RTE_VALID, "    return valid;", "    (void)valid;\n    return TRUE;"),
     "SWR-016 1周期の上限を下げすぎる": (
         CANIF,
         "#define MAX_FRAMES_PER_TICK (64U)",
@@ -1230,8 +1231,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-053 空けておく 500 ms の期限を外す": (
         ECUM_OUTPUT,
-        "    if (elapsed >= (KEEP_SPACE_MS / Bsw_Ecu.tickMs))\n",
-        "    if (elapsed > (UINT32_MAX - 1U))\n",
+        "    if (elapsedMs >= KEEP_SPACE_MS)\n",
+        "    if (elapsedMs > UINT64_MAX - 1U)\n",
     ),
     "SWR-052 錠の状態の期限を外す": (
         YAML,

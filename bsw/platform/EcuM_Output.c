@@ -1,6 +1,7 @@
 /* PC の上の出力（標準出力）。試験が読むもので、書けなくても、読まれなくても、錠の動きを変えない（SWR-044）。
  * 書けなかった記録の行は捨てる。書けなかった出力の値は、最後の値だけを覚えて出し直す。
- * 設定に keep_last: false と書いた値（錠への指示）は、覚えずに捨てる。古い指示を出すと、そのあとに開いたドアを施錠する
+ * 設定に keep_last: false
+ * と書いた値（錠への指示）は、覚えずに捨てる。古い指示を出すと、そのあとに開いたドアを施錠する
  * 出力の行：ready / io <名前> <値> <tick> / event <出来事> <対象> <tick> / done <tick>
  */
 #include "EcuM_Output.h"
@@ -27,7 +28,7 @@
 #define EVENT_FORMAT ("event %s %s %lu\n")
 #define NO_LETTERS (0U)
 #define MAX_IO (255U)        /* ioCount の型の最大値。番号は 0〜254 */
-#define KEEP_SPACE_MS (500U) /* 捨てた値の次の分のために、場所を空けておく時間。SWR-053 の 300 ms より長くする */
+#define KEEP_SPACE_MS (500U) /* 捨てた値の次の分に、場所を空ける時間。SWR-053 の 300 ms より長い */
 
 /* まだ書けていない出力の値 */
 typedef struct
@@ -49,8 +50,8 @@ static uint8_t StopWaiting(void);
 
 static char OutputLine[LINE_LENGTH];
 static UnsentValue WaitingValues[MAX_IO]; /* 出力の番号ごと */
-static uint8_t KeepsSpace;                 /* 捨てた値があり、次の分がまだ書けていない */
-static uint32_t DroppedTick;               /* 捨てた周期 */
+static uint8_t KeepsSpace;                /* 捨てた値があり、次の分がまだ書けていない */
+static uint32_t DroppedTick;              /* 捨てた周期 */
 
 /* OutputLine の、sent から end の前までを1回書き、書けた文字の数を返す。書けなければ 0 */
 static size_t WriteOnce(size_t sent, size_t end)
@@ -160,13 +161,18 @@ static uint8_t SendValue(uint8_t ioIndex)
     return ok;
 }
 
-/* 捨てた値の次の分のために、ほかの行を書かずにおく間か。記録の行を書かせ続けられても、指示を書けるようにする */
+/* 捨てた値の次の分のために、ほかの行を書かずにおく間か。記録の行を書かせ続けられても、指示を書けるようにする
+ */
 static uint8_t IsSpaceKept(void)
 {
+    uint32_t now;
     uint32_t elapsed;
+    uint64_t elapsedMs; /* 掛けても、上の桁が消えない大きさ */
 
-    elapsed = Os_GetTick() - DroppedTick; /* 時計が一周しても、差は正しい */
-    if (elapsed >= (KEEP_SPACE_MS / Bsw_Ecu.tickMs))
+    now = Os_GetTick();
+    elapsed = now - DroppedTick; /* 時計が一周しても、差は正しい */
+    elapsedMs = (uint64_t)elapsed * Bsw_Ecu.tickMs;
+    if (elapsedMs >= KEEP_SPACE_MS)
     {
         KeepsSpace = FALSE; /* 次の分は来ない。ほかの行も書く */
     }
@@ -190,13 +196,10 @@ static uint8_t SendUnsent(void)
     for (i = 0U; i < Bsw_Ecu.ioCount; i++)
     {
         kept = IsSpaceKept();
-        if ((ok == FALSE) || (WaitingValues[i].isWaiting == FALSE))
+        if ((ok == FALSE) || (WaitingValues[i].isWaiting == FALSE) ||
+            ((kept == TRUE) && (Bsw_IoKeepsLast[i] == TRUE)))
         {
-            /* 前の値が書けなかったか、待っていない */
-        }
-        else if ((kept == TRUE) && (Bsw_IoKeepsLast[i] == TRUE))
-        {
-            /* 場所を空けておく。値は覚えている */
+            /* 前の値が書けなかったか、待っていないか、場所を空けておく間。値は覚えている */
         }
         else
         {

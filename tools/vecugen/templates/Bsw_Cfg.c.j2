@@ -51,7 +51,7 @@ const char *const Bsw_IoNames[{{ ios | length }}] = {
 /* 書けなかった値を覚えて、あとで出し直すか（SWR-044）。入力では使わない */
 const uint8_t Bsw_IoKeepsLast[{{ ios | length }}] = {
 {% for io in ios %}
-    {{ "TRUE" if io.keeps_last else "FALSE" }}, /* {{ io.name }} */
+    {{ "TRUE" if io.keeps_last else "FALSE" }},{{ "" if io.keeps_last else " /* " ~ io.name ~ " */" }}
 {% endfor %}
 };
 

@@ -58,7 +58,8 @@ file(GLOB_RECURSE GENERATOR_INPUTS CONFIGURE_DEPENDS
   ${CMAKE_SOURCE_DIR}/tools/vecugen/*.py ${CMAKE_SOURCE_DIR}/tools/vecugen/*.j2)
 set(GENERATED_FILES)
 foreach(ecu ecu_a ecu_b)
-  list(APPEND GENERATED_FILES ${GENERATED}/${ecu}/Rte.h ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c)
+  list(APPEND GENERATED_FILES ${GENERATED}/${ecu}/Rte.h ${GENERATED}/${ecu}/Rte.c
+    ${GENERATED}/${ecu}/Rte_Valid.h ${GENERATED}/${ecu}/Rte_Valid.c ${GENERATED}/${ecu}/Bsw_Cfg.c)
 endforeach()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(
@@ -113,7 +114,7 @@ if(VECU_FUZZ)
     # RTE に渡るところを記録してから、本物を呼ぶ
     set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
       "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost;Rte_OnMessageArrived=Real_Rte_OnMessageArrived")
-    add_executable(fuzz_${ecu} ${FUZZ_SOURCES} tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+    add_executable(fuzz_${ecu} ${FUZZ_SOURCES} tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Rte_Valid.c ${GENERATED}/${ecu}/Bsw_Cfg.c
       bsw/platform/CanIf.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
     add_dependencies(fuzz_${ecu} generate rust_parse)
@@ -169,7 +170,7 @@ target_link_libraries(os PRIVATE vecu_options)
 foreach(ecu ecu_a ecu_b)
   file(GLOB SWC_SOURCES CONFIGURE_DEPENDS ${ecu}/swc/*.c)
   add_executable(${ecu}
-    ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
+    ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Rte_Valid.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
     bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Prepare.c bsw/platform/EcuM_Standard.c bsw/platform/EcuM_Stored.c ${NVM_SOURCES} bsw/platform/NvM_Process.c bsw/platform/NvM_Worker.c)
   add_dependencies(${ecu} generate)
@@ -342,11 +343,11 @@ target_include_directories(test_bswm PRIVATE bsw/include)
 
 # 生成した RTE（ecu_b と ecu_a）
 foreach(name test_rte test_rte_output)
-  add_executable(${name} tests/unit/${name}.c tests/unit/count.c ${GENERATED}/ecu_b/Rte.c)
+  add_executable(${name} tests/unit/${name}.c tests/unit/count.c ${GENERATED}/ecu_b/Rte.c ${GENERATED}/ecu_b/Rte_Valid.c)
   add_dependencies(${name} generate)
   target_include_directories(${name} PRIVATE ${GENERATED}/ecu_b bsw/include)
 endforeach()
-add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED}/ecu_a/Rte.c)
+add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED}/ecu_a/Rte.c ${GENERATED}/ecu_a/Rte_Valid.c)
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 

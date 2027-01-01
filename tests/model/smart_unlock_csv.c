@@ -43,7 +43,7 @@ static const NameList States = {{STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_
 static uint8_t RequestPending;
 static DoorState_t CurrentDoor;
 static VehicleSpeed_t Speed;
-static LockState_t LockNow = LOCKSTATE_UNLOCKED; /* 指示のとおりに、すぐ動く錠。モデルには錠がない */
+static LockState_t LockNow; /* 指示のとおりに、すぐ動く錠。モデルには錠がない */
 /* 0 は「まだ出していない」。C の名前の値は CSV の値と違うので、書かれたときに置き換える */
 static uint32_t LockOut;
 static uint32_t FaultOut;
@@ -298,6 +298,7 @@ int main(void)
     int answer;
     Csv_Result result;
 
+    LockNow = LOCKSTATE_UNLOCKED;
     result = Csv_Run();
     if (result != CSV_END)
     {

@@ -9,16 +9,16 @@
 /* 中の状態を見るため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
 
+#define NO_STEPS (0U)
 #define STEP_ONE (1U)
 #define FEW_STEPS (5U)
 #define LONG_WHILE (5000U)
-#define RELOCK_AT_PERIOD (BEFORE_10S_AT_PERIOD + 1U)
 #define TRIES (3U) /* 設定から読まずに書く */
 #define MOVING (5U)
 #define STOPPED (0U)
 #define UNSAFE_DOORS (2U)
-#define AFTER_ONE_TRY (1U)
 #define AFTER_TWO_TRIES (2U)
+#define LOCK_AND_THREE_UNLOCKS (4U)
 
 static void Settle(void);
 static void StartLocked(void);
@@ -67,8 +67,6 @@ void tearDown(void)
 {
 }
 
-/* ---- 場面を作る道具 ---- */
-
 /* 前の指示の確かめを終わらせる */
 static void Settle(void)
 {
@@ -99,7 +97,7 @@ static void StartStuckUnlock(void)
     Fake_StopLock();
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    TEST_ASSERT_EQUAL_UINT32(1U + AFTER_ONE_TRY, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
 }
 
 /* 施錠を出し直さず、「解錠のまま」にした。最後に、正規の要求で解錠できる */
@@ -136,6 +134,9 @@ static void ExpectUnsafeDoorStopsLock(uint32_t steps)
  * 1回目から10秒で施錠する */
 static void ExpectSpeedStopsUnlock(VehicleSpeed_t speed, uint32_t steps, UnlockDenied_t reason)
 {
+    uint32_t left;
+
+    left = TO_STEP_BEFORE_RELOCK - steps;
     setUp();
     StartStuckUnlock();
     Steps(steps);
@@ -143,7 +144,7 @@ static void ExpectSpeedStopsUnlock(VehicleSpeed_t speed, uint32_t steps, UnlockD
     Fake_SetSpeed(speed);
     Steps(STEP_ONE);
     Fake_SetSpeed(STOPPED);
-    Steps(RELOCK_AT_PERIOD - steps - STEP_ONE - STEP_ONE);
+    Steps(left);
     TEST_ASSERT_EQUAL_UINT8(reason, Fake_Denied());
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
     Steps(STEP_ONE);
@@ -151,13 +152,11 @@ static void ExpectSpeedStopsUnlock(VehicleSpeed_t speed, uint32_t steps, UnlockD
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
 }
 
-/* ---- テスト ---- */
-
 static void LockCheck_retries_at_300ms(void)
 {
     StartStuckLock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
-    TEST_ASSERT_EQUAL_UINT32(AFTER_ONE_TRY, Fake_LockWrites());
+    Steps(BEFORE_CHECK);
+    TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockWrites());
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
 }
@@ -165,7 +164,7 @@ static void LockCheck_retries_at_300ms(void)
 static void LockCheck_stops_when_moved(void)
 {
     StartStuckLock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
+    Steps(BEFORE_CHECK);
     Fake_SetLockState(LOCKSTATE_LOCKED);
     Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockWrites());
@@ -180,19 +179,19 @@ static void LockCheck_lock_is_judged_again_during_wait(void)
 
 static void LockCheck_lock_is_judged_again_at_300ms(void)
 {
-    ExpectUnsafeDoorStopsLock(CHECK_AT_PERIOD - STEP_ONE);
+    ExpectUnsafeDoorStopsLock(BEFORE_CHECK);
 }
 
 static void LockCheck_unlock_is_judged_again_during_wait(void)
 {
-    ExpectSpeedStopsUnlock(MOVING, 0U, UNLOCKDENIED_MOVING);
-    ExpectSpeedStopsUnlock(VEHICLESPEED_UNKNOWN, 0U, UNLOCKDENIED_SPEED_UNKNOWN);
+    ExpectSpeedStopsUnlock(MOVING, NO_STEPS, UNLOCKDENIED_MOVING);
+    ExpectSpeedStopsUnlock(VEHICLESPEED_UNKNOWN, NO_STEPS, UNLOCKDENIED_SPEED_UNKNOWN);
 }
 
 static void LockCheck_unlock_is_judged_again_at_300ms(void)
 {
-    ExpectSpeedStopsUnlock(MOVING, CHECK_AT_PERIOD - STEP_ONE, UNLOCKDENIED_MOVING);
-    ExpectSpeedStopsUnlock(VEHICLESPEED_UNKNOWN, CHECK_AT_PERIOD - STEP_ONE, UNLOCKDENIED_SPEED_UNKNOWN);
+    ExpectSpeedStopsUnlock(MOVING, BEFORE_CHECK, UNLOCKDENIED_MOVING);
+    ExpectSpeedStopsUnlock(VEHICLESPEED_UNKNOWN, BEFORE_CHECK, UNLOCKDENIED_SPEED_UNKNOWN);
 }
 
 /* 出し直した周期に状態も決め直すと、閉めたドアを10秒後に施錠する（SWR-004 に反する） */
@@ -203,7 +202,7 @@ static void LockCheck_unlock_retry_keeps_hold(void)
     Steps(STEP_ONE);
     Fake_SetDoor(DOORSTATE_CLOSED);
     Steps(LONG_WHILE);
-    TEST_ASSERT_EQUAL_UINT32(1U + TRIES, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT32(LOCK_AND_THREE_UNLOCKS, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
     setUp();
     StartLocked();
@@ -213,7 +212,7 @@ static void LockCheck_unlock_retry_keeps_hold(void)
     Steps(CHECK_AT_PERIOD);
     Fake_SetDoor(DOORSTATE_CLOSED);
     Steps(LONG_WHILE);
-    TEST_ASSERT_EQUAL_UINT32(1U + TRIES, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT32(LOCK_AND_THREE_UNLOCKS, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
 }
 
@@ -243,22 +242,25 @@ static void LockCheck_moved_back_while_checking_unlock(void)
 static void LockCheck_stops_after_three_locks(void)
 {
     uint32_t i;
+    uint32_t writes;
 
     StartStuckLock();
-    Steps(CHECK_AT_PERIOD * AFTER_TWO_TRIES);
+    Steps(TWO_CHECKS);
     TEST_ASSERT_EQUAL_UINT32(TRIES, Fake_LockWrites());
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
+    Steps(BEFORE_CHECK);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_LockFault());
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
-    Steps(RELOCK_AT_PERIOD - CHECK_AT_PERIOD - STEP_ONE);
+    Steps(CHECK_TO_BEFORE_RELOCK);
     for (i = 0U; i < TRIES; i++)
     {
-        TEST_ASSERT_EQUAL_UINT32(TRIES + i, Fake_LockWrites());
+        writes = TRIES + i;
+        TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
         Steps(STEP_ONE);
-        TEST_ASSERT_EQUAL_UINT32(TRIES + i + 1U, Fake_LockWrites());
+        writes = writes + 1U;
+        TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
         TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
-        Steps(RELOCK_AT_PERIOD - STEP_ONE);
+        Steps(BEFORE_10S_AT_PERIOD);
     }
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockFaultWrites());
 }
@@ -266,15 +268,15 @@ static void LockCheck_stops_after_three_locks(void)
 static void LockCheck_stops_after_three_unlocks(void)
 {
     StartStuckUnlock();
-    Steps((CHECK_AT_PERIOD * TRIES) - STEP_ONE);
-    TEST_ASSERT_EQUAL_UINT32(1U + TRIES, Fake_LockWrites());
+    Steps(BEFORE_THREE_CHECKS);
+    TEST_ASSERT_EQUAL_UINT32(LOCK_AND_THREE_UNLOCKS, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT32(0U, Fake_DeniedCount());
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_LOCK_STUCK, Fake_Denied());
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
     Fake_SetLockState(LOCKSTATE_UNLOCKED); /* 書けた解錠の指示が、あとで読まれた */
-    Steps(RELOCK_AT_PERIOD - CHECK_AT_PERIOD - STEP_ONE);
-    TEST_ASSERT_EQUAL_UINT32(1U + TRIES, Fake_LockWrites());
+    Steps(CHECK_TO_BEFORE_RELOCK);
+    TEST_ASSERT_EQUAL_UINT32(LOCK_AND_THREE_UNLOCKS, Fake_LockWrites());
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
@@ -283,7 +285,7 @@ static void LockCheck_stops_after_three_unlocks(void)
 static void LockCheck_10s_starts_at_last_unlock(void)
 {
     StartStuckUnlock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
+    Steps(BEFORE_CHECK);
     Fake_RepairLock();
     Steps(RELOCK_AT_PERIOD);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
@@ -307,8 +309,8 @@ static void LockCheck_unknown_unlock_is_sent_three_times(void)
     Fake_StopLock();
     Fake_SetLockState(LOCKSTATE_UNKNOWN);
     RequestUnlock();
-    Steps((CHECK_AT_PERIOD * AFTER_TWO_TRIES) + RELOCK_AT_PERIOD - STEP_ONE);
-    TEST_ASSERT_EQUAL_UINT32(1U + TRIES, Fake_LockWrites());
+    Steps(TWO_CHECKS_AND_BEFORE_RELOCK);
+    TEST_ASSERT_EQUAL_UINT32(LOCK_AND_THREE_UNLOCKS, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT32(0U, Fake_DeniedCount());
     Steps(STEP_ONE);
@@ -319,7 +321,7 @@ static void LockCheck_fault_waits_200ms_at_start(void)
 {
     Fake_SetLockState(LOCKSTATE_UNKNOWN);
     Fake_StopLock();
-    Steps(START_AT_PERIOD - STEP_ONE);
+    Steps(BEFORE_START);
     TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockFaultWrites());
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
@@ -332,7 +334,7 @@ static void LockCheck_fault_waits_200ms_at_start(void)
 static void LockCheck_fault_causes_are_cleared_separately(void)
 {
     StartStuckLock();
-    Steps(CHECK_AT_PERIOD * TRIES);
+    Steps(THREE_CHECKS);
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
     Fake_SetLockState(LOCKSTATE_UNKNOWN);
     Settle();
@@ -417,7 +419,7 @@ static void LockCheck_moved_by_hand_before_first_lock(void)
 static void LockCheck_moved_by_hand_when_locking(void)
 {
     StartStuckUnlock();
-    Steps((CHECK_AT_PERIOD * AFTER_TWO_TRIES) + RELOCK_AT_PERIOD - STEP_ONE);
+    Steps(TWO_CHECKS_AND_BEFORE_RELOCK);
     Fake_SetLockState(LOCKSTATE_UNLOCKED);
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
@@ -427,16 +429,16 @@ static void LockCheck_moved_by_hand_when_locking(void)
 static void LockCheck_request_while_checking_starts_again(void)
 {
     StartStuckLock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
+    Steps(BEFORE_CHECK);
     Fake_SetLockState(LOCKSTATE_LOCKED); /* 施錠の確かめが終わる周期に、要求が届く */
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    Steps(CHECK_AT_PERIOD * TRIES);
-    TEST_ASSERT_EQUAL_UINT32(1U + TRIES, Fake_LockWrites());
+    Steps(THREE_CHECKS);
+    TEST_ASSERT_EQUAL_UINT32(LOCK_AND_THREE_UNLOCKS, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_LOCK_STUCK, Fake_Denied());
     setUp();
     StartStuckLock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
+    Steps(BEFORE_CHECK);
     RequestUnlock(); /* 施錠を出し直す周期に、要求が届く */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
@@ -449,7 +451,7 @@ static void LockCheck_request_while_checking_denied(void)
     Fake_SetSpeed(MOVING);
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_MOVING, Fake_Denied());
-    Steps(CHECK_AT_PERIOD - FEW_STEPS - STEP_ONE);
+    Steps(FEW_STEPS_TO_BEFORE_CHECK);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
 }

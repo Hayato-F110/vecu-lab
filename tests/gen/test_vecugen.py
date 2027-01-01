@@ -40,7 +40,7 @@ from vecugen.model import (
 )
 
 SPEED_KEY_ID = 4
-GENERATED_FILES = 6  # 2つの ECU に、Rte.c・Rte.h・Bsw_Cfg.c を1つずつ
+GENERATED_FILES = 10  # 2つの ECU に、Rte.c・Rte.h・Rte_Valid.c・Rte_Valid.h・Bsw_Cfg.c を1つずつ
 
 
 @pytest.fixture

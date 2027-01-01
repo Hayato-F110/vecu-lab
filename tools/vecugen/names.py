@@ -118,7 +118,7 @@ def macros(config: Config, ecu_name: str) -> list[str]:
     """1つの ECU の生成したコードに出る定数の名前の全部。重なりがあれば、2回出る。"""
     swcs = config["ecus"][ecu_name]["swcs"]
     used = {p["type"] for s in swcs for p in s["ports"]}
-    found = ["RTE_H", "RTE_TICK_MS"]
+    found = ["RTE_H", "RTE_VALID_H", "RTE_TICK_MS"]
     found += [f"{t['name'].upper()}_{v}" for t in config["types"] if t["name"] in used for v in t["values"]]
     checked = {p["type"] for s in swcs for p in s["ports"] if "mode" not in p}
     found += [name for t in config["types"] if t["name"] in checked for name, _, _ in range_macros(t)]
