@@ -1,0 +1,9 @@
+flowchart LR
+    bus["CAN の線"]:::base --> filter["① 受信の入口<br/>使わない ID を捨てる<br/>（OS の受信フィルター）"]:::main
+    filter --> total["② 1周期に<br/>64個まで読む<br/>（今ある守り）"]:::base
+    total --> each["③ ID ごとに<br/>1周期 4個まで<br/>超えた分は、暗号の<br/>計算をせずに捨てる"]:::main
+    each --> auth["④ 認証・再送<br/>（今ある守り）"]:::base
+    each -.-> record["多すぎる・間隔が<br/>短すぎることを記録<br/>フレームは捨てない"]:::warn
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
