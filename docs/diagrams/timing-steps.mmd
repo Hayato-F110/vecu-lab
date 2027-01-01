@@ -1,0 +1,8 @@
+flowchart LR
+    s1["1 ほかの<br/>重い処理を<br/>止める"]:::warn --> s2["2 timing.sh<br/>を流す"]:::main
+    s2 --> s3["測る専用の<br/>ECU を作る<br/>（-O2）"]:::main
+    s3 --> s4["自作の OS<br/>60秒"]:::main --> s5["FreeRTOS<br/>60秒"]:::main
+    s5 --> s6["3 表と CSV<br/>を読む"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

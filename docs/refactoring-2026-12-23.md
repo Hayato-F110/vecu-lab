@@ -553,6 +553,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_safety_plan.py` | — | 新しく作った。安全計画の表に、抜けがないことを確かめる |
 | `tests/docs/test_security_plan.py` | — | 新しく作った。サイバーセキュリティの計画の表に、抜けがないことを確かめる |
 | `tests/docs/test_standard_mapping.py` | — | 新しく作った。標準と規格の対応表に、抜け・切れた場所・合わない件数がないことを確かめる |
+| `tests/docs/test_timing_graphs.py` | — | 新しく作った。処理時間の文書のグラフの値が、同じ文書の表と同じことを確かめる |
 | `tests/fuzz/fuzz.h` | 4・16 | `fuzz_rx.c` から分けた。共有する宣言・型・定数だけを置く |
 | `tests/fuzz/fuzz_after.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`fuzz_check.c` から、模型を進めたあとに見る分を分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/fuzz/fuzz_arrive.c` | 4 | C の決まりをファジングの C に当てる PR で足した。`fuzz_model.c` から、フレームが届いたときに起きるはずのことを分けた。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
@@ -873,6 +874,11 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/stale-command.mmd` | — | 新しく作った。安全分析の図の写し |
 | `docs/diagrams/standard-reading-order.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/system-overview.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/timing-disk.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-max.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-os.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-probe.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-steps.mmd` | — | 新しく作った。処理時間の図の写し |
 | `docs/diagrams/traceability.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/unlock-sequence.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/vehicle-speed.mmd` | なし | 線を超えた所がない |
