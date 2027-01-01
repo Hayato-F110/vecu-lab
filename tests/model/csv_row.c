@@ -1,31 +1,66 @@
 /* csv_row.h の中身 */
 #include "csv_row.h"
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
+
+#include "Std_Types.h"
 
 #define MAX_ROWS (1000000U) /* 読む行の上限。試験の入力は、これよりずっと短い */
 #define LINE_LENGTH (64)
 #define FIELDS (3)         /* 1行の値の数 */
 #define SPEED_LIMIT (250U) /* config/system.yaml の車速の範囲の上限 */
+#define CSV_HEADER ("lock,fault,deny,motion,state")
+#define ROW_FORMAT ("%u,%u,%u %c")
+#define TEXT_END ('\0')
 
-static bool IsAllowed(Csv_Row row);
+static uint8_t IsAllowed(Csv_Row row);
 static Csv_Result SkipHeader(void);
 static Csv_Result Parse(const char *line, Csv_Row *row);
 static Csv_Result Read(Csv_Row *row);
-static Csv_Result ReadAndStep(Csv_Step step);
+static Csv_Result ReadAndStep(void);
 
-static bool IsAllowed(Csv_Row row)
+static const Csv_Row NoRow = {.request = 0U};
+
+static uint8_t IsAllowed(Csv_Row row)
 {
-    bool speedIsKnown;
-    bool speedIsUnknown;
-    bool allowed;
+    uint8_t speedIsKnown;
+    uint8_t speedIsUnknown;
+    uint8_t allowed;
 
-    speedIsKnown = (row.speed <= SPEED_LIMIT);
-    speedIsUnknown = (row.speed == CSV_SPEED_UNKNOWN);
-    allowed = speedIsKnown || speedIsUnknown;
-    allowed = allowed && (row.request <= 1U) && (row.door <= CSV_DOOR_OPEN);
+    if (row.speed <= SPEED_LIMIT)
+    {
+        speedIsKnown = TRUE;
+    }
+    else
+    {
+        speedIsKnown = FALSE;
+    }
+    if (row.speed == CSV_SPEED_UNKNOWN)
+    {
+        speedIsUnknown = TRUE;
+    }
+    else
+    {
+        speedIsUnknown = FALSE;
+    }
+    if ((speedIsKnown == TRUE) || (speedIsUnknown == TRUE))
+    {
+        allowed = TRUE;
+    }
+    else
+    {
+        allowed = FALSE;
+    }
+    if ((allowed == TRUE) && (row.request <= CSV_REQUEST) && (row.door <= CSV_DOOR_OPEN))
+    {
+        allowed = TRUE;
+    }
+    else
+    {
+        allowed = FALSE;
+    }
     return allowed;
 }
 
@@ -46,6 +81,7 @@ static Csv_Result SkipHeader(void)
     {
         /* 中身は、比べる側が作ったもの */
     }
+    explicit_bzero(line, LINE_LENGTH);
     return result;
 }
 
@@ -56,17 +92,22 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
     static char rest; /* 3つの値のあとに残った文字 */
     Csv_Result result;
     int fields;
-    bool ready;
-    bool allowed;
+    uint8_t allowed;
 
     result = CSV_BAD;
-    ready = (line != NULL) && (row != NULL);
-    if (ready == true)
+    if ((line != NULL) && (row != NULL))
     {
-        fields = sscanf(line, "%u,%u,%u %c", &found.request, &found.door, &found.speed, &rest);
+        fields = sscanf(line, ROW_FORMAT, &found.request, &found.door, &found.speed, &rest);
         allowed = IsAllowed(found);
-        allowed = allowed && (fields == FIELDS);
-        if (allowed == true)
+        if ((allowed == TRUE) && (fields == FIELDS))
+        {
+            allowed = TRUE;
+        }
+        else
+        {
+            allowed = FALSE;
+        }
+        if (allowed == TRUE)
         {
             *row = found;
             result = CSV_ROW;
@@ -80,6 +121,8 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
     {
         /* 呼ぶ側の誤り */
     }
+    found = NoRow;
+    rest = TEXT_END;
     return result;
 }
 
@@ -102,51 +145,41 @@ static Csv_Result Read(Csv_Row *row)
     {
         result = Parse(line, row);
     }
+    explicit_bzero(line, LINE_LENGTH);
     return result;
 }
 
 /* 1行読めたら、1周期動かす */
-static Csv_Result ReadAndStep(Csv_Step step)
+static Csv_Result ReadAndStep(void)
 {
     static Csv_Row row;
     Csv_Result result;
 
     result = Read(&row);
-    if (step == NULL)
+    if (result == CSV_ROW)
     {
-        result = CSV_BAD;
-    }
-    else if (result == CSV_ROW)
-    {
-        step(row);
+        Csv_Step(row);
     }
     else
     {
         /* 終わったか、決まりと違う行があった */
     }
+    row = NoRow;
     return result;
 }
 
-Csv_Result Csv_Run(Csv_Step step)
+Csv_Result Csv_Run(void)
 {
     Csv_Result result;
     uint32_t i;
 
-    result = CSV_BAD;
-    if (step != NULL)
-    {
-        result = SkipHeader();
-    }
-    else
-    {
-        /* 呼ぶ側の誤り */
-    }
-    (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
+    result = SkipHeader();
+    (void)puts(CSV_HEADER); /* 出なければ、比べる側で落ちる */
     for (i = 0U; i < MAX_ROWS; i++)
     {
         if (result == CSV_ROW)
         {
-            result = ReadAndStep(step);
+            result = ReadAndStep();
         }
         else
         {

@@ -29,26 +29,10 @@
 #define OTHER_NO_KEY (201U)
 #define KEY_FILL (0x11U)
 #define FILL (0xA5) /* 書き換わっていないことを見る印 */
+#define FIRST_COUNTER (1U)
 
-#define MESSAGE(id, key)                                                                                     \
-    {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = true}
-
-static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
-const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};
-const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {MESSAGE(0x100U, UNLOCK_KEY),
-                                                  MESSAGE(0x101U, UNLOCK_KEY),
-                                                  {.name = "UPDATE",
-                                                   .canId = 0x102U,
-                                                   .dataId = 0x102U,
-                                                   .keyId = UPDATE_KEY,
-                                                   .role = BSW_ROLE_KEY_UPDATE,
-                                                   .targetKeyId = UNLOCK_KEY},
-                                                  MESSAGE(0x103U, SPEED_KEY)};
-
-static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
-static uint8_t First;
-static uint8_t Second;
+#define SECOND_KEY (1U)
+#define FIRST_KEY (0U)
 
 static Std_ReturnType Start(void);
 static void SWR037_different_keys_start(void);
@@ -57,6 +41,24 @@ static void SWR037_one_byte_difference_starts(void);
 static void SWR037_unknown_key_is_not_equal(void);
 static void SWR030_new_key_differs_from_all_other_keys(void);
 static void SWR010_unknown_key_is_never_used(void);
+
+static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};
+const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
+    {.name = "M", .canId = 0x100U, .dataId = 0x100U, .keyId = UNLOCK_KEY, .payloadLength = 8U, .isTx = TRUE},
+    {.name = "M", .canId = 0x101U, .dataId = 0x101U, .keyId = UNLOCK_KEY, .payloadLength = 8U, .isTx = TRUE},
+    {.name = "UPDATE",
+     .canId = 0x102U,
+     .dataId = 0x102U,
+     .keyId = UPDATE_KEY,
+     .role = BSW_ROLE_KEY_UPDATE,
+     .targetKeyId = UNLOCK_KEY},
+    {.name = "M", .canId = 0x103U, .dataId = 0x103U, .keyId = SPEED_KEY, .payloadLength = 8U, .isTx = TRUE}};
+
+static uint8_t Keys[KEYS][CSM_KEY_LENGTH];
+static uint8_t First;
+static uint8_t Second;
 
 uint32_t Os_GetTick(void)
 {
@@ -68,11 +70,14 @@ uint32_t Os_GetTick(void)
 
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    Std_ReturnType result;
+
     (void)canId;
     (void)data;
     (void)length;
     TEST_FAIL_MESSAGE("起動の確かめで送った");
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 void Rte_OnMessageLost(uint8_t messageIndex)
@@ -82,9 +87,12 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
+    Std_ReturnType result;
+
     (void)messageIndex;
     (void)payload;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 void Dem_Report(const char *event, const char *source)
@@ -95,16 +103,22 @@ void Dem_Report(const char *event, const char *source)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     (void)value;
-    return E_NO_DATA;
+    result = E_NO_DATA;
+    return result;
 }
 
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     (void)value;
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
@@ -131,9 +145,12 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 void setUp(void)
@@ -198,7 +215,7 @@ static void SWR037_one_byte_difference_starts(void)
     for (i = 0U; i < CSM_KEY_LENGTH; i++)
     {
         setUp();
-        (void)memcpy(Keys[1], Keys[0], CSM_KEY_LENGTH);
+        (void)memcpy(Keys[SECOND_KEY], Keys[FIRST_KEY], CSM_KEY_LENGTH);
         Keys[1][i] ^= 0x01U;
         TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
     }
@@ -208,9 +225,9 @@ static void SWR037_one_byte_difference_starts(void)
 static void SWR037_unknown_key_is_not_equal(void)
 {
     TEST_ASSERT_EQUAL_UINT8(E_OK, Csm_Init());
-    TEST_ASSERT_TRUE(Csm_AreKeysEqual(KeyIds[0], KeyIds[0]));
-    TEST_ASSERT_FALSE(Csm_AreKeysEqual(KeyIds[0], NO_KEY));
-    TEST_ASSERT_FALSE(Csm_AreKeysEqual(NO_KEY, KeyIds[0]));
+    TEST_ASSERT_TRUE(Csm_AreKeysEqual(KeyIds[FIRST_KEY], KeyIds[FIRST_KEY]));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(KeyIds[FIRST_KEY], NO_KEY));
+    TEST_ASSERT_FALSE(Csm_AreKeysEqual(NO_KEY, KeyIds[FIRST_KEY]));
     TEST_ASSERT_FALSE(Csm_AreKeysEqual(NO_KEY, OTHER_NO_KEY));
 }
 
@@ -221,7 +238,7 @@ static void SWR030_new_key_differs_from_all_other_keys(void)
     static uint8_t payload[KEYM_UPDATE_LENGTH];
     static const Std_ReturnType expected[KEYS] = {E_OK, E_NOT_OK, E_NOT_OK};
 
-    (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
+    explicit_bzero(payload, KEYM_UPDATE_LENGTH);
     payload[0] = UNLOCK_KEY;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
@@ -229,10 +246,12 @@ static void SWR030_new_key_differs_from_all_other_keys(void)
     {
         /* 替える鍵の今の値（0番目）は、道具が送り直したときに届くので、断らない */
         (void)memcpy(&payload[KEYM_KEY_AT], Keys[i], CSM_KEY_LENGTH);
-        TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(UPDATE, 1U, payload));
+        TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(UPDATE, FIRST_COUNTER, payload));
         payload[KEYM_UPDATE_LENGTH - 1U] ^= 0x01U;
-        TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(UPDATE, 1U, payload));
+        TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(UPDATE, FIRST_COUNTER, payload));
     }
+    i = 0U;
+    explicit_bzero(payload, KEYM_UPDATE_LENGTH);
 }
 
 /* 読み込んでいない鍵の番号では、暗号化も復号も失敗し、出力に何も書かない。「同じ値」とも答えない */
@@ -263,6 +282,9 @@ static void SWR010_unknown_key_is_never_used(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
     TEST_ASSERT_FALSE(Csm_IsKeyEqual(NO_KEY, zero));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_KeyUpdate(NO_KEY, zero));
+    explicit_bzero(untouched, CSM_KEY_LENGTH);
+    explicit_bzero(output, CSM_KEY_LENGTH);
+    explicit_bzero(tag, CSM_TAG_LENGTH);
 }
 
 int main(void)

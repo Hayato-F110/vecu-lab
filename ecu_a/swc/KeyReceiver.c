@@ -5,12 +5,10 @@ void KeyReceiver_Step(void)
 {
     static KeyRequest_t request;
     Std_ReturnType received;
-    bool requested;
 
     request = KEYREQUEST_NONE;
     received = Rte_Receive_KeyReceiver_KeyInput(&request);
-    requested = (received == E_OK) && (request == KEYREQUEST_UNLOCK);
-    if (requested == true)
+    if ((received == E_OK) && (request == KEYREQUEST_UNLOCK))
     {
         /* 送れなかったことは、BSW が Dem に記録する。ここでは送り直さない（ユーザーがもう一度操作する） */
         (void)Rte_Send_KeyReceiver_UnlockRequest(request);
@@ -19,4 +17,5 @@ void KeyReceiver_Step(void)
     {
         /* 操作がない。送らない */
     }
+    request = KEYREQUEST_NONE;
 }

@@ -6,14 +6,13 @@
 #ifndef SECPDU_BIND_H
 #define SECPDU_BIND_H
 
-#include "Challenge.h"
 #include "Csm_Types.h"
 #include "Std_Types.h"
 
 #define SECPDU_CAN_ID_LENGTH (4U)
 #define SECPDU_DATA_ID_LENGTH (2U)
-#define SECPDU_AAD_BASE_LENGTH (SECPDU_CAN_ID_LENGTH + SECPDU_DATA_ID_LENGTH)
-#define SECPDU_AAD_MAX_LENGTH (SECPDU_AAD_BASE_LENGTH + CHALLENGE_LENGTH)
+#define SECPDU_AAD_BASE_LENGTH (6U)
+#define SECPDU_AAD_MAX_LENGTH (14U)
 
 /* 認証の計算に入れる、毎回ちがう値 */
 typedef struct

@@ -6,6 +6,13 @@
 #include "fuzz_check.h"
 #include "fuzz_swc.h"
 
+#define TEXT_CAN_READ_FAILED ("CAN_READ_FAILED")
+#define TEXT_CHALLENGE_TIMEOUT ("CHALLENGE_TIMEOUT")
+#define TEXT_UNLOCKED ("UNLOCKED")
+#define TEXT_UNLOCK_DENIED ("UNLOCK_DENIED")
+#define RULE_F8 ("F-8")
+#define TEXT_UNLOCK_SPEED ("先に届いた車速が停車中でないのに、解錠した")
+
 static void CheckUnlock(SwcResult result);
 static void StepSwc(void);
 static void ExpectReadError(void);
@@ -16,26 +23,26 @@ static void ReceiveInCycle(void);
 static void CheckUnlock(SwcResult result)
 {
     const World *world;
-    bool stopped;
+    uint8_t stopped;
 
     world = Fuzz_GetWorld();
-    stopped = true;
-    if (result.unlocked == true)
+    stopped = TRUE;
+    if (result.unlocked == TRUE)
     {
-        Fuzz_Saw("UNLOCKED");
+        Fuzz_Saw(TEXT_UNLOCKED);
         stopped = Fuzz_UnlockWasStopped(world->lastUnlock);
     }
-    else if (result.denied == true)
+    else if (result.denied == TRUE)
     {
-        Fuzz_Saw("UNLOCK_DENIED");
+        Fuzz_Saw(TEXT_UNLOCK_DENIED);
     }
     else
     {
         /* 要求はない */
     }
-    if (stopped == false)
+    if (stopped == FALSE)
     {
-        Fuzz_Violation("F-8", "先に届いた車速が停車中でないのに、解錠した");
+        Fuzz_Violation(RULE_F8, TEXT_UNLOCK_SPEED);
     }
     else
     {
@@ -52,7 +59,7 @@ static void StepSwc(void)
 
     world = Fuzz_GetWorld();
     model = Fuzz_EditModel();
-    if (world->useSwc == true)
+    if (world->useSwc == TRUE)
     {
         result = Swc_Step();
         model->motion = result.motion;
@@ -69,29 +76,38 @@ static void ExpectReadError(void)
 {
     World *world;
     Model *model;
-    bool failed;
-    bool isNew;
+    uint8_t failed;
 
     world = Fuzz_EditWorld();
     model = Fuzz_EditModel();
-    failed = (world->readError != 0U) && (world->readError != EINTR);
-    isNew = failed && (model->readFailed == false);
-    model->readFailed = failed;
-    if (isNew == true)
+    if ((world->readError != NONE) && (world->readError != EINTR))
     {
-        Fuzz_ExpectEvent("CAN_READ_FAILED", INTERFACE);
+        failed = TRUE;
+    }
+    else
+    {
+        failed = FALSE;
+    }
+    if ((failed == TRUE) && (model->readFailed == FALSE))
+    {
+        Fuzz_ExpectEvent(TEXT_CAN_READ_FAILED, INTERFACE);
     }
     else
     {
         /* 失敗していないか、もう記録した */
     }
-    if (failed == true)
+    model->readFailed = failed;
+    if (failed == FALSE)
     {
-        model->open = (world->readError != ENODEV);
+        /* 開いたまま */
+    }
+    else if (world->readError != ENODEV)
+    {
+        model->open = TRUE;
     }
     else
     {
-        /* 開いたまま */
+        model->open = FALSE;
     }
     world->readError = 0U;
 }
@@ -104,7 +120,7 @@ static void ExpectTimeouts(void)
     ExchangeState *exchange;
     uint8_t i;
     uint8_t command;
-    bool expired;
+    uint8_t expired;
 
     setup = Fuzz_GetSetup();
     model = Fuzz_EditModel();
@@ -113,11 +129,18 @@ static void ExpectTimeouts(void)
         command = setup->commands[i];
         exchange = &model->exchange[command];
         expired = Fuzz_IsWaiting(command);
-        expired = (expired == false) && exchange->waiting && (exchange->arrived == false);
-        if (expired == true)
+        if ((expired == FALSE) && (exchange->waiting == TRUE) && (exchange->arrived == FALSE))
         {
-            exchange->waiting = false;
-            Fuzz_ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[command].name);
+            expired = TRUE;
+        }
+        else
+        {
+            expired = FALSE;
+        }
+        if (expired == TRUE)
+        {
+            exchange->waiting = FALSE;
+            Fuzz_ExpectEvent(TEXT_CHALLENGE_TIMEOUT, Bsw_Messages[command].name);
         }
         else
         {
@@ -133,10 +156,10 @@ static void ReceiveInCycle(void)
 
     model = Fuzz_EditModel();
     flow = Fuzz_EditFlow();
-    model->open = true; /* 閉じていれば、CanIf が開き直す */
+    model->open = TRUE; /* 閉じていれば、CanIf が開き直す */
     CanIf_MainFunction();
     Fuzz_FinishFrame();
-    flow->hasNext = false;
+    flow->hasNext = FALSE;
     ExpectReadError();
     Fuzz_CheckBefore(Fuzz_NoFrame);
     Fuzz_CheckAfter();

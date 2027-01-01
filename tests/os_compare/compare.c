@@ -5,7 +5,6 @@
  *   3 排他：遅い処理が、数を「読む・待つ・書く」の間に、速い処理が同じ数を増やす */
 #include "compare.h"
 
-#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -17,17 +16,26 @@
 #define HUNDREDTH (0.01)
 #define MOST (99U) /* 「間隔の99%がこれ以下」 */
 #define DECIMAL (10)
-#define GAP_SIZE (sizeof(uint64_t))
-
-static uint64_t Start[MAX_RUNS + 1U];
-static uint64_t Gaps[MAX_RUNS];
-static uint32_t Runs;
-static uint32_t Wanted;
+#define RUNS_ARGUMENT (1) /* 回数を書く、引数の番号 */
+#define FEWEST_RUNS (1U)
+#define DONE (0)
+#define SHORTEST (0U) /* 並べ替えたあとの、いちばん短い間隔の番号 */
+#define BAD_RUNS (2)
+#define GAPS_FORMAT                                                                                          \
+    ("%s 回数=%u 間隔us 最小=%lu 中央=%lu 99%%=%lu 最大=%lu 予定からの遅れus 最大=%lu 最後=%lu\n")
+#define SUM_FORMAT ("%s 期待=%u 結果=%u\n")
+#define RUNS_FORMAT ("回数は 1〜%u\n")
 
 static uint64_t ToUs(struct timespec time);
 static int IsLater(const void *a, const void *b);
 static uint64_t Lateness(uint32_t run);
 static void PrintGaps(const char *name, uint64_t worst, uint64_t late);
+
+static uint64_t Start[MAX_RUNS + 1U];
+static uint64_t Gaps[MAX_RUNS];
+static uint32_t Runs;
+static const struct timespec NoTime = {.tv_sec = 0};
+static uint32_t Wanted;
 
 static uint64_t ToUs(struct timespec time)
 {
@@ -44,6 +52,7 @@ uint64_t Compare_NowUs(void)
 
     (void)clock_gettime(CLOCK_MONOTONIC, &now); /* 失敗しない（時計の種類は固定） */
     result = ToUs(now);
+    now = NoTime;
     return result;
 }
 
@@ -80,13 +89,21 @@ void Compare_Short(void)
     {
         /* もう十分に測った */
     }
+    now = NoTime;
 }
 
-bool Compare_IsDone(void)
+uint8_t Compare_IsDone(void)
 {
-    bool done;
+    uint8_t done;
 
-    done = (Runs > Wanted);
+    if (Runs > Wanted)
+    {
+        done = TRUE;
+    }
+    else
+    {
+        done = FALSE;
+    }
     return done;
 }
 
@@ -96,15 +113,24 @@ static int IsLater(const void *a, const void *b)
     int result;
     uint64_t x;
     uint64_t y;
-    bool given;
 
     result = 0;
-    given = (a != NULL) && (b != NULL);
-    if (given == true)
+    if ((a != NULL) && (b != NULL))
     {
         x = *(const uint64_t *)a;
         y = *(const uint64_t *)b;
-        result = (int)(x > y) - (int)(x < y);
+        if (x > y)
+        {
+            result = 1;
+        }
+        else if (x < y)
+        {
+            result = -1;
+        }
+        else
+        {
+            /* 同じ */
+        }
     }
     else
     {
@@ -137,6 +163,7 @@ static void PrintGaps(const char *name, uint64_t worst, uint64_t late)
     uint32_t middle;
     uint32_t most;
     uint32_t last;
+    size_t size;
 
     if (name == NULL)
     {
@@ -146,13 +173,13 @@ static void PrintGaps(const char *name, uint64_t worst, uint64_t late)
     {
         /* 正しく呼ばれた */
     }
-    qsort(Gaps, Wanted, GAP_SIZE, &IsLater);
+    size = sizeof(Gaps[0]);
+    qsort(Gaps, Wanted, size, &IsLater);
     middle = Wanted >> 1U;
     last = Wanted - 1U;
     most = (uint32_t)((double)(Wanted * MOST) * HUNDREDTH);
-    (void)printf("%s 回数=%u 間隔us 最小=%" PRIu64 " 中央=%" PRIu64 " 99%%=%" PRIu64 " 最大=%" PRIu64
-                 " 予定からの遅れus 最大=%" PRIu64 " 最後=%" PRIu64 "\n",
-                 name, Wanted, Gaps[0], Gaps[middle], Gaps[most], Gaps[last], worst, late);
+    (void)printf(GAPS_FORMAT, name, Wanted, Gaps[SHORTEST], Gaps[middle], Gaps[most], Gaps[last], worst,
+                 late);
     (void)fflush(stdout); /* 出なければ、結果の行がないので分かる */
 }
 
@@ -191,9 +218,12 @@ void Compare_Report(const char *name)
 
 void Compare_ReportSum(const char *name, uint32_t sum)
 {
+    uint32_t expected;
+
+    expected = ADDITIONS + ADDITIONS; /* 2つの処理が、同じ回数ずつ増やす */
     if (name != NULL)
     {
-        (void)printf("%s 期待=%u 結果=%u\n", name, ADDITIONS_BOTH, sum);
+        (void)printf(SUM_FORMAT, name, expected, sum);
         (void)fflush(stdout); /* 出なければ、結果の行がないので分かる */
     }
     else
@@ -205,34 +235,28 @@ void Compare_ReportSum(const char *name, uint32_t sum)
 int main(int argc, char *argv[])
 {
     int result;
-    bool given;
 
-    result = 0;
+    result = DONE;
     Wanted = DEFAULT_RUNS;
-    given = (argv != NULL) && (argc > 1);
-    if (given == true)
+    if ((argv != NULL) && (argc > RUNS_ARGUMENT))
     {
-        Wanted = (uint32_t)strtoul(argv[1], NULL, DECIMAL);
+        Wanted = (uint32_t)strtoul(argv[RUNS_ARGUMENT], NULL, DECIMAL);
     }
     else
     {
         /* 既定の回数 */
     }
-    if (Wanted < 1U)
+    if ((Wanted < FEWEST_RUNS) || (Wanted > MAX_RUNS))
     {
-        result = 2;
-    }
-    else if (Wanted > MAX_RUNS)
-    {
-        result = 2;
+        result = BAD_RUNS;
     }
     else
     {
         Compare_RunAll();
     }
-    if (result != 0)
+    if (result != DONE)
     {
-        (void)fprintf(stderr, "回数は 1〜%u\n", MAX_RUNS); /* 終わりの番号でも分かる */
+        (void)fprintf(stderr, RUNS_FORMAT, MAX_RUNS); /* 終わりの番号でも分かる */
     }
     else
     {

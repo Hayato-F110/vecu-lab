@@ -4,11 +4,16 @@
 
 #include "Std_Types.h"
 
+/* SecPdu_ParseResult.status の値。Rust と同じ1バイトで受け渡すので、enum にしない */
+#define SECPDU_PARSE_IGNORED (0U)    /* 受け取るメッセージではない */
+#define SECPDU_PARSE_BAD_LENGTH (1U) /* 知っている ID だが、長さが違う */
+#define SECPDU_PARSE_OK (2U)
+
 typedef struct
 {
     uint32_t canId;
     uint8_t payloadLength;
-    bool isTx;
+    uint8_t isTx;
 } SecPdu_ParseEntry;
 
 typedef struct
@@ -24,11 +29,6 @@ typedef struct
     uint32_t canId;
     uint8_t length;
 } SecPdu_Frame;
-
-/* SecPdu_ParseResult.status の値。Rust と同じ1バイトで受け渡すので、enum にしない */
-#define SECPDU_PARSE_IGNORED (0U)    /* 受け取るメッセージではない */
-#define SECPDU_PARSE_BAD_LENGTH (1U) /* 知っている ID だが、長さが違う */
-#define SECPDU_PARSE_OK (2U)
 
 typedef struct
 {

@@ -12,12 +12,11 @@ static uint8_t FindMessage(SecPdu_ParseTable table, uint32_t canId);
 static uint64_t GetCounter(const uint8_t *data)
 {
     uint64_t value;
+    uint8_t i;
 
     value = 0U;
     if (data != NULL)
     {
-        uint8_t i;
-
         for (i = 0U; i < SECPDU_COUNTER_LENGTH; i++)
         {
             value = (value << BITS_PER_BYTE) | data[i];
@@ -35,16 +34,13 @@ static uint8_t FindMessage(SecPdu_ParseTable table, uint32_t canId)
 {
     uint8_t i;
     uint8_t found;
+    const SecPdu_ParseEntry *entry;
 
     found = table.length;
     for (i = 0U; i < table.length; i++)
     {
-        const SecPdu_ParseEntry *entry;
-        bool isFirst;
-
         entry = &table.entries[i];
-        isFirst = (found == table.length) && (!entry->isTx) && (entry->canId == canId);
-        if (isFirst == true)
+        if ((found == table.length) && (entry->isTx == FALSE) && (entry->canId == canId))
         {
             found = i;
         }
@@ -59,6 +55,7 @@ static uint8_t FindMessage(SecPdu_ParseTable table, uint32_t canId)
 void SecPdu_Parse(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result)
 {
     uint8_t index;
+    uint32_t expected;
 
     index = FindMessage(table, frame.canId);
     if (result == NULL)
@@ -73,8 +70,6 @@ void SecPdu_Parse(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResul
     }
     else
     {
-        uint32_t expected;
-
         result->counter = 0U;
         result->messageIndex = index;
         expected = (uint32_t)table.entries[index].payloadLength + SECPDU_OVERHEAD;

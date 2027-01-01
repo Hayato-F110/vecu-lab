@@ -4,12 +4,11 @@
 #define HELD_BENCH_H
 
 #include "Std_Types.h"
-#include "exchange.h"
 
 #define OLD_FILL (0x11) /* 始めの解錠用の鍵の、どのバイトも同じ値（0x10 + 鍵の番号） */
 #define NEW_FILL (0x77) /* 更新で届く鍵の、どのバイトも同じ値 */
-#define UNLOCK_KEY (EXCHANGE_KEY)
-#define LENGTH (EXCHANGE_LENGTH)
+#define UNLOCK_KEY (1U)
+#define LENGTH (8U)
 #define UPDATE_FRAME (48U)
 #define LIMIT (20U) /* 200 ms */
 
@@ -31,9 +30,6 @@ typedef struct
     uint32_t index;
 } TestFrame;
 
-extern const uint8_t One[LENGTH];
-extern const uint8_t Zero[LENGTH];
-
 /* CAN の番号か、不揮発メモリーの番号から、メッセージの番号を引く */
 uint8_t Bench_IndexOf(uint32_t id);
 
@@ -53,18 +49,18 @@ uint8_t Bench_SentByte(uint8_t index, uint32_t at);
 uint64_t Bench_Stored(uint8_t index);
 uint64_t Bench_Requested(uint8_t index);
 uint32_t Bench_Requests(uint8_t index);
-bool Bench_Exists(uint8_t index);
-bool Bench_IsBoth(uint8_t index);
-bool Bench_IsBusy(uint8_t index);
+uint8_t Bench_Exists(uint8_t index);
+uint8_t Bench_IsBoth(uint8_t index);
+uint8_t Bench_IsBusy(uint8_t index);
 uint8_t Bench_UnlockKey(void);    /* 今の解錠用の鍵の、始めのバイト */
 uint64_t Bench_LastCounter(void); /* 最後に作ったフレームのカウンター */
 
 /* 差し替えた部品の動き */
-void Bench_SetWriteFails(bool fails);
+void Bench_SetWriteFails(uint8_t fails);
 void Bench_LoseSave(uint8_t index); /* 途中の保存が、電源と一緒に消えた */
 void Bench_MoveClock(uint32_t ticks);
 /* 保存を終わらせる。渡すのは、次の周期の SecPdu_MainFunction */
-void Complete(uint8_t index, bool ok);
+void Complete(uint8_t index, uint8_t ok);
 void NextTick(void);
 
 /* 次のカウンターで、問いを使わないフレームを作る */
@@ -82,5 +78,8 @@ void Press(void);
 /* 断ったあとでも、新しい正規の更新・要求は通る */
 void ExpectNewUpdatePasses(void);
 void AssertStillUnlocks(void);
+
+extern const uint8_t One[LENGTH];
+extern const uint8_t Zero[LENGTH];
 
 #endif

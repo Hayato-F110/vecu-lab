@@ -4,8 +4,8 @@
 
 #include "Std_Types.h"
 
-/* 届いている分だけを読む。manual なら、tick の行も受ける。入力が閉じたか quit が来たら false */
-bool EcuMInput_Read(bool manual);
+/* 届いている分だけを読む。manual なら、tick の行も受ける。入力が閉じたか quit が来たら FALSE */
+uint8_t EcuMInput_Read(uint8_t manual);
 
 /* 1周期を動かす（EcuM.c） */
 void EcuM_RunOneTick(void);

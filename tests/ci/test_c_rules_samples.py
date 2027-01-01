@@ -28,13 +28,13 @@ HEADER = """#ifndef PART_H
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#define OK ((Status)0U)
+#define LIMIT (4U)
 typedef uint8_t Status;
 typedef struct
 {
     uint8_t x;
 } Item;
-#define OK ((Status)0U)
-#define LIMIT (4U)
 void Use(const uint8_t *p);
 void UseItem(const Item *p);
 Status Get(void);
@@ -83,6 +83,9 @@ BROKEN = {
     "独自の型を返す関数の割り算": (DIVIDE, typed("static uint8_t x;\nx = (uint8_t)(a / LIMIT);")),
     "後ろのデクリメント": (DECREMENT, body("a--;\n(void)b;")),
     "前のデクリメント": (DECREMENT, body("--a;\n(void)b;")),
+    "引いて入れる": (DECREMENT, body("a -= b;")),
+    "自分から引いて自分に入れる": (DECREMENT, body("a = (uint8_t)(a - b);")),
+    "欄を減らす": (DECREMENT, body("static Item t[4];\nt[a].x = (uint8_t)(t[a].x - b);")),
     "変数のアドレス": (ADDRESS, body("uint8_t x;\nx = a;\nUse(&x);")),
     "独自の型の変数のアドレス": (ADDRESS, body("Item f;\nf.x = a;\nUseItem(&f);")),
     "構造体の中の値のアドレス": (ADDRESS, body("Item f;\nf.x = a;\nUse(&f.x);")),
@@ -130,6 +133,7 @@ GOOD = {
     "掛け算": (DIVIDE, body("static uint8_t x;\nx = (uint8_t)(a * b);")),
     "文字とコメントの中の割り算": (DIVIDE, body('static const char *p;\np = "a / b"; /* a / b */\n(void)p;')),
     "引き算": (DECREMENT, body("static uint8_t x;\nx = (uint8_t)(a - b);")),
+    "別の要素から引く": (DECREMENT, body("static Item t[4];\nt[a].x = (uint8_t)(t[b].x - a);")),
     "インクリメント": (DECREMENT, body("a++;\n(void)b;")),
     "static の変数のアドレス": (ADDRESS, body("static uint8_t x;\nx = a;\nUse(&x);")),
     "ファイルの変数のアドレス": (ADDRESS, "static uint8_t X;\n" + body("X = a;\nUse(&X);")),

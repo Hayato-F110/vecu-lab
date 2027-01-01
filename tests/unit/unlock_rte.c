@@ -4,7 +4,7 @@
 #include "count.h"
 #include "unity.h"
 
-static bool RequestPending;
+static uint8_t RequestPending;
 static KeyRequest_t RequestValue;
 static DoorState_t FakeDoor;
 static Std_ReturnType DoorResult;
@@ -22,7 +22,7 @@ static uint32_t MotionWrites;
 
 void Fake_Reset(void)
 {
-    RequestPending = false;
+    RequestPending = FALSE;
     RequestValue = KEYREQUEST_NONE;
     FakeDoor = DOORSTATE_CLOSED;
     DoorResult = E_OK;
@@ -112,10 +112,10 @@ Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
 
     TEST_ASSERT_NOT_NULL(value);
     result = E_NO_DATA;
-    if (RequestPending == true)
+    if (RequestPending == TRUE)
     {
         *value = RequestValue;
-        RequestPending = false;
+        RequestPending = FALSE;
         result = E_OK;
     }
     else
@@ -142,30 +142,42 @@ Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
 
 Std_ReturnType Rte_Write_SmartUnlock_LockOutput(LockCommand_t value)
 {
+    Std_ReturnType result;
+
     Lock = value;
     Count_Up(&LockWrites);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
 {
+    Std_ReturnType result;
+
     Fault = value;
     Count_Up(&FaultWrites);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
 {
+    Std_ReturnType result;
+
     Denied = value;
     Count_Up(&DeniedCount);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_VehicleMotion(VehicleMotion_t value)
 {
+    Std_ReturnType result;
+
     Motion = value;
     Count_Up(&MotionWrites);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 /* ---- 道具 ---- */
@@ -182,7 +194,7 @@ void Steps(uint32_t count)
 
 void SendRequest(KeyRequest_t request)
 {
-    RequestPending = true;
+    RequestPending = TRUE;
     RequestValue = request;
     SmartUnlock_Step();
 }

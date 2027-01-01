@@ -6,9 +6,12 @@
 #include "unity.h"
 
 #define CALLS_LENGTH (16U)
-
-static char Calls[CALLS_LENGTH];
-static uint32_t Count;
+#define MARK_TICK ('t')
+#define MARK_SECPDU ('s')
+#define MARK_CAN ('c')
+#define MARK_CHALLENGE ('q')
+#define MARK_RUN ('r')
+#define MARK_WRITE ('w')
 
 static void Record(char letter);
 static void SWR044_every_tick_calls_each_part_once_in_order(void);
@@ -19,9 +22,12 @@ void __wrap_Challenge_MainFunction(void);
 void __wrap_Os_RunTick(void);
 void __wrap_EcuMOutput_MainFunction(void);
 
+static char Calls[CALLS_LENGTH];
+static uint32_t Count;
+
 void setUp(void)
 {
-    (void)memset(Calls, 0, CALLS_LENGTH);
+    explicit_bzero(Calls, CALLS_LENGTH);
     Count = 0U;
 }
 
@@ -38,32 +44,32 @@ static void Record(char letter)
 
 void __wrap_Os_AdvanceTick(void)
 {
-    Record('t');
+    Record(MARK_TICK);
 }
 
 void __wrap_SecPdu_MainFunction(void)
 {
-    Record('s');
+    Record(MARK_SECPDU);
 }
 
 void __wrap_CanIf_MainFunction(void)
 {
-    Record('c');
+    Record(MARK_CAN);
 }
 
 void __wrap_Challenge_MainFunction(void)
 {
-    Record('q');
+    Record(MARK_CHALLENGE);
 }
 
 void __wrap_Os_RunTick(void)
 {
-    Record('r');
+    Record(MARK_RUN);
 }
 
 void __wrap_EcuMOutput_MainFunction(void)
 {
-    Record('w');
+    Record(MARK_WRITE);
 }
 
 /* 時計 t、保存の終わり s、受信 c、問いの期限 q、SWC の処理 r、書けなかった値の出し直し w */

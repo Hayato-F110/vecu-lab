@@ -4,6 +4,6 @@
 
 #include "Std_Types.h"
 
-bool CsmUse_IsUsable(uint8_t keyId);
+uint8_t CsmUse_IsUsable(uint8_t keyId);
 
 #endif

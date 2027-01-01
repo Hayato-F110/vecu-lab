@@ -9,8 +9,8 @@
 typedef struct
 {
     uint8_t motion; /* BSW に知らせた車の状態 */
-    bool unlocked;
-    bool denied;
+    uint8_t unlocked;
+    uint8_t denied;
     uint8_t spare; /* 大きさを4の倍数にそろえる */
 } SwcResult;
 

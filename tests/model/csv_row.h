@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define CSV_BAD_INPUT (2)  /* 入力が決まりと違うときの、終わりの番号 */
+#define CSV_REQUEST (1U)   /* 要求あり。要求の値の上限でもある */
 #define CSV_DOOR_OPEN (2U) /* ドアの値の上限 */
 #define CSV_SPEED_UNKNOWN (254U)
 
@@ -23,10 +24,10 @@ typedef struct
     uint32_t speed;
 } Csv_Row;
 
-/* 1周期動かし、出力を1行書く処理 */
-typedef void (*Csv_Step)(Csv_Row row);
+/* 1周期動かし、出力を1行書く処理。中身は、使う側（codegen_csv.c・smart_unlock_csv.c）が書く */
+void Csv_Step(Csv_Row row);
 
-/* 出力の見出しを書き、入力の終わりまで step を呼ぶ。最後まで読めたら CSV_END */
-Csv_Result Csv_Run(Csv_Step step);
+/* 出力の見出しを書き、入力の終わりまで Csv_Step を呼ぶ。最後まで読めたら CSV_END */
+Csv_Result Csv_Run(void);
 
 #endif

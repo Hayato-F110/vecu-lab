@@ -19,6 +19,7 @@ void SpeedSender_Step(void)
     }
     /* 送れなかったことは、BSW が Dem に記録する。次の周期に、新しい値を送る */
     (void)Rte_Write_SpeedSender_SpeedOutput(speed);
+    speed = 0U;
 }
 
 /* 車速の送信と分けるのは、送る周期を待たず、走り出したことを早く知らせるため。
@@ -28,13 +29,11 @@ void SpeedSender_ReportMotion(void)
     static VehicleSpeed_t speed;
     VehicleMotion_t motion;
     Std_ReturnType result;
-    bool unknown;
 
     speed = VEHICLESPEED_UNKNOWN;
     motion = VEHICLEMOTION_STOPPED;
     result = Rte_Read_SpeedSender_SpeedInput(&speed);
-    unknown = (result != E_OK) || (speed == VEHICLESPEED_UNKNOWN);
-    if (unknown == true)
+    if ((result != E_OK) || (speed == VEHICLESPEED_UNKNOWN))
     {
         motion = VEHICLEMOTION_UNKNOWN;
     }
@@ -47,4 +46,5 @@ void SpeedSender_ReportMotion(void)
         /* 停車中 */
     }
     (void)Rte_Write_SpeedSender_VehicleMotion(motion); /* 失敗しない。BSW が値を確かめる */
+    speed = 0U;
 }

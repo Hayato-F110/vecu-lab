@@ -86,6 +86,7 @@ def test_work_history_is_found(line: str) -> None:
     [
         "/* SWR-012 再送を断る */",
         "# DEV-001",
+        "/* 規約の C08-02 */",
         "# 出典：公式の一覧（2020-01-31）",
         'expires = "2020-01-31"',
         "# AES-128 の鍵",

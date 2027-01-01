@@ -21,6 +21,7 @@ from broken import (
     value_type,
     without_speed,
 )
+from variants import min_in_type_name
 from vecugen import cli
 from vecugen.generate import render, write_all
 from vecugen.model import (
@@ -131,8 +132,8 @@ def test_io_name_limit_matches_c_code() -> None:
     limit = re.search(r'"io": \{ "type": "string", "pattern": "\^\[a-z\]\[a-z0-9_\]\{0,(\d+)\}', schema)
     assert limit
     longest = int(limit[1]) + 1
-    assert f"#define WORD_LENGTH ({longest + 1}U)" in code
-    assert f'"set %{longest + 1}s %{longest + 1}s %c"' in code
+    assert f"#define WORD_SIZE ({longest + 2}U)" in code  # 1文字多く読み、終わりの印も入れる
+    assert f'"set %{longest + 1}s %{longest + 1}s %1s"' in code
 
 
 def test_message_limit_matches_c_code() -> None:
@@ -209,9 +210,21 @@ def config_line(config: dict[str, Any], ecu: str, name: str) -> str:
 
 
 def test_only_sender_transmits(config: dict[str, Any]) -> None:
-    assert ".isTx = true" in config_line(config, "ecu_a", "UnlockCmd")
-    assert ".isTx = false" in config_line(config, "ecu_b", "UnlockCmd")
-    assert ".isTx = false" in config_line(config, "ecu_a", "UnlockChallenge")
+    assert ".isTx = TRUE" in config_line(config, "ecu_a", "UnlockCmd")
+    assert ".isTx = FALSE" in config_line(config, "ecu_b", "UnlockCmd")
+    assert ".isTx = FALSE" in config_line(config, "ecu_a", "UnlockChallenge")
+
+
+@pytest.mark.parametrize("ecu", ["ecu_a", "ecu_b"])
+def test_runnables_are_called_by_number(config: dict[str, Any], ecu: str) -> None:
+    """決まり50：表は周期だけを持ち、番号のとおりの処理を、名前で呼ぶ。並びは設定の順。"""
+    names = [run["name"] for swc in config["ecus"][ecu]["swcs"] for run in swc["runnables"]]
+    code = render(config, ecu)["Bsw_Cfg.c"]
+    calls = re.findall(r"case (\d+)U:\n\s+(\w+)\(\);\n\s+break;", code)
+    assert calls == [(str(number), name) for number, name in enumerate(names)]
+    assert re.search(r"default:\n\s+/\*[^*]*\*/\n\s+break;", code), "知らない番号では、何も動かさない"
+    assert len(re.findall(r"\.periodTicks = ", code)) == len(names)
+    assert ".entry" not in code
 
 
 def test_challenge_reaches_c_code(config: dict[str, Any]) -> None:
@@ -232,8 +245,8 @@ def test_key_update_reaches_c_code(config: dict[str, Any]) -> None:
     for ecu, mine, other in [("ecu_a", "A", "B"), ("ecu_b", "B", "A")]:
         line = config_line(config, ecu, f"KeyUpdate{mine}")
         assert ".role = BSW_ROLE_KEY_UPDATE, .targetKeyId = 1U, .statusIndex = 4U" in line
-        assert ".isTx = false" in line
-        assert ".isTx = true" in config_line(config, ecu, f"KeyStatus{mine}")
+        assert ".isTx = FALSE" in line
+        assert ".isTx = TRUE" in config_line(config, ecu, f"KeyStatus{mine}")
         assert f"KeyUpdate{other}" not in render(config, ecu)["Bsw_Cfg.c"]
 
 
@@ -299,11 +312,35 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize(
     ("low", "high", "expected"),
-    [(0, 250, "valid = (value <= 250U);"), (3, 9, "valid = (value >= 3U) && (value <= 9U);")],
+    [
+        (0, 250, ["if (value <= RANGE_MAX_VEHICLESPEED)", "#define RANGE_MAX_VEHICLESPEED (250U)"]),
+        (0, 0, ["if (value <= RANGE_MAX_VEHICLESPEED)", "#define RANGE_MAX_VEHICLESPEED (0U)"]),
+        (
+            3,
+            9,
+            [
+                "if ((value >= RANGE_MIN_VEHICLESPEED) && (value <= RANGE_MAX_VEHICLESPEED))",
+                "#define RANGE_MIN_VEHICLESPEED (3U)",
+                "#define RANGE_MAX_VEHICLESPEED (9U)",
+            ],
+        ),
+    ],
 )
-def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: str) -> None:
+def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: list[str]) -> None:
     value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
-    assert expected in render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte.c"]
+    assert [text for text in expected if text not in code] == []
+
+
+@pytest.mark.parametrize(
+    ("low", "expected"), [(0, "(value <= {0})"), (3, "((value >= {1}) && (value <= {0}))")]
+)
+def test_type_name_does_not_turn_the_range_around(config: dict[str, Any], low: int, expected: str) -> None:
+    """型の名前に Min_ が入っても、上限は <= のまま。逆になると、範囲の外の値を SWC に渡す。"""
+    min_in_type_name(config)
+    value_type(config, "Min_Speed")["range"]["min"] = low
+    code = render(config, "ecu_b")["Rte.c"]
+    assert "if " + expected.format("RANGE_MAX_MIN_SPEED", "RANGE_MIN_MIN_SPEED") in code
 
 
 def test_ecu_a_does_not_know_door_or_lock(config: dict[str, Any]) -> None:

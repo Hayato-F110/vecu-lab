@@ -27,9 +27,9 @@ typedef struct
 /* bytes は、NVM_REQUEST_LENGTH・NVM_REPLY_LENGTH バイト */
 void NvMMessage_PackRequest(uint8_t *bytes, NvM_SaveRequest request);
 void NvMMessage_PackReply(uint8_t *bytes, NvM_SaveReply reply);
-/* 長さが違うか、欄の番号・数が範囲の外なら false */
-bool NvMMessage_UnpackRequest(NvM_SaveRequest *request, const uint8_t *bytes, size_t length);
-/* 長さが違えば false。中身が頼んだとおりかは、頼んだ側が確かめる */
-bool NvMMessage_UnpackReply(NvM_SaveReply *reply, const uint8_t *bytes, size_t length);
+/* 長さが違うか、欄の番号・数が範囲の外なら FALSE */
+uint8_t NvMMessage_UnpackRequest(NvM_SaveRequest *request, const uint8_t *bytes, size_t length);
+/* 長さが違えば FALSE。中身が頼んだとおりかは、頼んだ側が確かめる */
+uint8_t NvMMessage_UnpackReply(NvM_SaveReply *reply, const uint8_t *bytes, size_t length);
 
 #endif

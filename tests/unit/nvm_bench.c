@@ -16,6 +16,21 @@
 #define LAST_BIT_IN_BYTE (7U)
 #define BYTE_SHIFT (3U) /* ビットの番号を、バイトの位置にする */
 #define ANY_KEY (1U)
+#define TEXT_VECU_NVM_DIR ("VECU_NVM_DIR")
+#define FOLDER_FORM ("/tmp/nvm_XXXXXX")
+#define KEY_FOLDER_FORM ("/tmp/key_XXXXXX")
+#define NAME_FORMAT ("%s")
+#define COUNTER_FORMAT ("%s/counter_ecu_x_%u.bin")
+#define KEY_FORMAT ("%s/key_ecu_x_%u.bin")
+#define OVERWRITE (1)
+#define TEXT_VECU_KEY_DIR ("VECU_KEY_DIR")
+#define ONE_BYTE (1U)
+#define NOT_STOPPED (1)
+#define NO_OPTIONS (0)
+#define NEW_PROCESS (0) /* fork の結果：分けた、新しいほう */
+#define NO_LETTERS (0)  /* snprintf の結果が、これより小さければ、失敗 */
+
+static Std_ReturnType MakeFolder(char *path, const char *pattern);
 
 const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .messageCount = 1U};
 const Bsw_MessageConfig Bsw_Messages[] = {{.name = "ONE", .dataId = BLOCK}};
@@ -24,8 +39,6 @@ static char Folder[PATH_LENGTH];
 static char KeyFolder[PATH_LENGTH];
 static char KeyPath[PATH_LENGTH];
 static char CounterPath[PATH_LENGTH];
-
-static Std_ReturnType MakeFolder(char *path, const char *pattern);
 
 /* pattern の X を、ほかと重ならない文字にしたフォルダを作り、名前を path（PATH_LENGTH 文字）に入れる */
 static Std_ReturnType MakeFolder(char *path, const char *pattern)
@@ -37,13 +50,13 @@ static Std_ReturnType MakeFolder(char *path, const char *pattern)
     TEST_ASSERT_NOT_NULL(path);
     TEST_ASSERT_NOT_NULL(pattern);
     result = E_NOT_OK;
-    length = snprintf(path, PATH_LENGTH, "%s", pattern);
+    length = snprintf(path, PATH_LENGTH, NAME_FORMAT, pattern);
     made = mkdtemp(path);
     if (made == NULL)
     {
         /* 作れない */
     }
-    else if (length < 0)
+    else if (length < NO_LETTERS)
     {
         /* 名前を作れない */
     }
@@ -61,19 +74,19 @@ Std_ReturnType Bench_Prepare(void)
     int counterLength;
     int keyLength;
 
-    result = MakeFolder(Folder, "/tmp/nvm_XXXXXX");
-    keyResult = MakeFolder(KeyFolder, "/tmp/key_XXXXXX");
-    counterLength = snprintf(CounterPath, PATH_LENGTH, "%s/counter_ecu_x_%u.bin", Folder, BLOCK);
-    keyLength = snprintf(KeyPath, PATH_LENGTH, "%s/key_ecu_x_%u.bin", KeyFolder, ANY_KEY);
+    result = MakeFolder(Folder, FOLDER_FORM);
+    keyResult = MakeFolder(KeyFolder, KEY_FOLDER_FORM);
+    counterLength = snprintf(CounterPath, PATH_LENGTH, COUNTER_FORMAT, Folder, BLOCK);
+    keyLength = snprintf(KeyPath, PATH_LENGTH, KEY_FORMAT, KeyFolder, ANY_KEY);
     if (keyResult != E_OK)
     {
         result = E_NOT_OK;
     }
-    else if (counterLength < 0)
+    else if (counterLength < NO_LETTERS)
     {
         result = E_NOT_OK;
     }
-    else if (keyLength < 0)
+    else if (keyLength < NO_LETTERS)
     {
         result = E_NOT_OK;
     }
@@ -87,8 +100,8 @@ Std_ReturnType Bench_Prepare(void)
 void Bench_Reset(void)
 {
     Calls_Reset();
-    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", Folder, 1));
-    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_KEY_DIR", KeyFolder, 1));
+    TEST_ASSERT_EQUAL_INT(0, setenv(TEXT_VECU_NVM_DIR, Folder, OVERWRITE));
+    TEST_ASSERT_EQUAL_INT(0, setenv(TEXT_VECU_KEY_DIR, KeyFolder, OVERWRITE));
     Serve_Reset();
 }
 
@@ -122,34 +135,35 @@ void Bench_FlipBit(const char *path, uint32_t offset, uint32_t bit)
     TEST_ASSERT_NOT_NULL(path);
     at = (off_t)(offset + (bit >> BYTE_SHIFT));
     file = open(path, O_RDWR);
-    moved = pread(file, &value, 1U, at);
+    moved = pread(file, &value, ONE_BYTE, at);
     TEST_ASSERT_EQUAL_INT64(1, moved);
     value ^= (uint8_t)(1U << (bit & LAST_BIT_IN_BYTE));
-    moved = pwrite(file, &value, 1U, at);
+    moved = pwrite(file, &value, ONE_BYTE, at);
     TEST_ASSERT_EQUAL_INT64(1, moved);
     (void)close(file); /* 書けたかは、次に読む側で確かめる */
+    value = 0U;
 }
 
-void Bench_StopInChild(void (*act)(void))
+void Bench_StopInChild(void)
 {
     static int status;
     pid_t child;
     pid_t ended;
 
-    TEST_ASSERT_TRUE(act != NULL);
     status = -1;
     child = fork();
-    TEST_ASSERT_TRUE(child >= 0);
-    if (child == 0)
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(NEW_PROCESS, child);
+    if (child == NEW_PROCESS)
     {
         Arm();
-        act();    /* 途中で止まるので、戻らない */
-        _exit(1); /* 止まらずに終わった */
+        Bench_ActInChild(); /* 途中で止まるので、戻らない */
+        _exit(NOT_STOPPED); /* 止まらずに終わった */
     }
     else
     {
-        ended = waitpid(child, &status, 0);
+        ended = waitpid(child, &status, NO_OPTIONS);
         TEST_ASSERT_EQUAL_INT(child, ended);
         TEST_ASSERT_EQUAL_INT(0, status);
     }
+    status = 0;
 }

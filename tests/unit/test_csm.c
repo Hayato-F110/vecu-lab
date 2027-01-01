@@ -16,6 +16,11 @@
 #define BROKEN_KEY_ID (3U)
 #define FILLER (0xA5)
 
+static void ExpectAllGone(void);
+static void SWR047_keys_are_wiped_and_unusable(void);
+static void SWR047_keys_are_wiped_after_failed_start(void);
+static void SWR047_keys_can_be_loaded_again(void);
+
 const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .messageCount = MESSAGE_COUNT};
 /* 鍵の番号だけを使う */
 const Bsw_MessageConfig Bsw_Messages[MESSAGE_COUNT] = {{.name = "First", .keyId = FIRST_KEY_ID},
@@ -24,17 +29,12 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGE_COUNT] = {{.name = "First", .keyId 
 
 static const uint8_t *Places[MESSAGE_COUNT]; /* 鍵を書いた場所 */
 static uint32_t PlaceCount;
-static bool LastKeyIsBroken;
-
-static void ExpectAllGone(void);
-static void SWR047_keys_are_wiped_and_unusable(void);
-static void SWR047_keys_are_wiped_after_failed_start(void);
-static void SWR047_keys_can_be_loaded_again(void);
+static uint8_t LastKeyIsBroken;
 
 void setUp(void)
 {
     PlaceCount = 0U;
-    LastKeyIsBroken = false;
+    LastKeyIsBroken = FALSE;
 }
 
 void tearDown(void)
@@ -45,7 +45,7 @@ void tearDown(void)
 /* 壊れた鍵のときも、途中まで書いてから失敗する */
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
-    bool broken;
+    uint8_t broken;
     Std_ReturnType result;
 
     TEST_ASSERT_NOT_NULL(key);
@@ -53,9 +53,16 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
     (void)memset(key, FILLER, CSM_KEY_LENGTH);
     Places[PlaceCount] = key;
     Count_Up(&PlaceCount);
-    broken = LastKeyIsBroken && (keyId == BROKEN_KEY_ID);
+    if ((LastKeyIsBroken == TRUE) && (keyId == BROKEN_KEY_ID))
+    {
+        broken = TRUE;
+    }
+    else
+    {
+        broken = FALSE;
+    }
     result = E_OK;
-    if (broken == true)
+    if (broken == TRUE)
     {
         result = E_NOT_OK;
     }
@@ -68,9 +75,12 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 static void ExpectAllGone(void)
@@ -99,7 +109,7 @@ static void SWR047_keys_are_wiped_and_unusable(void)
 
 static void SWR047_keys_are_wiped_after_failed_start(void)
 {
-    LastKeyIsBroken = true;
+    LastKeyIsBroken = TRUE;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_Init());
     TEST_ASSERT_TRUE(CsmUse_IsUsable(FIRST_KEY_ID));
     Csm_DeInit();

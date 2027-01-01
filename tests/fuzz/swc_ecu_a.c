@@ -11,8 +11,8 @@ SwcResult Swc_Step(void)
     SwcResult result;
 
     result.motion = BSWM_MOTION_UNKNOWN;
-    result.unlocked = false;
-    result.denied = false;
+    result.unlocked = FALSE;
+    result.denied = FALSE;
     result.spare = 0U;
     return result;
 }

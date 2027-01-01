@@ -3,7 +3,6 @@
  * を替える）、1周期の処理、時計、値を受け取る RTE、記録 */
 #include "fuzz_line.h"
 
-#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,18 +19,29 @@
 #define ENOUGH (100U)
 #define MAX_INPUT (256U) /* tools/fuzz.sh の -max_len と同じ */
 #define WORD_MAX (16U)   /* 言葉の長さの上限 */
-#define TEXT_MAX ((MAX_INPUT * WORD_MAX) + 1U)
+#define TEXT_MAX                                                                                             \
+    (4097U) /* MAX_INPUT と WORD_MAX の積に、最後の改行を足す。足りなければ AddLetters が止める */
 #define WORD_FROM (0xE0U) /* ここから32個は、下の4ビットの番号の、よく使う言葉に替える */
 #define WORD_COUNT (16U)
 #define WORD_BITS (0x0FU)
 #define ZERO_WORD (15U) /* 値 0 の文字 */
+#define NO_BYTES (0U)
 #define MANUAL_BIT (1U)
 #define LONG_LINE (128U)
 #define IO_COUNT (2U)
-
-int LLVMFuzzerInitialize(int *argc, char ***argv);
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
-ssize_t __wrap_read(int fd, void *buffer, size_t size);
+#define SEEN_FORMAT ("%s %s %lu\n")
+#define SUMMARY_FORMAT ("SUMMARY line 値=%lu 時計=%lu 断った=%lu 終わり=%lu\n")
+#define STOP_FORMAT ("VIOLATION LINE %s\n")
+#define NO_BUFFER ("読み込みの行き先がない")
+#define TOO_MANY_TICKS ("1行で、上限を超えて周期を進めた")
+#define NO_ROOM ("入力の置き場所が足りない")
+#define NO_LINE ("行がない")
+#define WRONG_COUNT ("起きた出来事の数が違う")
+#define WRONG_EVENT ("起きた出来事が違う")
+#define END_OF_LINE ("\n")
+#define END_LENGTH (1U)
+#define NO_LETTER (0U)
+#define NO_LETTER_TO_FIND (0)
 
 typedef enum
 {
@@ -45,21 +55,9 @@ typedef enum
     SEEN_COUNT
 } SeenKind;
 
-static const char *const SeenNames[SEEN_COUNT] = {"ACCEPTED", "BAD_VALUE",   "TICKS",    "REFUSED",
-                                                  "QUIT",     "ZERO_LETTER", "LONG_LINE"};
-static uint64_t Seen[SEEN_COUNT];
-
-const char *const Bsw_IoNames[IO_COUNT] = {"door", "lock_request"};
-const Bsw_EcuConfig Bsw_Ecu = {.name = "line", .ioCount = IO_COUNT};
-
-static uint8_t Input[TEXT_MAX];
-static size_t InputLength;
-static size_t ReadTo;
-static size_t ChunkLength;
-static uint32_t Ticks;
-static FuzzLine_Log Actual;
-static FuzzLine_Log Expected;
-
+int LLVMFuzzerInitialize(int *argc, char ***argv);
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+ssize_t __wrap_read(int fd, void *buffer, size_t size);
 static void Report(void);
 static void Stop(const char *reason);
 static void AddLetters(const char *letters, size_t length);
@@ -70,8 +68,22 @@ static void SeeEvent(uint32_t event);
 static void SeeEvents(uint32_t from);
 static void SeeLine(const uint8_t *line, size_t length);
 static void ExpectAll(void);
-static void RunAll(bool manual);
+static void RunAll(uint8_t manual);
 static void Compare(void);
+static void Forget(void);
+
+static const char *const SeenNames[SEEN_COUNT] = {"ACCEPTED", "BAD_VALUE",   "TICKS",    "REFUSED",
+                                                  "QUIT",     "ZERO_LETTER", "LONG_LINE"};
+static uint64_t Seen[SEEN_COUNT];
+const char *const Bsw_IoNames[IO_COUNT] = {"door", "lock_request"};
+const Bsw_EcuConfig Bsw_Ecu = {.name = "line", .ioCount = IO_COUNT};
+static uint8_t Input[TEXT_MAX];
+static size_t InputLength;
+static size_t ReadTo;
+static size_t ChunkLength;
+static uint32_t Ticks;
+static FuzzLine_Log Actual;
+static FuzzLine_Log Expected;
 
 static void Report(void)
 {
@@ -89,11 +101,10 @@ static void Report(void)
         {
             /* 十分に試せた */
         }
-        (void)printf("%s %s %" PRIu64 "\n", state, SeenNames[i], Seen[i]); /* fuzz.sh が行を確かめる */
+        (void)printf(SEEN_FORMAT, state, SeenNames[i], Seen[i]); /* fuzz.sh が行を確かめる */
     }
     /* 同じく */
-    (void)printf("SUMMARY line 値=%" PRIu64 " 時計=%" PRIu64 " 断った=%" PRIu64 " 終わり=%" PRIu64 "\n",
-                 Seen[SEEN_ACCEPTED], Seen[SEEN_TICKS], Seen[SEEN_REFUSED], Seen[SEEN_QUIT]);
+    (void)printf(SUMMARY_FORMAT, Seen[SEEN_ACCEPTED], Seen[SEEN_TICKS], Seen[SEEN_REFUSED], Seen[SEEN_QUIT]);
 }
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
@@ -110,7 +121,7 @@ static void Stop(const char *reason)
 {
     if (reason != NULL)
     {
-        (void)printf("VIOLATION LINE %s\n", reason); /* 書けなくても、abort で止まる */
+        (void)printf(STOP_FORMAT, reason); /* 書けなくても、abort で止まる */
     }
     else
     {
@@ -123,11 +134,12 @@ static void Stop(const char *reason)
 ssize_t __wrap_read(int fd, void *buffer, size_t size)
 {
     size_t given;
+    ssize_t answer;
 
     (void)fd;
     if (buffer == NULL)
     {
-        Stop("読み込みの行き先がない");
+        Stop(NO_BUFFER);
     }
     else
     {
@@ -152,14 +164,15 @@ ssize_t __wrap_read(int fd, void *buffer, size_t size)
     }
     (void)memcpy(buffer, &Input[ReadTo], given);
     ReadTo = ReadTo + given; /* 残りの長さより多くは渡さない */
-    return (ssize_t)given;
+    answer = (ssize_t)given;
+    return answer;
 }
 
 void EcuM_RunOneTick(void)
 {
     if (Ticks >= LINE_MAX_TICKS)
     {
-        Stop("1行で、上限を超えて周期を進めた");
+        Stop(TOO_MANY_TICKS);
     }
     else
     {
@@ -186,13 +199,13 @@ Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value)
 {
     Std_ReturnType result;
     uint32_t event;
-    bool accepted;
+    uint8_t accepted;
 
     event = (LINE_SET * ((uint32_t)ioIndex + 1U)) + value;
     FuzzLine_Add(&Actual, event);
     accepted = FuzzLine_IsAccepted(value);
     result = E_NOT_OK;
-    if (accepted == true)
+    if (accepted == TRUE)
     {
         result = E_OK;
     }
@@ -212,17 +225,17 @@ void Dem_Report(const char *event, const char *source)
 
 static void AddLetters(const char *letters, size_t length)
 {
-    bool usable;
+    size_t room;
 
-    usable = (letters != NULL) && (length <= (TEXT_MAX - InputLength));
-    if (usable == true)
+    room = TEXT_MAX - InputLength;
+    if ((letters != NULL) && (length <= room))
     {
         (void)memcpy(&Input[InputLength], letters, length);
         InputLength = InputLength + length; /* 上で、上限を確かめた */
     }
     else
     {
-        Stop("入力の置き場所が足りない");
+        Stop(NO_ROOM);
     }
 }
 
@@ -231,11 +244,11 @@ static void AddLetter(uint8_t letter)
     if (InputLength < TEXT_MAX)
     {
         Input[InputLength] = letter;
-        InputLength += 1U;
+        InputLength = InputLength + 1U;
     }
     else
     {
-        Stop("入力の置き場所が足りない");
+        Stop(NO_ROOM);
     }
 }
 
@@ -259,7 +272,7 @@ static void AddByte(uint8_t byte)
         AddLetters(words[word], length);
         if (word == ZERO_WORD)
         {
-            AddLetter(0U);
+            AddLetter(NO_LETTER);
         }
         else
         {
@@ -276,7 +289,7 @@ static void See(SeenKind kind)
 static void SeeEvent(uint32_t event)
 {
     uint32_t value;
-    bool accepted;
+    uint8_t accepted;
 
     value = event & LINE_VALUE;
     accepted = FuzzLine_IsAccepted(value);
@@ -292,7 +305,7 @@ static void SeeEvent(uint32_t event)
     {
         See(SEEN_TICKS);
     }
-    else if (accepted == true)
+    else if (accepted == TRUE)
     {
         See(SEEN_ACCEPTED);
     }
@@ -319,13 +332,13 @@ static void SeeLine(const uint8_t *line, size_t length)
 
     if (line == NULL)
     {
-        Stop("行がない");
+        Stop(NO_LINE);
     }
     else
     {
         /* 行がある */
     }
-    zero = memchr(line, 0, length);
+    zero = memchr(line, NO_LETTER_TO_FIND, length);
     if (zero != NULL)
     {
         See(SEEN_ZERO);
@@ -349,6 +362,7 @@ static void ExpectAll(void)
 {
     size_t i;
     size_t start;
+    size_t length;
     uint32_t counted;
     uint32_t last;
 
@@ -357,13 +371,8 @@ static void ExpectAll(void)
     last = 0U;
     for (i = 0U; i < InputLength; i++)
     {
-        bool ends;
-
-        ends = (Input[i] == (uint8_t)'\n') && (last != LINE_STOPPED);
-        if (ends == true)
+        if ((Input[i] == NEW_LINE) && (last != LINE_STOPPED))
         {
-            size_t length;
-
             length = i - start;
             SeeLine(&Input[start], length);
             FuzzLine_Expect(&Input[start], length, &Expected);
@@ -380,18 +389,15 @@ static void ExpectAll(void)
 }
 
 /* 全部を読み終えるか、終わりの合図まで動かす */
-static void RunAll(bool manual)
+static void RunAll(uint8_t manual)
 {
     size_t i;
-    bool running;
+    uint8_t running;
 
-    running = true;
+    running = TRUE;
     for (i = 0U; i < InputLength; i++)
     {
-        bool reads;
-
-        reads = running && (ReadTo < InputLength);
-        if (reads == true)
+        if ((running == TRUE) && (ReadTo < InputLength))
         {
             running = EcuMInput_Read(manual);
         }
@@ -400,7 +406,7 @@ static void RunAll(bool manual)
             /* 終わった */
         }
     }
-    if (running == false)
+    if (running == FALSE)
     {
         FuzzLine_Add(&Actual, LINE_STOPPED);
     }
@@ -416,7 +422,7 @@ static void Compare(void)
 
     if (Actual.count != Expected.count)
     {
-        Stop("起きた出来事の数が違う");
+        Stop(WRONG_COUNT);
     }
     else
     {
@@ -426,7 +432,7 @@ static void Compare(void)
     {
         if (Actual.events[i] != Expected.events[i])
         {
-            Stop("起きた出来事が違う");
+            Stop(WRONG_EVENT);
         }
         else
         {
@@ -435,30 +441,43 @@ static void Compare(void)
     }
 }
 
+/* 前の入力を忘れる */
+static void Forget(void)
+{
+    InputLength = 0U;
+    ReadTo = 0U;
+    Ticks = 0U;
+    Actual.count = 0U;
+    Expected.count = 0U;
+}
+
 /* 入力の1バイト目で、時計の行を受けるかと、1回に読める長さを選び、残りを行にする。
  * 最後に改行を足す。行の残りが次の入力に混ざると、同じ入力で再現しないため */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     size_t i;
-    bool usable;
-    bool manual;
+    uint8_t bit;
+    uint8_t manual;
     int result;
 
-    usable = (data != NULL) && (size > 0U) && (size <= MAX_INPUT);
-    if (usable == true)
+    if ((data != NULL) && (size > NO_BYTES) && (size <= MAX_INPUT))
     {
-        InputLength = 0U;
-        ReadTo = 0U;
-        Ticks = 0U;
-        Actual.count = 0U;
-        Expected.count = 0U;
-        manual = ((data[0] & MANUAL_BIT) != 0U);
+        Forget();
+        bit = data[0] & MANUAL_BIT;
+        if (bit == MANUAL_BIT)
+        {
+            manual = TRUE;
+        }
+        else
+        {
+            manual = FALSE;
+        }
         ChunkLength = ((size_t)data[0] >> 1U) + 1U;
         for (i = 1U; i < size; i++)
         {
             AddByte(data[i]);
         }
-        AddLetters("\n", 1U);
+        AddLetters(END_OF_LINE, END_LENGTH);
         FuzzLine_TakeTicks(manual);
         ExpectAll();
         RunAll(manual);
