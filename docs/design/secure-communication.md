@@ -195,14 +195,11 @@ flowchart LR
 コードは [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c) と [NvM.c](../../bsw/platform/NvM.c)。
 
 ```c
-if (status == NVM_BUSY)
+/* 保存が終わるまで待つ。鍵の更新は、渡したばかりの車速で、SWC が車の状態を知らせ直すまでも待つ */
+if ((status == NVM_BUSY) || ((DataDelivered == TRUE) && (DeliveredTick == now) &&
+                             (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE)))
 {
     ready = FALSE;
-}
-else if ((DataDelivered == TRUE) && (DeliveredTick == now) &&
-         (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE))
-{
-    ready = FALSE; /* 渡したばかりの車速で、SWC が車の状態を知らせ直すまで待つ */
 }
 ```
 

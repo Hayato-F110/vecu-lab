@@ -33,8 +33,6 @@ static uint8_t TryLock(uint8_t *mustWait);
 static uint8_t WaitForLock(void);
 static uint8_t TakeLock(const char *path);
 
-static const struct stat NoStatus = {0};
-
 static int LockFile;
 static uint8_t IsOpen; /* LockFile が、開いたファイルの番号か */
 
@@ -70,14 +68,17 @@ static uint8_t MakePath(char *path)
 /* フォルダでも、名前付きパイプでもない、ふつうのファイルか */
 static uint8_t IsPlainFile(int file)
 {
+    static const struct stat noStatus = {0};
     static struct stat status;
     uint32_t kind;
+    uint32_t plainKind;
     int error;
     uint8_t plain;
 
     error = fstat(file, &status);
     kind = (uint32_t)status.st_mode & (uint32_t)S_IFMT;
-    if ((error == POSIX_OK) && (kind == S_IFREG))
+    plainKind = (uint32_t)S_IFREG;
+    if ((error == POSIX_OK) && (kind == plainKind))
     {
         plain = TRUE;
     }
@@ -85,7 +86,7 @@ static uint8_t IsPlainFile(int file)
     {
         plain = FALSE;
     }
-    status = NoStatus;
+    status = noStatus;
     return plain;
 }
 

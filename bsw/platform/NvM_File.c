@@ -26,8 +26,6 @@ static uint8_t WriteAll(const char *path, const uint8_t *record, size_t length);
 static uint8_t Rename(const char *from, const char *to, const char *variable);
 static uint8_t MakePaths(NvM_FileName name);
 
-static const struct stat NoStatus = {0};
-
 static int Opened; /* 開いたファイルの番号 */
 /* NvMFile_Replace が使う名前 */
 static char StoredPath[NVM_PATH_LENGTH];
@@ -35,14 +33,17 @@ static char NewPath[NVM_PATH_LENGTH];
 
 static uint8_t IsRegular(int file)
 {
+    static const struct stat noStatus = {0};
     static struct stat status;
     uint32_t kind;
+    uint32_t plainKind;
     int error;
     uint8_t regular;
 
     error = fstat(file, &status);
     kind = (uint32_t)status.st_mode & (uint32_t)S_IFMT;
-    if ((error == POSIX_OK) && (kind == S_IFREG))
+    plainKind = (uint32_t)S_IFREG;
+    if ((error == POSIX_OK) && (kind == plainKind))
     {
         regular = TRUE;
     }
@@ -50,7 +51,7 @@ static uint8_t IsRegular(int file)
     {
         regular = FALSE;
     }
-    status = NoStatus;
+    status = noStatus;
     return regular;
 }
 

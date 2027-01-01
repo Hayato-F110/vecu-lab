@@ -24,10 +24,11 @@
 
 #define DECIMAL (10)
 /* io の名前は31文字まで。1文字多く読み、長い名前を切り詰めて別の io と取り違えない。
- * sscanf の %32s と同じ数。31文字は設定のスキーマの上限で、tests/gen/test_vecugen.py が突き合わせる */
-#define WORD_LENGTH (32U)
-#define WORD_SIZE (33U) /* 終わりの印も入る */
-#define SET_FORMAT ("set %32s %32s %c")
+ * sscanf の %32s の数に、終わりの印を足した数。31文字は設定のスキーマの上限で、tests/gen/test_vecugen.py
+ * が突き合わせる */
+#define WORD_SIZE (33U)
+#define EXTRA_SIZE (2U) /* 余分な文字の1つ目（%1s）と、終わりの印 */
+#define SET_FORMAT ("set %32s %32s %1s")
 #define SET_NAME_ONLY (1)  /* 「set 名前」の、名前だけを読めた */
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
 #define TICK_COMMAND ("tick ")
@@ -47,8 +48,7 @@ typedef struct
 {
     char name[WORD_SIZE];
     char value[WORD_SIZE];
-    char extra; /* 後ろの余分な文字 */
-    char padding;
+    char extra[EXTRA_SIZE]; /* 後ろの余分な文字 */
 } SetWords;
 
 static uint8_t ParseNumber(const char *text, unsigned long *value);
@@ -63,11 +63,11 @@ static void HandleLine(const char *text);
 static char ReplaceZero(char letter);
 static void AddLetter(char letter);
 
-static const SetWords NoWords = {.extra = 0};
-
 static uint8_t KeepRunning;
-static uint8_t ReadsTicks;     /* tick の行を受ける（--manual のとき） */
+static uint8_t ReadsTicks; /* tick の行を受ける（--manual のとき） */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
 static char Line[LINE_LENGTH]; /* 読んでいる途中の行 */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
 static size_t Used;
 /* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
 static char Chunk[LINE_LENGTH]; /* 1回に読んだ分 */
@@ -85,7 +85,7 @@ static uint8_t ParseNumber(const char *text, unsigned long *value)
     if ((text != NULL) && (value != NULL))
     {
         errno = 0;
-        *value = strtoul(text, &end, DECIMAL);
+        *value = strtoul(text, &end, DECIMAL); /* cppcheck-suppress misra-c2012-22.9 ; DEV-014 */
         error = errno;
         last = *end;
         digit = isdigit((unsigned char)text[0]);
@@ -291,6 +291,7 @@ static void HandleCommand(const char *text)
 
 static void HandleLine(const char *text)
 {
+    static const SetWords noWords = {.extra = {0}};
     static SetWords words;
     int fields;
     uint8_t value;
@@ -298,7 +299,7 @@ static void HandleLine(const char *text)
     fields = 0;
     if (text != NULL)
     {
-        fields = sscanf(text, SET_FORMAT, words.name, words.value, &words.extra);
+        fields = sscanf(text, SET_FORMAT, words.name, words.value, words.extra);
     }
     else
     {
@@ -322,7 +323,7 @@ static void HandleLine(const char *text)
     {
         HandleCommand(text);
     }
-    words = NoWords;
+    words = noWords;
 }
 
 /* 値 0 の文字は文字列の終わりの印と同じなので、その後ろを読まずに受け入れてしまう。

@@ -591,7 +591,7 @@ MUTANTS: dict[str, Change] = {
         "(uint32_t)O_NOFOLLOW | (uint32_t)O_NONBLOCK",
         "(uint32_t)O_NOFOLLOW",
     ),
-    "SWR-046 ふつうのファイルかを見ない": (NVM_FILE, "(kind == S_IFREG)", "(kind != 0U)"),
+    "SWR-046 ふつうのファイルかを見ない": (NVM_FILE, "plainKind = (uint32_t)S_IFREG;", "plainKind = kind;"),
     "SWR-046 ふつうのファイルでないものを、工場出荷の状態とみなす": (
         NVM_FILE,
         ("失うものはない */\n        result = E_NOT_OK;\n"),
@@ -1373,8 +1373,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-048 錠のファイルが、ふつうのファイルかを見ない": (
         NVM_LOCK,
-        "(error == POSIX_OK) && (kind == S_IFREG)",
-        "(error == POSIX_OK) && (kind != 0U)",
+        "plainKind = (uint32_t)S_IFREG;",
+        "plainKind = kind;",
     ),
     # 数で書いた定数。ビルドは止まらないので、ずれたらテストが落ちることを確かめる（規約の C08-02）
     "C08-02 鍵の更新の中の、鍵の位置をずらす": (KEYM, "#define KEY_OFFSET (8U)", "#define KEY_OFFSET (7U)"),

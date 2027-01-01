@@ -43,12 +43,10 @@ static uint8_t SendUnsent(void);
 static void ForgetUnsent(void);
 static uint8_t StopWaiting(void);
 
-static const struct stat NoStatus = {0};
-
-static char Line[LINE_LENGTH];
+static char OutputLine[LINE_LENGTH];
 static UnsentValue WaitingValues[MAX_IO]; /* 出力の番号ごと */
 
-/* Line の、sent から end の前までを1回書き、書けた文字の数を返す。書けなければ 0 */
+/* OutputLine の、sent から end の前までを1回書き、書けた文字の数を返す。書けなければ 0 */
 static size_t WriteOnce(size_t sent, size_t end)
 {
     ssize_t written;
@@ -57,7 +55,7 @@ static size_t WriteOnce(size_t sent, size_t end)
 
     advanced = 0U;
     left = end - sent;
-    written = write(STDOUT_FILENO, &Line[sent], left);
+    written = write(STDOUT_FILENO, &OutputLine[sent], left);
     if (written > NO_BYTES)
     {
         advanced = (size_t)written;
@@ -87,7 +85,8 @@ static size_t FitLength(size_t length)
     return end;
 }
 
-/* Line を書く。途中で書けなくなったら FALSE。printf はためてから書くので、書けなかった分があとの行に混ざる。
+/* OutputLine を書く。途中で書けなくなったら FALSE。printf
+ * はためてから書くので、書けなかった分があとの行に混ざる。
  * パイプは1回で全部書ける。端末は、途中で合図が来ると書けた分だけで戻るので、残りを書く。
  * 収まらない行は書かない。何回試しても書けないので、出し直させない（TRUE を返す） */
 static uint8_t WriteLine(size_t length)
@@ -133,7 +132,7 @@ static uint8_t SendValue(uint8_t ioIndex)
     uint8_t ok;
 
     unsent = &WaitingValues[ioIndex];
-    length = snprintf(Line, LINE_LENGTH, IO_FORMAT, Bsw_IoNames[ioIndex], (unsigned int)unsent->value,
+    length = snprintf(OutputLine, LINE_LENGTH, IO_FORMAT, Bsw_IoNames[ioIndex], (unsigned int)unsent->value,
                       (unsigned long)unsent->tick);
     ok = WriteLine((size_t)length);
     if (ok == FALSE)
@@ -148,7 +147,7 @@ static uint8_t SendValue(uint8_t ioIndex)
 }
 
 /* 待っている値を、番号の順に書く。1つ書けなければ、残りは次の機会にする。全部書けたら TRUE。
- * Line を使うので、行を作る前に呼ぶ */
+ * OutputLine を使うので、行を作る前に呼ぶ */
 static uint8_t SendUnsent(void)
 {
     uint8_t i;
@@ -212,18 +211,21 @@ static uint8_t StopWaiting(void)
 /* 待たない設定はパイプだけ。端末では、標準入力も同じ設定になり、入力を待てなくなる */
 Std_ReturnType EcuMOutput_Init(void)
 {
+    static const struct stat noStatus = {0};
     static struct stat output;
     Std_ReturnType result;
     int error;
     uint32_t kind;
+    uint32_t pipeKind;
     uint8_t ready;
 
     ForgetUnsent();
     result = E_NOT_OK;
     error = fstat(STDOUT_FILENO, &output);
     kind = (uint32_t)output.st_mode & (uint32_t)S_IFMT;
+    pipeKind = (uint32_t)S_IFIFO;
     ready = TRUE;
-    if ((error == POSIX_OK) && (kind == S_IFIFO))
+    if ((error == POSIX_OK) && (kind == pipeKind))
     {
         ready = StopWaiting();
     }
@@ -239,7 +241,7 @@ Std_ReturnType EcuMOutput_Init(void)
     {
         /* 読まれない出力に待たされうる。起動しない */
     }
-    output = NoStatus;
+    output = noStatus;
     return result;
 }
 
@@ -252,7 +254,7 @@ void EcuMOutput_Ready(void)
 {
     int length;
 
-    length = snprintf(Line, LINE_LENGTH, READY_FORMAT); /* 起動した直後。待っている値はない */
+    length = snprintf(OutputLine, LINE_LENGTH, READY_FORMAT); /* 起動した直後。待っている値はない */
     (void)WriteLine((size_t)length);
 }
 
@@ -264,7 +266,7 @@ void EcuMOutput_Done(uint32_t tick)
     ready = SendUnsent();
     if (ready == TRUE)
     {
-        length = snprintf(Line, LINE_LENGTH, DONE_FORMAT, (unsigned long)tick);
+        length = snprintf(OutputLine, LINE_LENGTH, DONE_FORMAT, (unsigned long)tick);
         (void)WriteLine((size_t)length); /* 記録の行は、失われてよい */
     }
     else
@@ -303,7 +305,7 @@ void Dem_Report(const char *event, const char *source)
     if ((ready == TRUE) && (event != NULL) && (source != NULL))
     {
         tick = Os_GetTick();
-        length = snprintf(Line, LINE_LENGTH, EVENT_FORMAT, event, source, (unsigned long)tick);
+        length = snprintf(OutputLine, LINE_LENGTH, EVENT_FORMAT, event, source, (unsigned long)tick);
         (void)WriteLine((size_t)length); /* 記録の行は、失われてよい */
     }
     else

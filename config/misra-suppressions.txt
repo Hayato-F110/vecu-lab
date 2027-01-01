@@ -8,3 +8,6 @@ misra-c2012-8.11:bsw/include/Os.h
 # DEV-002：片方の ECU だけが、ほかのファイルから呼ぶ関数
 misra-c2012-8.7:bsw/secpdu/SecPdu.c
 misra-c2012-8.7:bsw/platform/EcuM_Output.c
+# DEV-013：ほかの定数の元になる長さ。製品の C は結果の定数を使い、関係は単体テストが確かめる
+misra-c2012-2.5:bsw/include/KeyM.h
+misra-c2012-2.5:bsw/include/SecPdu.h

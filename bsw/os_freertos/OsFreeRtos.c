@@ -24,8 +24,6 @@ static uint8_t ContinueInterruptedCalls(void);
 static uint8_t CreateTasks(void);
 static void RunBody(void *parameter);
 
-static const struct sigaction NoAction = {0};
-
 static TaskHandle_t BodyTask;
 static TaskHandle_t Tasks[OS_MAX_TASKS];
 static uint8_t BodyDone;
@@ -71,6 +69,7 @@ void Os_RunTask(uint8_t index)
  * 出来事の書き出しやカウンターの保存が、途中で失敗しうる。中断した読み書きを続ける設定を足す */
 static uint8_t ContinueInterruptedCalls(void)
 {
+    static const struct sigaction noAction = {0};
     static struct sigaction action;
     uint32_t flags;
     int error;
@@ -96,7 +95,7 @@ static uint8_t ContinueInterruptedCalls(void)
     {
         done = FALSE;
     }
-    action = NoAction;
+    action = noAction;
     return done;
 }
 

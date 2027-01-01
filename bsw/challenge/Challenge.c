@@ -38,8 +38,6 @@ static void ExpireWaiting(uint8_t commandIndex);
 static void Issue(uint8_t commandIndex);
 
 /* 何も待っていない、初めの値 */
-static const IssuedChallenge NoIssued = {.valid = FALSE};
-static const WaitingRequest NoWaiting = {.pending = FALSE};
 
 static IssuedChallenge IssuedChallenges[BSW_MAX_MESSAGES];
 static WaitingRequest Waiting[BSW_MAX_MESSAGES];
@@ -68,12 +66,14 @@ static uint8_t IsWithinTime(uint8_t commandIndex, uint32_t startTick)
 
 void Challenge_Init(void)
 {
+    static const WaitingRequest noWaiting = {.pending = FALSE};
+    static const IssuedChallenge noIssued = {.valid = FALSE};
     uint8_t i;
 
     for (i = 0U; i < BSW_MAX_MESSAGES; i++)
     {
-        IssuedChallenges[i] = NoIssued;
-        Waiting[i] = NoWaiting;
+        IssuedChallenges[i] = noIssued;
+        Waiting[i] = noWaiting;
     }
 }
 

@@ -49,7 +49,7 @@
 | bsw/platform/CanIf.c | CanIf_Init | `if (interfaceName != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/CanIf.c | RecordFailure | `if (Failed == FALSE)` | 分岐 1/2 | 通らなくてよい | 読めない誤りが、間を空けずに2回続いたとき。仮想 CAN では、止まったことは1回だけ伝わり、口が消えたときは閉じるので、続かない。記録は1回だけにする |
 | bsw/platform/CanIf.c | HandleReadError | `if ((error == EAGAIN) \|\| (error == EINTR))` | 分岐 1/4 | 通らなくてよい | 割り込みで戻ったとき（`EINTR`）。待たない読み方なので、狙って起こせない。届いていないとき（通っている）と同じ扱い |
-| bsw/platform/CanIf.c | CanIf_Transmit | `if ((data != NULL) && (length <= CANFD_MAX_DLEN))` | 分岐 2/4 | 通らなくてよい | 長さは SecPdu が決め、上限は 64 バイト。生成器の上限と二重の守り。ほかに、NULL の確かめの分も通っていない（呼ぶ側は、いつも値を渡す） |
+| bsw/platform/CanIf.c | CanIf_Transmit | `if ((data != NULL) && (length <= longest))` | 分岐 2/4 | 通らなくてよい | 長さは SecPdu が決め、上限は 64 バイト。生成器の上限と二重の守り。ほかに、NULL の確かめの分も通っていない（呼ぶ側は、いつも値を渡す） |
 | bsw/platform/CanIf.c | Deliver | `if ((frame != NULL) && (length == CANFD_MTU) && (frame->len <= CANFD_MAX_DLEN))` | 分岐 2/6 | 通らなくてよい | カーネルが 64 バイトを超える長さを断るので、届かない。配列の外を読まないための二重の守り。ほかに、NULL の確かめの分も通っていない（呼ぶ側は、いつも値を渡す） |
 | bsw/platform/CanIf.c | ReadFrame | `else if (size == NO_BYTES)` | 分岐 1/2 | 通らなくてよい | CAN のソケットは、長さ 0 の読み取りを返さない。返したときに無限に読まないための守り |
 | bsw/platform/CanIf.c | ReadFrame | `Failed = FALSE; /* 届いていないだけ */` | 行 | 通らなくてよい | 同上 |
@@ -74,7 +74,7 @@
 | bsw/platform/EcuM_Output.c | FitLength | `if (length < LINE_LENGTH)` | 分岐 1/2 | 通らなくてよい | `snprintf` の失敗か、128 文字以上の行。名前は設定で決まり、今の行はどれも収まる。途中で切れた行を書かないための二重の守り |
 | bsw/platform/EcuM_Output.c | StopWaiting | `if (current != POSIX_FAILED)` | 分岐 1/2 | 通らなくてよい | 開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM_Output.c | StopWaiting | `if (error != POSIX_FAILED)` | 分岐 1/2 | 通らなくてよい | 開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
-| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if ((error == POSIX_OK) && (kind == S_IFIFO))` | 分岐 1/4 | 通らなくてよい | 標準出力の種類を調べられないとき。閉じていても、先に `/dev/null` で埋めるので起きない。二重の守り |
+| bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if ((error == POSIX_OK) && (kind == pipeKind))` | 分岐 1/4 | 通らなくてよい | 標準出力の種類を調べられないとき。閉じていても、先に `/dev/null` で埋めるので起きない。二重の守り |
 | bsw/platform/EcuM_Output.c | EcuMOutput_Init | `if (ready == TRUE)` | 分岐 1/2 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM_Output.c | IoHwAb_Write | `if (ioIndex < Bsw_Ecu.ioCount)` | 分岐 1/2 | 通らなくてよい | 番号は生成した RTE が書き、同じ設定から数も作る。二重の守り |
 | bsw/platform/EcuM_Output.c | Dem_Report | `if ((ready == TRUE) && (event != NULL) && (source != NULL))` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -108,7 +108,7 @@
 | bsw/platform/NvM.c | NvM_Start | `if (Bsw_Ecu.messageCount <= BSW_MAX_MESSAGES)` | 分岐 1/2 | 通らなくてよい | メッセージの数は、生成器が上限（`BSW_MAX_MESSAGES`）までにする。二重の守り |
 | bsw/platform/NvM.c | NvM_Start | `ok = FALSE; /* 置く所が足りない */` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/NvM.c | EndJob | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/NvM_File.c | IsRegular | `if ((error == POSIX_OK) && (kind == S_IFREG))` | 分岐 1/4 | 通らなくてよい | 開いたファイルの種類を調べられないとき。開いている番号では失敗しない。失敗したら、ふつうのファイルでないとき（通っている）と同じく開かない |
+| bsw/platform/NvM_File.c | IsRegular | `if ((error == POSIX_OK) && (kind == plainKind))` | 分岐 1/4 | 通らなくてよい | 開いたファイルの種類を調べられないとき。開いている番号では失敗しない。失敗したら、ふつうのファイルでないとき（通っている）と同じく開かない |
 | bsw/platform/NvM_File.c | OpenRegular | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | ReadAll | `if (data != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_ReadExact | `if ((path != NULL) && (data != NULL))` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -124,7 +124,7 @@
 | bsw/platform/NvM_Key.c | NvM_WriteKey | `if (key != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Lock.c | MakePath | `if ((path != NULL) && (folder != NULL))` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Lock.c | MakePath | `if ((written > NO_BYTES) && (length < NVM_PATH_LENGTH))` | 分岐 1/4 | 通らなくてよい | `snprintf` が負の数を返すのは、書式の誤りのときだけ。名前が長すぎるとき（通っている）と同じく失敗にする |
-| bsw/platform/NvM_Lock.c | IsPlainFile | `if ((error == POSIX_OK) && (kind == S_IFREG))` | 分岐 1/4 | 通らなくてよい | 開いたファイルの種類を調べられないとき。開いている番号では失敗しない。失敗したら、ふつうのファイルでないとき（通っている）と同じく、起動しない |
+| bsw/platform/NvM_Lock.c | IsPlainFile | `if ((error == POSIX_OK) && (kind == plainKind))` | 分岐 1/4 | 通らなくてよい | 開いたファイルの種類を調べられないとき。開いている番号では失敗しない。失敗したら、ふつうのファイルでないとき（通っている）と同じく、起動しない |
 | bsw/platform/NvM_Lock.c | OpenLock | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Lock.c | TryLock | `if (mustWait != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Lock.c | TryLock | `else if ((error == EWOULDBLOCK) \|\| (error == EINTR))` | 分岐 3/4 | 通らなくてよい | ほかが使っているとき（通っている）のほかの失敗と、合図での中断。狙って起こせない。中断なら試し直し、ほかの失敗なら起動しない |

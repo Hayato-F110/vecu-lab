@@ -22,8 +22,6 @@ static uint8_t IsCounterReady(uint8_t messageIndex);
 static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
 static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload);
 
-static const SecPdu_Binding NoBinding = {.aadLength = 0U};
-
 static uint64_t LastUsed[BSW_MAX_MESSAGES];   /* 最後に使った値 */
 static uint64_t ReservedTo[BSW_MAX_MESSAGES]; /* 保存ずみの予約の上限 */
 static uint8_t Reserving[BSW_MAX_MESSAGES];   /* 次の予約を保存している */
@@ -169,6 +167,7 @@ static Std_ReturnType SendFrame(uint8_t messageIndex, SecPdu_Freshness fresh, co
 /* fresh の値で守ったフレームを、Frame に作る */
 static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *payload)
 {
+    static const SecPdu_Binding noBinding = {.aadLength = 0U};
     static SecPdu_Binding binding;
     const Bsw_MessageConfig *message;
     Csm_AeadInput in;
@@ -196,7 +195,7 @@ static Std_ReturnType Protect(uint8_t messageIndex, SecPdu_Freshness fresh, cons
     {
         /* 起きない。SendFrame が確かめた */
     }
-    binding = NoBinding;
+    binding = noBinding;
     return result;
 }
 

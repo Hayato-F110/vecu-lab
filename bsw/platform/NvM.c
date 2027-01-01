@@ -46,7 +46,6 @@ static uint8_t StartJob(uint32_t index);
 static uint8_t HasFinished(void);
 static void EndJob(SaveJob *job);
 
-static const NvM_Slot NoSlot = {.next = 0U};
 static const NvM_SaveReply NoReply = {.blockId = 0U};
 
 static SaveJob Jobs[BSW_MAX_MESSAGES];
@@ -76,6 +75,7 @@ static SaveJob *FindJob(uint16_t blockId)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    static const NvM_Slot noSlot = {.next = 0U};
     static NvM_Slot slot;
     SaveJob *job;
     Std_ReturnType result;
@@ -93,7 +93,7 @@ Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
     {
         /* 設定にない番号か、値を書く所がない */
     }
-    slot = NoSlot;
+    slot = noSlot;
     return result;
 }
 

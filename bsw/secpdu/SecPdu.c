@@ -28,8 +28,6 @@ static uint8_t DecryptedPayload[BSW_MAX_PAYLOAD];      /* 復号した中身。�
 static uint8_t Initialized;
 
 /* 使い終わった作業用の値を 0 に戻すための、空の値 */
-static const SecPdu_Binding NoBinding = {.aadLength = 0U};
-static const SecPdu_ParseResult NoResult = {.status = SECPDU_PARSE_IGNORED};
 
 /* 送り手の予約と、ない時のファイルは、起動のときに保存しておく。
  * 動き始めてからだと、最初の解錠で、問いの期限の中の保存が増える */
@@ -236,6 +234,7 @@ static uint8_t ReadChallenge(uint8_t messageIndex, uint8_t *challenge)
 /* 認証に通ったら、復号した中身を DecryptedPayload に入れて E_OK */
 static Std_ReturnType Authenticate(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *data)
 {
+    static const SecPdu_Binding noBinding = {.aadLength = 0U};
     static SecPdu_Binding binding;
     const Bsw_MessageConfig *message;
     Std_ReturnType result;
@@ -258,7 +257,7 @@ static Std_ReturnType Authenticate(uint8_t messageIndex, SecPdu_Freshness fresh,
     {
         /* 確かめるものがない。認証に失敗したのと同じ扱いにする */
     }
-    binding = NoBinding;
+    binding = noBinding;
     return result;
 }
 
@@ -330,6 +329,7 @@ static void Accept(uint8_t messageIndex, SecPdu_Freshness fresh, const uint8_t *
 
 void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    static const SecPdu_ParseResult noResult = {.status = SECPDU_PARSE_IGNORED};
     static SecPdu_ParseResult parsed;
     SecPdu_ParseTable table;
     SecPdu_Frame frame;
@@ -361,5 +361,5 @@ void SecPdu_RxIndication(uint32_t canId, const uint8_t *data, uint8_t length)
     {
         /* 受け取るメッセージではない。ほかの ECU 宛てなので、記録もしない */
     }
-    parsed = NoResult;
+    parsed = noResult;
 }

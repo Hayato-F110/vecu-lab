@@ -85,6 +85,10 @@ BROKEN = {
         body("static uint8_t t[4];\nuint8_t i;\nUse(t);\nfor (i = 0U; i < 2U; i++)\n{\nt[i] = 0U;\n}"),
     ),
     "消す関数で、一部だけ戻す": (RESET, WIPE + body("static uint8_t t[8];\nUse(t);\nCrypto_Wipe(t, LIMIT);")),
+    "構造体を、関数の中の、0 でない値の表で戻す": (
+        RESET,
+        body("static const Item used = {5U};\nstatic Item f;\nUseItem(&f);\nf = used;"),
+    ),
     "構造体を、0 でない値の表で戻す": (
         RESET,
         "static const Item Used = {5U};\n" + body("static Item f;\nUseItem(&f);\nf = Used;"),
@@ -146,6 +150,10 @@ GOOD = {
     "構造体を、空の値で戻す": (
         RESET,
         "static const Item Empty = {0U};\n" + body("static Item f;\nf.x = a;\nUseItem(&f);\nf = Empty;"),
+    ),
+    "構造体を、関数の中の空の値で戻す": (
+        RESET,
+        body("static const Item empty = {0U};\nstatic Item f;\nf.x = a;\nUseItem(&f);\nf = empty;"),
     ),
     "配列の欄を持つ構造体を、空の値で戻す": (
         RESET,

@@ -101,7 +101,7 @@ def initial_values(node: Node) -> Iterator[Node]:
 def zero_constants(declarations: list[Node]) -> set[str]:
     """中身が全部 0 の、const の変数の id。構造体を 0 に戻す代入に使う。"""
     found = set()
-    for node in declarations:
+    for node in (part for top in declarations for part in descendants(top)):
         if node["kind"] == "VarDecl" and "init" in node and "const" in str(node["type"]["qualType"]).split():
             parts = [*initial_values(children(node)[-1])]
             numbers = [part["value"] for part in parts if part["kind"] == "IntegerLiteral"]

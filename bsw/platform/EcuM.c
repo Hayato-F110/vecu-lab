@@ -44,7 +44,6 @@ static Std_ReturnType StartOs(void);
 static Std_ReturnType Stop(Std_ReturnType result);
 
 static const struct timespec NoTime = {0};
-static const struct pollfd NoInput = {0};
 
 static uint8_t Running;
 static uint8_t ManualMode;
@@ -74,6 +73,7 @@ static uint64_t ReadClock(void)
 /* 締め切りまで眠る。入力が届いたら、起きて読む */
 static void WaitForInput(void)
 {
+    static const struct pollfd noInput = {0};
     static struct pollfd input;
     static struct timespec left;
     uint64_t now;
@@ -103,7 +103,7 @@ static void WaitForInput(void)
     {
         /* 入力がない。または、時間が来た */
     }
-    input = NoInput;
+    input = noInput;
     left = NoTime;
 }
 

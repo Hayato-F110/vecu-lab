@@ -35,7 +35,7 @@ static void Release(uint8_t messageIndex);
 static void Reject(uint8_t messageIndex);
 static void TellLost(uint8_t messageIndex);
 static uint8_t IsNewerDropped(uint8_t messageIndex);
-static void Finish(uint8_t messageIndex, uint8_t stored);
+static void FinishFrame(uint8_t messageIndex, uint8_t stored);
 static void ReportBusy(uint8_t messageIndex);
 static uint8_t IsReady(uint8_t messageIndex, NvM_Status status);
 static void FinishFirst(uint8_t messageIndex, uint8_t stored);
@@ -238,7 +238,7 @@ static uint8_t IsNewerDropped(uint8_t messageIndex)
 }
 
 /* 保存が終わったフレームを片付ける。渡すのは、保存できたときだけ */
-static void Finish(uint8_t messageIndex, uint8_t stored)
+static void FinishFrame(uint8_t messageIndex, uint8_t stored)
 {
     HeldFrame *held;
     uint8_t newerDropped;
@@ -276,19 +276,15 @@ static uint8_t IsReady(uint8_t messageIndex, NvM_Status status)
     uint8_t ready;
 
     now = Os_GetTick();
-    ready = TRUE;
-    if (status == NVM_BUSY)
+    /* 保存が終わるまで待つ。鍵の更新は、渡したばかりの車速で、SWC が車の状態を知らせ直すまでも待つ */
+    if ((status == NVM_BUSY) || ((DataDelivered == TRUE) && (DeliveredTick == now) &&
+                                 (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE)))
     {
         ready = FALSE;
     }
-    else if ((DataDelivered == TRUE) && (DeliveredTick == now) &&
-             (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE))
-    {
-        ready = FALSE; /* 渡したばかりの車速で、SWC が車の状態を知らせ直すまで待つ */
-    }
     else
     {
-        /* 片付けてよい */
+        ready = TRUE;
     }
     return ready;
 }
@@ -312,7 +308,7 @@ static void FinishFirst(uint8_t messageIndex, uint8_t stored)
         older = FALSE;
     }
     SecPduQueue_RemoveFirst();
-    Finish(messageIndex, stored);
+    FinishFrame(messageIndex, stored);
     if (older == TRUE)
     {
         DataDelivered = TRUE;

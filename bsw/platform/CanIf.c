@@ -32,8 +32,6 @@ static void HandleReadError(void);
 static void Deliver(const struct canfd_frame *frame, uint32_t length);
 static uint8_t ReadFrame(void);
 
-static const struct ifreq NoRequest = {0};
-static const struct sockaddr_can NoAddress = {0};
 static const struct canfd_frame NoFrame = {0};
 
 /* 閉じている間は CLOSED。閉じたあとの番号は、別のファイルが使うことがある。CanIf_Init が、使う前に入れる */
@@ -58,12 +56,13 @@ static void Close(void)
 /* 開いた口を、番号の示す CAN につなぐ */
 static uint8_t JoinBus(uint32_t index)
 {
+    static const struct sockaddr_can noAddress = {0};
     static struct sockaddr_can address;
     socklen_t length;
     int error;
     uint8_t ok;
 
-    address = NoAddress;
+    address = noAddress;
     address.can_family = AF_CAN;
     address.can_ifindex = (int)index;
     length = sizeof(address);
@@ -76,13 +75,14 @@ static uint8_t JoinBus(uint32_t index)
     {
         ok = FALSE;
     }
-    address = NoAddress;
+    address = noAddress;
     return ok;
 }
 
 /* 開いた口を、CAN FD を受ける設定にして、名前の示す CAN につなぐ */
 static uint8_t Attach(void)
 {
+    static const struct ifreq noRequest = {0};
     static struct ifreq request;
     static int enable;
     socklen_t length;
@@ -90,7 +90,7 @@ static uint8_t Attach(void)
     int found;
     uint8_t ok;
 
-    request = NoRequest;
+    request = noRequest;
     (void)memcpy(request.ifr_name, Interface, NAME_LENGTH);
     enable = USE_CAN_FD;
     length = sizeof(enable);
@@ -105,7 +105,7 @@ static uint8_t Attach(void)
         /* CAN FD を使えないか、その名前の口がない */
         ok = FALSE;
     }
-    request = NoRequest;
+    request = noRequest;
     enable = 0;
     return ok;
 }
@@ -211,9 +211,11 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     static struct canfd_frame frame;
     ssize_t size;
     Std_ReturnType result;
+    uint8_t longest;
 
     result = E_NOT_OK;
-    if ((data != NULL) && (length <= CANFD_MAX_DLEN))
+    longest = (uint8_t)CANFD_MAX_DLEN;
+    if ((data != NULL) && (length <= longest))
     {
         frame = NoFrame;
         frame.can_id = canId;

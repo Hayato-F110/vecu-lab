@@ -15,8 +15,6 @@ static Std_ReturnType ResultOf(uint32_t error);
 static Std_ReturnType Begin(const uint8_t *key);
 static void End(void);
 
-static const WC_RNG NoRng = {0}; /* 何も入っていない、初めの値 */
-
 static Aes Worker; /* 鍵から作った値が入る。使い終わったら、すぐ消す */
 
 static Std_ReturnType ResultOf(uint32_t error)
@@ -165,6 +163,7 @@ Std_ReturnType Crypto_Decrypt(const uint8_t *key, Csm_AeadInput in, uint8_t *out
  * 遅い乱数に替えるときは、この回数に間に合うかを確かめる */
 Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
 {
+    static const WC_RNG noRng = {0};
     static WC_RNG rng;
     Std_ReturnType result;
     int error;
@@ -189,6 +188,6 @@ Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
     {
         /* 種を取れない。呼ぶ側は、output を使わない */
     }
-    rng = NoRng;
+    rng = noRng;
     return result;
 }

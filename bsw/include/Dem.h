@@ -26,7 +26,6 @@
 #define DEM_PAYLOAD_INVALID ("PAYLOAD_INVALID")
 #define DEM_RANDOM_FAILED ("RANDOM_FAILED")
 #define DEM_TX_FAILED ("TX_FAILED")
-#define DEM_UNKNOWN ("UNKNOWN")
 
 void Dem_Report(const char *event, const char *source);
 

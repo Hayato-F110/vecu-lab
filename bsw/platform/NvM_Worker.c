@@ -25,10 +25,6 @@ static ServeStep TakeRequest(NvM_Port port, uint16_t blockId, NvM_SaveRequest *r
 static uint8_t Save(NvM_SaveRequest request);
 static uint8_t SendReply(NvM_Port port, NvM_SaveReply reply);
 
-static const NvM_Slot NoSlot = {.next = 0U};
-static const NvM_SaveRequest NoRequest = {.blockId = 0U};
-static const NvM_SaveReply NoReply = {.blockId = 0U};
-
 /* 頼みごとを1つ待つ。相手が閉じたか、壊れた頼みごとなら SERVE_END */
 static ServeStep TakeRequest(NvM_Port port, uint16_t blockId, NvM_SaveRequest *request)
 {
@@ -72,6 +68,7 @@ static ServeStep TakeRequest(NvM_Port port, uint16_t blockId, NvM_SaveRequest *r
 /* 書けた欄の数を返す。1つ失敗したら、もう片方には触らない（確かな欄を残すため） */
 static uint8_t Save(NvM_SaveRequest request)
 {
+    static const NvM_Slot noSlot = {.next = 0U};
     static NvM_Slot slot;
     uint8_t written;
     uint32_t i;
@@ -102,7 +99,7 @@ static uint8_t Save(NvM_SaveRequest request)
             /* 数えない */
         }
     }
-    slot = NoSlot;
+    slot = noSlot;
     return written;
 }
 
@@ -128,6 +125,8 @@ static uint8_t SendReply(NvM_Port port, NvM_SaveReply reply)
 
 void NvMWorker_Serve(NvM_Port port, uint16_t blockId)
 {
+    static const NvM_SaveReply noReply = {.blockId = 0U};
+    static const NvM_SaveRequest noRequest = {.blockId = 0U};
     static NvM_SaveRequest request;
     static NvM_SaveReply reply;
     ServeStep step;
@@ -157,6 +156,6 @@ void NvMWorker_Serve(NvM_Port port, uint16_t blockId)
             /* 次の頼みごとを待つ */
         }
     }
-    request = NoRequest;
-    reply = NoReply;
+    request = noRequest;
+    reply = noReply;
 }

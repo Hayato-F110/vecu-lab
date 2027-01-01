@@ -131,8 +131,8 @@ def test_io_name_limit_matches_c_code() -> None:
     limit = re.search(r'"io": \{ "type": "string", "pattern": "\^\[a-z\]\[a-z0-9_\]\{0,(\d+)\}', schema)
     assert limit
     longest = int(limit[1]) + 1
-    assert f"#define WORD_LENGTH ({longest + 1}U)" in code
-    assert f'"set %{longest + 1}s %{longest + 1}s %c"' in code
+    assert f"#define WORD_SIZE ({longest + 2}U)" in code  # 1文字多く読み、終わりの印も入れる
+    assert f'"set %{longest + 1}s %{longest + 1}s %1s"' in code
 
 
 def test_message_limit_matches_c_code() -> None:
