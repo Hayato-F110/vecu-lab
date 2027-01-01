@@ -3,7 +3,7 @@
 import secrets
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 
 import can
@@ -46,6 +46,53 @@ def test_opening_door_cancels_relock(bench: Bench, door: Ecu) -> None:
     door.send("set door_state 1")
     door.tick(5000)
     assert door.io["lock_command"] == UNLOCKED
+
+
+def lock_commands(door: Ecu) -> list[int]:
+    """起動してから出した、錠への指示の全部。"""
+    return [value for name, value in door.io_log if name == "lock_command"]
+
+
+def test_one_request_moves_lock_once_each_way(key: Ecu, door: Ecu) -> None:
+    """SG-003：1回の操作で、解錠と施錠は1回ずつ。20秒待っても、くり返さない（最初の施錠は、起動のもの）。"""
+    press_and_unlock(key, door)
+    door.tick(2000)
+    assert lock_commands(door) == [LOCKED, UNLOCKED, LOCKED]
+
+
+def open_and_close(door: Ecu) -> None:
+    """降りる人がドアを開けて閉める。解錠のまま残る。"""
+    door.send("set door_state 1")
+    door.tick(100)
+    door.send("set door_state 0")
+    door.tick(2000)
+    assert lock_commands(door)[-1] == UNLOCKED
+
+
+@pytest.mark.parametrize("end", [Ecu.stop, Ecu.kill])
+def test_restart_locks_after_door_was_opened(bench: Bench, door: Ecu, end: Callable[[Ecu], None]) -> None:
+    """今の動きの記録（SG-002 は守られていない）：降りたあとでも、再起動すると施錠する。DTE-99 で直す。"""
+    press_and_unlock(bench.start("ecu_a"), door)
+    open_and_close(door)
+    end(door)
+    again = bench.start("ecu_b")
+    again.send("set door_state 0")
+    again.tick()
+    assert lock_commands(again) == [LOCKED]
+
+
+def test_second_press_locks_after_door_was_opened(bench: Bench, door: Ecu, key: Ecu) -> None:
+    """今の動きの記録（SG-002）：降りたあとにもう一度キーを操作すると、解錠の指示を出し直し、10秒で施錠する。
+
+    DTE-100 で、すぐ施錠するように変える。
+    """
+    press_and_unlock(key, door)
+    open_and_close(door)
+    press_and_unlock(key, door)
+    door.tick(999)
+    assert lock_commands(door) == [LOCKED, UNLOCKED, UNLOCKED]
+    door.tick(1)
+    assert lock_commands(door)[-1] == LOCKED
 
 
 def test_does_not_lock_at_start_until_door_is_closed(bench: Bench) -> None:

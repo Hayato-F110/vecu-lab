@@ -1,0 +1,8 @@
+flowchart LR
+    sg["安全の目標<br/>SG"]:::ok --> fsr["機能安全の要求<br/>FSR：車として何をするか"]:::ng
+    fsr --> tsr["技術安全の要求<br/>TSR：どの部品が、何ミリ秒で"]:::ng
+    tsr --> swr["ソフトの要求<br/>SWR"]:::ok
+    sg --> crit["果たしたと言える基準<br/>と、確かめ方"]:::ng
+    fsr --> ext["対象の外への要求<br/>センサー・錠・取っ手"]:::ng
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

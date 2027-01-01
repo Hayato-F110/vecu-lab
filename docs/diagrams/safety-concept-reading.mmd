@@ -1,0 +1,10 @@
+flowchart LR
+    sg["SG<br/>安全の目標"]:::warn --> fsr["FSR<br/>車として何をするか"]:::main --> tsr["TSR<br/>どの部品が、何 ms で"]:::main --> swr["SWR<br/>ソフトの要求"]:::ok --> test["テスト"]:::ok
+    fsr --> out["対象の外への要求<br/>センサー・錠・取っ手"]:::base
+    fsr --> none["守りなし<br/>理由と、オーナーの判断"]:::ng
+    sg --> crit["果たしたと言える基準"]:::main --> test
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
