@@ -873,6 +873,11 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/stale-command.mmd` | — | 新しく作った。安全分析の図の写し |
 | `docs/diagrams/standard-reading-order.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/system-overview.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/timing-disk.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-max.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-os.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-probe.mmd` | — | 新しく作った。処理時間の図の写し |
+| `docs/diagrams/timing-steps.mmd` | — | 新しく作った。処理時間の図の写し |
 | `docs/diagrams/traceability.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/unlock-sequence.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/vehicle-speed.mmd` | なし | 線を超えた所がない |
