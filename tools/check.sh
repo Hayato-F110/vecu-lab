@@ -1,6 +1,7 @@
 #!/bin/sh
 # 一括の検査。コンテナの中で流す：docker compose run --rm dev sh tools/check.sh
 # ビルドのあと、互いに頼らない検査を同時に流す。1つでも落ちたら、その出力を全部出して 1 で終わる。
+# 検査の名前（下の「run 名前」）を渡すと、ビルドのあと、それだけを流す。コミットの前に tools/quick.py が使う
 set -u
 cd "$(dirname "$0")/.." || exit 1
 export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
@@ -8,7 +9,16 @@ OUT=build/reports
 CMAKE_DIR=build/cmake
 # OS の層を FreeRTOS に替えた版（docs/standard/01-architecture.md）
 RTOS_DIR=build/cmake-freertos
+# 名前の間違いを、飛ばして合格にしない
+NAMES=$(sed -n 's/^run \([a-z_-]*\) .*/\1/p' tools/check.sh)
+ONLY=" $* "
+for name in "$@"; do
+  echo "$NAMES" | grep -qxF -e "$name" || { echo "NG 知らない検査：$name"; exit 2; }
+done
 mkdir -p "$OUT" || exit 1
+# 同じ作業場所で2つ同時に流すと、先に落ちた検査の結果を消して合格に見せる。終わるまで鍵を持ち、2つ目は始めない
+exec 9> build/check.lock
+flock -n 9 || { echo "NG ほかの検査が動いている。終わってから流す"; exit 2; }
 rm -f "$OUT"/*.code "$OUT"/*.txt
 
 # 仮想 CAN が作れるかを先に見る。だめなら、直し方を出して止まる
@@ -25,17 +35,26 @@ cmake -S . -B "$CMAKE_DIR" -G Ninja -DPython3_EXECUTABLE=/opt/venv/bin/python > 
   || { cat "$OUT/build.txt"; echo "NG build"; exit 1; }
 echo "OK build"
 
-run() { # run 名前 コマンド…
+run() { # run 名前 コマンド…。名前を渡されたときは、ほかの検査を飛ばす
   name=$1; shift
+  case "$ONLY" in "  " | *" $name "*) ;; *) return ;; esac
   ( "$@" > "$OUT/$name.txt" 2>&1; echo $? > "$OUT/$name.code" ) &
 }
 run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
 # 最適化を付けたビルドの警告
 run warnings sh tools/warnings.sh
 run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
-run generator python -m pytest tests/gen -p no:cacheprovider
+# 生成した C の書き方・警告・整形を、設定の組ごとに見る。1つで約2分かかるので、ほかの生成器のテストと同時に流す
+run generated-code python -m pytest tests/gen/test_generated_code.py -p no:cacheprovider
+run generator python -m pytest tests/gen -p no:cacheprovider --ignore=tests/gen/test_generated_code.py
 run docs python -m pytest tests/docs -p no:cacheprovider
-run ci-config python -m pytest tests/ci -p no:cacheprovider
+# tests/ci の中の1つ。約2秒で済み、C を直すとよく落ちるので、名前を分ける
+run mutation-texts python -m pytest tests/ci/test_mutation_texts.py -p no:cacheprovider
+# これも tests/ci の中の1つ。承認の番号のない「指摘を消すコメント」と、MISRA C の検査に渡し忘れた C を見つける
+run misra-scope python -m pytest tests/ci/test_misra_scope.py -p no:cacheprovider
+# 上の2つは、2回流さないように外す
+run ci-config python -m pytest tests/ci -p no:cacheprovider \
+  --ignore=tests/ci/test_mutation_texts.py --ignore=tests/ci/test_misra_scope.py
 # 検査の道具に、わざと誤りを入れた C を渡す。守りを外す確かめが、壊し方ごとに流し直さないように、tests/ci/ と分ける
 run checks python -m pytest tests/checks -p no:cacheprovider
 # Simulink のモデルの出力の記録と、C の出力を比べる（docs/model-comparison.md）
@@ -68,9 +87,8 @@ run clang-tidy sh tools/static.sh tidy "$CMAKE_DIR"
 run clang-tidy-freertos sh tools/static.sh tidy "$RTOS_DIR" bsw/os_freertos/OsFreeRtos.c
 run cppcheck-style sh tools/static.sh style
 # MISRA C：手書きの C と生成した C の全部（docs/standard/03-coding.md「適用の範囲」）
-for ecu in ecu_a ecu_b; do
-  run "misra-$ecu" sh tools/misra.sh "$ecu" "$CMAKE_DIR/generated"
-done
+run misra-ecu_a sh tools/misra.sh ecu_a "$CMAKE_DIR/generated"
+run misra-ecu_b sh tools/misra.sh ecu_b "$CMAKE_DIR/generated"
 # FreeRTOS の版で、自分で書いた所だけ。/opt の中は外の部品なので、指摘を出さない。
 # 2.5（使っていないマクロ）と 8.7（ほかで使わない関数）は、使う側の部品が、ここに入っていないので外す
 run misra-freertos cppcheck --std=c11 -q --error-exitcode=1 --inline-suppr --addon=misra --enable=style \

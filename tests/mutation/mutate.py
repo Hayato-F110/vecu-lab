@@ -147,7 +147,7 @@ def audit_copy(name: str, work: Path) -> str:
 
     観点の判定・MISRA C の範囲のテストは、写しにない docs/ や build/ を読むので除く。
     C の決まりのテスト（見本も）は、脆弱性の検査と関係がなく、1回に2分を超えるので除く。
-    元の文があるかのテストは、壊しただけで落ちるので除く。
+    元の文があるかのテスト（それを呼ぶ速い検査のテストも）は、壊しただけで落ちるので除く。
     """
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
     return error or run_tests(
@@ -157,6 +157,7 @@ def audit_copy(name: str, work: Path) -> str:
         "--ignore=tests/ci/test_judge.py",
         "--ignore=tests/ci/test_misra_scope.py",
         "--ignore=tests/ci/test_mutation_texts.py",
+        "--ignore=tests/ci/test_quick.py",
     )
 
 
