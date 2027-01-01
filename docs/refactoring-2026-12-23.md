@@ -672,6 +672,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/integration/test_speed_faults.py` | なし | 車速が届かない故障の結合テスト。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/integration/test_stopped_ecu.py` | なし | ECU が止まったあとに、遅れた周期を動かさない変更で足した。ECU を本当に止めて動かし直すテスト。数で決まる観点は、残すもの：期待の値 4。読んで決める観点の判定は、まだ受けていない |
 | `tests/integration/test_start_guards.py` | なし | 起動の周りの守りの試験で足した。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
+| `tests/integration/test_unfinished_update.py` | なし | 終わっていない鍵の更新を道具が覚えることのテスト。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `tests/integration/test_update_motion.py` | 5 | 残すもの：期待の値・入力の列 2 |
 | `tests/integration/test_vehicle_speed.py` | 5・16 | 残すもの：期待の値・入力の列 1 |
 | `tests/model/build_smart_unlock_model.m` | 8 | — |

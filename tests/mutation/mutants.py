@@ -52,6 +52,7 @@ FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
 FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
 FUZZ_START = "tests/fuzz/fuzz_start.c"
 MAINTENANCE = "tests/integration/maintenance.py"
+KEY_TOOL = "tests/integration/key_tool.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
 GENERATE = "tools/vecugen/generate.py"
 MODEL = "tools/vecugen/model.py"
@@ -529,6 +530,71 @@ MUTANTS: dict[str, Change] = {
         MAINTENANCE,
         "{**shared, own: secrets.token_bytes(16)}",
         "{**shared, own: bench.update_keys[ecu]}",
+    ),
+    "SWR-035 終わっていないことを、送ったあとに書く": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in UPDATE:\n"
+        "                if self.update(ecu, new_key, lambda frame, name=ecu: send(name, frame)):\n"
+        "                    self._record(ecu, FINISHED)\n",
+        "        try:\n            for ecu in UPDATE:\n"
+        "                done = self.update(ecu, new_key, lambda frame, name=ecu: send(name, frame))\n"
+        "                self._record(ecu, FINISHED if done else UNFINISHED)\n",
+    ),
+    "SWR-035 送る直前に、その ECU だけを終わっていないと書く": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in UPDATE:\n",
+        "        try:\n            for ecu in UPDATE:\n                self._record(ecu, UNFINISHED)\n",
+    ),
+    "SWR-035 鍵を確かめる前に、終わっていないと書く": (
+        KEY_TOOL,
+        "        self._refuse_other_keys(new_key)\n        # 送ったあとに",
+        "        # 送ったあとに",
+    ),
+    "SWR-035 終わっていないことを書けなくても送る": (
+        KEY_TOOL,
+        "            self._record(ecu, UNFINISHED)\n",
+        "            try:\n                self._record(ecu, UNFINISHED)\n"
+        "            except OSError:\n                pass\n",
+    ),
+    "SWR-035 片方の成功で、両方を終わったことにする": (
+        KEY_TOOL,
+        "                    self._record(ecu, FINISHED)\n",
+        "                    self.mark_replaced()\n",
+    ),
+    "SWR-035 終わったことを書かない": (
+        KEY_TOOL,
+        "                    self._record(ecu, FINISHED)\n",
+        "                    pass\n",
+    ),
+    "SWR-035 記録に、新しい鍵を足す": (
+        KEY_TOOL,
+        "            self._record(ecu, UNFINISHED)\n",
+        "            self._record(ecu, UNFINISHED + new_key.hex())\n",
+    ),
+    "SWR-035 ない・壊れた記録を、終わったとみなす": (
+        KEY_TOOL,
+        "            return list(UPDATE)\n",
+        "            return []\n",
+    ),
+    "SWR-035 やり直すとき、前に替わった ECU を飛ばす": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in UPDATE:\n",
+        "        rest = self.unfinished() or list(UPDATE)\n"
+        "        for ecu in rest:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in rest:\n",
+    ),
+    "SWR-035 更新に失敗しても知らせない": (
+        KEY_TOOL,
+        "        finally:\n            self._warn()\n",
+        "        finally:\n            pass\n",
+    ),
+    "SWR-035 道具を始めたときに知らせない": (
+        KEY_TOOL,
+        "        self.speed_key = speed_key\n        self._warn()\n",
+        "        self.speed_key = speed_key\n",
     ),
     "SWR-030 鍵の比べ方が、一部のバイトだけになる": (
         CSM,

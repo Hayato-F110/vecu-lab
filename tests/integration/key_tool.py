@@ -2,9 +2,13 @@
 
 暗号の決まり：同じ更新専用の鍵で、同じカウンターを2度使わない。2度使うと、2つの新しい鍵の差がバスに漏れる。
 そのため、カウンターを保存し終えてからフレームを作る。送り直すときも、新しいカウンターで作り直す。
+
+使う人の入口は update_both。両方の ECU が替わった証拠が届くまで、「終わっていない」とファイルに残す。
+届かなかった更新を攻撃者が止めていると、次の更新が成功するまで、あとで流されて通りうるため。
 """
 
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,6 +18,8 @@ from cryptography.exceptions import InvalidTag
 UPDATE = {"ecu_a": "KeyUpdateA", "ecu_b": "KeyUpdateB"}
 STATUS = {"ecu_a": "KeyStatusA", "ecu_b": "KeyStatusB"}
 STATUS_FRAME_LENGTH = 32
+# 更新が終わったかの記録。鍵の値も、鍵から計算した値も書かない
+FINISHED, UNFINISHED = "finished\n", "unfinished\n"
 
 
 def counter_text(counter: int) -> str:
@@ -21,31 +27,79 @@ def counter_text(counter: int) -> str:
     return f"{counter} {-counter}"
 
 
+def save(path: Path, text: str) -> None:
+    """別の名前に書き、記憶装置まで書き終えてから置き換える。途中で止まっても、前の中身が残る。"""
+    temporary = path.with_suffix(".new")
+    with temporary.open("w", encoding="ascii") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    temporary.replace(path)
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
 def update_payload(new_key: bytes, key_id: int = KEY_IDS["UNLOCK_CMD"], rest: bytes = bytes(7)) -> bytes:
     return bytes([key_id]) + rest + new_key
 
 
 class KeyTool:
-    """update_keys は、ECU の名前 → その ECU の更新専用の鍵。folder に、使ったカウンターを残す。
+    """update_keys は、ECU の名前 → その ECU の更新専用の鍵。
 
-    speed_key は、送らないように見分けるためだけに持つ。
+    folder に、使ったカウンターと、更新が終わったかを残す。
+    speed_key は、送らないように見分けるためだけに持つ。終わっていない更新があれば、作ったときに知らせる。
     """
 
     def __init__(self, folder: Path, update_keys: dict[str, bytes], speed_key: bytes) -> None:
         self.folder = folder
         self.update_keys = update_keys
         self.speed_key = speed_key
+        self._warn()
 
     @staticmethod
     def initialize(folder: Path) -> None:
         """道具を初めて使うときに1回だけ呼ぶ。1つでもあれば、何も作らずに例外で止まる。"""
-        paths = [folder / f"counter_{ecu}.txt" for ecu in UPDATE]
+        texts = {folder / f"counter_{ecu}.txt": counter_text(0) for ecu in UPDATE}
+        texts |= {folder / f"update_{ecu}.txt": FINISHED for ecu in UPDATE}
         # 先に全部を見る。順に作ると、片方だけなくなったときに、なくした方を 0 に戻してしまう
-        if any(path.exists() for path in paths):
-            raise FileExistsError("道具のカウンターが、もうある")
-        for path in paths:
+        if any(path.exists() for path in texts):
+            raise FileExistsError("道具のカウンターか記録が、もうある")
+        for path, text in texts.items():
             with path.open("x", encoding="ascii") as file:
-                file.write(counter_text(0))
+                file.write(text)
+
+    def _record(self, ecu: str, text: str) -> None:
+        save(self.folder / f"update_{ecu}.txt", text)
+
+    def unfinished(self) -> list[str]:
+        """更新が終わっていない ECU。記録が1つでもない・壊れているときは、両方とみなす。"""
+        texts = {}
+        for ecu in UPDATE:
+            path = self.folder / f"update_{ecu}.txt"
+            texts[ecu] = path.read_bytes().decode("ascii", "replace") if path.is_file() else ""
+        if not set(texts.values()) <= {FINISHED, UNFINISHED}:
+            return list(UPDATE)
+        return [ecu for ecu, text in texts.items() if text == UNFINISHED]
+
+    def _warn(self) -> None:
+        names = self.unfinished()
+        if names:
+            print(
+                f"鍵の更新が終わっていない：{'・'.join(names)}。止めておいたフレームが、あとで通りうる。"
+                "新しい鍵で、両方の ECU の更新をやり直すこと",
+                file=sys.stderr,
+            )
+
+    def mark_replaced(self) -> None:
+        """整備で、更新専用の鍵を含む全部の鍵を書き直したあとに呼ぶ。
+
+        止めておいたフレームは前の鍵のものなので、もう通らない。カウンターは変えず、続きから数える。
+        """
+        for ecu in UPDATE:
+            self._record(ecu, FINISHED)
 
     def _next_counter(self, ecu: str) -> int:
         path = self.folder / f"counter_{ecu}.txt"
@@ -55,22 +109,35 @@ class KeyTool:
         if text != counter_text(used):
             raise ValueError("道具のカウンターが壊れている")
         counter = used + 1
-        temporary = path.with_suffix(".new")
-        with temporary.open("w", encoding="ascii") as file:
-            file.write(counter_text(counter))
-            file.flush()
-            os.fsync(file.fileno())
-        temporary.replace(path)
-        folder = os.open(self.folder, os.O_RDONLY)
-        try:
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        save(path, counter_text(counter))
         return counter
 
     def frame(self, ecu: str, payload: bytes) -> bytes:
         """KeyUpdate のフレームを1つ作る。カウンターを保存できなければ、例外で止まり、何も作らない。"""
         return protect(self.update_keys[ecu], self._next_counter(ecu), payload, message=UPDATE[ecu])
+
+    def _refuse_other_keys(self, new_key: bytes) -> None:
+        if new_key in (self.speed_key, *self.update_keys.values()):
+            # ECU も断るが、相手の ECU の更新専用の鍵は、道具にしか見分けられない
+            raise ValueError("ほかの用途の鍵と同じ値は、解錠用の鍵にできない")
+
+    def update_both(self, new_key: bytes, send: Callable[[str, bytes], bytes | None]) -> bool:
+        """両方の ECU を、同じ新しい鍵に替える。両方の証拠が届いたときだけ、真を返す。
+
+        send は、ECU の名前とフレームを受け取り、送って、返事を返す。
+        やり直すときは、前に替わった ECU も飛ばさない。飛ばすと、2つの ECU の鍵が食い違う。
+        """
+        self._refuse_other_keys(new_key)
+        # 送ったあとに書くと、その間に道具が止まったとき、終わっていないことが残らない
+        for ecu in UPDATE:
+            self._record(ecu, UNFINISHED)
+        try:
+            for ecu in UPDATE:
+                if self.update(ecu, new_key, lambda frame, name=ecu: send(name, frame)):
+                    self._record(ecu, FINISHED)
+        finally:
+            self._warn()
+        return not self.unfinished()
 
     def update(
         self,
@@ -79,10 +146,11 @@ class KeyTool:
         exchange: Callable[[bytes], bytes | None],
         attempts: int = 3,
     ) -> bool:
-        """替わった証拠（KeyStatus）が来るまで、同じ新しい鍵で送り直す。exchange は、送って、返事を返す。"""
-        if new_key in (self.speed_key, *self.update_keys.values()):
-            # ECU も断るが、相手の ECU の更新専用の鍵は、道具にしか見分けられない
-            raise ValueError("ほかの用途の鍵と同じ値は、解錠用の鍵にできない")
+        """1台だけを替える部品。終わったかを記録しないので、使う人は呼ばず、update_both を使う。
+
+        替わった証拠（KeyStatus）が来るまで、同じ新しい鍵で送り直す。exchange は、送って、返事を返す。
+        """
+        self._refuse_other_keys(new_key)
         for _ in range(attempts):
             frame = self.frame(ecu, update_payload(new_key))
             reply = exchange(frame)
