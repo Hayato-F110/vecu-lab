@@ -47,4 +47,8 @@ export const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, "").replace
  * 合間の文になり、answer-in-final が同じ答えの書き直しを求めるため）
  */
 export const END_AFTER_FIX = "書いたら、作業を再開せずに返答を終えます。";
-export const FIX_ONLY = `直す行だけを書いてください（返答の全文を出し直さない）。${END_AFTER_FIX}`;
+const FIX = "直す行だけを書いてください（返答の全文を出し直さない）。";
+/** 作業の再開も求める文（no-idle-stop・wait-needs-next）に、「書くときは、」と場合を分けて入れる */
+export const FIX_AND_END = `${FIX}${END_AFTER_FIX}`;
+/** no-idle-stop と同時に止めることがある Hook の文に入れる。逆のことを言ったままにせず、どちらに従うかを書く */
+export const FIX_ONLY = `${FIX_AND_END}ただし、同時に「次の課題を今すぐ進めてください」とも止められたときは、作業を進めてから、直した行を最後の返答に書きます。`;

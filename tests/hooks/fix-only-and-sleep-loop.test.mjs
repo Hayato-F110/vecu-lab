@@ -76,6 +76,26 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, END_AFTER_FIX);
   });
+  test("no-idle-stop と同時に止めたとき、どちらに従うかを書く（逆のことを言ったままにしない）", () => {
+    const said = (hook, bad) =>
+      run(hook, { hook_event_name: "Stop", transcript_path: transcript([owner, says(bad)]), last_assistant_message: bad, cwd: ROOT, ...idle });
+    const order = "次の課題を今すぐ進めてください";
+    for (const { hook, bad } of CASES.filter((c) => ["japanese-reply.mjs", "link-paths.mjs", "plain-terms.mjs"].includes(c.hook))) {
+      const idleStop = said("no-idle-stop.mjs", bad);
+      assert.equal(idleStop.status, 2);
+      assert.ok(idleStop.stderr.includes(order), idleStop.stderr);
+      const other = said(hook, bad);
+      assert.equal(other.status, 2);
+      assert.ok(other.stderr.includes(`ただし、同時に「${order}」とも止められたときは、作業を進めてから`), other.stderr);
+    }
+  });
+  test("wait-needs-next は、課題があれば進めさせ、「なし」と書くときだけ返答を終えさせる", () => {
+    const bad = "CI を裏で待ちます。";
+    const result = run("wait-needs-next.mjs", { hook_event_name: "Stop", last_assistant_message: bad, ...running });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /その課題をすぐ進めてください/);
+    assert.match(result.stderr, /「なし」と書くときは、直す行だけを書いてください/);
+  });
   describe("answer-in-final：答えの見出しと、合間に書いたリンクの両方が抜けた返答", () => {
     const before = [owner, queued("今の状況は?"), says("結果は [a](docs/a.md) です。")];
     const call = (entries, last, active) =>
@@ -92,6 +112,8 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
       assert.equal(first.status, 2, first.stderr);
       assert.match(first.stderr, /見出しと答えがない/);
       assert.match(first.stderr, /- 今の状況は/);
+      // 答え方の条件を1回目に書かないと、見出しを付けたあとに「答えがない」でもう一度止まる
+      assert.match(first.stderr, /1件ごとに「- 」の行で、メッセージの頭の言葉を「」で引いて/);
       assert.match(first.stderr, /作業の合間に書いたリンクが、最後の返答にない[^\n]*\n- docs\/a\.md/);
       const fix = "## 途中のメッセージへの答え\n\n- 「今の状況は?」：[a](docs/a.md) です。";
       const second = call([...before, tool, says(bad), stopped], fix, true);
@@ -117,8 +139,8 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
       assert.match(first.stderr, /直す行だけを書いてください（返答の全文を出し直さない）/);
       // 直したあとに作業を再開すると、前の答えが見えない文と数えられ、同じ答えを書き直すことになる
       assert.match(first.stderr, END_AFTER_FIX);
-      // 「書いたら返答を終える」と食い違う指示を、並べて書かない。作業を求める no-idle-stop は、場合を分けて書く
-      if (/すぐ進めてください/.test(first.stderr)) assert.match(first.stderr, /書くときは、直す行だけを書いてください/);
+      // 作業を求める no-idle-stop は、行を書く場合だけ返答を終えると、場合を分けて書く
+      if (hook === "no-idle-stop.mjs") assert.match(first.stderr, /書くときは、直す行だけを書いてください/);
 
       const second = run(hook, {
         hook_event_name: "Stop",
