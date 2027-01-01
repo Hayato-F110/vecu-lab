@@ -4,8 +4,10 @@
 
 #include <stddef.h>
 
+#include "Bsw_Cfg.h"
 #include "Challenge.h"
 #include "Csm.h"
+#include "Csm_Types.h"
 #include "Dem.h"
 #include "NvM.h"
 #include "SecPdu_Bind.h"

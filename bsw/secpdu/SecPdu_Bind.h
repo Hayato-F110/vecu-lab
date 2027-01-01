@@ -6,7 +6,6 @@
 #ifndef SECPDU_BIND_H
 #define SECPDU_BIND_H
 
-#include "Challenge.h"
 #include "Csm_Types.h"
 #include "Std_Types.h"
 

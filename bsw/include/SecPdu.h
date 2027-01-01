@@ -2,8 +2,6 @@
 #ifndef SECPDU_H
 #define SECPDU_H
 
-#include "Bsw_Cfg.h"
-#include "Csm_Types.h"
 #include "Std_Types.h"
 
 #define SECPDU_COUNTER_LENGTH (8U)

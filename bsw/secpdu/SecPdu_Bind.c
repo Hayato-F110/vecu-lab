@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "Bsw_Cfg.h"
+#include "Challenge.h"
 #include "SecPdu.h"
 
 /* nonce の終わりの 8 バイトがカウンター */
