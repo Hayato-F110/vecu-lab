@@ -23,7 +23,6 @@ ECUM_STORED = "bsw/platform/EcuM_Stored.c"
 ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 BSW_CFG_H = "bsw/include/Bsw_Cfg.h"
 KEYM_H = "bsw/include/KeyM.h"
-CSM_TYPES_H = "bsw/include/Csm_Types.h"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
@@ -1440,9 +1439,9 @@ MUTANTS: dict[str, Change] = {
         "#define KEYM_UPDATE_LENGTH (41U)",
     ),
     "定数 nonce の中で、カウンターがメッセージの番号と重なる": (
-        CSM_TYPES_H,
-        "#define CSM_NONCE_LENGTH (12U)",
-        "#define CSM_NONCE_LENGTH (9U)",
+        BIND,
+        "#define NONCE_COUNTER_AT (4U)",
+        "#define NONCE_COUNTER_AT (1U)",
     ),
     "定数 保存の2つの置き場所が重なる": (
         NVM_SLOT,

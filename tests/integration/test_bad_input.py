@@ -50,6 +50,25 @@ def test_missing_can_interface_stops_start(bench: Bench, name: str) -> None:
     bench.start("ecu_b").tick()
 
 
+CAN_NAME_LIMIT = 15  # Linux の口の名前の上限（文字の終わりの印を含まない）
+
+
+def test_too_long_can_name_does_not_open_another_bus(bench: Bench) -> None:
+    """長すぎる名前を途中で切ると、本当にある別の口の名前になるとき、その口を開かず、起動しない。"""
+    channel, other = bench.channel, "c" * CAN_NAME_LIMIT
+    bench.link("add", other, "type", "vcan")
+    try:
+        bench.link("set", other, "up")
+        bench.channel = other + "c"
+        with pytest.raises(RuntimeError, match=f"CAN の口 {bench.channel} を開けない"):
+            bench.start("ecu_b")
+        bench.channel = other  # 断った理由は長さだけ。上限ちょうどの名前なら起動する
+        bench.start("ecu_b").tick()
+    finally:
+        bench.channel = channel
+        bench.link("del", other)
+
+
 def test_too_long_nvm_path_stops_start(bench: Bench) -> None:
     """保存先の名前が長すぎるとき、途中で切った別の場所を使わず、起動しない。"""
     folder = bench.nvm["ecu_b"]
