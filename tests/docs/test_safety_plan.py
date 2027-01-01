@@ -100,7 +100,7 @@ def test_one_person_in_two_roles_has_safeguards() -> None:
 def test_work_before_the_concepts_is_reviewed_after_them() -> None:
     """2つの構想より先に進めた分析と変更は、構想ができたら見直す。"""
     lines = section(PLAN, "### 構想がそろうまでの特例").splitlines()
-    assert any(re.search(r"安全分析.*DTE-\d+.*見直す", line) for line in lines)
+    assert any(re.search(r"安全分析.*DTE-\d+.*見直した", line) for line in lines)
     waiting = next(line for line in lines if line.startswith("- **待つ**"))
     for words in ("安全の目標", "守り方", "ECU の外からの", "新しい機能"):
         assert words in waiting, words

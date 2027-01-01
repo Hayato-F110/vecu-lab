@@ -1,0 +1,11 @@
+flowchart LR
+    sg["SG-002<br/>出られなくならない"]:::base --> own["対象が、自分で施錠する"]:::ng
+    sg --> help["外から助けられない"]:::ng
+    own --> r1["解錠から10秒で施錠"]:::warn
+    own --> r2["再起動すると施錠"]:::warn
+    own --> r3["解錠のままで、もう一度<br/>キーを押すと、10秒で施錠"]:::warn
+    help --> h1["事故のあと、車速が<br/>分からず解錠を断る"]:::warn
+    help --> h2["部品の故障・CAN の停止で<br/>解錠できない"]:::warn
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
