@@ -1,0 +1,39 @@
+flowchart TB
+    subgraph c56["5章・6章：決まりと計画"]
+        b1["方針と決まり"]:::ok
+        b2["計画"]:::ok
+    end
+    subgraph c9["9章・15章：構想"]
+        b3["脅威の分析（TARA）"]:::ok
+        b4["目標と主張"]:::ok
+        b6["要求と設計"]:::ok
+        b5["目標と構想の検証"]:::ok
+    end
+    subgraph c10["10章：開発と確かめ"]
+        b7["実装"]:::ok
+        b8["確かめ"]:::ok
+        b9["見直し"]:::ok
+        b14["開発のあとの手順<br/>鍵を書く・<br/>替える・消す"]:::ok
+    end
+    subgraph c8["6章・8章：続ける活動"]
+        b10["外の部品の確かめ"]:::ok
+        b11["弱点の情報を<br/>集める"]:::ok
+        b15["弱点を分けて、<br/>対処を決める"]:::ok
+    end
+    subgraph c6["6章・11章・15章：判断と論証"]
+        b16["妥当性の確認"]:::ng
+        b12["残るリスクの<br/>見直し"]:::ok
+        b13["論証"]:::ng
+    end
+    b1 --> b2 --> b3 --> b4 --> b6 --> b5 --> b7 --> b8 --> b9
+    b6 --> b14
+    b2 --> b10 --> b11 --> b15
+    b15 -. 新しい弱点 .-> b3
+    b15 --> b12
+    b8 --> b16 --> b13
+    b9 --> b12 --> b13
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

@@ -319,6 +319,14 @@ def test_unlocking_is_also_judged_while_moving() -> None:
     assert [cell for cell in cells if "DS-001" in cell and "DS-003" not in cell] == []
 
 
+def test_not_unlocking_is_also_judged_with_people_inside() -> None:
+    """解錠できない（DS-002）なら、車内の人を外から助けられない（DS-006）とも見る。"""
+    cells = [cell for _, *kinds in assets().values() for cell in kinds]
+    cells += [damage for *_, damage in threats().values()]
+    assert [cell for cell in cells if ("DS-002" in cell) != ("DS-006" in cell)] == []
+    assert impacts()["DS-006"][0] == "重大"
+
+
 @pytest.mark.parametrize(
     "numbers",
     [

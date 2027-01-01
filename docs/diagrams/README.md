@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図59個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図75個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -36,10 +36,16 @@
 | [add-swc-steps.mmd](add-swc-steps.mmd) | SWC を1つ足す手順 | 流れ図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
 | [traceability.mmd](traceability.mmd) | 脅威・要求・コード・テストのつなぎ方 | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [issue-flow.mmd](issue-flow.mmd) | 1つの課題の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
+| [vulnerability-flow.mmd](vulnerability-flow.mmd) | 脆弱性の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [defect-flow.mmd](defect-flow.mmd) | 不具合の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [regulation-to-evidence.mmd](regulation-to-evidence.mmd) | 規制から証拠まで | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [security-goals.mmd](security-goals.mmd) | 脅威・サイバーセキュリティの目標・要求のつながり | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [remaining-risk.mmd](remaining-risk.mmd) | 対策のあとに残るリスクの決め方と、結果 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [risk-value.mmd](risk-value.mmd) | リスクの値の計算 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [replay-attack.mmd](replay-attack.mmd) | 再送を断る仕組みと、断れない場合 | シーケンス図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [key-first-write.mmd](key-first-write.mmd) | 最初に鍵を書く手順 | 流れ図 | [standard/10-key-procedures.md](../standard/10-key-procedures.md) |
+| [key-erase.mmd](key-erase.mmd) | 鍵を消す手順 | 流れ図 | [standard/10-key-procedures.md](../standard/10-key-procedures.md) |
 | [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
 | [first-hour.mmd](first-hour.mmd) | 最初の1時間でやること | 流れ図 | [standard/README.md](../standard/README.md) |
 | [safety-plan-overview.mmd](safety-plan-overview.mmd) | 安全計画の節のつながり | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
@@ -51,6 +57,15 @@
 | [safety-confirmation.mmd](safety-confirmation.mmd) | 証拠が足りるかの確かめと、残る穴 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-history.mmd](safety-history.mmd) | 安全の活動を行った順番 | 年表 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-anomaly.mmd](safety-anomaly.mmd) | 安全の異常の扱い | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [security-plan-overview.mmd](security-plan-overview.mmd) | サイバーセキュリティの計画の節のつながり | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-roles.mmd](security-roles.mmd) | サイバーセキュリティの役割と、兼ねている所 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-activities.mmd](security-activities.mmd) | サイバーセキュリティの活動の順番と、まだないもの | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-parts.mmd](security-parts.mmd) | 部品が、守りのどこに当たるか | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-tailoring.mmd](security-tailoring.mmd) | 規格の活動を、行う・変える・省くの分け方 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-evaluation.mmd](security-evaluation.mmd) | 独立した評価を受けることに変える条件 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-disciplines.mmd](security-disciplines.mmd) | 関係する分野とのつなぎ方 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [security-information.mmd](security-information.mmd) | 情報を置いてよい所の見分け方 | 流れ図 | [standard/08-security-plan.md](../standard/08-security-plan.md) |
+| [support-end.mmd](support-end.mmd) | サポートの終わりと、警告を出す条件 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
 | [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |
@@ -72,6 +87,7 @@
 | [same-key-check.mmd](same-key-check.mmd) | 起動のときに、同じ値の鍵がないかを確かめる順番 | 流れ図 | [test-plans/DTE-29.md](../test-plans/DTE-29.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
+| [security-trace.mmd](security-trace.mmd) | 脅威ごとの突き合わせの結果 | 流れ図 | [reviews/security-trace.md](../reviews/security-trace.md) |
 | [timing-steps.mmd](timing-steps.mmd) | 計測の手順 | 流れ図 | [timing.md](../timing.md) |
 | [timing-probe.mmd](timing-probe.mmd) | 処理の入口で時刻を取る仕組み | シーケンス図 | [timing.md](../timing.md) |
 | [timing-max.mmd](timing-max.mmd) | 処理ごとの最大の時間と、10 ms の線 | 棒グラフ | [timing.md](../timing.md) |

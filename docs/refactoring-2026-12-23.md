@@ -95,7 +95,7 @@
 | 済 | 観点 | 直したもの | 結果 |
 | --- | --- | --- | --- |
 | ☑ | 1 先頭の説明 | 説明のないファイル8個に、役割を書いた。中身と合わなくなった説明（`hooks.test.mjs`・`test_check_script.py` など）と、確かめている要求の番号の抜けを直した | 残り 0。別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定） |
-| ☑ | 2 流用の妨げ | テスト・道具の説明と、Hook のテストの名前から、番号と経緯を消した。「月/日」の形の日付も数えるようにした | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定）。残すもの：28（`dependabot.yml` の課題キーは、PR の題名に付ける決まり。`audit_ignore.toml` とそのテストの日付は、期限そのもの。検査のテストの文は、見つけるべき番号の見本。判定のあとに足した6は、対応表のテストの、規格の要求の番号） |
+| ☑ | 2 流用の妨げ | テスト・道具の説明と、Hook のテストの名前から、番号と経緯を消した。「月/日」の形の日付も数えるようにした | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定）。残すもの：30（`dependabot.yml` の課題キーは、PR の題名に付ける決まり。`audit_ignore.toml` とそのテストの日付は、期限そのもの。検査のテストの文は、見つけるべき番号の見本。判定のあとに足した8は、対応表と目標のテストの、規格の要求の番号） |
 | ☑ | 3 理解を助けるコメント | 分けたファイルに、役割と、分け方の理由を書いた。モデルのテストに、先に流すものと、落ちない壊し方の理由を書いた | 残り 0。別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-26、2回目の判定） |
 | ☑ | 4 長さ | `fuzz_rx.c`（2298行）を役割ごとに6つと `fuzz.h` に、`mutate.py` を仕組みと一覧に、`hooks.test.mjs` を Hook ごとに分けた。135行・90行の関数を、役割ごとに分けた | 数で決まる観点。残すもの：2。壊し方の一覧（`mutants.py`）と、1つの対象の試験（`review-before-pr.test.mjs`）で、役割が1つ。ファジングの長いファイルと関数は、C の決まりを当てたときに分けた |
 | ☑ | 5 重なり | 単体テストのフレームを作る・読む部品を `frame.c`・`frame.h` に、やりとりの設定を `exchange.h` に、C と Rust の比べ方を `rust_parse.c` に、結合テストの準備を `conftest.py` に寄せた | 別の Claude が、直した所を読んで「達成」と判定（2026-12-26、3回目の判定）。残すもの：48（①単体テストの代役の関数と、設定の表。名前は同じでも、記録する中身と失敗の起こし方がテストごとに違う。中身まで同じ数行の代役も、テストを1つのファイルだけで読めるように残す ②`ci.yml` の3つは、別々の機械で動く仕事の準備 ③`review-before-pr.test.mjs` の2つは、どの場所で呼んだレビューかの条件。テストごとに全部の値を並べると、違いが分かる ④空の `setUp`・`tearDown` と `main` の終わり。名前と形は Unity が決めている ⑤同じ要求を2つの ECU で確かめるテスト。確かめる部品が違う。⑥`test_ecum_standard.c` の、番号を閉じる所と、閉じた後を見る所のくり返し。くり返しの形だけが同じで、することが違う。④と⑤は、C の決まり41個に合わせて書き直したときに増えた。④の2つは、保存のプロセスのテストを足して増えた。⑦`fail_start.c` と `nvm_calls.c` の、偽の `open` が権限を受け取る所。`open` の形が決めているので、同じになる。別々に作るライブラリで、部品を分けると読みにくい）。数えていないが残すもの：イメージの中の置き場所 `/opt/freertos`（`CMakeLists.txt`・`tools/check.sh`・`tools/os_compare.sh`）と `/opt/venv`（ビルドを始める道具ごと）。CMake・sh・Python で言葉が違い、どの道具も単独で流せるようにするため。場所を決めているのは `docker/Dockerfile` だけで、変えて直し忘れれば、ファイルが見つからずに落ちる |
@@ -113,7 +113,7 @@
 | 済 | 観点 | 直したもの | 結果 |
 | --- | --- | --- | --- |
 | ☑ | 1 先頭の説明 | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
-| ☑ | 2 流用の妨げ | Hook・スキル・文書から、課題の番号・コミットの番号・経緯・前のプロジェクトの名前を消した。README の経緯を、進み具合の表に寄せた | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定）。残すもの：391。3章の線の「直さないもの」（測った日と版・書き方の見本・記録の中の番号）。判定のあとに足した226は、規格との対応表の要求の番号（RQ-05-01 など）が137、セキュリティの計画に書いた、これから行う課題の番号が3、対応表の証拠にした PR の番号が5、見直した日と資料と突き合わせた日が8、スプリント4〜7の日程が8、危険の分析の値を確かめた日と直した日が2、安全計画に書いた、これから行う課題の番号と活動を行った日と承認の日が37、安全計画の課題を指す対応表の行が1、安全計画の年表の日が6、安全分析を計画と照らし直した日と、見直す課題の番号が2、安全分析の見直しと原因の木に書いた、不具合を直す課題の番号と確かめた日が14、残るリスクに書いた、守りを足す課題の番号が2、図の一覧から、課題ごとのテストの一覧へのリンクが1 |
+| ☑ | 2 流用の妨げ | Hook・スキル・文書から、課題の番号・コミットの番号・経緯・前のプロジェクトの名前を消した。README の経緯を、進み具合の表に寄せた | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、3回目の判定）。残すもの：425。3章の線の「直さないもの」（測った日と版・書き方の見本・記録の中の番号）。判定のあとに足した258は、規格との対応表の要求の番号（RQ-05-01 など）が136、セキュリティの計画に書いた、課題の番号と計画を変えた日が5、対応表の証拠にした PR の番号が5、見直した日と資料と突き合わせた日が8、スプリント4〜7の日程が8、危険の分析の値を確かめた日と直した日が2、安全計画に書いた、これから行う課題の番号と活動を行った日と承認の日が37、安全計画の課題を指す対応表の行が1、安全計画の年表の日が6、安全分析を計画と照らし直した日と、見直す課題の番号が2、安全分析の見直しと原因の木に書いた、不具合を直す課題の番号と確かめた日が14、残るリスクに書いた、守りを足す課題の番号が2、残るリスクのオーナーの判断と、その図に書いた、日と課題の番号が31、図の一覧から、課題ごとのテストの一覧へのリンクが1 |
 | ☑ | 3 理解を助けるコメント | 直す所はなかった | 別の Claude が、担当を2つに分けて読んで「達成」と判定（2026-12-27、1回目の判定）。残り 0 |
 | ☑ | 4 長さ | `review-before-pr.mjs`・`protect-secrets.mjs` などの長い関数を、DTE-53 で分けた | 残すもの：1（この記録。線・結果・ファイルごとの記録を、1か所で突き合わせるため）。3回目の判定（2026-12-27）で、40行を超える関数2つに理由がないとされ、下の表に書いた。直したあとは判定に回さず、オーナーが済と決めた（2026-12-27） |
 | ☑ | 5 重なり | `answer-in-final.mjs` の2重の数え方と、`no-idle-stop.mjs`・`answer-first.mjs` の同じ文を、1つにした | 3回目の判定（2026-12-27）で挙がった5件のうち、表の読み方と記録のたどり方の2件を寄せた。動きが変わる3件は、DTE-55 で直した（前に付ける命令の一覧を `shell-commands.mjs` の1か所にし、PR の作成・長い処理・Windows の場所の3つの Hook が、同じ読み方を使う）。直したあとは判定に回さず、オーナーが済と決めた（2026-12-27） |
@@ -551,6 +551,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_safety_analysis.py` | — | 新しく作った。部品ごとの故障の分析に、抜けと、行き先のない故障がないことを確かめる |
 | `tests/docs/test_safety_goals.py` | — | 新しく作った。危険の分析の値と、安全の目標から要求・テストまでのつながりを確かめる |
 | `tests/docs/test_safety_plan.py` | — | 新しく作った。安全計画の表に、抜けがないことを確かめる |
+| `tests/docs/test_security_goals.py` | — | 新しく作った。サイバーセキュリティの目標と突き合わせの記録に、抜けがないことを確かめる |
 | `tests/docs/test_security_plan.py` | — | 新しく作った。サイバーセキュリティの計画の表に、抜けがないことを確かめる |
 | `tests/docs/test_standard_mapping.py` | — | 新しく作った。標準と規格の対応表に、抜け・切れた場所・合わない件数がないことを確かめる |
 | `tests/docs/test_timing_graphs.py` | — | 新しく作った。処理時間の文書のグラフの値が、同じ文書の表と同じことを確かめる |
@@ -842,6 +843,8 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/generator-pipeline.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/hooks.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/issue-flow.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/key-erase.mmd` | — | 新しく作った。10 鍵の手順の図の写し |
+| `docs/diagrams/key-first-write.mmd` | — | 新しく作った。10 鍵の手順の図の写し |
 | `docs/diagrams/key-update-motion.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/key-update.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/lock-states.mmd` | なし | 線を超えた所がない |
@@ -851,7 +854,9 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/os-selection.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/regulation-to-evidence.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/relock-guard.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/remaining-risk.mmd` | — | 新しく作った。06 安全とセキュリティの図の写し |
 | `docs/diagrams/replay-attack.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/risk-value.mmd` | — | 新しく作った。リスクの値の計算の図の写し |
 | `docs/diagrams/repository-structure.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/requirement-links.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/safety-or-security.mmd` | なし | 線を超えた所がない |
@@ -870,11 +875,22 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/safety-roles.mmd` | — | 新しく作った。安全計画の図の写し |
 | `docs/diagrams/safety-structure.mmd` | — | 新しく作った。安全分析の図の写し |
 | `docs/diagrams/same-key-check.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/security-activities.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-disciplines.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-evaluation.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-information.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-parts.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-plan-overview.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
 | `docs/diagrams/save-process.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/security-goals.mmd` | — | 新しく作った。06 安全とセキュリティの図の写し |
 | `docs/diagrams/security-policy.mmd` | 8 | — |
+| `docs/diagrams/security-roles.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-tailoring.mmd` | — | 新しく作った。サイバーセキュリティの計画（08）の図の写し |
+| `docs/diagrams/security-trace.mmd` | — | 新しく作った。脅威・要求・テストの突き合わせの記録の図の写し |
 | `docs/diagrams/sprint-schedule.mmd` | 18 | — |
 | `docs/diagrams/stale-command.mmd` | — | 新しく作った。安全分析の図の写し |
 | `docs/diagrams/standard-reading-order.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/support-end.mmd` | — | 新しく作った。セキュリティの方針（SECURITY.md）の図の写し |
 | `docs/diagrams/system-overview.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/timing-disk.mmd` | — | 新しく作った。処理時間の図の写し |
 | `docs/diagrams/timing-max.mmd` | — | 新しく作った。処理時間の図の写し |
@@ -884,6 +900,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/diagrams/traceability.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/unlock-sequence.mmd` | なし | 線を超えた所がない |
 | `docs/diagrams/vehicle-speed.mmd` | なし | 線を超えた所がない |
+| `docs/diagrams/vulnerability-flow.mmd` | — | 新しく作った。05 進め方と IDの図の写し |
 | `docs/images/autosar-stack.png` | 18 | — |
 | `docs/images/relock-timing.png` | なし | 線を超えた所がない |
 | `docs/images/secured-frame.png` | 18 | — |
@@ -895,6 +912,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/os-selection.md` | 6 | — |
 | `docs/project-risks.md` | — | 規格との対応表の抜けを埋めるときに足した。進め方のリスクの一覧。読んで決める観点の判定は、まだ受けていない |
 | `docs/refactoring-2026-12-23.md` | 2・6・8 | — |
+| `docs/reviews/security-trace.md` | — | 新しく作った。脅威・要求・テストの突き合わせの記録 |
 | `docs/standard-mapping/README.md` | 2 | 新しく作った。標準と規格の対応表の読み方と、件数 |
 | `docs/standard-mapping/automotive-spice.csv` | なし | 新しく作った。Automotive SPICE との対応表 |
 | `docs/standard-mapping/cert-c.csv` | なし | 新しく作った。CERT C との対応表 |
@@ -911,12 +929,14 @@ PR が終わるたびに、見たファイルを全部書く。
 | `docs/standard/07-code-origin.md` | 6・13 | — |
 | `docs/standard/08-security-plan.md` | — | 新しく作った。サイバーセキュリティの計画 |
 | `docs/standard/09-safety-plan.md` | — | 新しく作った。安全計画 |
+| `docs/standard/10-key-procedures.md` | 4 | 鍵の手順を、06 から分けた。06 が500行を超え、分析と手順の2つの役割があったため |
 | `docs/standard/README.md` | なし | 線を超えた所がない |
 | `docs/timing.md` | なし | 処理ごとの時間を測る変更で足した。測った結果と、重い処理の理由。数で決まる観点は、検査で 0。読んで決める観点の判定は、まだ受けていない |
 | `docs/timing/freertos/ecu_a.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
 | `docs/timing/freertos/ecu_b.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
 | `docs/timing/own/ecu_a.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
 | `docs/timing/own/ecu_b.csv` | なし | 測った結果の値（`tools/timing.sh` が作る）。手で直さない |
+| `docs/tool-versions.md` | — | 新しく作った。イメージに入った道具の版 |
 
 ### あとから足した7個の結果
 

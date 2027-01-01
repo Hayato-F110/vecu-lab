@@ -1,0 +1,13 @@
+flowchart TB
+    info["情報"]:::base --> q1{"会社・実在の ECU・<br/>人の名前か"}:::warn
+    q1 -- はい --> no["持ち込まない<br/>どこにも置かない"]:::ng
+    q1 -- いいえ --> q2{"鍵やログインの<br/>情報か"}:::warn
+    q2 -- はい --> key["秘密<br/>手元だけ。Git に<br/>入れない"]:::ng
+    q2 -- いいえ --> q3{"報告された弱点か<br/>サイトの名前か"}:::warn
+    q3 -- はい --> lim["見せる相手を限る<br/>非公開の報告・Jira"]:::warn
+    q3 -- いいえ --> pub["公開してよい<br/>公開リポジトリ"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
