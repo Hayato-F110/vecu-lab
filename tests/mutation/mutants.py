@@ -549,12 +549,17 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-035 鍵を確かめる前に、終わっていないと書く": (
         KEY_TOOL,
-        "        self._refuse_other_keys(new_key)\n        # 送ったあとに",
-        "        # 送ったあとに",
+        "        self._refuse_other_keys(new_key)\n        # 1台目の鍵を",
+        "        # 1台目の鍵を",
     ),
     "SWR-035 両方の鍵がそろっているかを確かめない": (
         KEY_TOOL,
         "        self._refuse_missing_keys()\n",
+        "",
+    ),
+    "SWR-035 送る前に、両方のカウンターを確かめない": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._used_counter(ecu)\n",
         "",
     ),
     "SWR-035 終わっていないことを書けなくても送る": (

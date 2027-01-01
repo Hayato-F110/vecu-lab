@@ -155,6 +155,27 @@ def test_update_both_refuses_other_keys(bench: Bench, tool: KeyTool, ecus: dict[
     finish(bench, tool, ecus)
 
 
+@pytest.mark.parametrize("text", [None, "5", "5 -4"])
+@pytest.mark.parametrize("name", ECUS)
+def test_broken_counter_changes_no_key(
+    bench: Bench, tool: KeyTool, ecus: dict[str, Ecu], name: str, text: str | None
+) -> None:
+    """道具のカウンターが片方でもない・壊れていれば、どちらの ECU にも送らない。戻せば、替えられる。
+
+    送ってから気づくと、片方の鍵だけが替わり、解錠できなくなる。
+    """
+    path = tool.folder / f"counter_{name}.txt"
+    before = path.read_text(encoding="ascii")
+    path.rename(path.with_suffix(".kept"))
+    if text is not None:
+        path.write_text(text, encoding="ascii")
+    with pytest.raises((FileNotFoundError, ValueError, IndexError)):
+        tool.update_both(secrets.token_bytes(16), unused)
+    assert set(records(tool).values()) == {FINISHED}
+    path.write_text(before, encoding="ascii")
+    finish(bench, tool, ecus)
+
+
 @pytest.mark.parametrize("gone", ECUS)
 def test_update_both_needs_both_keys(bench: Bench, tool: KeyTool, ecus: dict[str, Ecu], gone: str) -> None:
     """片方の ECU を手放して、鍵を消した道具は、記録も送信もせずに断る。代わりを付ければ、替えられる。"""

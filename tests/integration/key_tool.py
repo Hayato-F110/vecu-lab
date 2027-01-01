@@ -101,15 +101,17 @@ class KeyTool:
         for ecu in UPDATE:
             self._record(ecu, FINISHED)
 
-    def _next_counter(self, ecu: str) -> int:
-        path = self.folder / f"counter_{ecu}.txt"
-        # ない・壊れているときは、例外で止まる。1 から数え直さない
-        text = path.read_text(encoding="ascii")
+    def _used_counter(self, ecu: str) -> int:
+        """最後に使ったカウンター。ない・壊れているときは、例外で止まる。1 から数え直さない。"""
+        text = (self.folder / f"counter_{ecu}.txt").read_text(encoding="ascii")
         used = int(text.split()[0])
         if text != counter_text(used):
             raise ValueError("道具のカウンターが壊れている")
-        counter = used + 1
-        save(path, counter_text(counter))
+        return used
+
+    def _next_counter(self, ecu: str) -> int:
+        counter = self._used_counter(ecu) + 1
+        save(self.folder / f"counter_{ecu}.txt", counter_text(counter))
         return counter
 
     def frame(self, ecu: str, payload: bytes) -> bytes:
@@ -137,6 +139,9 @@ class KeyTool:
         """
         self._refuse_missing_keys()
         self._refuse_other_keys(new_key)
+        # 1台目の鍵を替えたあとで気づくと、2つの ECU の鍵が食い違い、解錠できなくなる
+        for ecu in UPDATE:
+            self._used_counter(ecu)
         # 送ったあとに書くと、その間に道具が止まったとき、終わっていないことが残らない
         for ecu in UPDATE:
             self._record(ecu, UNFINISHED)
