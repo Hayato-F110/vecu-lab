@@ -394,7 +394,7 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
 )
 def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: list[str]) -> None:
     value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
-    code = render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte_Valid.c"]
     assert [text for text in expected if text not in code] == []
 
 
@@ -405,7 +405,7 @@ def test_type_name_does_not_turn_the_range_around(config: dict[str, Any], low: i
     """型の名前に Min_ が入っても、上限は <= のまま。逆になると、範囲の外の値を SWC に渡す。"""
     min_in_type_name(config)
     value_type(config, "Min_Speed")["range"]["min"] = low
-    code = render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte_Valid.c"]
     assert "if " + expected.format("RANGE_MAX_MIN_SPEED", "RANGE_MIN_MIN_SPEED") in code
 
 
