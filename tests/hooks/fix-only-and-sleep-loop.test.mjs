@@ -76,18 +76,44 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
     assert.equal(result.status, 2, result.stderr);
     assert.match(result.stderr, END_AFTER_FIX);
   });
-  test("no-idle-stop と同時に止めたとき、どちらに従うかを書く（逆のことを言ったままにしない）", () => {
-    const said = (hook, bad) =>
-      run(hook, { hook_event_name: "Stop", transcript_path: transcript([owner, says(bad)]), last_assistant_message: bad, cwd: ROOT, ...idle });
-    const order = "次の課題を今すぐ進めてください";
-    for (const { hook, bad } of CASES.filter((c) => ["japanese-reply.mjs", "link-paths.mjs", "plain-terms.mjs"].includes(c.hook))) {
-      const idleStop = said("no-idle-stop.mjs", bad);
-      assert.equal(idleStop.status, 2);
-      assert.ok(idleStop.stderr.includes(order), idleStop.stderr);
-      const other = said(hook, bad);
-      assert.equal(other.status, 2);
-      assert.ok(other.stderr.includes(`ただし、同時に「${order}」とも止められたときは、作業を進めてから`), other.stderr);
-    }
+  // 逆のことを言ったままにしない。道具を使うと前の返答は数えられないので、答えを全部書き直させる
+  for (const [partner, more, line] of [
+    ["no-idle-stop.mjs", idle, ""],
+    ["wait-needs-next.mjs", running, "CI を裏で待ちます。\n\n"],
+  ]) {
+    test(`${partner} と同時に止めたとき、どちらに従うかを書く`, () => {
+      const pairs = CASES.filter((c) => !["no-idle-stop.mjs", "wait-needs-next.mjs"].includes(c.hook));
+      for (const { hook, bad, queue } of pairs) {
+        const text = line + bad;
+        const input = {
+          hook_event_name: "Stop",
+          transcript_path: transcript([owner, ...(queue ? [queued("どんどん進めて")] : []), says(text)]),
+          last_assistant_message: text,
+          cwd: ROOT,
+          ...more,
+        };
+        const order = run(partner, input);
+        assert.equal(order.status, 2, hook);
+        assert.match(order.stderr, /すぐ進めてください/);
+        const other = run(hook, input);
+        assert.equal(other.status, 2, hook);
+        assert.match(other.stderr, /「すぐ進めてください」とも止められたときは、課題を進めてから、この返答に書いた答えとリンクを全部、最後の返答に書き直します/);
+      }
+    });
+  }
+  test("作業を進めたあとは、直した行だけでは通らず、全部を書き直せば通る", () => {
+    const first = "## 途中のメッセージへの答え\n\n- 「どんどん進めて」：進めます。";
+    const second = "- 「DTE-30も追加して」：足しました。";
+    const tool = { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: {} }] } };
+    const after = (text) =>
+      run("answer-in-final.mjs", {
+        hook_event_name: "Stop",
+        stop_hook_active: true,
+        transcript_path: transcript([owner, queued("どんどん進めて"), queued("DTE-30も追加して"), says(first), stopped, tool, says(text)]),
+        last_assistant_message: text,
+      }).status;
+    assert.equal(after(second), 2);
+    assert.equal(after(`${first}\n${second}`), 0);
   });
   test("wait-needs-next は、課題があれば進めさせ、「なし」と書くときだけ返答を終えさせる", () => {
     const bad = "CI を裏で待ちます。";
