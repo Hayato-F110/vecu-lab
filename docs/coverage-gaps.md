@@ -55,6 +55,7 @@
 | bsw/platform/CanIf.c | ReadFrame | `Failed = FALSE; /* 届いていないだけ */` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | WaitForInput | `if ((count > NO_EVENT) && (input.revents != NO_EVENT))` | 分岐 1/4 | 通らなくてよい | `ppoll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
 | bsw/platform/EcuM.c | AdvanceDeadline | `if (Deadline <= latest)` | 分岐 1/2 | 通らなくてよい | PC を起動してから約584年たったときだけ通る。足し算の上限の確かめ（C の決まり31） |
+| bsw/platform/EcuM.c | CountDeadlines | `if (count < SKIP_LIMIT_MS)` | 分岐 1/2 | 通らなくてよい | 1周期が 1 ms より短いときだけ通る。設定の周期は 1 ms 以上なので、起きない。足し算の上限の確かめ（C の決まり31） |
 | bsw/platform/EcuM.c | IsManual | `if ((argv != NULL) && (argv[PROGRAM_AT] != NULL))` | 分岐 2/4 | 通らなくてよい | `argv` や、プログラムの名前がないとき。Linux では、どちらも必ずある。二重の守り |
 | bsw/platform/EcuM.c | IsManual | `if ((difference == SAME_TEXT) && (rest == NULL))` | 分岐 1/4 | 通らなくてよい | `--manual` のあとに余分な引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | StartOs | `if (result != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜3個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |

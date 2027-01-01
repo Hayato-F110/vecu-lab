@@ -23,6 +23,9 @@
 #define ZERO_FILL (0)
 #define RULE_R1 ("R-1")
 #define TEXT_NOT_REPEATABLE ("同じ入力を2回流したら、結果が違った")
+#define SKIP_FROM (240U) /* 選ぶ1バイトが、ここからなら、番号だけを進める（SWR-049） */
+#define SKIP_STEP (5U)   /* 進める数は、5 から 80 まで。どの期限（20・50）も、ちょうどと前後を選べる */
+#define TEXT_TICKS_SKIPPED ("TICKS_SKIPPED")
 #define MANY_FROM (128U)          /* 選ぶ1バイトが、ここからなら、多くの周期を動かす */
 #define KNOWN_MOTION_BELOW (224U) /* 1バイトが、これより小さければ、決まりにある車の状態 */
 
@@ -35,6 +38,7 @@ static void Transmit(void);
 static void ExpectStopped(PendingFrame pending, uint8_t written);
 static void StopSave(uint8_t index, uint8_t written);
 static void StopWhileSaving(uint8_t keep);
+static void SkipTicks(uint8_t choice);
 static void RunCycles(void);
 static void ChangeSave(void);
 static void Restart(void);
@@ -177,6 +181,18 @@ static void StopWhileSaving(uint8_t keep)
 
 /* ---- 操作の実行 ---- */
 
+/* ECU が止まっていて、番号だけが進む（EcuM.c の SkipMissedCycles）。周期は動かさない */
+static void SkipTicks(uint8_t choice)
+{
+    World *world;
+    uint32_t steps;
+
+    world = Fuzz_EditWorld();
+    steps = ((uint32_t)choice - SKIP_FROM) + 1U;
+    world->tick = world->tick + (steps * SKIP_STEP); /* 一周してよい */
+    Fuzz_Saw(TEXT_TICKS_SKIPPED);
+}
+
 static void RunCycles(void)
 {
     uint32_t i;
@@ -186,7 +202,12 @@ static void RunCycles(void)
 
     choice = Fuzz_TakeByte();
     cycles = choice & FEW_CYCLES_MASK;
-    if (choice >= MANY_FROM)
+    if (choice >= SKIP_FROM)
+    {
+        cycles = 0U;
+        SkipTicks(choice);
+    }
+    else if (choice >= MANY_FROM)
     {
         cycles = Fuzz_Pick(choice, MANY_CYCLES);
     }

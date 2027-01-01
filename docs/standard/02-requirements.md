@@ -9,7 +9,7 @@ ID の付け方は [05-process.md](05-process.md)。テストの列は、`tests/
 ```mermaid
 flowchart LR
     y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019・023"]:::main
-    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005<br/>SWR-044"]:::main
+    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005<br/>SWR-044・049"]:::main
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002<br/>SWR-006・007"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022・024<br/>SWR-045"]:::main
@@ -42,8 +42,8 @@ flowchart LR
 | Csm・Crypto（鍵と暗号の計算） | `bsw/csm/`・`bsw/crypto/` | SWR-010・SWR-011・SWR-020（乱数）・SWR-032・SWR-037（鍵を比べる）・SWR-047 | `test_crypto.c`・`test_csm.c`。ほかは、SecPdu と KeyM のテストで本物を使う | `test_attacks.py`・`test_same_key.py` |
 | NvM（保存） | `bsw/platform/NvM` | SWR-013・SWR-014・SWR-024・SWR-031・SWR-032・SWR-046・SWR-047（鍵を渡さない）・SWR-048 | `test_nvm.c`・`test_nvm_key.c`・`test_nvm_reply.c`・`test_nvm_worker.c`・`test_nvm_message.c` | `test_save_process.py`・`test_slow_save.py`・`test_key_update.py`・`test_start_guards.py` |
 | CanIf（CAN の口） | `bsw/platform/CanIf.c` | SWR-015（CAN ID と種類）・SWR-016・SWR-019 | なし（本物の口が要る） | `test_attacks.py`・`test_smart_unlock_e2e.py` |
-| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-015（入力の行）・SWR-018・SWR-019・SWR-032・SWR-037（起動しない）・SWR-044・SWR-045・SWR-047 | `test_ecum_output.c`・`test_ecum_standard.c`・`test_ecum_tick.c`（書き出しと、閉じた番号を埋めることと、1周期に呼ぶ順番だけ。ほかはプロセスごと動かす） | `test_start_guards.py`・`test_output.py`・`test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
-| Os（周期） | `bsw/os/`・`bsw/os_freertos/` | SWR-003（10秒の数え方） | `test_os.c`・`test_os_limit.c`・`test_os_clock.c`・`test_call_task.c` | `test_os_version.py` |
+| EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-015（入力の行）・SWR-018・SWR-019・SWR-032・SWR-037（起動しない）・SWR-044・SWR-045・SWR-047・SWR-049 | `test_ecum_output.c`・`test_ecum_standard.c`・`test_ecum_tick.c`・`test_ecum_late.c`（書き出しと、閉じた番号を埋めることと、1周期に呼ぶ順番と、遅れの扱いだけ。ほかはプロセスごと動かす） | `test_start_guards.py`・`test_output.py`・`test_bad_input.py`・`test_same_key.py`・`test_key_update.py`・`test_stopped_ecu.py` |
+| Os（周期） | `bsw/os/`・`bsw/os_freertos/` | SWR-003（10秒の数え方）・SWR-049（番号だけを進める） | `test_os.c`・`test_os_limit.c`・`test_os_clock.c`・`test_call_task.c` | `test_os_version.py` |
 | ECU の入口 | `ecu_a/main.c`・`ecu_b/main.c` | なし（`EcuM_Run` を呼ぶだけ） | なし | `test_smart_unlock_e2e.py` |
 | 更新の道具（ECU の外） | `tests/integration/key_tool.py` | SWR-035 | なし | `test_key_update.py` |
 
@@ -52,7 +52,7 @@ flowchart LR
 | ID | 要求 | テスト |
 | --- | --- | --- |
 | SYS-001 | キーの操作で、ドアを解錠する（SYS-007 で断るときを除く） | `test_key_press_unlocks_door_and_relocks_after_10s` |
-| SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する | 同上、`test_relocks_after_10s_in_real_time` |
+| SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する。ECU が 100 ms 以上止まったときは、止まった時間だけ遅れる（SWR-049） | 同上、`test_relocks_after_10s_in_real_time` |
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
 | SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed`、`test_does_not_lock_after_door_input_stops` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
@@ -65,13 +65,14 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | SWR-001 | `KeyReceiver` は、キーの操作1回につき、解錠の手順（SWR-020〜023）を1回始める。同じ周期に「要求なし」が続いても、操作を失わない | SYS-001 | `test_key_press_unlocks_door_and_relocks_after_10s`、`test_key_input_is_not_erased_by_following_none`、`SWR001_*` | — | — |
 | SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、SWR-043 で断るときを除き、どの状態でも解錠する。確かめた要求がなければ、解錠しない | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` | SG-001・SG-003・SG-004 | B |
-| SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない | SYS-002 | `SWR003_*` | SG-001・SG-003 | B |
+| SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない。SWR-049 で飛ばした周期は、10秒に数えない | SYS-002 | `SWR003_*` | SG-001・SG-003 | B |
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` | SG-001 | B |
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` | — | — |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` | SG-001 | B |
-| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。範囲外の値と、読めない行も、届いた周期に「分からない」とする。正しい値が届いたら、その値に戻る。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_invalid_door_value_becomes_unknown`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` | SG-001 | B |
+| SWR-007 | ドアの開閉の入力は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。範囲外の値と、読めない行も、届いた周期に「分からない」とする。正しい値が届いたら、その値に戻る。200 ms は周期の番号の差で数える。ECU が止まって周期が遅れたときの番号の進め方は SWR-049。ドアが分からないときの動きは SWR-002・SWR-006 | SYS-004 | `SWR007_*`、`test_invalid_door_value_becomes_unknown`、`test_does_not_lock_after_door_input_stops`、`test_locks_when_door_input_is_fresh`、`test_missed_door_inputs`、`test_door_input_recovers`、`test_locked_door_stays_locked_when_input_stops` | SG-001 | B |
 | SWR-044 | 標準出力・標準エラーの読み手がいなくなっても、標準出力（パイプ）が読まれずにいっぱいでも、ECU は動き続け、10秒の施錠と、要求の確かめを続ける。書けなかった記録の行は失われてよい。書けなかった出力の値（錠への指示など）は、最後の値だけを、書けるようになったら、記録の行より先に出し直す | SYS-002 | `test_output.py` の全部、`SWR044_*` | SG-001・SG-003・SG-004 | B |
 | SWR-045 | 標準入力・標準出力・標準エラー（0〜2番）が閉じたまま起動しても、CAN のフレームを入力の行として読まず、出力の行をほかのファイルに混ぜない。閉じている番号を、ほかのファイルを開く前に `/dev/null` で埋める。できなければ起動しない | SYS-005 | `SWR045_*`、`test_can_frame_is_not_read_as_input` | SG-001・SG-003・SG-004 | B |
+| SWR-049 | 周期が 100 ms 以上遅れたら（100 ms ちょうどを含む）、遅れた周期を動かさない。周期の番号だけを、止まった分（最大1秒分）進めてから入力を読み、次の周期は今から1周期あとに動かす。止まる前の値は番号の差で期限切れになり、止まっている間に届いた値は新しい値として使う。入力を読んでいる間に止まったときも、遅れた周期を動かさず、番号を進めて読み直す。飛ばしたことを1回記録する。手で時計を進めるとき（`--manual`）は見ない | SYS-002・SYS-004・SYS-007 | `SWR049_*`、`test_stopped_ecu.py` の全部、`test_skip_limit.py` | SG-001・SG-003・SG-004 | B |
 
 ### 状態の図と表（SmartUnlock）
 

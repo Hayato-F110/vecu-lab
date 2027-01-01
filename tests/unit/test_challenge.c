@@ -32,6 +32,7 @@ static void SWR020_transmit_failure(void);
 static void SWR020_undefined_start_keeps_challenge(void);
 static void SWR021_expires_exactly_at_timeout(void);
 static void SWR021_expired_is_rejected_before_cleanup(void);
+static void SWR049_jump_before_timeout_is_accepted(void);
 static void SWR021_expired_never_revives(void);
 static void SWR021_expired_keeps_counter(void);
 static void SWR021_challenge_is_used_once(void);
@@ -170,6 +171,18 @@ static void SWR021_expired_is_rejected_before_cleanup(void)
     Command(challenge);
     AssertRejected(TEXT_CHALLENGE_MISSING);
     AssertStillUnlocks();
+    explicit_bzero(challenge, LENGTH);
+}
+
+/* ECU が止まって番号が一度に進んでも、期限の前なら受け入れる */
+static void SWR049_jump_before_timeout_is_accepted(void)
+{
+    static uint8_t challenge[LENGTH];
+
+    RequestChallenge(challenge);
+    Bench_MoveClock(TIMEOUT_LAST);
+    Command(challenge);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
     explicit_bzero(challenge, LENGTH);
 }
 
@@ -354,6 +367,7 @@ int main(void)
     RUN_TEST(SWR020_undefined_start_keeps_challenge);
     RUN_TEST(SWR021_expires_exactly_at_timeout);
     RUN_TEST(SWR021_expired_is_rejected_before_cleanup);
+    RUN_TEST(SWR049_jump_before_timeout_is_accepted);
     RUN_TEST(SWR021_expired_never_revives);
     RUN_TEST(SWR021_expired_keeps_counter);
     RUN_TEST(SWR021_challenge_is_used_once);

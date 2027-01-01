@@ -12,7 +12,8 @@ typedef struct
 } Os_TaskConfig;
 
 uint32_t Os_GetTick(void);
-void Os_AdvanceTick(void); /* 周期の最初に1回。受信もタイマーも SWC も、同じ時刻を見る */
+void Os_AdvanceTick(void);         /* 周期の最初に1回。受信もタイマーも SWC も、同じ時刻を見る */
+void Os_SkipTicks(uint32_t count); /* 番号だけを進める。Runnable は動かさない（SWR-049） */
 void Os_RunTick(void);
 
 /* Os_MainBody を、OS を始めた状態で1回動かし、終わったら E_OK で戻る。始められなければ、動かさずに E_NOT_OK
