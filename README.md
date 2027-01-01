@@ -67,6 +67,7 @@ flowchart LR
 ```sh
 docker compose build dev                              # 道具のイメージを作る（最初の1回）
 docker compose run --rm dev sh tools/check.sh         # ビルドと、全部の検査
+uv run python tools/quick.py                          # コミットの前に：変えたファイルに合う検査だけ
 docker compose run --rm dev python tests/mutation/mutate.py   # 守りを外すとテストが落ちるか
 docker compose run --rm dev sh tools/fuzz.sh long     # でたらめな入力を、ECU ごとに30分入れる
 docker compose run --rm dev sh tools/coverage.sh      # テストが通った行と分岐の割合

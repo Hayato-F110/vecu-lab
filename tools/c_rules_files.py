@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
+from typing import NamedTuple
 
 from c_rules_forms import DEFINE, bare_defines
 from c_rules_layout import ORDER, check_code, out_of_order
@@ -113,6 +114,42 @@ def is_test(source: str) -> bool:
     return Path(source).parts[0] == "tests"
 
 
+class Fact(NamedTuple):
+    """いちばん外にある宣言1つから、ファイルどうしの関係を見るのに要る分だけを抜き出したもの。
+
+    ファイルは別々のプロセスで読む。構文の木は大きいので、受け渡すのはこれだけにする。
+    """
+
+    source: str
+    name: str
+    at: Place
+    is_static_function: bool
+    rule: str  # static を付けるはずのものなら、付いていないときの決まり。違えば空
+    has_body: bool
+    names: list[tuple[str, str]]  # 中で使った名前と、その種類
+
+
+def read_fact(source: str, node: Node, promised: set[str]) -> Fact:
+    """promised は、外のヘッダーが宣言した関数（static にできない）。"""
+    is_static = node.get("storageClass") == "static"
+    name = node.get("name", "")
+    rule = ""
+    if node["kind"] == "VarDecl" and node.get("storageClass") is None:
+        rule = STATIC_VARIABLE
+    elif has_body(node) and not is_static and name not in {"main", *promised}:
+        rule = STATIC_FUNCTION
+    names = [part["referencedDecl"] for part in descendants(node) if part["kind"] == "DeclRefExpr"]
+    return Fact(
+        source=source,
+        name=name,
+        at=place(node["loc"]),
+        is_static_function=node["kind"] == "FunctionDecl" and is_static,
+        rule=rule,
+        has_body=has_body(node),
+        names=[(used["name"], used["kind"]) for used in names],
+    )
+
+
 class Program:
     """全部の C ファイルの、関数と変数の、作る所と使う所。"""
 
@@ -123,25 +160,22 @@ class Program:
         self.tests: dict[str, list[str]] = defaultdict(list)  # 名前 → 本体を書いたテストの C
         self.places: dict[str, Place] = {}
 
-    def add(self, source: str, node: Node, promised: set[str]) -> None:
-        """いちばん外にある宣言1つを足す。promised は、外のヘッダーが宣言した関数（static にできない）。"""
-        is_static = node.get("storageClass") == "static"
-        is_variable = node["kind"] == "VarDecl" and node.get("storageClass") is None
-        if node["kind"] == "FunctionDecl" and is_static:
-            self.places.setdefault(f"{source}:{node['name']}", place(node["loc"]))
-        if is_variable or (has_body(node) and not is_static and node["name"] not in {"main", *promised}):
-            rule = STATIC_VARIABLE if is_variable else STATIC_FUNCTION
-            self.made[source, node["name"]] = (place(node["loc"]), rule)
-        names = [part["referencedDecl"] for part in descendants(node) if part["kind"] == "DeclRefExpr"]
-        for name in names:
-            self.used[name["name"]].add(source)
-        if has_body(node):
+    def add(self, fact: Fact) -> None:
+        """宣言1つを足す。同じ名前のどれを指すかは、足した順で決まるので、ファイルの順のとおりに呼ぶ。"""
+        source, name = fact.source, fact.name
+        if fact.is_static_function:
+            self.places.setdefault(f"{source}:{name}", fact.at)
+        if fact.rule:
+            self.made[source, name] = (fact.at, fact.rule)
+        for used, _ in fact.names:
+            self.used[used].add(source)
+        if fact.has_body:
             if is_test(source):
-                self.places[f"{source}:{node['name']}"] = place(node["loc"])
-                self.tests[node["name"]].append(source)
-            caller = self.identify(source, node["name"])
-            self.places[caller] = place(node["loc"])
-            self.calls[caller] |= {(source, name["name"]) for name in names if name["kind"] == "FunctionDecl"}
+                self.places[f"{source}:{name}"] = fact.at
+                self.tests[name].append(source)
+            caller = self.identify(source, name)
+            self.places[caller] = fact.at
+            self.calls[caller] |= {(source, used) for used, kind in fact.names if kind == "FunctionDecl"}
 
     def identify(self, source: str, name: str) -> str:
         """static とテストの C の名前は、ファイルごとに別のものとして扱う。

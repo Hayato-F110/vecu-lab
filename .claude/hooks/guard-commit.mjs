@@ -31,7 +31,7 @@ const NPM_VALUES = ["--prefix", "-C", "-w", "--workspace"];
 
 // docker compose run の、値を取る指定
 const DOCKER_RUN_VALUES = ["-e", "--env", "-v", "--volume", "-w", "--workdir", "-u", "--user", "--name", "--entrypoint", "-p", "--publish"];
-const CHECK_SCRIPT = /(?:^|\/)(?:tools\/check(?:\.sh|\.ps1)?|mutate\.py)$/;
+const CHECK_SCRIPT = /(?:^|\/)(?:tools\/check(?:\.sh|\.ps1)?|tools\/quick\.py|mutate\.py)$/;
 
 const slashed = (word) => String(word ?? "").replace(/\\/g, "/");
 const isPython = (word) => /^python[\d.]*$/.test(nameOf(word));
