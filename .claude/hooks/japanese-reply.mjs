@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { contentOf, newestFirst, readStdin, textsOf, withoutCode } from "./hook-io.mjs";
+import { FIX_ONLY, contentOf, newestFirst, readStdin, textsOf, withoutCode } from "./hook-io.mjs";
 
 const BLOCK = 2;
 // 止めた知らせに出す行の数と、1行の長さ。長さは、もう止めた行かを比べるときにも使う
@@ -112,7 +112,7 @@ const main = async () => {
           "\n同じ内容を日本語で書き直してから、もう一度この道具を呼んでください。\n"
       : `${STOP_MARK}、英語だけの行があります（返答はすべて日本語の決まり）。\n` +
           list +
-          "\n上の英語の行だけを、日本語で短く言い直して送ってください（途中の行は直せないため）。直す行だけを書いてください（返答の全文を出し直さない）。\n",
+          `\n上の英語の行だけを、日本語で短く言い直して送ってください（途中の行は直せないため）。${FIX_ONLY}\n`,
   );
   process.exit(BLOCK);
 };

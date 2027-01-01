@@ -41,3 +41,19 @@ export const failedCalls = (entries) =>
 
 /** 文から、コードブロックと、行の中のコード（`…`）を除く。link-paths.mjs は、引用や ~~~ の中も見分けるので、自分の読み方を使う */
 export const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+
+/**
+ * 返答を止める Hook の文に入れる、直し方。直したあとに作業を再開させない（再開すると、止められた返答が
+ * 合間の文になり、answer-in-final が同じ答えの書き直しを求めるため）
+ */
+export const END_AFTER_FIX = "書いたら、作業を再開せずに返答を終えます。";
+const FIX = "直す行だけを書いてください（返答の全文を出し直さない）。";
+/** 作業の再開も求める文（no-idle-stop・wait-needs-next）に、「書くときは、」と場合を分けて入れる */
+export const FIX_AND_END = `${FIX}${END_AFTER_FIX}`;
+/**
+ * no-idle-stop・wait-needs-next と同時に止めることがある Hook の文に入れる。逆のことを言ったままにせず、どちらに従うかを書く。
+ * 道具を使うと、止められた返答は合間の文になって数えられないので、直した行だけでなく、全部を書き直させる
+ */
+export const FIX_ONLY =
+  `${FIX_AND_END}ただし、ほかの Hook に「すぐ進めてください」とも止められたときは、課題を進めてから、` +
+  "この返答に書いた答えとリンクを全部、最後の返答に書き直します。";
