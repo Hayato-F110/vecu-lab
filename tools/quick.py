@@ -9,6 +9,8 @@
 push の前の全体の検査で見る。
 """
 
+import io
+import os
 import re
 import subprocess
 import sys
@@ -16,6 +18,7 @@ import time
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TextIO
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = ("docker", "compose", "run", "--rm", "-T", "dev", "sh", "tools/check.sh")
@@ -26,27 +29,31 @@ HOST = {
     "docs": (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/docs"),
 }
 
-# どのファイルを変えても流す。守りを外す確かめの「元の文」が、コードに残っているか（約2秒）
-ALWAYS = {"mutation-texts"}
+# どのファイルを変えても流す。守りを外す確かめの「元の文」が、コードに残っているか（約2秒）と、
+# 文書のテスト（C の写し・図や表の数・見直しの記録にファイルが全部載っているか。約40秒）
+ALWAYS = {"mutation-texts", "docs"}
 PYTHON = {"ruff", "ruff-format", "mypy"}
-# 文書は、C の写しと、図・表の数を比べているので、C を変えたときも見る
 C = {
-    *("unit", "unit-freertos", "warnings", "model", "docs", "c-rules", "c-includes"),
+    *("unit", "unit-freertos", "warnings", "model", "c-rules", "c-includes"),
     *("clang-format", "clang-format-generated", "cppcheck", "cppcheck-style"),
+    *("clang-tidy", "clang-tidy-freertos", "misra-scope"),
     *("misra-ecu_a", "misra-ecu_b", "misra-freertos"),
 }
 TOOLS = {"ci-config", "checks"}
 
 # 先に当てはまった行を使う。どれにも当てはまらないファイルは、全部を流す
 KINDS: list[tuple[str, set[str]]] = [
-    (r"docs/.*|[^/]+\.md|LICENSE|\.claude/(?:agents|skills)/.*\.md|\.github/[^/]+\.md", {"docs"}),
+    # 決まりの上限・逸脱の一覧・コマンドの説明を、道具のテストが読んで比べている
+    (r"docs/standard/03-.*\.md|CLAUDE\.md|\.claude/skills/story/SKILL\.md", {"ci-config"}),
+    (r"docs/standard/04-.*\.md", {"generator"}),
+    (r"docs/.*|[^/]+\.md|LICENSE|\.claude/(?:agents|skills)/.*\.md|\.github/[^/]+\.md", ALWAYS),
     (r"\.claude/hooks/.*|\.claude/settings\.json|tests/hooks/.*", {"hooks"}),
     (r"(?:bsw|ecu_a|ecu_b|tests)/.*\.[ch]|CMakeLists\.txt|\.clang-format", C),
     (r"tests/model/.*", {"model"} | PYTHON),
     (r"tools/vecugen/.*|config/(?:system\.yaml|schema/.*)", C | {"generator"} | PYTHON),
     (r"tools/ide_setup\.py|\.vscode/.*", {"generator"} | PYTHON),
     (r"tests/gen/.*\.py", {"generator"} | PYTHON),
-    (r"tests/docs/.*\.py", {"docs"} | PYTHON),
+    (r"tests/docs/.*\.py", PYTHON),
     (r"tests/checks/.*\.py", {"checks"} | PYTHON),
     (r"tests/integration/.*\.py", {"integration"} | PYTHON),
     (r"tests/(?:ci|mutation)/.*\.py|\.github/workflows/.*", {"ci-config"} | PYTHON),
@@ -102,9 +109,11 @@ def commands(chosen: set[str], unknown: list[str]) -> dict[str, tuple[str, ...]]
 
 
 def run(command: tuple[str, ...]) -> tuple[int, str]:
+    """流して、終了コードと出力を返す。Windows でも、Python の検査に UTF-8 で書かせて読む。"""
     done = subprocess.run(  # noqa: S603  流すのは、上の表のコマンドだけ
         command,
         cwd=ROOT,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -124,6 +133,12 @@ def run_all(picked: dict[str, tuple[str, ...]]) -> bool:
         if code:
             print(f"NG {name}")
     return all(code == 0 for code, _ in results.values())
+
+
+def keep_writing(stream: TextIO) -> None:
+    """Windows でファイルに書くと、✖ などの文字コード 932 にない字で止まる。その字だけ番号で出す。"""
+    if isinstance(stream, io.TextIOWrapper):
+        stream.reconfigure(errors="backslashreplace")
 
 
 def main(arguments: list[str]) -> int:
@@ -149,4 +164,5 @@ def main(arguments: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    keep_writing(sys.stdout)
     sys.exit(main(sys.argv[1:]))

@@ -45,6 +45,8 @@ run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 # ci-config の中の1つ。約2秒で済み、C を直すとよく落ちるので、1つだけでも流せるようにする
 run mutation-texts python -m pytest tests/ci/test_mutation_texts.py -p no:cacheprovider
+# これも ci-config の中の1つ。承認の番号のない「指摘を消すコメント」と、MISRA C の検査に渡し忘れた C を見つける
+run misra-scope python -m pytest tests/ci/test_misra_scope.py -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
 # 検査の道具に、わざと誤りを入れた C を渡す。守りを外す確かめが、壊し方ごとに流し直さないように、tests/ci/ と分ける
 run checks python -m pytest tests/checks -p no:cacheprovider

@@ -1,5 +1,6 @@
 """コミットの前の速い検査（tools/quick.py）：変えたファイルに合う検査を選び、名前が check.sh にあること。"""
 
+import io
 import re
 import shutil
 import subprocess
@@ -22,11 +23,12 @@ NAMES = set(re.findall(r"^run ([\w-]+) ", SCRIPT.read_text(encoding="utf-8"), re
 @pytest.mark.parametrize(
     ("file", "expected"),
     [
-        ("bsw/platform/CanIf.c", {"unit", "c-rules", "misra-ecu_a", "misra-ecu_b", "model", "docs"}),
+        ("bsw/platform/CanIf.c", {"unit", "c-rules", "misra-ecu_a", "misra-scope", "clang-tidy", "model"}),
         ("tests/unit/test_os.c", {"unit", "c-rules"}),
         ("tests/model/csv_row.c", {"model", "c-rules"}),
         ("tools/vecugen/templates/Rte.c.j2", {"generator", "c-rules", "unit", "misra-ecu_a"}),
         ("config/system.yaml", {"generator", "c-rules", "unit"}),
+        ("tools/static.sh", {"clang-tidy", "clang-tidy-freertos", "ci-config"}),
         ("tools/c_rules_flow.py", {"ci-config", "c-rules", "ruff", "mypy"}),
         ("config/c_rules.yaml", {"ci-config", "c-rules"}),
         ("tests/gen/test_vecugen.py", {"generator", "ruff"}),
@@ -34,7 +36,11 @@ NAMES = set(re.findall(r"^run ([\w-]+) ", SCRIPT.read_text(encoding="utf-8"), re
         ("tests/mutation/mutants.py", {"ci-config", "ruff"}),
         ("docs/backlog.md", {"docs"}),
         ("README.md", {"docs"}),
-        (".claude/skills/story/SKILL.md", {"docs"}),
+        ("docs/standard/03-coding.md", {"ci-config"}),
+        ("docs/standard/03-c-rules.md", {"ci-config"}),
+        ("docs/standard/04-config-and-generator.md", {"generator"}),
+        ("CLAUDE.md", {"ci-config"}),
+        (".claude/skills/story/SKILL.md", {"ci-config"}),
         (".claude/hooks/link-paths.mjs", {"hooks"}),
     ],
 )
@@ -42,7 +48,12 @@ def test_checks_follow_the_kind_of_file(file: str, expected: set[str]) -> None:
     chosen, unknown = quick.select([file])
     assert unknown == []
     assert expected <= chosen
-    assert "mutation-texts" in chosen  # どの種類でも流す
+    assert quick.ALWAYS <= chosen
+
+
+def test_always_covers_the_file_records() -> None:
+    """ファイルを足す・名前を変えると落ちるのは、種類によらず、見直しの記録（tests/docs）と、元の文。"""
+    assert quick.ALWAYS == {"docs", "mutation-texts"}
 
 
 def test_documents_do_not_wait_for_c() -> None:
@@ -112,6 +123,35 @@ def test_result_is_ng_when_one_check_falls(capsys: pytest.CaptureFixture[str]) -
     assert "NG docs" in output
     assert "broken" in output
     assert "fine" in output
+
+
+@pytest.mark.parametrize("encoding", ["cp932", "utf-8"])
+def test_japanese_of_a_fallen_check_is_kept(monkeypatch: pytest.MonkeyPatch, encoding: str) -> None:
+    """Windows の文字コードでも、落ちた検査の日本語が化けない。"""
+    monkeypatch.setenv("PYTHONIOENCODING", encoding)
+    assert quick.run((quick.sys.executable, "-c", "print('検査が落ちた')")) == (0, "検査が落ちた")
+
+
+def test_odd_letters_do_not_stop_the_result() -> None:
+    """ファイルに書くときの文字コード 932 にない字があっても、結果を最後まで出す。"""
+    written = io.BytesIO()
+    stream = io.TextIOWrapper(written, encoding="cp932")
+    quick.keep_writing(stream)
+    stream.write("\u2716 NG docs")
+    stream.flush()
+    assert written.getvalue() == rb"\u2716 NG docs"
+
+
+def test_audit_mutations_do_not_fall_by_the_text_check() -> None:
+    """元の文の確かめを呼ぶテストは、壊しただけで落ちる。脆弱性の検査の外し方では、どれも除く。"""
+    mutate = (ROOT / "tests/mutation/mutate.py").read_text(encoding="utf-8")
+    callers = {
+        path.name
+        for path in (ROOT / "tests/ci").glob("*.py")
+        if "test_every_original_text_is_in_the_code" in path.read_text(encoding="utf-8")
+    }
+    assert len(callers) > 1
+    assert callers <= set(re.findall(r'"--ignore=tests/ci/([\w.]+)"', mutate))
 
 
 # ここから、スプリント5で約20分の全体の検査まで気づかなかった NG。同じ変更で、選んだ検査が落ちること
