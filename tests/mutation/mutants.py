@@ -41,7 +41,7 @@ CANIF = "bsw/platform/CanIf.c"
 NVM_SLOT_HEADER = "bsw/platform/NvM_Slot.h"
 BSWM = "bsw/bswm/BswM.c"
 # 車の状態を、BswM.h を取り込んでいない部品で読む式。値は 1 が走行中、2 が停車中
-MOTION = "({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); })"
+MOTION = "(__extension__({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); }))"
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
