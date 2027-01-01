@@ -37,9 +37,24 @@ def test_ci_parts_cover_everything_once() -> None:
     parts = [pairs(part) for part in job()["strategy"]["matrix"]["part"]]
     total = sum(parts, Counter())
     assert set(total) == set(pairs(""))
-    # 2回流してよいのは、何も壊さない版だけ。守りの確かめは、分けた全部で、先に「壊さなければ通る」を見る
+    # 2回流してよいのは、何も壊さない版だけ
     assert {pair for pair, count in total.items() if count > 1} == {("guard", "")}
-    assert all(("guard", "") in part for part in parts)
+
+
+def test_every_part_first_runs_the_unbroken_version() -> None:
+    # 「壊さなければ通る」を見ないと、いつも落ちるテストでも合格になる
+    for part in job()["strategy"]["matrix"]["part"]:
+        group, names = next(iter(mutate.selected(part).items()))
+        assert group in ("guard", "gen"), part
+        assert names[0] == "", part
+
+
+def test_one_part_runs_only_the_generator() -> None:
+    # 生成器の確かめは長い。守りの確かめと同じ組に入れると、その組だけが20分に近づく
+    parts = [[*mutate.selected(part)] for part in job()["strategy"]["matrix"]["part"]]
+    assert len(parts) == 6
+    assert parts.count(["gen"]) == 1
+    assert sum("guard" in groups for groups in parts) == 5
 
 
 def test_ci_gives_the_part_and_does_not_stop_early() -> None:
@@ -47,7 +62,7 @@ def test_ci_gives_the_part_and_does_not_stop_early() -> None:
     assert job()["strategy"]["fail-fast"] is False
 
 
-@pytest.mark.parametrize("argument", ["5/4", "0/4", "1/3", "all"])
+@pytest.mark.parametrize("argument", ["7/6", "0/6", "1/4", "all"])
 def test_unknown_argument_is_rejected(argument: str) -> None:
     with pytest.raises(ValueError, match="知らない引数"):
         mutate.selected(argument)
