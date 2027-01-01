@@ -146,13 +146,10 @@
 | bsw/platform/NvM_Message.c | NvMMessage_UnpackRequest | `ok = (request != NULL) && (bytes != NULL) && (length == NVM_REQUEST_LENGTH);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Message.c | NvMMessage_UnpackReply | `ok = (reply != NULL) && (bytes != NULL) && (length == NVM_REPLY_LENGTH);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Process.c | CloseStandard | `static bool CloseStandard(void)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | CloseStandard | `nothing = open(NOTHING, OPEN_NOTHING);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | CloseStandard | `ok = (nothing >= 0);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | CloseStandard | `if (ok == true)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | CloseStandard | `input = dup2(nothing, STDIN_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | CloseStandard | `output = dup2(nothing, STDOUT_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `input = dup2(Nothing, STDIN_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `output = dup2(Nothing, STDOUT_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
 | bsw/platform/NvM_Process.c | CloseStandard | `ok = (input == STDIN_FILENO) && (output == STDOUT_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | CloseStandard | `(void)close(nothing); /* 読み書きしない */` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `(void)close(Nothing); /* 読み書きしない */` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
 | bsw/platform/NvM_Process.c | CloseStandard | `return ok;` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
 | bsw/platform/NvM_Process.c | CloseOthers | `static void CloseOthers(void)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
 | bsw/platform/NvM_Process.c | CloseOthers | `for (i = 0U; i < WorkerCount; i++)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
@@ -171,8 +168,9 @@
 | bsw/platform/NvM_Process.c | Split | `(void)close(ends[0]); /* 頼む側の口。持ったままだと、ECU が止まっても終わりが届かない */` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
 | bsw/platform/NvM_Process.c | Split | `saver.port.file = ends[1];` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
 | bsw/platform/NvM_Process.c | Split | `RunWorker(saver.port, blockId);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
-| bsw/platform/NvM_Process.c | NvMProcess_Start | `ok = (port != NULL) && (WorkerCount < BSW_MAX_MESSAGES);` | 分岐 2/4 | 通らなくてよい | 保存のプロセスの数の上限は、メッセージの上限と同じ。二重の守り |
-| bsw/platform/NvM_Process.c | NvMProcess_Start | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/NvM_Process.c | SplitWithPort | `ok = (port != NULL) && (WorkerCount < BSW_MAX_MESSAGES);` | 分岐 2/4 | 通らなくてよい | 保存のプロセスの数の上限は、メッセージの上限と同じ。二重の守り |
+| bsw/platform/NvM_Process.c | SplitWithPort | `if (ok == true)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/NvM_Process.c | NvMProcess_Start | `if (port != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Reply.c | NvMReply_Read | `hasReply = (reply != NULL) && (size > 0);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Worker.c | TakeRequest | `hasRequest = (request != NULL) && (size > 0);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Worker.c | TakeRequest | `isInterrupted = (size < 0) && (error == EINTR);` | 分岐 3/4 | 通らなくてよい | 保存のプロセスが、待つ間に合図（シグナル）で中断されたとき。狙った瞬間に起こす仕組みがない。起きたら、待ち直すだけ |
