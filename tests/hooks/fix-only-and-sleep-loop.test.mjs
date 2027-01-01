@@ -117,6 +117,8 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
       assert.match(first.stderr, /直す行だけを書いてください（返答の全文を出し直さない）/);
       // 直したあとに作業を再開すると、前の答えが見えない文と数えられ、同じ答えを書き直すことになる
       assert.match(first.stderr, END_AFTER_FIX);
+      // 「書いたら返答を終える」と食い違う指示を、並べて書かない。作業を求める no-idle-stop は、場合を分けて書く
+      if (/すぐ進めてください/.test(first.stderr)) assert.match(first.stderr, /書くときは、直す行だけを書いてください/);
 
       const second = run(hook, {
         hook_event_name: "Stop",

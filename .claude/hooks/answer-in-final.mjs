@@ -15,7 +15,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { contentOf, newestFirst, readStdin, textsOf, withoutCode } from "./hook-io.mjs";
+import { FIX_ONLY, contentOf, newestFirst, readStdin, textsOf, withoutCode } from "./hook-io.mjs";
 
 const BLOCK = 2;
 export const HEADING = "## 途中のメッセージへの答え";
@@ -232,19 +232,19 @@ const main = async () => {
   // 書き直しの回は、止められた前の返答（オーナーに見えている）と合わせて見る
   const replies = visibleReplies(jsonl, input.last_assistant_message, options);
   const reason = findMissingAnswerSection(queued, replies);
-  if (reason !== null) {
-    process.stderr.write(
-      `止めました：${reason}（作業の合間の文は、オーナーの画面で折りたたまれて見えないことがある）。\n` +
-        `届いたメッセージ：\n${queued.map(short).join("\n")}\n` +
-        `「${HEADING}」の見出しを付け、それぞれへの答え（表や説明を含めて全部）を書きます。見出しと答えの行だけでよく、直す行だけを書いてください（返答の全文を出し直さない）。\n`,
-    );
-    process.exit(BLOCK);
-  }
-  // 一つひとつに答えたかと、合間に書いたリンクを書き直したか
-  const unanswered = findUnansweredMessages(queued, replies);
+  // 一つひとつに答えたかと、合間に書いたリンクを書き直したか。見出しがないときも、リンクの抜けを同じ回で知らせる
+  // （答えを書き直したあとに、もう一度止めないため）
+  const unanswered = reason === null ? findUnansweredMessages(queued, replies) : [];
   const links = findMissingInterimLinks(jsonl, replies, options);
-  if (unanswered.length === 0 && links.length === 0) return;
+  if (reason === null && unanswered.length === 0 && links.length === 0) return;
   const parts = [];
+  if (reason !== null) {
+    parts.push(
+      `${reason}（作業の合間の文は、オーナーの画面で折りたたまれて見えないことがある）。\n` +
+        `届いたメッセージ：\n${queued.map(short).join("\n")}\n` +
+        `「${HEADING}」の見出しを付け、それぞれへの答え（表や説明を含めて全部）を書きます。見出しと答えの行だけでかまいません。`,
+    );
+  }
   if (unanswered.length > 0) {
     parts.push(
       `「${HEADING}」に、次のメッセージへの答えがない（1件ごとに「- 」の行で、メッセージの頭の言葉を「」で引いて答える）：\n${unanswered.map(short).join("\n")}`,
@@ -254,7 +254,7 @@ const main = async () => {
     parts.push(`作業の合間に書いたリンクが、最後の返答にない（合間の文は見えないことがある）：\n${links.map((l) => `- ${l}`).join("\n")}`);
   }
   // 直す行だけを書かせる（返答の全文を出し直させない）
-  process.stderr.write(`止めました：\n${parts.join("\n")}\n直す行だけを書いてください（返答の全文を出し直さない）。\n`);
+  process.stderr.write(`止めました：\n${parts.join("\n")}\n${FIX_ONLY}\n`);
   process.exit(BLOCK);
 };
 

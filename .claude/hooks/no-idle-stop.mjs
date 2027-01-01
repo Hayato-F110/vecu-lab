@@ -14,7 +14,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { readStdin } from "./hook-io.mjs";
+import { FIX_ONLY, readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -115,7 +115,7 @@ const main = async () => {
       "返答を終えずに、次の課題を今すぐ進めてください（オーナーの承認が要る作業は始めない）。" +
       "スプリントの残りの課題を確かめても本当に進められないときだけ、課題ごとの理由を付けて、行の頭に" +
       `「進められる作業：なし（${jiraKey}-xx：理由、${jiraKey}-yy：理由）」と書いてください` +
-      `（作業を終えてよい場面は、かっこの中を${[...CLOSED].map((r) => `「${r}」`).join("")}のどれかだけにする）。書くときは、直す行だけを書いてください（返答の全文を出し直さない）。\n`,
+      `（作業を終えてよい場面は、かっこの中を${[...CLOSED].map((r) => `「${r}」`).join("")}のどれかだけにする）。書くときは、${FIX_ONLY}\n`,
   );
   process.exit(BLOCK);
 };

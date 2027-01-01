@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 
 import { HEADING, queuedMessagesOfThisTurn, short } from "./answer-in-final.mjs";
-import { readStdin } from "./hook-io.mjs";
+import { END_AFTER_FIX, readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -68,7 +68,7 @@ const main = async () => {
     `止めました：作業の途中に、答えを求めるオーナーのメッセージが届いています：\n${asks.map(short).join("\n")}\n` +
       "答えに要る読み取り（Read・Grep・Jira の取得など）だけをして、作業を進める道具を呼ばずに、この回の返答を終えて答えてください" +
       "（合間の文はオーナーの画面で折りたたまれて見えないことがある）。" +
-      `裏の処理は、終わると通知で続きを始められます。答えは「${HEADING}」に、直す行だけを書きます。\n`,
+      `裏の処理は、終わると通知で続きを始められます。答えは「${HEADING}」に、直す行だけを書きます。${END_AFTER_FIX}\n`,
   );
   process.exit(BLOCK);
 };

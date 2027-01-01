@@ -41,3 +41,10 @@ export const failedCalls = (entries) =>
 
 /** 文から、コードブロックと、行の中のコード（`…`）を除く。link-paths.mjs は、引用や ~~~ の中も見分けるので、自分の読み方を使う */
 export const withoutCode = (text) => text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+
+/**
+ * 返答を止める Hook の文に入れる、直し方。直したあとに作業を再開させない（再開すると、止められた返答が
+ * 合間の文になり、answer-in-final が同じ答えの書き直しを求めるため）
+ */
+export const END_AFTER_FIX = "書いたら、作業を再開せずに返答を終えます。";
+export const FIX_ONLY = `直す行だけを書いてください（返答の全文を出し直さない）。${END_AFTER_FIX}`;
