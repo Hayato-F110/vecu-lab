@@ -43,6 +43,9 @@ C = {
 CI = {"ci-config", "misra-scope"}
 TOOLS = CI | {"checks"}
 
+# tests/gen/ の全部。時間がかかるので、名前を2つに分けて同時に流す
+GEN = {"generator", "generated-code"}
+
 # 先に当てはまった行を使う。どれにも当てはまらないファイルは、全部を流す
 KINDS: list[tuple[str, set[str]]] = [
     # 決まりの上限・逸脱の一覧・コマンドの説明を、道具のテストが読んで比べている
@@ -51,13 +54,13 @@ KINDS: list[tuple[str, set[str]]] = [
     (r"docs/.*|[^/]+\.md|LICENSE|\.claude/(?:agents|skills)/.*\.md|\.github/[^/]+\.md", ALWAYS),
     (r"\.claude/hooks/.*|\.claude/settings\.json|tests/hooks/.*", {"hooks"}),
     # BSW の名前・上限・ビルドの指定を、生成器と警告のテストが読んで比べている
-    (r"CMakeLists\.txt", C | {"generator", "checks"}),
-    (r"bsw/.*\.[ch]|\.clang-format", C | {"generator"}),
+    (r"CMakeLists\.txt", C | GEN | {"checks"}),
+    (r"bsw/.*\.[ch]|\.clang-format", C | GEN),
     (r"(?:ecu_a|ecu_b|tests)/.*\.[ch]", C),
     (r"tests/model/.*", {"model"} | PYTHON),
-    (r"tools/vecugen/.*|config/(?:system\.yaml|schema/.*)", C | {"generator"} | PYTHON),
+    (r"tools/vecugen/.*|config/(?:system\.yaml|schema/.*)", C | GEN | PYTHON),
     (r"tools/ide_setup\.py|\.vscode/.*", {"generator"} | PYTHON),
-    (r"tests/gen/.*\.py", {"generator"} | PYTHON),
+    (r"tests/gen/.*\.py", GEN | PYTHON),
     (r"tests/docs/.*\.py", PYTHON),
     (r"tests/checks/.*\.py", {"checks"} | PYTHON),
     (r"tests/integration/.*\.py", {"integration"} | PYTHON),

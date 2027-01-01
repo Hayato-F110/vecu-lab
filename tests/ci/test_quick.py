@@ -25,17 +25,20 @@ NAMES = set(re.findall(r"^run ([\w-]+) ", SCRIPT.read_text(encoding="utf-8"), re
     ("file", "expected"),
     [
         ("bsw/platform/CanIf.c", {"unit", "c-rules", "misra-ecu_a", "misra-scope", "clang-tidy", "model"}),
-        ("bsw/include/Bsw_Cfg.h", {"unit", "generator"}),
+        ("bsw/include/Bsw_Cfg.h", {"unit", "generator", "generated-code"}),
         ("CMakeLists.txt", {"unit", "generator", "checks"}),
-        (".clang-format", {"clang-format", "generator"}),
+        (".clang-format", {"clang-format", "generated-code"}),
         ("tests/unit/test_os.c", {"unit", "c-rules"}),
         ("tests/model/csv_row.c", {"model", "c-rules"}),
-        ("tools/vecugen/templates/Rte.c.j2", {"generator", "c-rules", "unit", "misra-ecu_a"}),
+        (
+            "tools/vecugen/templates/Rte.c.j2",
+            {"generator", "generated-code", "c-rules", "unit", "misra-ecu_a"},
+        ),
         ("config/system.yaml", {"generator", "c-rules", "unit"}),
         ("tools/static.sh", {"clang-tidy", "clang-tidy-freertos", "ci-config"}),
         ("tools/c_rules_flow.py", {"ci-config", "c-rules", "ruff", "mypy"}),
         ("config/c_rules.yaml", {"ci-config", "c-rules"}),
-        ("tests/gen/test_vecugen.py", {"generator", "ruff"}),
+        ("tests/gen/test_vecugen.py", {"generator", "generated-code", "ruff"}),
         ("tests/integration/test_attacks.py", {"integration", "ruff"}),
         ("tests/mutation/mutants.py", {"ci-config", "ruff"}),
         ("tests/ci/test_misra_scope.py", {"ci-config", "misra-scope"}),
@@ -112,6 +115,21 @@ def test_known_kind_passes_only_the_names() -> None:
 def test_every_name_is_in_the_script() -> None:
     chosen = set().union(quick.ALWAYS, *(checks for _, checks in quick.KINDS))
     assert chosen - quick.HOST.keys() <= NAMES
+
+
+@pytest.mark.parametrize("folder", ["gen", "ci"])
+def test_split_folders_run_every_file_once(folder: str) -> None:
+    """時間のために名前を分けたフォルダでも、どのテストのファイルも、ちょうど1回流れる。"""
+    text = SCRIPT.read_text(encoding="utf-8").replace("\\\n", " ")
+    lines = [line for line in text.splitlines() if re.match(rf"run [\w-]+ .*pytest tests/{folder}\b", line)]
+    names = {path.name for path in (ROOT / "tests" / folder).glob("test_*.py")}
+    ran: list[str] = []
+    for line in lines:
+        ignored = set(re.findall(rf"--ignore=tests/{folder}/(\S+)", line))
+        only = re.search(rf"pytest tests/{folder}/(\S+)", line)
+        ran += [only[1]] if only else sorted(names - ignored)
+    assert len(lines) > 1
+    assert sorted(ran) == sorted(names)
 
 
 def test_tools_without_a_kind_are_known() -> None:

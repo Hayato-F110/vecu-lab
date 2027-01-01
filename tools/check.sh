@@ -44,7 +44,9 @@ run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
 # 最適化を付けたビルドの警告
 run warnings sh tools/warnings.sh
 run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
-run generator python -m pytest tests/gen -p no:cacheprovider
+# 生成した C の書き方・警告・整形を、設定の組ごとに見る。1つで約2分かかるので、ほかの生成器のテストと同時に流す
+run generated-code python -m pytest tests/gen/test_generated_code.py -p no:cacheprovider
+run generator python -m pytest tests/gen -p no:cacheprovider --ignore=tests/gen/test_generated_code.py
 run docs python -m pytest tests/docs -p no:cacheprovider
 # tests/ci の中の1つ。約2秒で済み、C を直すとよく落ちるので、名前を分ける
 run mutation-texts python -m pytest tests/ci/test_mutation_texts.py -p no:cacheprovider
