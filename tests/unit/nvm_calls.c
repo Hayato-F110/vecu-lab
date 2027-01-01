@@ -50,6 +50,8 @@ static char Calls[CALLS_LENGTH];
 static uint32_t FolderSyncs;
 static uint8_t FolderSyncFails;
 
+static const struct stat NoStatus = {.st_mode = 0U};
+
 void Calls_Reset(void)
 {
     Armed = FALSE;
@@ -118,6 +120,7 @@ static const char *NameOf(int file)
 
     TEST_ASSERT_EQUAL_INT(0, fstat(file, &status));
     name = Files_Name(status);
+    status = NoStatus;
     return name;
 }
 
@@ -238,17 +241,11 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
     ssize_t result;
     size_t half;
     uint8_t fails;
+    const char *target;
 
     TEST_ASSERT_NOT_NULL(data);
     result = -1;
-    if (length >> 1U)
-    {
-        half = TRUE;
-    }
-    else
-    {
-        half = FALSE;
-    }
+    half = length >> 1U;
     if (Armed == FALSE)
     {
         result = __real_write(file, data, length);
@@ -267,8 +264,6 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
         }
         else
         {
-            const char *target;
-
             target = NameOf(file);
             Record("write", target);
             result = __real_write(file, data, length);
@@ -301,17 +296,11 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     size_t half;
     uint64_t position;
     uint8_t fails;
+    const char *name;
 
     TEST_ASSERT_NOT_NULL(data);
     result = -1;
-    if (length >> 1U)
-    {
-        half = TRUE;
-    }
-    else
-    {
-        half = FALSE;
-    }
+    half = length >> 1U;
     position = (uint64_t)offset;
     fails = FailsIfArmed();
     if (Armed == FALSE)
@@ -329,8 +318,6 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     }
     else
     {
-        const char *name;
-
         name = SlotName(position);
         Record("pwrite", name);
         result = __real_pwrite(file, data, length, offset);
@@ -365,6 +352,7 @@ static uint8_t FolderSyncResult(int file)
     {
         /* ふつうのファイル */
     }
+    status = NoStatus;
     return isOk;
 }
 
@@ -373,13 +361,12 @@ int __wrap_fsync(int file)
 {
     int result;
     uint8_t isOk;
+    const char *target;
+    uint8_t fails;
 
     isOk = FolderSyncResult(file);
     if (Armed == TRUE)
     {
-        const char *target;
-        uint8_t fails;
-
         fails = FailsNow();
         if ((isOk == TRUE) && (fails == FALSE))
         {
@@ -413,11 +400,10 @@ int __wrap_close(int file)
 {
     int result;
     uint8_t fails;
+    const char *target;
 
     if (Armed == TRUE)
     {
-        const char *target;
-
         fails = FailsNow();
         target = NameOf(file);
         Record("close", target);
@@ -444,6 +430,7 @@ int __wrap_rename(const char *from, const char *to)
 {
     int result;
     uint8_t fails;
+    const char *keyPath;
 
     TEST_ASSERT_NOT_NULL(from);
     TEST_ASSERT_NOT_NULL(to);
@@ -457,8 +444,6 @@ int __wrap_rename(const char *from, const char *to)
         fails = FailsNow();
         if (fails == FALSE)
         {
-            const char *keyPath;
-
             keyPath = Bench_KeyPath();
             TEST_ASSERT_EQUAL_STRING(keyPath, to);
             Record("rename", "鍵");

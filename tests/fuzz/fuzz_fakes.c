@@ -1,8 +1,6 @@
 /* 代役：不揮発メモリー・乱数・時計・RTE の入口。ECU が呼んだことを、起きたこととして記録する */
 #include <string.h>
 
-#include "Challenge.h"
-#include "Crypto.h"
 #include "Dem.h"
 #include "IoHwAb.h"
 #include "Os.h"
@@ -20,35 +18,38 @@ void SmartUnlock_Step(void);
 
 static void Settle(uint8_t index);
 static void StartSave(uint8_t index, uint64_t value);
-static const uint8_t *StoredKey(uint8_t keyId);
 
 static World Now;
 
 const World *Fuzz_GetWorld(void)
 {
-    return &Now;
+    const World *place;
+
+    place = &Now;
+    return place;
 }
 
 World *Fuzz_EditWorld(void)
 {
-    return &Now;
+    World *place;
+
+    place = &Now;
+    return place;
 }
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
     uint8_t index;
     Std_ReturnType result;
-    uint8_t given;
 
     if (value != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     index = Fuzz_IndexOfDataId(blockId);
     result = E_NOT_OK;
     if (index < BSW_MAX_MESSAGES)
@@ -87,21 +88,14 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
     if (index < BSW_MAX_MESSAGES)
     {
         item->stored = Now.stored[index];
-        if (Now.fail.counter == FALSE)
-        {
-            item->ok = TRUE;
-        }
-        else
-        {
-            item->ok = FALSE;
-        }
     }
     else
     {
         /* 設定にない番号 */
     }
-    if (item->ok == TRUE)
+    if ((index < BSW_MAX_MESSAGES) && (Now.fail.counter == FALSE))
     {
+        item->ok = TRUE;
         Now.stored[index] = value;
         Now.hasStored[index] = TRUE;
         result = E_OK;
@@ -258,160 +252,6 @@ void Fuzz_AdvanceSaves(void)
     }
 }
 
-/* 保存してある鍵。なければ NULL */
-static const uint8_t *StoredKey(uint8_t keyId)
-{
-    const FuzzSetup *setup;
-    const uint8_t *key;
-
-    setup = Fuzz_GetSetup();
-    key = NULL;
-    if (keyId == setup->unlockKeyId)
-    {
-        key = Now.unlockKey;
-    }
-    else if (keyId == setup->updateKeyId)
-    {
-        key = setup->updateKey;
-    }
-    else if (keyId == setup->speedKeyId)
-    {
-        key = setup->speedKey;
-    }
-    else
-    {
-        /* 設定にない番号 */
-    }
-    return key;
-}
-
-Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
-{
-    Std_ReturnType result;
-    const uint8_t *stored;
-    uint8_t given;
-
-    if (key != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
-    stored = StoredKey(keyId);
-    result = E_NOT_OK;
-    if (stored != NULL)
-    {
-        (void)memcpy(key, stored, CSM_KEY_LENGTH);
-        result = E_OK;
-    }
-    else
-    {
-        /* 設定にない番号 */
-    }
-    return result;
-}
-
-Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
-{
-    Std_ReturnType result;
-    const FuzzSetup *setup;
-    Item *item;
-    uint8_t isUnlock;
-    uint8_t given;
-
-    if (key != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
-    setup = Fuzz_GetSetup();
-    item = Fuzz_AddActual(ITEM_KEY);
-    item->id = keyId;
-    if (Now.fail.keySave == FALSE)
-    {
-        item->ok = TRUE;
-    }
-    else
-    {
-        item->ok = FALSE;
-    }
-    item->length = CSM_KEY_LENGTH;
-    item->stored = Now.stored[setup->updateIndex];
-    (void)memcpy(item->data, key, CSM_KEY_LENGTH);
-    if ((item->ok == TRUE) && (keyId == setup->unlockKeyId))
-    {
-        isUnlock = TRUE;
-    }
-    else
-    {
-        isUnlock = FALSE;
-    }
-    result = E_NOT_OK;
-    if (item->ok == TRUE)
-    {
-        result = E_OK;
-    }
-    else
-    {
-        /* 保存できない */
-    }
-    if (isUnlock == TRUE)
-    {
-        (void)memcpy(Now.unlockKey, key, CSM_KEY_LENGTH);
-    }
-    else
-    {
-        /* 保存できないか、別の鍵。別の鍵を頼んだことは、F-6 で見つかる */
-    }
-    return result;
-}
-
-Std_ReturnType Crypto_Random(uint8_t *output, uint32_t length)
-{
-    Std_ReturnType result;
-    uint64_t seed;
-    uint8_t works;
-    uint8_t given;
-
-    if (output != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
-    if ((Now.fail.random == FALSE) && (length == CHALLENGE_LENGTH))
-    {
-        works = TRUE;
-    }
-    else
-    {
-        works = FALSE;
-    }
-    result = E_NOT_OK;
-    if (works == TRUE)
-    {
-        Now.randomCalls = Fuzz_Next(Now.randomCalls); /* 呼ぶたびに違う値 */
-        seed = Fuzz_Seed(KIND_RANDOM, Now.randomCalls);
-        Fuzz_Derive(output, CHALLENGE_LENGTH, seed);
-        result = E_OK;
-    }
-    else
-    {
-        /* 乱数を作れない */
-    }
-    return result;
-}
-
 uint32_t Os_GetTick(void)
 {
     return Now.tick;
@@ -420,17 +260,15 @@ uint32_t Os_GetTick(void)
 void Dem_Report(const char *event, const char *source)
 {
     Item *item;
-    uint8_t given;
 
     if ((event != NULL) && (source != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     item = Fuzz_AddActual(ITEM_EVENT);
     item->event = event;
     item->source = source;
@@ -441,17 +279,15 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
     Std_ReturnType result;
     Item *item;
     uint8_t isSpeed;
-    uint8_t given;
 
     if (payload != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     item = Fuzz_AddActual(ITEM_RTE);
     item->id = messageIndex;
     item->length = Bsw_Messages[messageIndex].payloadLength;

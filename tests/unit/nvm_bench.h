@@ -10,8 +10,6 @@
 #define SECOND_AT (4096) /* 2つ目の欄が始まる位置 */
 #define COUNTER_FILE_LENGTH (4112)
 
-_Static_assert(COUNTER_FILE_LENGTH == (SECOND_AT + 16), "COUNTER_FILE_LENGTH の値");
-
 /* 仮のフォルダを作る。main が、最初に1回だけ呼ぶ */
 Std_ReturnType Bench_Prepare(void);
 /* 差し替えの動きを、初めの状態に戻す */

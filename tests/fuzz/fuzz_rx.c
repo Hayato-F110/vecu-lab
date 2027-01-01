@@ -36,6 +36,7 @@ static void PressOrReceive(void);
 static void ReceiveFrame(uint8_t op);
 static void RunOperation(uint8_t op);
 static void RunInput(const uint8_t *data, size_t size);
+static void RunAgain(const uint8_t *data, size_t size);
 
 /* 模型：開始の合図を送り、問いを待つ */
 static void ExpectStart(uint8_t command, const uint8_t *payload)
@@ -45,17 +46,15 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     Model *model;
     ExchangeState *exchange;
     Sending start;
-    uint8_t given;
 
     if (payload != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     world = Fuzz_GetWorld();
     model = Fuzz_EditModel();
     exchange = &model->exchange[command];
@@ -148,12 +147,21 @@ static void StopSave(uint8_t index, uint8_t written)
 /* 保存の途中で電源が切れた。keep のビットが立っていれば、値は書けていた */
 static void StopWhileSaving(uint8_t keep)
 {
+    uint32_t bit;
     uint8_t i;
     uint8_t written;
 
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        written = ((keep >> i) & 1U) != 0U;
+        bit = ((uint32_t)keep >> i) & 1U;
+        if (bit != 0U)
+        {
+            written = TRUE;
+        }
+        else
+        {
+            written = FALSE;
+        }
         StopSave(i, written);
     }
 }
@@ -313,17 +321,15 @@ static void RunInput(const uint8_t *data, size_t size)
     uint32_t i;
     uint8_t op;
     uint8_t running;
-    uint8_t given;
 
     if ((data != NULL) || (size == 0U))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     Fuzz_StartInput(data, size);
     Fuzz_Reset();
     for (i = 0U; i < MAX_OPS; i++)
@@ -354,39 +360,22 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     return result;
 }
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+/* 前の入力の影響が残っていれば、同じ入力でも結果が変わる */
+static void RunAgain(const uint8_t *data, size_t size)
 {
     uint64_t first;
     uint64_t second;
-    uint32_t number;
-    int result;
-    uint8_t given;
-    uint8_t reruns;
 
     if ((data != NULL) || (size == 0U))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
-    RunInput(data, size);
-    Fuzz_AddDigest();
-    number = Fuzz_CountInput();
-    reruns = Fuzz_IsAbandoned();
-    reruns = (reruns == FALSE) && ((number & RERUN_MASK) == 0U);
     first = Fuzz_GetDigest();
-    if (reruns == TRUE)
-    {
-        /* 前の入力の影響が残っていれば、同じ入力でも結果が変わる */
-        RunInput(data, size);
-    }
-    else
-    {
-        /* 1回だけ */
-    }
+    RunInput(data, size);
     second = Fuzz_GetDigest();
     if (second != first)
     {
@@ -395,6 +384,35 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     else
     {
         /* 同じ結果 */
+    }
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    uint32_t turn;
+    int result;
+    uint8_t abandoned;
+
+    if ((data != NULL) || (size == 0U))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    RunInput(data, size);
+    Fuzz_AddDigest();
+    turn = Fuzz_CountInput();
+    turn = turn & RERUN_MASK;
+    abandoned = Fuzz_IsAbandoned();
+    if ((abandoned == FALSE) && (turn == 0U))
+    {
+        RunAgain(data, size);
+    }
+    else
+    {
+        /* 1回だけ */
     }
     result = 0; /* 0 のほかは、libFuzzer が使い道を決めている */
     return result;

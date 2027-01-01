@@ -16,9 +16,9 @@
 #include "unity.h"
 
 #define TOO_MANY (9U)
+#define FIRST_MESSAGE (0U)
 
-_Static_assert(TOO_MANY == (BSW_MAX_MESSAGES + 1U), "TOO_MANY の値");
-
+static void constants_agree(void);
 static void too_many_messages_stop_key_loading(void);
 static void too_many_messages_stop_start(void);
 
@@ -137,8 +137,17 @@ static void too_many_messages_stop_start(void)
 
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Init());
     TEST_ASSERT_EQUAL_UINT32(0U, Reads);
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(0U, payload));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, SecPdu_Transmit(FIRST_MESSAGE, payload));
     TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
+}
+
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(BSW_MAX_MESSAGES + 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, TOO_MANY);
 }
 
 int main(void)
@@ -146,6 +155,7 @@ int main(void)
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(too_many_messages_stop_key_loading);
     RUN_TEST(too_many_messages_stop_start);
     failed = UNITY_END();

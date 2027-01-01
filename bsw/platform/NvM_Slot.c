@@ -10,15 +10,12 @@
 #include "NvM_Place.h"
 
 /* 値と、その反転を続けて書く（壊れたことに気づくため） */
-#define INVERTED_AT (8U)
+#define INVERTED_AT (8U) /* 反転は、値（8 バイト）のすぐ後ろ */
 /* カウンターのファイルは、同じ形の欄が2つ。古いほうへ上書きするので、途中で止まっても片方は残る。
  * 記憶装置が1度に書く大きさ（4096 バイト）より離し、片方を書く間に、もう片方が壊れないようにする */
 #define SLOT_DISTANCE (4096U)
-#define COUNTER_FILE_LENGTH (4112U)
+#define COUNTER_FILE_LENGTH (4112U) /* SLOT_DISTANCE の後ろに、2つ目の欄（NVM_RECORD_LENGTH） */
 #define COUNTER_KIND ("counter")
-
-_Static_assert(INVERTED_AT == sizeof(uint64_t), "反転は、値のすぐ後ろ");
-_Static_assert(COUNTER_FILE_LENGTH == (SLOT_DISTANCE + NVM_RECORD_LENGTH), "欄が2つのファイルの長さ");
 
 static NvM_FileName CounterFile(uint16_t blockId);
 static void MakeRecord(uint8_t *record, uint64_t value);

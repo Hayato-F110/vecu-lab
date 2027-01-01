@@ -38,7 +38,14 @@ static uint8_t IsSame(size_t length, size_t expected)
 {
     uint8_t result;
 
-    result = (length == expected);
+    if (length == expected)
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 
@@ -58,7 +65,7 @@ static void SWR013_request_bytes(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(RequestBytes, bytes, NVM_REQUEST_LENGTH);
     for (length = 0U; length <= ROOM; length++)
     {
-        (void)memset(&request, 0, REQUEST_SIZE);
+        explicit_bzero(&request, REQUEST_SIZE);
         ok = NvMMessage_UnpackRequest(&request, bytes, length);
         expected = IsSame(length, NVM_REQUEST_LENGTH);
         TEST_ASSERT_EQUAL(expected, ok);
@@ -86,7 +93,7 @@ static void SWR013_reply_bytes(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(ReplyBytes, bytes, NVM_REPLY_LENGTH);
     for (length = 0U; length <= ROOM; length++)
     {
-        (void)memset(&reply, 0, REPLY_SIZE);
+        explicit_bzero(&reply, REPLY_SIZE);
         ok = NvMMessage_UnpackReply(&reply, bytes, length);
         expected = IsSame(length, NVM_REPLY_LENGTH);
         TEST_ASSERT_EQUAL(expected, ok);

@@ -16,6 +16,9 @@
 #define LAST_BIT_IN_BYTE (7U)
 #define BYTE_SHIFT (3U) /* ビットの番号を、バイトの位置にする */
 #define ANY_KEY (1U)
+#define TEXT_VECU_NVM_DIR ("VECU_NVM_DIR")
+#define FOLDER_FORM ("/tmp/nvm_XXXXXX")
+#define KEY_FOLDER_FORM ("/tmp/key_XXXXXX")
 
 static Std_ReturnType MakeFolder(char *path, const char *pattern);
 
@@ -61,8 +64,8 @@ Std_ReturnType Bench_Prepare(void)
     int counterLength;
     int keyLength;
 
-    result = MakeFolder(Folder, "/tmp/nvm_XXXXXX");
-    keyResult = MakeFolder(KeyFolder, "/tmp/key_XXXXXX");
+    result = MakeFolder(Folder, FOLDER_FORM);
+    keyResult = MakeFolder(KeyFolder, KEY_FOLDER_FORM);
     counterLength = snprintf(CounterPath, PATH_LENGTH, "%s/counter_ecu_x_%u.bin", Folder, BLOCK);
     keyLength = snprintf(KeyPath, PATH_LENGTH, "%s/key_ecu_x_%u.bin", KeyFolder, ANY_KEY);
     if (keyResult != E_OK)
@@ -87,7 +90,7 @@ Std_ReturnType Bench_Prepare(void)
 void Bench_Reset(void)
 {
     Calls_Reset();
-    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", Folder, 1));
+    TEST_ASSERT_EQUAL_INT(0, setenv(TEXT_VECU_NVM_DIR, Folder, 1));
     TEST_ASSERT_EQUAL_INT(0, setenv("VECU_KEY_DIR", KeyFolder, 1));
     Serve_Reset();
 }

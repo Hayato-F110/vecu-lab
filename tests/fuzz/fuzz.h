@@ -21,7 +21,6 @@
 /* フレームの形（docs/standard/02-requirements.md）：[カウンター][暗号文][認証タグ]。ECU の定数は使わない */
 #define COUNTER_BYTES (8U)
 #define TAG_BYTES (16U)
-#define FRAME_SIZE (72U)
 /* 鍵の更新の中身：[替える鍵の番号 1][0 が7つ][新しい鍵 16] */
 #define UPDATE_ZEROS_AT (1U)
 #define UPDATE_ZEROS (7U)
@@ -29,8 +28,6 @@
 #define DIGEST_START (0xCBF29CE484222325U) /* 要約（ハッシュ）の始めの値。方式は FNV-1a の 64 ビット */
 #define HOLD_CYCLES (20U)                  /* 200 ms。これ以上待った分は渡さない（SWR-024） */
 #define SPEED_CYCLES (50U)                 /* 500 ms。渡した車速を使ってよい時間（SWR-042） */
-
-_Static_assert(FRAME_SIZE == (sizeof(struct canfd_frame)), "FRAME_SIZE の値");
 
 /* ---- 起きたこと・起きるはずのこと ---- */
 

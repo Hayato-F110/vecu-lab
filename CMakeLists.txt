@@ -94,10 +94,10 @@ if(VECU_FUZZ)
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
   set(FUZZ_SOURCES
     tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_cycle.c tests/fuzz/fuzz_start.c # 入口と操作、1周期、起動
-    tests/fuzz/fuzz_input.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_build.c # 入力とフレーム
-    tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_can.c tests/fuzz/rust_parse.c # 代役と、Rust との比較
+    tests/fuzz/fuzz_input.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_build.c tests/fuzz/fuzz_break.c # 入力とフレーム
+    tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_secrets.c tests/fuzz/fuzz_can.c tests/fuzz/rust_parse.c # 代役と、Rust との比較
     tests/fuzz/fuzz_model.c tests/fuzz/fuzz_judge.c tests/fuzz/fuzz_deliver.c
-    tests/fuzz/fuzz_queue.c tests/fuzz/fuzz_arrive.c # 模型
+    tests/fuzz/fuzz_queue.c tests/fuzz/fuzz_drain.c tests/fuzz/fuzz_arrive.c # 模型
     tests/fuzz/fuzz_check.c tests/fuzz/fuzz_after.c tests/fuzz/fuzz_facts.c # 照らし合わせ
     tests/fuzz/fuzz_common.c tests/fuzz/fuzz_setup.c tests/fuzz/fuzz_report.c) # 共通
   # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
@@ -178,7 +178,7 @@ target_link_options(keys_after_run PRIVATE -Wl,--wrap=SecPdu_DeInit)
 if(VECU_TIMING)
   foreach(ecu ecu_a ecu_b)
     get_target_property(sources ${ecu} SOURCES)
-    add_executable(${ecu}_timing ${sources} tests/timing/timing.c)
+    add_executable(${ecu}_timing ${sources} tests/timing/timing.c tests/timing/timing_save.c)
     add_dependencies(${ecu}_timing generate)
     target_include_directories(${ecu}_timing PRIVATE ${GENERATED}/${ecu} bsw/include bsw/os)
     target_link_libraries(${ecu}_timing PRIVATE vecu_options crypto os)
@@ -271,11 +271,11 @@ foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_
   target_sources(${name} PRIVATE tests/unit/frame.c)
 endforeach()
 foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender)
-  target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_config.c)
+  target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_steps.c tests/unit/held_config.c)
 endforeach()
 # 待つ列の場所を知るため、中身を消す関数を差し替える
 target_link_options(test_held_update PRIVATE -Wl,--wrap=SecPdu_Wipe)
-target_sources(test_keym PRIVATE tests/unit/keym_config.c)
+target_sources(test_keym PRIVATE tests/unit/keym_config.c tests/unit/keym_fakes.c)
 target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U)
 # 問いのテストの、差し替えと道具。乱数の失敗を試すため、__wrap_Crypto_Random に差し替える
 foreach(name test_challenge test_challenge_sender)
@@ -324,7 +324,7 @@ add_executable(test_constants tests/unit/test_constants.c)
 target_include_directories(test_constants PRIVATE bsw/include bsw/secpdu)
 
 # 生成した Os_CallTask（ecu_a）
-add_executable(test_call_task tests/unit/test_call_task.c ${GENERATED}/ecu_a/Bsw_Cfg.c)
+add_executable(test_call_task tests/unit/test_call_task.c tests/unit/count.c ${GENERATED}/ecu_a/Bsw_Cfg.c)
 add_dependencies(test_call_task generate)
 target_include_directories(test_call_task PRIVATE ${GENERATED}/ecu_a bsw/include)
 
@@ -334,6 +334,13 @@ foreach(name test_os test_os_limit)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
+
+# FreeRTOS の時計の幅。自作の版には、この型がない
+if(VECU_OS STREQUAL freertos)
+  add_executable(test_os_clock tests/unit/test_os_clock.c)
+  target_link_libraries(test_os_clock PRIVATE vecu_options freertos unity)
+  add_test(NAME test_os_clock COMMAND test_os_clock)
+endif()
 
 foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender

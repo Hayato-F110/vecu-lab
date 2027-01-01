@@ -27,8 +27,7 @@
 #define WRONG_LENGTHS (5U)
 #define PATH_LENGTH (128U)
 
-_Static_assert(CREATE == (O_WRONLY | O_CREAT | O_TRUNC), "CREATE の値");
-
+static void constants_agree(void);
 static void WriteSlots(uint64_t first, uint64_t second);
 static uint64_t SlotValue(off_t offset);
 static uint64_t Stored(void);
@@ -363,6 +362,7 @@ static void SWR046_does_not_write_through_link(void)
 static void RunAll(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR013_missing_block_is_factory_state);
     RUN_TEST(SWR013_missing_folder_is_an_error);
     RUN_TEST(SWR013_unreadable_file_is_not_factory_state);
@@ -377,6 +377,17 @@ static void RunAll(void)
     RUN_TEST(SWR013_stop_at_every_step_leaves_old_or_new);
     RUN_TEST(SWR046_does_not_write_through_link);
     RUN_TEST(SWR046_pipe_is_not_factory_state);
+}
+
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(O_WRONLY | O_CREAT | O_TRUNC);
+    TEST_ASSERT_EQUAL_UINT64(expected, CREATE);
+    expected = (uint64_t)(SECOND_AT + 16);
+    TEST_ASSERT_EQUAL_UINT64(expected, COUNTER_FILE_LENGTH);
 }
 
 int main(void)

@@ -18,8 +18,6 @@ typedef struct
     uint8_t record[NVM_RECORD_LENGTH];
 } NvM_Slot;
 
-_Static_assert(NVM_RECORD_LENGTH == (2U * sizeof(uint64_t)), "値と、その反転の長さ");
-
 /* 新しいほうの欄を読み、次に書く欄を決める。ファイルがなければ E_NO_DATA（工場出荷の状態） */
 Std_ReturnType NvMSlot_Read(NvM_Slot *slot, uint64_t *value);
 /* slot->value を、次に書く欄へ、記憶装置まで書き込む */

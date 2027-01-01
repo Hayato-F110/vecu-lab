@@ -1,6 +1,7 @@
 /* 認証に通ったフレームを、保存できてから、届いた順に渡す（SWR-013・SWR-021・SWR-024） */
 #include "Os.h"
 #include "Std_Types.h"
+#include "exchange.h"
 #include "held_bench.h"
 #include "unity.h"
 
@@ -13,12 +14,7 @@
 #define REST_OF_LAP (4294967275U)
 #define NEAR_WRAP (4294967290U) /* 時計が 0 に戻る6周期前 */
 
-_Static_assert(LIMIT_LESS_1 == (LIMIT - 1U), "LIMIT_LESS_1 の値");
-_Static_assert(LIMIT_LESS_2 == (LIMIT - 2U), "LIMIT_LESS_2 の値");
-_Static_assert(LIMIT_LESS_6 == (LIMIT - 6U), "LIMIT_LESS_6 の値");
-_Static_assert(REST_OF_LAP == (UINT32_MAX - LIMIT), "REST_OF_LAP の値");
-_Static_assert(NEAR_WRAP == (UINT32_MAX - 5U), "NEAR_WRAP の値");
-
+static void constants_agree(void);
 static void SWR024_delivers_once_after_saved(void);
 static void SWR013_failed_save_is_not_delivered(void);
 static void SWR013_restart_before_and_after_saved(void);
@@ -398,11 +394,33 @@ static void SWR021_next_challenge_waits_for_command(void)
     AssertStillUnlocks();
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(LIMIT - 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LIMIT_LESS_1);
+    expected = (uint64_t)(LIMIT - 2U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LIMIT_LESS_2);
+    expected = (uint64_t)(LIMIT - 6U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LIMIT_LESS_6);
+    expected = (uint64_t)(UINT32_MAX - LIMIT);
+    TEST_ASSERT_EQUAL_UINT64(expected, REST_OF_LAP);
+    expected = (uint64_t)(UINT32_MAX - 5U);
+    TEST_ASSERT_EQUAL_UINT64(expected, NEAR_WRAP);
+    expected = (uint64_t)(EXCHANGE_KEY);
+    TEST_ASSERT_EQUAL_UINT64(expected, UNLOCK_KEY);
+    expected = (uint64_t)(EXCHANGE_LENGTH);
+    TEST_ASSERT_EQUAL_UINT64(expected, LENGTH);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR024_delivers_once_after_saved);
     RUN_TEST(SWR013_failed_save_is_not_delivered);
     RUN_TEST(SWR013_restart_before_and_after_saved);

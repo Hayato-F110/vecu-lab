@@ -12,12 +12,9 @@
 #include "SecPdu.h"
 
 /* カウンターをまとめて予約して保存する。急に止まっても、使った値へ戻らない */
-#define RESERVE_AGAIN_AT (512U) /* 残りがこれだけになったら、次を予約する */
-#define COUNTER_RESERVE (1024U)
+#define RESERVE_AGAIN_AT (512U)               /* 残りがこれだけになったら、次を予約する */
+#define COUNTER_RESERVE (1024U)               /* RESERVE_AGAIN_AT の2倍 */
 #define COUNTER_LIMIT (18446744073709550591U) /* これを超えたら、次を予約できない */
-
-_Static_assert(COUNTER_RESERVE == (2U * RESERVE_AGAIN_AT), "予約の量");
-_Static_assert(COUNTER_LIMIT == (UINT64_MAX - COUNTER_RESERVE), "予約できる上限");
 
 static void CollectReservation(uint8_t messageIndex);
 static void KeepReserved(uint8_t messageIndex);

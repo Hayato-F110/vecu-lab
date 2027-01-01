@@ -2,6 +2,7 @@
 #include "keym_config.h"
 
 #include "Bsw_Cfg.h"
+#include "exchange.h"
 #include "KeyM.h"
 
 const Bsw_EcuConfig Bsw_Ecu = {
@@ -20,12 +21,12 @@ const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
      .payloadLength = KEYM_UPDATE_LENGTH,
      .isTx = FALSE,
      .role = BSW_ROLE_KEY_UPDATE,
-     .targetKeyId = UNLOCK_KEY,
+     .targetKeyId = EXCHANGE_KEY,
      .statusIndex = STATUS},
     {.name = "STATUS",
      .canId = STATUS_ID,
      .dataId = STATUS_ID,
-     .keyId = UNLOCK_KEY,
+     .keyId = EXCHANGE_KEY,
      .payloadLength = KEYM_STATUS_LENGTH,
      .isTx = TRUE,
      .role = BSW_ROLE_PLAIN},

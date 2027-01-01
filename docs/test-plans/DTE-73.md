@@ -33,12 +33,12 @@ C の決まりは、文字の形で数えたおおまかな数。続きの行を
 | 38 | `if` の条件は、変数と名前を付けた定数を `==`・`!=`・`&&`・`\|\|`・`<`・`>`・`<=`・`>=` でつないだもの。数字をそのまま書かない。計算と `!` も書かない。1つの比較ごとに `( )` で囲む | `if ((path != NULL) && (data != NULL))` |
 | 39 | 引数は、変数か名前を付けた定数だけ。数字や文字列をそのまま書かない | `(void)Send(id, FRAME_LENGTH);` |
 | 42 | `for` の条件は、変数と名前を付けた定数の `<` を1つだけ。わざと止まらない `for (;;)` は、条件がないので通す | `for (i = 0U; i < count; i++)` |
-| 43 | 代入・`return`・引数の中で比べない。`if` で分けて `TRUE` か `FALSE` を入れる。ビルドのときの確かめ（`_Static_assert`）は、実行する文ではないので通す | `ok = FALSE;` のあとに `if (size == LENGTH) { ok = TRUE; }` |
+| 43 | 代入・`return`・引数の中で比べない。`if` で分けて `TRUE` か `FALSE` を入れる | `ok = FALSE;` のあとに `if (size == LENGTH) { ok = TRUE; }` |
 | 44 | `uint8_t` と `TRUE`・`FALSE`（`Std_Types.h` の定数）を使う。保存の裏の処理とやり取りする `atomic_bool`（`NvM.c`）は `atomic_uchar` に、Rust 版の構造体の欄（`parse.rs`）は、C と大きさをそろえて `u8` にする | `static uint8_t Attach(void);` |
 | 45 | 関数の本体のいちばん上の `{` のすぐあとに、全部まとめて書く。`if` や `for` の中にも書かない | — |
 | 46 | `#include`、`#define`、型、プロトタイプ、ファイルの変数、関数の順。`const` の表は変数に入れる（型のあとでないと書けないため）。条件つきの `#if` は、中身で見る | — |
 | 47 | 関数の中の `static` 変数は、最後の `return` の前（戻り値がなければ関数の終わり）で、0 に戻す。**次の呼び出しまで値を覚える変数は、`static` のグローバル変数にし、初期化の関数で初めの値を入れる**。例外はない | `value = 0U;` `return result;` |
-| 48 | `#define` の値は、直値1つだけ。計算・`sizeof`・引数・`{ }` は書かない | 関数の中だけなら、変数に入れる：`length = sizeof(Held);`。配列の大きさなど、ビルドのときに値が要るなら、数を書き、もとの計算と同じことを `_Static_assert` で確かめる |
+| 48 | `#define` の値は、直値1つだけ。計算・`sizeof`・引数・`{ }` は書かない | 関数の中だけなら、変数に入れる：`length = sizeof(Held);`。配列の大きさなど、ビルドのときに値が要るなら、数を書き、もとの計算と同じことを単体テストの関数の中で確かめる（`_Static_assert` は使わない。規約の C08-02） |
 | 50 | 関数の番地を、変数・配列・構造体・引数に入れない。外の部品が決めた形（FreeRTOS のタスクの本体など）は、決まり36・37 と同じく対象にしない（オーナーの決定、2027-01-01） | 表の代わりに、番号を比べて名前で呼ぶ：`if (index == FIRST) { SmartUnlock_Step(); }` |
 
 47 で、グローバル変数にするもの（ほかにあるかは、実装のときに1つずつ読む）：
@@ -78,6 +78,8 @@ C の決まりは、文字の形で数えたおおまかな数。続きの行を
 | 50：関数の番地を入れた変数・配列・構造体の欄・引数を見つける。外の部品に渡す関数は通す | 同じ |
 | 50：`Os_CallTask` は、番号のとおりの処理だけを動かし、知らない番号では何も動かさない | `tests/unit/test_call_task.c`（生成した C を動かす）・`tests/gen/test_vecugen.py` |
 | `_Static_assert` を使うと落ちる。`assert.h` の `static_assert` と、関数の中・ヘッダーに書いたものも見つける | `tests/ci/test_c_rules_samples_forms.py` に足す |
+| `_Static_assert` をなくした定数を1つずつずらすと、テストが落ちる | `tests/mutation/mutants.py` の `C08-02` で始まる13件と、OS の層の「時計を32ビットにする」 |
+| FreeRTOS の時計が64ビットである | `tests/unit/test_os_clock.c`（FreeRTOS の版だけ） |
 | 47：戻し忘れ、`return` のあとに戻したもの、一部の変数だけ戻したものを見つける | 同じ |
 | 道具が見つけない、文字の付いた8進の定数（`010U`）が、コードにない | `tests/docs/test_standard_mapping.py` の `test_no_octal_constant_in_the_code`・`test_octal_constant_is_found` |
 | 名前の重なりの検査が、列挙型の名前も見る（大文字と小文字だけ違う名前） | `tests/ci/test_c_rules_samples_files.py` の「列挙型と変数が、大文字と小文字だけ違う」 |

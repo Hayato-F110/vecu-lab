@@ -2,6 +2,7 @@
  * 中身は設定から作るので、周期を見る test_os.c の代役では、確かめられない */
 #include "Os.h"
 #include "Rte.h"
+#include "count.h"
 #include "unity.h"
 
 #define KEY_RECEIVER (0U) /* config/system.yaml の、ecu_a の Runnable の順 */
@@ -9,6 +10,8 @@
 #define REPORT_MOTION (2U)
 #define FIRST_UNKNOWN (3U)
 #define LAST_NUMBER (255U)
+#define NOT_CALLED (0U)
+#define CALLED_ONCE (1U)
 
 static void ExpectCalls(uint32_t keyReceiver, uint32_t speedSender, uint32_t reportMotion);
 static void number_runs_only_its_own_runnable(void);
@@ -20,17 +23,17 @@ static uint32_t ReportMotionCalls;
 
 void KeyReceiver_Step(void)
 {
-    KeyReceiverCalls++;
+    Count_Up(&KeyReceiverCalls);
 }
 
 void SpeedSender_Step(void)
 {
-    SpeedSenderCalls++;
+    Count_Up(&SpeedSenderCalls);
 }
 
 void SpeedSender_ReportMotion(void)
 {
-    ReportMotionCalls++;
+    Count_Up(&ReportMotionCalls);
 }
 
 static void ExpectCalls(uint32_t keyReceiver, uint32_t speedSender, uint32_t reportMotion)
@@ -54,20 +57,20 @@ void tearDown(void)
 static void number_runs_only_its_own_runnable(void)
 {
     Os_CallTask(KEY_RECEIVER);
-    ExpectCalls(1U, 0U, 0U);
+    ExpectCalls(CALLED_ONCE, NOT_CALLED, NOT_CALLED);
     Os_CallTask(SPEED_SENDER);
-    ExpectCalls(1U, 1U, 0U);
+    ExpectCalls(CALLED_ONCE, CALLED_ONCE, NOT_CALLED);
     Os_CallTask(REPORT_MOTION);
-    ExpectCalls(1U, 1U, 1U);
+    ExpectCalls(CALLED_ONCE, CALLED_ONCE, CALLED_ONCE);
 }
 
 static void unknown_number_runs_nothing(void)
 {
     Os_CallTask(FIRST_UNKNOWN);
     Os_CallTask(LAST_NUMBER);
-    ExpectCalls(0U, 0U, 0U);
+    ExpectCalls(NOT_CALLED, NOT_CALLED, NOT_CALLED);
     Os_CallTask(KEY_RECEIVER); /* 断ったあとも、正しい番号は動く */
-    ExpectCalls(1U, 0U, 0U);
+    ExpectCalls(CALLED_ONCE, NOT_CALLED, NOT_CALLED);
 }
 
 int main(void)

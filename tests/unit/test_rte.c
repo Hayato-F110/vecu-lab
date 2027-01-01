@@ -1,5 +1,6 @@
 /* 生成した RTE（ecu_b）の単体テスト。CAN から届いた値を、SWC が読むまで */
 #include <stddef.h>
+#include <string.h>
 
 #include "BswM.h"
 #include "IoHwAb.h"
@@ -24,10 +25,17 @@
 #define LAST_VALID_AGE (19U)
 #define SECOND_TICK (7019U)
 #define NO_SUCH_INDEX (200U) /* 設定にない番号 */
+#define SPEED_0 (0U)
+#define SPEED_1 (1U)
+#define SPEED_3 (3U)
+#define SPEED_4 (4U)
+#define NOT_A_LOCK (2U) /* 決まりにない値（下も同じ） */
+#define NOT_A_FAULT (2U)
+#define DENIED_NOTHING (0U) /* 断っていない、を表す値 */
+#define NOT_A_DENIAL (3U)
+#define NOT_A_DOOR (3U)
 
-_Static_assert(LAST_VALID_AGE == (DOOR_MAX_AGE - 1U), "LAST_VALID_AGE の値");
-_Static_assert(SECOND_TICK == (SOME_TICK + LAST_VALID_AGE), "SECOND_TICK の値");
-
+static void constants_agree(void);
 static void SWR002_request_is_not_erased_by_following_none(void);
 static Std_ReturnType Receive(uint8_t speed);
 static uint8_t ReadSpeed(void);
@@ -106,11 +114,12 @@ static void SWR002_request_is_not_erased_by_following_none(void)
 
 static Std_ReturnType Receive(uint8_t speed)
 {
-    static Std_ReturnType result;
+    Std_ReturnType result;
     static uint8_t payload[PAYLOAD_LENGTH];
 
     payload[0] = speed;
     result = Rte_OnMessage(VEHICLE_SPEED, payload);
+    explicit_bzero(payload, PAYLOAD_LENGTH);
     return result;
 }
 
@@ -141,7 +150,7 @@ static void SWR042_start_forgets_old_values(void)
     request = KEYREQUEST_NONE;
     door = DOORSTATE_CLOSED;
     Tick = 1U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(1U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_1));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
     Rte_Start();
@@ -170,16 +179,16 @@ static void SWR015_null_is_refused(void)
 static void SWR042_expires_exactly_at_max_age(void)
 {
     Tick = 2000U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3));
     TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
     Tick = 2049U;
     TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
     Tick = 2050U;
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(4U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_4));
     TEST_ASSERT_EQUAL_UINT8(4U, ReadSpeed());
     Tick = 2090U; /* 同じ値でも、受け取るたびに数え直す */
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(4U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_4));
     Tick = 2139U;
     TEST_ASSERT_EQUAL_UINT8(4U, ReadSpeed());
     Tick = 2140U;
@@ -189,7 +198,7 @@ static void SWR042_expires_exactly_at_max_age(void)
 static void SWR042_tick_wraparound(void)
 {
     Tick = UINT32_MAX - 9U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3));
     Tick = 39U; /* 49 回あと */
     TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
     Tick = 40U;
@@ -199,7 +208,7 @@ static void SWR042_tick_wraparound(void)
 static void SWR042_expired_value_never_revives(void)
 {
     Tick = 5000U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3));
     Tick = 5050U;
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
     Tick = 5000U; /* 時計が丸一周した（約497日） */
@@ -221,7 +230,7 @@ static void SWR042_range_boundaries(void)
     for (i = 0U; i < INVALID_SPEEDS; i++)
     {
         /* 認証に通った範囲外の値では、前の値を残さない */
-        TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_0));
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Receive(invalid[i]));
         TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
     }
@@ -273,10 +282,10 @@ static void SWR007_expired_door_never_revives(void)
 static void SWR015_undefined_output_is_not_written(void)
 {
     IoWrites = 0U;
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_LockOutput(2U));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_DoorFault(2U));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_SmartUnlock_UnlockDenied(0U));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_SmartUnlock_UnlockDenied(3U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_LockOutput(NOT_A_LOCK));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SmartUnlock_DoorFault(NOT_A_FAULT));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_SmartUnlock_UnlockDenied(DENIED_NOTHING));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_SmartUnlock_UnlockDenied(NOT_A_DENIAL));
     TEST_ASSERT_EQUAL_UINT32(0U, IoWrites);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK));
     TEST_ASSERT_EQUAL_UINT32(1U, IoWrites);
@@ -327,7 +336,7 @@ static void SWR015_undefined_door_becomes_unknown(void)
 
     door = DOORSTATE_CLOSED;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(DOOR_STATE, 3U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(DOOR_STATE, NOT_A_DOOR));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, door);
 }
@@ -366,7 +375,7 @@ static void SWR042_lost_message_becomes_unknown(void)
     static KeyRequest_t value;
 
     value = KEYREQUEST_NONE;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(0U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_0));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, unlock));
     Rte_OnMessageLost(UNLOCK_CMD);
     Rte_OnMessageLost(NO_SUCH_INDEX);
@@ -374,7 +383,7 @@ static void SWR042_lost_message_becomes_unknown(void)
     Rte_OnMessageLost(VEHICLE_SPEED);
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, ReadSpeed());
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&value));
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(3U)); /* 次の正規の車速は使う */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3)); /* 次の正規の車速は使う */
     TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
 }
 
@@ -393,11 +402,23 @@ static void SWR036_motion_reaches_bsw(void)
     }
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(DOOR_MAX_AGE - 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LAST_VALID_AGE);
+    expected = (uint64_t)(SOME_TICK + LAST_VALID_AGE);
+    TEST_ASSERT_EQUAL_UINT64(expected, SECOND_TICK);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR042_never_received);
     RUN_TEST(SWR042_start_forgets_old_values);
     RUN_TEST(SWR042_expires_exactly_at_max_age);

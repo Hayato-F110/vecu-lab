@@ -12,8 +12,7 @@
 #define TWENTIETH_PERIOD (20U)
 #define EXPECTED_CALLS (62U) /* 毎回・2回に1回・20回に1回 */
 
-_Static_assert(EXPECTED_CALLS == (40U + 20U + 2U), "EXPECTED_CALLS の値");
-
+static void constants_agree(void);
 static void Record(uint8_t id);
 static void CheckNext(uint8_t id, uint32_t tick);
 static void EveryTick(void);
@@ -160,6 +159,15 @@ static void runs_each_task_at_its_period_in_table_order(void)
     TEST_ASSERT_EQUAL_UINT32(CallCount, Checked);
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(40U + 20U + 2U);
+    TEST_ASSERT_EQUAL_UINT64(expected, EXPECTED_CALLS);
+}
+
 int main(void)
 {
     int failed;
@@ -167,6 +175,7 @@ int main(void)
     StartResult = Os_Start();
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(body_runs_once_and_returns);
     RUN_TEST(runs_each_task_at_its_period_in_table_order);
     failed = UNITY_END();

@@ -42,14 +42,12 @@ static uint32_t FindFailure(const char *name)
     const char *at;
     uint32_t number;
     int difference;
-    uint8_t isGiven;
 
     call = getenv("FAIL_CALL");
     at = getenv("FAIL_AT");
     number = 0U;
     difference = 0;
-    isGiven = (call != NULL) && (at != NULL) && (name != NULL);
-    if (isGiven == TRUE)
+    if ((call != NULL) && (at != NULL) && (name != NULL))
     {
         number = (uint32_t)strtoul(at, NULL, DECIMAL);
         difference = strcmp(call, name);
@@ -140,7 +138,6 @@ static uint8_t FailsNull(const char *path)
 {
     uint32_t failAt;
     int difference;
-    uint8_t isNull;
     uint8_t fails;
 
     failAt = FindFailure("open");
@@ -153,8 +150,7 @@ static uint8_t FailsNull(const char *path)
     {
         Stop();
     }
-    isNull = (difference == 0);
-    if (isNull == FALSE)
+    if (difference != 0)
     {
         /* ほかのファイル。数えない */
     }
@@ -166,7 +162,14 @@ static uint8_t FailsNull(const char *path)
     {
         Stop();
     }
-    fails = (isNull == TRUE) && (OpenCount == failAt);
+    if ((difference == 0) && (OpenCount == failAt))
+    {
+        fails = TRUE;
+    }
+    else
+    {
+        fails = FALSE;
+    }
     return fails;
 }
 

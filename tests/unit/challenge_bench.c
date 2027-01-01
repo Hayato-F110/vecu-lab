@@ -15,16 +15,13 @@
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
 #include "count.h"
+#include "exchange.h"
 #include "frame.h"
 #include "unity.h"
 
 #define SENT_KINDS (3U)
-#define SENT_SIZE (96U)
-#define SENT_COUNT_SIZE (12U)
 #define MESSAGES (6U)
-#define FIRST_TICK (4294967290U) /* 時計の値が一周するところも、いつも通る */
-
-_Static_assert(FIRST_TICK == (UINT32_MAX - 5U), "FIRST_TICK の値");
+#define ONE_TICK (1U)
 
 /* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
 Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
@@ -47,9 +44,7 @@ static const uint8_t SharedKey[CSM_KEY_LENGTH] = {0x5AU, 0xA5U}; /* どのメッ
 
 static uint32_t Tick;
 static uint8_t Sent[SENT_KINDS][FRAME_LENGTH]; /* CAN ID ごとの、最後に送ったフレーム */
-_Static_assert(SENT_SIZE == (sizeof(Sent)), "SENT_SIZE の値");
 static uint32_t SentCount[SENT_KINDS];
-_Static_assert(SENT_COUNT_SIZE == (sizeof(SentCount)), "SENT_COUNT_SIZE の値");
 static Std_ReturnType TransmitResult;
 static Std_ReturnType WriteResult;
 static Std_ReturnType RteResult;
@@ -61,9 +56,13 @@ static uint64_t NextCounter; /* 試験が作るフレームのカウンター */
 
 void Bench_Start(void)
 {
-    Tick = FIRST_TICK;
-    (void)memset(Sent, 0, SENT_SIZE);
-    (void)memset(SentCount, 0, SENT_COUNT_SIZE);
+    size_t length;
+
+    Tick = UINT32_MAX - 5U; /* 時計の値が一周するところも、いつも通る */
+    length = sizeof(Sent);
+    explicit_bzero(Sent, length);
+    length = sizeof(SentCount);
+    explicit_bzero(SentCount, length);
     TransmitResult = E_OK;
     WriteResult = E_OK;
     RteResult = E_OK;
@@ -298,6 +297,7 @@ void RequestChallenge(uint8_t *challenge)
     reading.length = LENGTH;
     result = Frame_Read(Sent[CHALLENGE], SharedKey, reading);
     TEST_ASSERT_EQUAL_UINT8(E_OK, result);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void Command(const uint8_t *challenge)
@@ -309,6 +309,7 @@ void Command(const uint8_t *challenge)
     counter = Count_Take(&NextCounter);
     CraftCommand(frame, counter, challenge);
     Receive(CMD_ID, frame);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void CommandWithoutChallenge(void)
@@ -317,6 +318,7 @@ void CommandWithoutChallenge(void)
 
     Craft(frame, CMD_ID, Bench_Unlock);
     Receive(CMD_ID, frame);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void AssertRejected(const char *event)
@@ -335,6 +337,7 @@ void AssertStillUnlocks(void)
     RequestChallenge(challenge);
     Command(challenge);
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
+    explicit_bzero(challenge, LENGTH);
 }
 
 void Press(void)
@@ -349,6 +352,7 @@ void Answer(void)
 
     Craft(frame, CHALLENGE_ID, value);
     Receive(CHALLENGE_ID, frame);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void Advance(uint32_t ticks)
@@ -357,7 +361,7 @@ void Advance(uint32_t ticks)
 
     for (i = 0U; i < ticks; i++)
     {
-        Bench_MoveClock(1U);
+        Bench_MoveClock(ONE_TICK);
         Challenge_MainFunction();
     }
 }

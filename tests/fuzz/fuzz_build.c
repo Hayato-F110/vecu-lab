@@ -8,13 +8,6 @@
 #define SPEED_EDGE (249U) /* 範囲の境目（249〜255）の始め */
 #define SPEED_EDGES (7U)  /* その数 */
 #define PLACE_MASK (7U)   /* 中身の始めの8バイトのどれか */
-#define BREAK_MASK (7U)   /* 壊し方は8通り */
-#define BREAK_BIT_SHIFT (5U)
-#define DATA_MASK (63U)
-#define SIZES (73U)
-
-_Static_assert(DATA_MASK == (CANFD_MAX_DLEN - 1U), "DATA_MASK の値");
-_Static_assert(SIZES == (CANFD_MTU + 1U), "SIZES の値");
 
 static const uint8_t *ChooseKey(uint8_t index);
 static uint64_t StaleCounter(uint8_t choice, uint64_t last);
@@ -26,8 +19,8 @@ static void ChoosePayload(uint8_t index, uint8_t *payload);
 static const uint8_t *IssuedChallenge(uint8_t command, uint8_t choice);
 static const uint8_t *ChooseChallenge(uint8_t command, uint8_t *space);
 static uint8_t ChooseMessage(void);
-static void BreakId(struct canfd_frame *frame, uint8_t value);
-static uint32_t BrokenSize(uint8_t value);
+static uint64_t NewKeySeed(void);
+static uint8_t IsOldKey(const uint8_t *cipher);
 
 static const uint8_t *ChooseKey(uint8_t index)
 {
@@ -126,17 +119,15 @@ static void PutUsedKey(uint8_t choice, uint8_t *place)
     const FuzzSetup *setup;
     const Model *model;
     const uint8_t *used;
-    uint8_t given;
 
     if (place != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     model = Fuzz_GetModel();
     if (choice >= 245U)
@@ -154,6 +145,17 @@ static void PutUsedKey(uint8_t choice, uint8_t *place)
     (void)memcpy(place, used, CSM_KEY_LENGTH);
 }
 
+/* 新しい鍵を作る元の値 */
+static uint64_t NewKeySeed(void)
+{
+    uint64_t seed;
+    uint8_t number;
+
+    number = Fuzz_TakeByte();
+    seed = Fuzz_Seed(KIND_NEW_KEY, number);
+    return seed;
+}
+
 static void ChooseUpdatePayload(uint8_t *payload)
 {
     const FuzzSetup *setup;
@@ -161,22 +163,19 @@ static void ChooseUpdatePayload(uint8_t *payload)
     uint8_t choice;
     uint8_t number;
     uint8_t at;
-    uint8_t given;
 
     if (payload != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     choice = Fuzz_TakeByte();
-    number = Fuzz_TakeByte();
+    seed = NewKeySeed();
     payload[0] = setup->unlockKeyId;
-    seed = Fuzz_Seed(KIND_NEW_KEY, number);
     Fuzz_Derive(&payload[UPDATE_KEY_AT], CSM_KEY_LENGTH, seed);
     if (choice >= 230U)
     {
@@ -203,20 +202,18 @@ static void ChooseValue(uint8_t index, uint8_t *payload)
 {
     uint8_t choice;
     uint8_t edge;
-    uint8_t isEdge;
-    uint8_t given;
+    uint8_t isSpeed;
 
     if (payload != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     choice = Fuzz_TakeByte();
-    if ((uint8_t)(Bsw_Messages[index].role == BSW_ROLE_COMMAND))
+    if (Bsw_Messages[index].role == BSW_ROLE_COMMAND)
     {
         payload[0] = TRUE;
     }
@@ -224,23 +221,15 @@ static void ChooseValue(uint8_t index, uint8_t *payload)
     {
         payload[0] = FALSE;
     }
-    isEdge = Fuzz_IsSpeed(index);
-    if ((isEdge == TRUE) && (choice >= 120U) && (choice < 200U))
+    isSpeed = Fuzz_IsSpeed(index);
+    if (choice >= 200U)
     {
-        isEdge = TRUE;
+        payload[choice & PLACE_MASK] = Fuzz_TakeByte();
     }
-    else
-    {
-        isEdge = FALSE;
-    }
-    if (isEdge == TRUE)
+    else if ((isSpeed == TRUE) && (choice >= 120U))
     {
         edge = Fuzz_TakePick(SPEED_EDGES);
         payload[0] = (uint8_t)(SPEED_EDGE + edge);
-    }
-    else if (choice >= 200U)
-    {
-        payload[choice & PLACE_MASK] = Fuzz_TakeByte();
     }
     else
     {
@@ -253,17 +242,15 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
     Bsw_MessageRole role;
     uint64_t seed;
     uint8_t number;
-    uint8_t given;
 
     if (payload != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     role = Bsw_Messages[index].role;
     if (role == BSW_ROLE_KEY_UPDATE)
     {
@@ -285,50 +272,52 @@ static void ChoosePayload(uint8_t index, uint8_t *payload)
     }
 }
 
-/* 今の（使い終わったものも含む）問いか、ほかの組の問い */
+/* 1つ前の問いか、今の（使い終わったものも含む）問いか、ほかの組の問い */
 static const uint8_t *IssuedChallenge(uint8_t command, uint8_t choice)
 {
     const FuzzSetup *setup;
     const Model *model;
+    const uint8_t *challenge;
     uint8_t from;
 
     setup = Fuzz_GetSetup();
     model = Fuzz_GetModel();
-    from = command;
-    if (choice >= 185U)
+    challenge = model->exchange[command].issuedValue;
+    if (choice >= 200U)
+    {
+        challenge = model->exchange[command].previousValue;
+    }
+    else if (choice >= 185U)
     {
         from = Fuzz_Pick(choice, setup->commandCount);
         from = setup->commands[from];
+        challenge = model->exchange[from].issuedValue;
     }
     else
     {
         /* この組の問い */
     }
-    return model->exchange[from].issuedValue;
+    return challenge;
 }
 
 /* 問いを使う要求だけ。NULL は、問いを認証の計算に含めない */
 static const uint8_t *ChooseChallenge(uint8_t command, uint8_t *space)
 {
-    const Model *model;
     const uint8_t *challenge;
     uint64_t seed;
     uint8_t choice;
     uint8_t number;
-    uint8_t given;
 
     if (space != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
-    model = Fuzz_GetModel();
     choice = Fuzz_TakeByte();
-    (void)memset(space, 0, CHALLENGE_LENGTH);
+    explicit_bzero(space, CHALLENGE_LENGTH);
     challenge = space; /* 全部 0 か、でたらめな値 */
     if (choice >= 245U)
     {
@@ -343,10 +332,6 @@ static const uint8_t *ChooseChallenge(uint8_t command, uint8_t *space)
     else if (choice >= 220U)
     {
         /* 全部 0 */
-    }
-    else if (choice >= 200U)
-    {
-        challenge = model->exchange[command].previousValue;
     }
     else
     {
@@ -392,37 +377,43 @@ static uint8_t ChooseMessage(void)
     return index;
 }
 
+static uint8_t IsOldKey(const uint8_t *cipher)
+{
+    const Model *model;
+    uint8_t result;
+
+    model = Fuzz_GetModel();
+    if ((cipher != NULL) && (cipher == model->previousKey))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
+    return result;
+}
+
 void Fuzz_BuildFrame(IncomingFrame *incoming)
 {
     static uint8_t payload[BSW_MAX_PAYLOAD];
     static uint8_t space[CHALLENGE_LENGTH];
-    const Model *model;
     SealInput with;
-    uint8_t given;
 
     if (incoming != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
-    model = Fuzz_GetModel();
-    (void)memset(payload, 0, BSW_MAX_PAYLOAD);
+    explicit_bzero(payload, BSW_MAX_PAYLOAD);
     with.index = ChooseMessage();
     with.cipher = ChooseKey(with.index);
     with.counter = ChooseCounter(with.index);
     with.challenge = NULL;
-    if (with.cipher == model->previousKey)
-    {
-        incoming->choseOldKey = TRUE;
-    }
-    else
-    {
-        incoming->choseOldKey = FALSE;
-    }
+    incoming->choseOldKey = IsOldKey(with.cipher);
     ChoosePayload(with.index, payload);
     if (Bsw_Messages[with.index].role == BSW_ROLE_COMMAND)
     {
@@ -435,96 +426,6 @@ void Fuzz_BuildFrame(IncomingFrame *incoming)
     incoming->frame.can_id = Bsw_Messages[with.index].canId;
     incoming->frame.len = Fuzz_FrameLength(with.index);
     Fuzz_Seal(with, payload, incoming->frame.data);
-}
-
-/* CAN ID に、2種類の印のどちらかを付ける */
-static void BreakId(struct canfd_frame *frame, uint8_t value)
-{
-    uint32_t mark;
-    uint8_t odd;
-    uint8_t given;
-
-    if (frame != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
-    mark = CAN_ERR_FLAG;
-    odd = value & 1U;
-    if (odd == 0U)
-    {
-        mark = CAN_RTR_FLAG;
-    }
-    else
-    {
-        /* 誤りの印 */
-    }
-    frame->can_id |= mark;
-}
-
-/* CAN FD でない短いフレームか、途中で切れた長さ */
-static uint32_t BrokenSize(uint8_t value)
-{
-    uint32_t size;
-    uint8_t kind;
-
-    size = Fuzz_Pick(value, SIZES);
-    kind = value & 3U;
-    if (kind == 0U)
-    {
-        size = CAN_MTU;
-    }
-    else
-    {
-        /* 途中で切れた長さ */
-    }
-    return size;
-}
-
-void Fuzz_BreakFrame(IncomingFrame *incoming)
-{
-    struct canfd_frame *frame;
-    uint8_t choice;
-    uint8_t value;
-    uint8_t other;
-    uint8_t given;
-
-    if (incoming != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
-    frame = &incoming->frame;
-    choice = Fuzz_TakeByte();
-    value = Fuzz_TakeByte();
-    switch (choice & BREAK_MASK)
-    {
-        case 0U:
-            frame->len = value; /* 長さの欄だけを変える */
-            break;
-        case 1U:
-            frame->can_id |= CAN_EFF_FLAG;
-            break;
-        case 2U:
-            BreakId(frame, value);
-            break;
-        case 3U:
-            other = Fuzz_Pick(value, Bsw_Ecu.messageCount);
-            frame->can_id = Bsw_Messages[other].canId;
-            break;
-        case 4U:
-            incoming->size = BrokenSize(value);
-            break;
-        default:
-            frame->data[value & DATA_MASK] ^= (uint8_t)(1U << (choice >> BREAK_BIT_SHIFT));
-            break;
-    }
+    explicit_bzero(payload, BSW_MAX_PAYLOAD);
+    explicit_bzero(space, CHALLENGE_LENGTH);
 }

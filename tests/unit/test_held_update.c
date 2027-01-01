@@ -63,7 +63,7 @@ void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length)
     {
         /* 1つのフレームの中身だけ */
     }
-    (void)memset(data, 0, length);
+    explicit_bzero(data, length);
 }
 
 /* 待つ列のどこかに、新しい鍵のバイトが鍵の長さだけ続いているか */

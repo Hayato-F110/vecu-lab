@@ -31,9 +31,6 @@
 #define LAST_COUNTERS (3U)  /* 使い切る手前のカウンターの、見本の数 */
 #define HIGHEST_BIT (0x80U)
 #define CAN_FD_LENGTH (64U)
-#define OTHER_CAN_ID (289U)
-
-_Static_assert(OTHER_CAN_ID == (CAN_ID + 1U), "OTHER_CAN_ID の値");
 
 static void Restart(void);
 static void Receive(void);
@@ -211,7 +208,7 @@ static void Send(void)
 
 void setUp(void)
 {
-    (void)memset(Sent, 0, SECPDU_MAX_FRAME);
+    explicit_bzero(Sent, SECPDU_MAX_FRAME);
     SentLength = 0U;
     Transmits = 0U;
     Deliveries = 0U;
@@ -253,6 +250,7 @@ static void SWR010_payload_is_encrypted_and_differs_each_time(void)
     Send();
     difference = memcmp(&first[PAYLOAD_AT], &Sent[PAYLOAD_AT], PAYLOAD_LENGTH);
     TEST_ASSERT_NOT_EQUAL_INT(0, difference);
+    explicit_bzero(first, FRAME_LENGTH);
 }
 
 static void SWR011_every_flipped_bit_is_rejected(void)
@@ -296,6 +294,7 @@ static void SWR012_older_frame_is_rejected_after_newer_one(void)
     (void)memcpy(Sent, older, FRAME_LENGTH);
     Receive();
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    explicit_bzero(older, FRAME_LENGTH);
 }
 
 static void SWR013_replay_is_rejected_after_receiver_restart(void)
@@ -425,11 +424,10 @@ static void SWR014_does_not_send_when_counter_is_exhausted(void)
 {
     uint32_t i;
     static const uint64_t values[LAST_COUNTERS] = {UINT64_MAX - (RESERVE - 1U), UINT64_MAX - 10U, UINT64_MAX};
+    uint32_t before;
 
     for (i = 0U; i < LAST_COUNTERS; i++)
     {
-        uint32_t before;
-
         ReadResult[0] = E_OK;
         ReadValue[0] = values[i];
         Restart();
@@ -464,8 +462,11 @@ static void SWR015_wrong_lengths_are_rejected(void)
 
 static void SWR015_other_can_id_is_ignored(void)
 {
+    uint32_t other;
+
+    other = CAN_ID + 1U;
     Send();
-    SecPdu_RxIndication(OTHER_CAN_ID, Sent, SentLength);
+    SecPdu_RxIndication(other, Sent, SentLength);
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
 }
 

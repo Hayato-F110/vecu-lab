@@ -11,7 +11,6 @@
 #include "Csm.h"
 #include "Csm_Types.h"
 #include "Dem.h"
-#include "KeyM.h"
 #include "NvM.h"
 #include "Os.h"
 #include "Rte_Cbk.h"
@@ -28,8 +27,11 @@
 #define BITS_PER_BYTE (8U)
 #define FIRST_TICK (100U)
 #define TEXT_LENGTH (512U)
-#define BLOCKS_SIZE (256U)
-#define SENT_COUNT_SIZE (32U)
+#define MARK_LOST ("?")
+#define MARK_SOURCE (":")
+#define MARK_END (" ")
+
+static const TestFrame NoFrame = {.index = 0U};
 
 /* 不揮発メモリーの、1つのメッセージの分 */
 typedef struct
@@ -48,12 +50,10 @@ static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message);
 static uint8_t Keys[KEYS][CSM_KEY_LENGTH]; /* 番号ごとの鍵。解錠用の鍵は、更新で替わる */
 
 static Block Blocks[MESSAGES];
-_Static_assert(BLOCKS_SIZE == (sizeof(Blocks)), "BLOCKS_SIZE の値");
 static uint8_t WriteFails;
 static uint32_t Tick;
 static uint8_t Sent[MESSAGES][SMALL_FRAME];
 static uint32_t SentCount[MESSAGES];
-_Static_assert(SENT_COUNT_SIZE == (sizeof(SentCount)), "SENT_COUNT_SIZE の値");
 static char Delivered[TEXT_LENGTH];
 static char Events[TEXT_LENGTH];
 static uint64_t NextCounter;
@@ -76,11 +76,14 @@ static void Append(char *list, const char *text)
 
 void Bench_Start(void)
 {
+    size_t length;
     uint32_t i;
     int fill;
 
-    (void)memset(Blocks, 0, BLOCKS_SIZE);
-    (void)memset(SentCount, 0, SENT_COUNT_SIZE);
+    length = sizeof(Blocks);
+    explicit_bzero(Blocks, length);
+    length = sizeof(SentCount);
+    explicit_bzero(SentCount, length);
     for (i = 0U; i < KEYS; i++)
     {
         fill = (int)(FIRST_FILL + i);
@@ -239,7 +242,7 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
 void Rte_OnMessageLost(uint8_t messageIndex)
 {
     TEST_ASSERT_LESS_THAN_UINT8(MESSAGES, messageIndex);
-    Append(Delivered, "?");
+    Append(Delivered, MARK_LOST);
 }
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
@@ -260,9 +263,9 @@ void Dem_Report(const char *event, const char *source)
     TEST_ASSERT_NOT_NULL(event);
     TEST_ASSERT_NOT_NULL(source);
     Append(Events, event);
-    Append(Events, ":");
+    Append(Events, MARK_SOURCE);
     Append(Events, source);
-    Append(Events, " ");
+    Append(Events, MARK_END);
 }
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
@@ -365,16 +368,11 @@ void Complete(uint8_t index, uint8_t ok)
     }
 }
 
-void NextTick(void)
-{
-    Bench_MoveClock(1U);
-    SecPdu_MainFunction();
-}
-
 /* message の、番号と長さは index の設定から、カウンターは次の値を入れる */
 static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message)
 {
     static TestFrame frame;
+    TestFrame result;
     Frame_Message next;
 
     TEST_ASSERT_NOT_NULL(key);
@@ -385,7 +383,9 @@ static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message)
     frame.index = index;
     frame.length = SECPDU_OVERHEAD + next.length;
     Frame_Make(frame.data, key, next);
-    return frame;
+    result = frame;
+    frame = NoFrame;
+    return result;
 }
 
 TestFrame Craft(uint8_t index, const uint8_t *payload)
@@ -400,25 +400,6 @@ TestFrame Craft(uint8_t index, const uint8_t *payload)
     message.challenge = NULL;
     frame = Make(index, Keys[keyId], message);
     return frame;
-}
-
-void Receive(TestFrame frame)
-{
-    static TestFrame given;
-    uint8_t length;
-
-    given = frame;
-    length = (uint8_t)given.length;
-    SecPdu_RxIndication(Bsw_Messages[given.index].canId, given.data, length);
-}
-
-void ReceiveNew(uint8_t index, const uint8_t *payload)
-{
-    TestFrame frame;
-
-    TEST_ASSERT_NOT_NULL(payload);
-    frame = Craft(index, payload);
-    Receive(frame);
 }
 
 void IssueChallenge(uint8_t *challenge)
@@ -450,56 +431,4 @@ void ReceiveAnswer(const uint8_t *challenge)
     message.challenge = challenge;
     frame = Make(B_CMD, Keys[UNLOCK_KEY], message);
     Receive(frame);
-}
-
-void ReceiveCommand(void)
-{
-    static uint8_t challenge[LENGTH];
-
-    IssueChallenge(challenge);
-    ReceiveAnswer(challenge);
-}
-
-TestFrame CraftUpdate(void)
-{
-    TestFrame result;
-    static uint8_t payload[KEYM_UPDATE_LENGTH];
-
-    (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
-    payload[0] = UNLOCK_KEY;
-    (void)memset(&payload[KEYM_KEY_AT], NEW_FILL, CSM_KEY_LENGTH);
-    result = Craft(UPDATE, payload);
-    return result;
-}
-
-void ReceiveUpdate(void)
-{
-    TestFrame update;
-
-    update = CraftUpdate();
-    Receive(update);
-}
-
-void Press(void)
-{
-    TEST_ASSERT_EQUAL_UINT8(E_OK, SecPdu_Transmit(A_CMD, One));
-}
-
-void ExpectNewUpdatePasses(void)
-{
-    ReceiveUpdate();
-    Complete(UPDATE, TRUE);
-    NextTick();
-    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Keys[UNLOCK_KEY][0]);
-}
-
-void AssertStillUnlocks(void)
-{
-    Bench_ClearDelivered();
-    Bench_ClearEvents();
-    ReceiveCommand();
-    Complete(B_CMD, TRUE);
-    NextTick();
-    TEST_ASSERT_EQUAL_STRING("C", Delivered);
-    TEST_ASSERT_EQUAL_STRING("", Events);
 }

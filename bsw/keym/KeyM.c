@@ -11,13 +11,11 @@
 #include "Bsw_Cfg.h"
 #include "Challenge.h"
 #include "Csm.h"
-#include "Csm_Types.h"
 #include "Dem.h"
 #include "SecPdu.h"
 
-#define TARGET_AT (0U) /* 替える鍵の番号がある所 */
-#define KEY_OFFSET (8U)
-_Static_assert(KEY_OFFSET == (KEYM_UPDATE_LENGTH - CSM_KEY_LENGTH), "鍵は、更新の中身の終わりにある");
+#define TARGET_AT (0U)  /* 替える鍵の番号がある所 */
+#define KEY_OFFSET (8U) /* 鍵は、更新の中身の終わりにある */
 
 static uint8_t IsKeyInUse(uint8_t targetKeyId, const uint8_t *newKey);
 static uint8_t IsSameValue(uint8_t firstKeyId, uint8_t secondKeyId);

@@ -37,7 +37,7 @@ modules:
     may_use: [Challenge.h, SecPdu.h, Csm.h, Dem.h, Os.h]
   - name: KeyM（鍵の更新）
     files: [bsw/keym/*, bsw/include/KeyM.h]
-    may_use: [KeyM.h, SecPdu.h, Challenge.h, BswM.h, Csm.h, Csm_Types.h, Dem.h]
+    may_use: [KeyM.h, SecPdu.h, Challenge.h, BswM.h, Csm.h, Dem.h]
   - name: BswM（車の状態）
     files: [bsw/bswm/*, bsw/include/BswM.h]
     may_use: [BswM.h]

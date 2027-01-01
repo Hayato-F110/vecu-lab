@@ -26,10 +26,7 @@
 #define PATH_LENGTH (128U)
 #define SUFFIX_LENGTH (4U)
 
-_Static_assert(TOO_LONG == (KEY_FILE_LENGTH + 1U), "TOO_LONG の値");
-_Static_assert(FILE_BITS == (KEY_FILE_LENGTH * 8U), "FILE_BITS の値");
-_Static_assert(CREATE == (O_WRONLY | O_CREAT | O_TRUNC), "CREATE の値");
-
+static void constants_agree(void);
 static void WriteKeyFile(const uint8_t *key, uint32_t length);
 static void ReadKeyFile(uint8_t *record);
 static void ExpectStoredKey(uint8_t isNew);
@@ -43,6 +40,7 @@ static void NewPath(char *path);
 static void SWR046_new_file_is_always_private(void);
 static void SWR046_does_not_open_existing_new_file(void);
 static void RunAll(void);
+static void ExpectAfterStop(uint32_t before, uint32_t after, uint8_t isNew);
 
 static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
 static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
@@ -149,46 +147,40 @@ void Bench_ActInChild(void)
     (void)NvM_WriteKey(KEY, NewKey); /* 途中で止まるので、戻らない */
 }
 
+/* before の段の前か、after の段のあとで止めたとき、残っている鍵を見る */
+static void ExpectAfterStop(uint32_t before, uint32_t after, uint8_t isNew)
+{
+    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
+    Bench_SetStopBefore(before);
+    Bench_SetStopAfter(after);
+    Bench_StopInChild();
+    ExpectStoredKey(isNew);
+}
+
 static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 {
     uint32_t step;
-    uint8_t isNew;
+    uint8_t beforeIsNew;
+    uint8_t afterIsNew;
 
+    beforeIsNew = FALSE;
     for (step = 1U; step <= KEY_STEPS; step++)
     {
-        WriteKeyFile(OldKey, KEY_FILE_LENGTH);
-        Bench_SetStopBefore(step);
-        Bench_SetStopAfter(NO_STEP);
-        Bench_StopInChild();
-        if (step > RENAME_STEP)
-        {
-            isNew = TRUE;
-        }
-        else
-        {
-            isNew = FALSE;
-        }
-        ExpectStoredKey(isNew);
-
-        WriteKeyFile(OldKey, KEY_FILE_LENGTH);
-        Bench_SetStopBefore(NO_STEP);
-        Bench_SetStopAfter(step);
-        Bench_StopInChild();
+        /* 名前を替える段が終わってから止まれば、新しい鍵になる */
         if (step >= RENAME_STEP)
         {
-            isNew = TRUE;
+            afterIsNew = TRUE;
         }
         else
         {
-            isNew = FALSE;
+            afterIsNew = FALSE;
         }
-        ExpectStoredKey(isNew);
+        ExpectAfterStop(step, NO_STEP, beforeIsNew);
+        ExpectAfterStop(NO_STEP, step, afterIsNew);
+        beforeIsNew = afterIsNew; /* 次の段の前は、この段のあと */
     }
-    WriteKeyFile(OldKey, KEY_FILE_LENGTH);
-    Bench_SetStopAfter(NO_STEP);
     Bench_SetHalfWrite(TRUE);
-    Bench_StopInChild();
-    ExpectStoredKey(FALSE);
+    ExpectAfterStop(NO_STEP, NO_STEP, FALSE);
     /* 途中のファイルが残っていても、次の更新は通る */
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
     ExpectStoredKey(TRUE);
@@ -325,6 +317,7 @@ static void SWR046_does_not_open_existing_new_file(void)
 static void RunAll(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR013_no_folder_setting_is_an_error);
     RUN_TEST(SWR031_store_calls_in_order);
     RUN_TEST(SWR031_stop_at_every_step_leaves_one_valid_key);
@@ -333,6 +326,19 @@ static void RunAll(void)
     RUN_TEST(SWR032_missing_or_wrong_length_is_detected);
     RUN_TEST(SWR046_new_file_is_always_private);
     RUN_TEST(SWR046_does_not_open_existing_new_file);
+}
+
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(KEY_FILE_LENGTH + 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, TOO_LONG);
+    expected = (uint64_t)(KEY_FILE_LENGTH * 8U);
+    TEST_ASSERT_EQUAL_UINT64(expected, FILE_BITS);
+    expected = (uint64_t)(O_WRONLY | O_CREAT | O_TRUNC);
+    TEST_ASSERT_EQUAL_UINT64(expected, CREATE);
 }
 
 int main(void)

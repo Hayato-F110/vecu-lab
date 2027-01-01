@@ -33,8 +33,6 @@
 #define RESULT_SIZE (16U)
 #define BITS_PER_BYTE (8U)
 
-_Static_assert(RESULT_SIZE == (sizeof(SecPdu_ParseResult)), "RESULT_SIZE の値");
-
 /* 見本の1つ */
 typedef struct
 {
@@ -45,6 +43,7 @@ typedef struct
 
 void(PARSE)(SecPdu_ParseTable table, SecPdu_Frame frame, SecPdu_ParseResult *result);
 
+static void constants_agree(void);
 static SecPdu_ParseResult Parse(FrameSample sample);
 static void Check(FrameSample sample, uint8_t status, uint8_t index);
 static void CheckLength(uint32_t canId, uint32_t length, uint32_t right);
@@ -68,7 +67,7 @@ static SecPdu_ParseResult Parse(FrameSample sample)
     uint8_t *exact;
     uint32_t i;
 
-    (void)memset(Area, 0, AREA_LENGTH);
+    explicit_bzero(Area, AREA_LENGTH);
     exact = &Area[AREA_LENGTH - sample.length];
     for (i = 0U; i < COUNTER_LENGTH; i++)
     {
@@ -196,11 +195,21 @@ static void counter_is_big_endian(void)
     }
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(sizeof(SecPdu_ParseResult));
+    TEST_ASSERT_EQUAL_UINT64(expected, RESULT_SIZE);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(only_exact_length_is_accepted);
     RUN_TEST(unknown_and_own_ids_are_ignored);
     RUN_TEST(counter_is_big_endian);

@@ -4,6 +4,8 @@
 #include "fuzz.h"
 
 #define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。docs/standard/02-requirements.md から書く */
+#define TEXT_FUZZ_ONLY ("FUZZ_ONLY")
+#define TEXT_FUZZ_TRACE ("FUZZ_TRACE")
 
 static void NoteMessage(uint8_t index);
 static void MakeKeys(void);
@@ -12,7 +14,10 @@ static FuzzSetup Setup;
 
 const FuzzSetup *Fuzz_GetSetup(void)
 {
-    return &Setup;
+    const FuzzSetup *place;
+
+    place = &Setup;
+    return place;
 }
 
 static void NoteMessage(uint8_t index)
@@ -71,8 +76,8 @@ void Fuzz_Prepare(void)
         NoteMessage(i);
     }
     MakeKeys();
-    Setup.onlyRule = getenv("FUZZ_ONLY");
-    trace = getenv("FUZZ_TRACE");
+    Setup.onlyRule = getenv(TEXT_FUZZ_ONLY);
+    trace = getenv(TEXT_FUZZ_TRACE);
     if (trace != NULL)
     {
         Setup.isTracing = TRUE;

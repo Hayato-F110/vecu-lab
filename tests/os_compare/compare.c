@@ -111,7 +111,18 @@ static int IsLater(const void *a, const void *b)
     {
         x = *(const uint64_t *)a;
         y = *(const uint64_t *)b;
-        result = (int)(x > y) - (int)(x < y);
+        if (x > y)
+        {
+            result = 1;
+        }
+        else if (x < y)
+        {
+            result = -1;
+        }
+        else
+        {
+            /* 同じ */
+        }
     }
     else
     {
@@ -154,14 +165,7 @@ static void PrintGaps(const char *name, uint64_t worst, uint64_t late)
         /* 正しく呼ばれた */
     }
     qsort(Gaps, Wanted, GAP_SIZE, IsLater);
-    if (Wanted >> 1U)
-    {
-        middle = TRUE;
-    }
-    else
-    {
-        middle = FALSE;
-    }
+    middle = Wanted >> 1U;
     last = Wanted - 1U;
     most = (uint32_t)((double)(Wanted * MOST) * HUNDREDTH);
     (void)printf("%s 回数=%u 間隔us 最小=%" PRIu64 " 中央=%" PRIu64 " 99%%=%" PRIu64 " 最大=%" PRIu64

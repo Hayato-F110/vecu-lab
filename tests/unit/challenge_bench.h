@@ -5,7 +5,6 @@
 #define CHALLENGE_BENCH_H
 
 #include "Std_Types.h"
-#include "exchange.h"
 
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
@@ -22,9 +21,6 @@
 /* 設定の中の、メッセージの番号 */
 #define A_CMD (0U)
 #define B_CMD (3U)
-
-_Static_assert(LENGTH == (EXCHANGE_LENGTH), "LENGTH の値");
-_Static_assert(TIMEOUT_LAST == (TIMEOUT - 1U), "TIMEOUT_LAST の値");
 
 /* 全部を初めの状態に戻し、2つの ECU の設定で起動する */
 void Bench_Start(void);

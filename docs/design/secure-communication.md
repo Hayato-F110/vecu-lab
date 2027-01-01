@@ -29,7 +29,7 @@ if (frame.length != expected)
 **判断**：CAN ID と data_id（メッセージの番号）を、AAD（暗号にはしないが、変えられたら分かる値）に入れる。
 
 ```c
-SecPdu_PutBigEndian(&out->aad[0], message->canId, SECPDU_CAN_ID_LENGTH);
+SecPdu_PutBigEndian(out->aad, message->canId, SECPDU_CAN_ID_LENGTH);
 SecPdu_PutBigEndian(&out->aad[SECPDU_CAN_ID_LENGTH], message->dataId, SECPDU_DATA_ID_LENGTH);
 ```
 
@@ -62,10 +62,15 @@ flowchart LR
 ```c
 KeepReserved(messageIndex);
 /* 保存が先、送信があと。逆だと、保存の前に止まったとき同じ nonce を使う */
-ready = (current < ReservedTo[messageIndex]);
-if (ready == false)
+if (current < ReservedTo[messageIndex])
 {
-    Dem_Report("NVM_WRITE_FAILED", name);
+    ready = TRUE;
+    /* 予約した範囲の中。送ってよい */
+}
+else
+{
+    ready = FALSE;
+    Dem_Report(DEM_NVM_WRITE_FAILED, name);
 }
 ```
 
@@ -84,7 +89,7 @@ if (ready == false)
 **判断**：認証 → 保存 → RAM のカウンターを進める → SWC に渡す、の順にする。保存できなければ断る。
 
 ```c
-if (stored == false)
+if (stored == FALSE)
 {
     Reject(messageIndex);
 }
@@ -190,9 +195,15 @@ flowchart LR
 コードは [SecPdu_Held.c](../../bsw/secpdu/SecPdu_Held.c) と [NvM.c](../../bsw/platform/NvM.c)。
 
 ```c
-sameTick = DataDelivered && (DeliveredTick == now);
-mustWait = sameTick && (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE);
-ready = (status != NVM_BUSY) && (!mustWait);
+if (status == NVM_BUSY)
+{
+    ready = FALSE;
+}
+else if ((DataDelivered == TRUE) && (DeliveredTick == now) &&
+         (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE))
+{
+    ready = FALSE; /* 渡したばかりの車速で、SWC が車の状態を知らせ直すまで待つ */
+}
 ```
 
 保存を進めるのは、メッセージごとに1つの、別のプロセス（[NvM_Worker.c](../../bsw/platform/NvM_Worker.c)）。ECU とはメモリーを分け合わず、頼みごとと返事だけをやり取りする。返事は、頼んだとおりかを確かめてから信じる。
@@ -281,7 +292,7 @@ isMine = (reply.blockId == job->request.blockId) && (reply.value == job->request
 コードは [BswM.c](../../bsw/bswm/BswM.c) と [KeyM.c](../../bsw/keym/KeyM.c)。
 
 ```c
-if (known == true)
+if ((motion == BSWM_MOTION_MOVING) || (motion == BSWM_MOTION_STOPPED))
 {
     CurrentMotion = motion;
 }
@@ -329,7 +340,6 @@ else
 コードは [KeyM.c](../../bsw/keym/KeyM.c)。
 
 ```c
-same = false;
 if (firstKeyId != secondKeyId)
 {
     same = Csm_AreKeysEqual(firstKeyId, secondKeyId);
@@ -351,11 +361,7 @@ if (firstKeyId != secondKeyId)
 コードは [Crypto.c](../../bsw/crypto/Crypto.c)。
 
 ```c
-if (error == 0)
-{
-    result = E_OK;
-}
-else
+if (result != E_OK)
 {
     /* 認証に通っていない平文を残さない。wolfSSL は、失敗した出力の中身を決めていない */
     Crypto_Wipe(output, in.inputLength);
@@ -380,11 +386,13 @@ else
 
 ```c
 state = fcntl(number, F_GETFD);
-isClosed = ok && (state < 0);
-if (isClosed == true)
+if ((ok == TRUE) && (state == POSIX_FAILED))
 {
-    opened = open("/dev/null", O_RDWR);
-    ok = (opened == number);
+    opened = open(EMPTY_DEVICE, O_RDWR);
+}
+else
+{
+    /* 開いているので、変えない。または、前の番号を埋められず、失敗を返す */
 }
 ```
 
@@ -446,7 +454,7 @@ static Std_ReturnType Stop(Std_ReturnType result)
     if (saved != E_OK)
     {
         /* 記憶装置が答えないなど。待ち続けず、異常を示す終了コードで終わる。書けなくても、それで分かる */
-        (void)fprintf(stderr, "%s: 保存の処理が終わらない\n", Bsw_Ecu.name);
+        EcuMPrepare_Complain(UNSAVED);
         last = E_NOT_OK;
     }
     else

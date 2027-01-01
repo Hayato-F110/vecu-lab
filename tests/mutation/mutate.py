@@ -119,10 +119,11 @@ def os_copy(name: str, work: Path) -> str:
     def run(*command: str) -> bool:
         return subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300).returncode == 0
 
+    targets = ["test_os", "test_os_limit", "ecu_b", *(["test_os_clock"] if version == "freertos" else [])]
     options = ("-G", "Ninja", "-DPython3_EXECUTABLE=/opt/venv/bin/python", f"-DVECU_OS={version}")
     if not (
         run("cmake", "-S", ".", "-B", build, *options)
-        and run("cmake", "--build", build, "--target", "test_os", "test_os_limit", "ecu_b")
+        and run("cmake", "--build", build, "--target", *targets)
     ):
         return "ビルドできない"
     tests = ("ctest", "--test-dir", build, "-R", "^test_os", "--no-tests=error", "--timeout", "60")

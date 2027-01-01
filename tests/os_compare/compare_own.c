@@ -5,10 +5,15 @@
 
 #define NS_PER_US (1000U)
 #define MAX_TICKS (100000U) /* くり返しの上限。測り終えたあとの残りは、何もしない */
+#define TEXT_PERIOD ("周期")
+#define TEXT_PRIORITY ("優先度")
+#define TEXT_NO_LOCK ("排他なし")
 
 static void SleepUntil(uint64_t deadline);
 static void RunTick(uint8_t isLong);
 static void MeasurePeriod(uint8_t withLong);
+
+static const struct timespec NoTime = {.tv_sec = 0};
 
 /* 早く起きても、間隔の記録に出る */
 static void SleepUntil(uint64_t deadline)
@@ -27,6 +32,7 @@ static void SleepUntil(uint64_t deadline)
     {
         /* 遅れている。すぐに動かす */
     }
+    rest = NoTime;
 }
 
 static void RunTick(uint8_t isLong)
@@ -87,9 +93,9 @@ void Compare_RunAll(void)
     uint32_t value;
 
     MeasurePeriod(FALSE);
-    Compare_Report("周期");
+    Compare_Report(TEXT_PERIOD);
     MeasurePeriod(TRUE);
-    Compare_Report("優先度");
+    Compare_Report(TEXT_PRIORITY);
     shared = 0U;
     for (i = 0U; i < ADDITIONS; i++)
     {
@@ -99,5 +105,5 @@ void Compare_RunAll(void)
         shared = shared + 1U; /* 速い処理は、遅い処理が終わってから動く */
     }
     value = shared;
-    Compare_ReportSum("排他なし", value);
+    Compare_ReportSum(TEXT_NO_LOCK, value);
 }

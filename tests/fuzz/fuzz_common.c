@@ -4,8 +4,6 @@
 
 #include "fuzz.h"
 
-#define LAST_ITEM (31U)
-#define ITEM_SIZE (120U)
 #define KIND_SHIFT (32U)
 #define PICK_BITS (8U)             /* Fuzz_Pick が扱う値の幅 */
 #define FNV_PRIME (0x100000001B3U) /* FNV-1a の決まりの素数（64 ビット） */
@@ -16,9 +14,6 @@
 #define SPLIT_SHIFT_2 (27U)
 #define SPLIT_SHIFT_3 (24U)
 
-_Static_assert(LAST_ITEM == (MAX_ITEMS - 1U), "LAST_ITEM の値");
-_Static_assert(ITEM_SIZE == (sizeof(Item)), "ITEM_SIZE の値");
-
 static Item *Add(ItemList *list, ItemKind kind);
 
 static ItemList Actual;
@@ -26,12 +21,18 @@ static ItemList Expected;
 
 ItemList *Fuzz_Actual(void)
 {
-    return &Actual;
+    ItemList *place;
+
+    place = &Actual;
+    return place;
 }
 
 ItemList *Fuzz_Expected(void)
 {
-    return &Expected;
+    ItemList *place;
+
+    place = &Expected;
+    return place;
 }
 
 void Fuzz_ClearItems(void)
@@ -43,22 +44,24 @@ void Fuzz_ClearItems(void)
 static Item *Add(ItemList *list, ItemKind kind)
 {
     Item *item;
+    size_t length;
+    uint32_t last;
     uint32_t at;
-    uint8_t given;
 
     if (list != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
-    at = Fuzz_Min(list->count, LAST_ITEM);
+    last = MAX_ITEMS - 1U;
+    at = Fuzz_Min(list->count, last);
     item = &list->items[at];
     list->count = Fuzz_Next(list->count);
-    (void)memset(item, 0, ITEM_SIZE);
+    length = sizeof(*item);
+    explicit_bzero(item, length);
     item->kind = kind;
     item->ok = TRUE;
     item->event = "";
@@ -133,17 +136,15 @@ uint8_t Fuzz_Pick(uint8_t value, uint8_t count)
     uint32_t i;
     uint32_t taken;
     uint32_t next;
-    uint8_t given;
 
     if (count > 0U)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     taken = 0U;
     for (i = 1U; i <= PICK_BITS; i++)
     {
@@ -182,55 +183,37 @@ void Fuzz_Derive(uint8_t *out, uint32_t length, uint64_t seed)
     uint32_t i;
     uint64_t state;
     uint64_t mixed;
-    uint8_t given;
 
     if (out != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     state = seed;
     for (i = 0U; i < length; i++)
     {
         state = state + SPLIT_STEP; /* 一周してよい */
-        if ((state ^ (state >> SPLIT_SHIFT_1)) * SPLIT_MULTIPLIER)
-        {
-            mixed = TRUE;
-        }
-        else
-        {
-            mixed = FALSE;
-        }
+        mixed = (state ^ (state >> SPLIT_SHIFT_1)) * SPLIT_MULTIPLIER;
         mixed ^= mixed >> SPLIT_SHIFT_2;
-        if ((uint8_t)(mixed >> SPLIT_SHIFT_3))
-        {
-            out[i] = TRUE;
-        }
-        else
-        {
-            out[i] = FALSE;
-        }
+        out[i] = (uint8_t)(mixed >> SPLIT_SHIFT_3);
     }
 }
 
 void Fuzz_PutNumber(uint8_t *out, uint64_t value, uint32_t length)
 {
     uint32_t i;
-    uint8_t given;
 
     if (out != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     for (i = 0U; i < length; i++)
     {
         out[i] = (uint8_t)(value >> (BITS_PER_BYTE * (length - 1U - i)));
@@ -241,17 +224,15 @@ uint64_t Fuzz_GetNumber(const uint8_t *in, uint32_t length)
 {
     uint32_t i;
     uint64_t value;
-    uint8_t given;
 
     if (in != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     value = 0U;
     for (i = 0U; i < length; i++)
     {
@@ -264,17 +245,15 @@ uint8_t Fuzz_IsZero(const uint8_t *data, uint32_t length)
 {
     uint32_t i;
     uint8_t zero;
-    uint8_t given;
 
     if (data != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     zero = TRUE;
     for (i = 0U; i < length; i++)
     {

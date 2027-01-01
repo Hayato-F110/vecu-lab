@@ -6,6 +6,13 @@
 #include "fuzz_check.h"
 #include "fuzz_swc.h"
 
+#define TEXT_CAN_READ_FAILED ("CAN_READ_FAILED")
+#define TEXT_CHALLENGE_TIMEOUT ("CHALLENGE_TIMEOUT")
+#define TEXT_UNLOCKED ("UNLOCKED")
+#define TEXT_UNLOCK_DENIED ("UNLOCK_DENIED")
+#define RULE_F8 ("F-8")
+#define TEXT_UNLOCK_SPEED ("先に届いた車速が停車中でないのに、解錠した")
+
 static void CheckUnlock(SwcResult result);
 static void StepSwc(void);
 static void ExpectReadError(void);
@@ -22,12 +29,12 @@ static void CheckUnlock(SwcResult result)
     stopped = TRUE;
     if (result.unlocked == TRUE)
     {
-        Fuzz_Saw("UNLOCKED");
+        Fuzz_Saw(TEXT_UNLOCKED);
         stopped = Fuzz_UnlockWasStopped(world->lastUnlock);
     }
     else if (result.denied == TRUE)
     {
-        Fuzz_Saw("UNLOCK_DENIED");
+        Fuzz_Saw(TEXT_UNLOCK_DENIED);
     }
     else
     {
@@ -35,7 +42,7 @@ static void CheckUnlock(SwcResult result)
     }
     if (stopped == FALSE)
     {
-        Fuzz_Violation("F-8", "先に届いた車速が停車中でないのに、解錠した");
+        Fuzz_Violation(RULE_F8, TEXT_UNLOCK_SPEED);
     }
     else
     {
@@ -70,7 +77,6 @@ static void ExpectReadError(void)
     World *world;
     Model *model;
     uint8_t failed;
-    uint8_t isNew;
 
     world = Fuzz_EditWorld();
     model = Fuzz_EditModel();
@@ -84,35 +90,24 @@ static void ExpectReadError(void)
     }
     if ((failed == TRUE) && (model->readFailed == FALSE))
     {
-        isNew = TRUE;
-    }
-    else
-    {
-        isNew = FALSE;
-    }
-    model->readFailed = failed;
-    if (isNew == TRUE)
-    {
-        Fuzz_ExpectEvent("CAN_READ_FAILED", INTERFACE);
+        Fuzz_ExpectEvent(TEXT_CAN_READ_FAILED, INTERFACE);
     }
     else
     {
         /* 失敗していないか、もう記録した */
     }
-    if (failed == TRUE)
+    model->readFailed = failed;
+    if (failed == FALSE)
     {
-        if (world->readError != ENODEV)
-        {
-            model->open = TRUE;
-        }
-        else
-        {
-            model->open = FALSE;
-        }
+        /* 開いたまま */
+    }
+    else if (world->readError != ENODEV)
+    {
+        model->open = TRUE;
     }
     else
     {
-        /* 開いたまま */
+        model->open = FALSE;
     }
     world->readError = 0U;
 }
@@ -145,7 +140,7 @@ static void ExpectTimeouts(void)
         if (expired == TRUE)
         {
             exchange->waiting = FALSE;
-            Fuzz_ExpectEvent("CHALLENGE_TIMEOUT", Bsw_Messages[command].name);
+            Fuzz_ExpectEvent(TEXT_CHALLENGE_TIMEOUT, Bsw_Messages[command].name);
         }
         else
         {

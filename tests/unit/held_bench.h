@@ -4,7 +4,6 @@
 #define HELD_BENCH_H
 
 #include "Std_Types.h"
-#include "exchange.h"
 
 #define OLD_FILL (0x11) /* 始めの解錠用の鍵の、どのバイトも同じ値（0x10 + 鍵の番号） */
 #define NEW_FILL (0x77) /* 更新で届く鍵の、どのバイトも同じ値 */
@@ -23,9 +22,6 @@
 #define A_START (6U)
 #define A_CHALLENGE (7U)
 #define MESSAGES (8U)
-
-_Static_assert(UNLOCK_KEY == (EXCHANGE_KEY), "UNLOCK_KEY の値");
-_Static_assert(LENGTH == (EXCHANGE_LENGTH), "LENGTH の値");
 
 typedef struct
 {

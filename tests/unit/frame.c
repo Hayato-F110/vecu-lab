@@ -16,34 +16,31 @@
 #define FRAME_NONCE_COUNTER (4U)
 /* AAD（暗号化しないが、改ざんを見つける部分）：CAN ID 4、メッセージの番号 2、あれば問い 8 */
 #define FRAME_AAD_BASE (6U)
-#define FRAME_AAD_MAX (14U)
 #define FRAME_BITS_PER_BYTE (8U)
-
-#define FRAME_BINDING_SIZE (28U)
-
-_Static_assert(FRAME_AAD_MAX == (FRAME_AAD_BASE + FRAME_CHALLENGE_LENGTH), "FRAME_AAD_MAX の値");
 
 typedef struct
 {
     uint8_t nonce[CSM_NONCE_LENGTH];
-    uint8_t aad[FRAME_AAD_MAX];
+    uint8_t aad[FRAME_AAD_BASE + FRAME_CHALLENGE_LENGTH];
     uint16_t aadLength;
 } Frame_Binding;
-_Static_assert(FRAME_BINDING_SIZE == (sizeof(Frame_Binding)), "FRAME_BINDING_SIZE の値");
 
 static Frame_Binding Frame_Bind(const uint8_t *frame, uint32_t id, const uint8_t *challenge);
+
+static const Frame_Binding NoBinding = {.aadLength = 0U};
 
 /* このテストでは、CAN ID とメッセージの番号に同じ値を使う */
 static Frame_Binding Frame_Bind(const uint8_t *frame, uint32_t id, const uint8_t *challenge)
 {
     static Frame_Binding bind;
+    Frame_Binding result;
     uint8_t high;
     uint8_t low;
 
     TEST_ASSERT_NOT_NULL(frame);
     high = (uint8_t)(id >> FRAME_BITS_PER_BYTE);
     low = (uint8_t)id;
-    (void)memset(&bind, 0, FRAME_BINDING_SIZE);
+    bind = NoBinding;
     bind.nonce[0] = high;
     bind.nonce[1] = low;
     (void)memcpy(&bind.nonce[FRAME_NONCE_COUNTER], frame, FRAME_COUNTER_LENGTH);
@@ -55,13 +52,15 @@ static Frame_Binding Frame_Bind(const uint8_t *frame, uint32_t id, const uint8_t
     if (challenge != NULL)
     {
         (void)memcpy(&bind.aad[FRAME_AAD_BASE], challenge, FRAME_CHALLENGE_LENGTH);
-        bind.aadLength = FRAME_AAD_MAX;
+        bind.aadLength = FRAME_AAD_BASE + FRAME_CHALLENGE_LENGTH;
     }
     else
     {
         /* 問いを使わないメッセージ */
     }
-    return bind;
+    result = bind;
+    bind = NoBinding;
+    return result;
 }
 
 void Frame_Make(uint8_t *frame, const uint8_t *key, Frame_Message message)
@@ -87,6 +86,7 @@ void Frame_Make(uint8_t *frame, const uint8_t *key, Frame_Message message)
     out.data = &frame[FRAME_COUNTER_LENGTH];
     out.tag = &frame[FRAME_COUNTER_LENGTH + message.length];
     TEST_ASSERT_EQUAL_UINT8(E_OK, Crypto_Encrypt(key, in, out));
+    bind = NoBinding;
 }
 
 Std_ReturnType Frame_Read(const uint8_t *frame, const uint8_t *key, Frame_Reading reading)
@@ -105,5 +105,6 @@ Std_ReturnType Frame_Read(const uint8_t *frame, const uint8_t *key, Frame_Readin
     in.inputLength = reading.length;
     in.tag = &frame[FRAME_COUNTER_LENGTH + reading.length];
     result = Crypto_Decrypt(key, in, reading.payload);
+    bind = NoBinding;
     return result;
 }

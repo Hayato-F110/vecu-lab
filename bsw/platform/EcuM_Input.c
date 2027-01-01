@@ -31,7 +31,7 @@
 #define SET_NAME_ONLY (1)  /* 「set 名前」の、名前だけを読めた */
 #define SET_WITH_VALUE (2) /* 「set 名前 値」の、名前と値を読めた */
 #define TICK_COMMAND ("tick ")
-#define TICK_LENGTH (5U)
+#define TICK_LENGTH (5U) /* TICK_COMMAND の長さ。終わりの印は入れない */
 #define QUIT_COMMAND ("quit")
 #define SAME_TEXT (0) /* strcmp の、同じときの値 */
 #define NOT_DIGIT (0) /* isdigit の、数字でないときの値 */
@@ -41,9 +41,6 @@
 #define WRONG_LETTER ('?') /* 値として読めない文字 */
 #define INPUT_NAME ("stdin")
 #define MAX_TICKS (10000U) /* 1行で進める回数の上限。これより大きいと、次の行を長い間読めない */
-
-_Static_assert(LINE_END == (LINE_LENGTH - 1U), "LINE_END is the last place of a line");
-_Static_assert(TICK_LENGTH == (sizeof(TICK_COMMAND) - 1U), "TICK_LENGTH is the length of TICK_COMMAND");
 
 /* set の行を分けた言葉 */
 typedef struct

@@ -11,6 +11,8 @@ static uint8_t IsSameFile(struct stat status, const char *path);
 
 static const char *LinkTarget;
 
+static const struct stat NoStatus = {.st_mode = 0U};
+
 void Files_Reset(void)
 {
     LinkTarget = NULL;
@@ -59,6 +61,7 @@ static uint8_t IsSameFile(struct stat status, const char *path)
     {
         result = FALSE;
     }
+    other = NoStatus;
     return result;
 }
 

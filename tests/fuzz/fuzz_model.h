@@ -124,15 +124,18 @@ void Fuzz_ExpectDelivery(const PendingFrame *pending);
 
 /* ---- fuzz_queue.c：保存を待つ列 ---- */
 const PendingFrame *Fuzz_FindPending(uint8_t index);
+PendingFrame *Fuzz_EditPending(uint8_t index);
 /* 新しいフレームは、これより大きい番号でなければならない（SWR-012） */
 uint64_t Fuzz_LastCounter(uint8_t index);
 void Fuzz_SettlePending(PendingFrame pending);
 void Fuzz_SettleQueue(void); /* この周期に保存が終わる分を片付ける */
-/* 保存が終わった分を、届いた順に片付ける。先頭が終わっていなければ、後ろも待つ */
-void Fuzz_ExpectDrain(void);
 /* 番号の保存を頼み、列の最後に並べる。dropped は、捨てたフレームの番号だけの保存 */
 void Fuzz_ExpectHold(Judgement judged, uint8_t dropped);
 void Fuzz_DropNewer(Judgement judged);
+
+/* ---- fuzz_drain.c：列から取り出して片付ける ---- */
+/* 保存が終わった分を、届いた順に片付ける。先頭が終わっていなければ、後ろも待つ */
+void Fuzz_ExpectDrain(void);
 void Fuzz_ExpectReplaced(uint8_t keyId);
 
 /* ---- fuzz_arrive.c：フレームが届いたとき ---- */

@@ -29,6 +29,7 @@
 #define OTHER_NO_KEY (201U)
 #define KEY_FILL (0x11U)
 #define FILL (0xA5) /* 書き換わっていないことを見る印 */
+#define FIRST_COUNTER (1U)
 
 #define MESSAGE(id, key)                                                                                     \
     {.name = "M", .canId = (id), .dataId = (id), .keyId = (key), .payloadLength = 8U, .isTx = TRUE}
@@ -236,7 +237,7 @@ static void SWR030_new_key_differs_from_all_other_keys(void)
     static uint8_t payload[KEYM_UPDATE_LENGTH];
     static const Std_ReturnType expected[KEYS] = {E_OK, E_NOT_OK, E_NOT_OK};
 
-    (void)memset(payload, 0, KEYM_UPDATE_LENGTH);
+    explicit_bzero(payload, KEYM_UPDATE_LENGTH);
     payload[0] = UNLOCK_KEY;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Start());
     BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
@@ -244,10 +245,12 @@ static void SWR030_new_key_differs_from_all_other_keys(void)
     {
         /* 替える鍵の今の値（0番目）は、道具が送り直したときに届くので、断らない */
         (void)memcpy(&payload[KEYM_KEY_AT], Keys[i], CSM_KEY_LENGTH);
-        TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(UPDATE, 1U, payload));
+        TEST_ASSERT_EQUAL_UINT8(expected[i], KeyM_OnUpdate(UPDATE, FIRST_COUNTER, payload));
         payload[KEYM_UPDATE_LENGTH - 1U] ^= 0x01U;
-        TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(UPDATE, 1U, payload));
+        TEST_ASSERT_EQUAL_UINT8(E_OK, KeyM_OnUpdate(UPDATE, FIRST_COUNTER, payload));
     }
+    i = 0U;
+    explicit_bzero(payload, KEYM_UPDATE_LENGTH);
 }
 
 /* 読み込んでいない鍵の番号では、暗号化も復号も失敗し、出力に何も書かない。「同じ値」とも答えない */
@@ -278,6 +281,9 @@ static void SWR010_unknown_key_is_never_used(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(untouched, tag, sizeof(tag));
     TEST_ASSERT_FALSE(Csm_IsKeyEqual(NO_KEY, zero));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Csm_KeyUpdate(NO_KEY, zero));
+    explicit_bzero(untouched, CSM_KEY_LENGTH);
+    explicit_bzero(output, CSM_KEY_LENGTH);
+    explicit_bzero(tag, CSM_TAG_LENGTH);
 }
 
 int main(void)

@@ -9,7 +9,7 @@ static void SWR001_unlock_operation_is_sent_once(void);
 static void SWR001_other_value_is_not_sent(void);
 static void SWR001_nothing_received_is_not_sent(void);
 
-static Std_ReturnType Result;
+static Std_ReturnType ReadResult;
 static KeyRequest_t Input;
 static uint32_t Sent;
 
@@ -17,7 +17,7 @@ Std_ReturnType Rte_Receive_KeyReceiver_KeyInput(KeyRequest_t *value)
 {
     TEST_ASSERT_NOT_NULL(value);
     *value = Input;
-    return Result;
+    return ReadResult;
 }
 
 Std_ReturnType Rte_Send_KeyReceiver_UnlockRequest(KeyRequest_t value)
@@ -41,7 +41,7 @@ void tearDown(void)
 
 static void SWR001_unlock_operation_is_sent_once(void)
 {
-    Result = E_OK;
+    ReadResult = E_OK;
     Input = KEYREQUEST_UNLOCK;
     KeyReceiver_Step();
     TEST_ASSERT_EQUAL_UINT32(1U, Sent);
@@ -50,7 +50,7 @@ static void SWR001_unlock_operation_is_sent_once(void)
 /* 「操作なし」と、決まっていない値は、RTE が渡してきても送らない */
 static void SWR001_other_value_is_not_sent(void)
 {
-    Result = E_OK;
+    ReadResult = E_OK;
     Input = KEYREQUEST_NONE;
     KeyReceiver_Step();
     Input = UNDEFINED_OPERATION;
@@ -63,7 +63,7 @@ static void SWR001_other_value_is_not_sent(void)
 /* 届いていないときは、値が UNLOCK に見えても送らない */
 static void SWR001_nothing_received_is_not_sent(void)
 {
-    Result = E_NO_DATA;
+    ReadResult = E_NO_DATA;
     Input = KEYREQUEST_UNLOCK;
     KeyReceiver_Step();
     TEST_ASSERT_EQUAL_UINT32(0U, Sent);

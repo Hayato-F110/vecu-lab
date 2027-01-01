@@ -12,9 +12,7 @@
 #define COUNTER_NEXT_AT (6U) /* その1つ上のバイト */
 #define LIMIT_LESS_1 (19U)
 
-_Static_assert(LAST_OF_RESERVE == (RESERVE - 1U), "LAST_OF_RESERVE の値");
-_Static_assert(LIMIT_LESS_1 == (LIMIT - 1U), "LIMIT_LESS_1 の値");
-
+static void constants_agree(void);
 static void SWR022_judges_time_at_arrival(void);
 static void SWR022_challenge_before_press_is_not_answered(void);
 static void SWR023_lost_challenge_times_out(void);
@@ -182,11 +180,23 @@ static void SWR014_stops_at_end_of_reservation(void)
     TEST_ASSERT_EQUAL_HEX8(0x01U, Bench_SentByte(A_START, COUNTER_LOW_AT));
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(RESERVE - 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LAST_OF_RESERVE);
+    expected = (uint64_t)(LIMIT - 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LIMIT_LESS_1);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR022_judges_time_at_arrival);
     RUN_TEST(SWR022_challenge_before_press_is_not_answered);
     RUN_TEST(SWR023_lost_challenge_times_out);

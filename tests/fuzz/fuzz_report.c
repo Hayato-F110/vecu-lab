@@ -14,14 +14,12 @@ typedef struct
     uint8_t receiver; /* ecu_b で必ず起きるはず */
 } Sight;
 
-_Static_assert((sizeof(Sights) / sizeof(Sights[0])) == SIGHT_COUNT, "場面の数を直す");
-
 static void PrintSight(uint32_t at);
 static void PrintItem(Item item);
 static void PrintList(const char *title, const ItemList *list);
 static void Stop(const char *rule, const char *text);
 
-static const Sight Sights[] = {
+static const Sight Sights[SIGHT_COUNT] = {
     {"LENGTH_INVALID", TRUE, TRUE},
     {"FRESHNESS_FAILED", TRUE, TRUE},
     {"AUTH_FAILED", TRUE, TRUE},
@@ -78,17 +76,15 @@ void Fuzz_Saw(const char *name)
 {
     uint32_t i;
     int difference;
-    uint8_t given;
 
     if (name != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     for (i = 0U; i < SIGHT_COUNT; i++)
     {
         difference = strcmp(Sights[i].name, name);
@@ -179,17 +175,15 @@ static void PrintList(const char *title, const ItemList *list)
 {
     uint32_t i;
     uint32_t count;
-    uint8_t given;
 
     if ((title != NULL) && (list != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     /* 表示だけ。違反は、このあとの abort で必ず伝わるので、書けたかは見ない */
     (void)fprintf(stderr, "  %s:\n", title);
     count = Fuzz_Min(list->count, MAX_ITEMS);
@@ -222,17 +216,15 @@ static void Stop(const char *rule, const char *text)
     const World *world;
     const ItemList *list;
     uint32_t tick;
-    uint8_t given;
 
     if ((rule != NULL) && (text != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     world = Fuzz_GetWorld();
     tick = world->tick - world->startTick;
     /* 書けなくても、下の abort で止まる */
@@ -249,18 +241,16 @@ void Fuzz_Violation(const char *rule, const char *text)
 {
     const FuzzSetup *setup;
     int difference;
-    uint8_t stops;
-    uint8_t given;
+    uint8_t before;
 
     if ((rule != NULL) && (text != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     difference = 0;
     if (setup->onlyRule != NULL)
@@ -271,17 +261,10 @@ void Fuzz_Violation(const char *rule, const char *text)
     {
         /* 全部の決まりを見る */
     }
-    /* 先に別の決まりが破れた入力は、そこで捨てる（あとの違いは、その続きかもしれない） */
-    if ((Abandoned == FALSE) && (difference == 0))
-    {
-        stops = TRUE;
-    }
-    else
-    {
-        stops = FALSE;
-    }
+    before = Abandoned;
     Abandoned = TRUE;
-    if (stops == TRUE)
+    /* 先に別の決まりが破れた入力は、そこで捨てる（あとの違いは、その続きかもしれない） */
+    if ((before == FALSE) && (difference == 0))
     {
         Stop(rule, text);
     }
@@ -305,17 +288,15 @@ void Fuzz_StartDigest(void)
 void Fuzz_MixBytes(const uint8_t *data, size_t length)
 {
     size_t i;
-    uint8_t given;
 
     if (data != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     for (i = 0U; i < length; i++)
     {
         InputDigest = Fuzz_Mix(InputDigest, data[i]);

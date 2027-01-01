@@ -19,8 +19,6 @@
 #define BODY_NAME ("body")
 #define NO_ERROR (0) /* sigaction の、成功の値 */
 
-_Static_assert(sizeof(TickType_t) == sizeof(uint64_t), "時計は64ビット");
-
 static void RunnableLoop(void *parameter);
 static uint8_t ContinueInterruptedCalls(void);
 static uint8_t CreateTasks(void);

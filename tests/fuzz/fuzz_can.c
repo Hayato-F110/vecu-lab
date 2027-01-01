@@ -12,6 +12,7 @@
 #define FAKE_SOCKET (1000)
 #define PARSE_RULE ("C-RUST")
 #define IN_CYCLE_OPS (OP_BREAK + 1U) /* 同じ周期の2つ目からのフレームは、作るか、壊すかだけ */
+#define TEXT_PARSERS_DIFFER ("C と Rust の解析の結果が違う")
 
 /* 本物と同じ型で宣言する。下の代役の形が違えば、コンパイルが止まる */
 __typeof__(socket) __wrap_socket;
@@ -28,6 +29,13 @@ static void CompareParsers(const struct canfd_frame *frame);
 static void CompareIfNeeded(const struct canfd_frame *frame);
 static uint8_t TakeNext(void);
 static uint8_t TakeFrame(void);
+static uint64_t StoredFor(uint32_t canId);
+
+static SecPdu_ParseEntry Entries[BSW_MAX_MESSAGES]; /* 解析の表の行。MakeTable が番地を渡す */
+
+static const SecPdu_ParseResult NoResult = {.counter = 0U};
+
+static const struct canfd_frame NoCanFrame = {.can_id = 0U};
 
 int __wrap_socket(int domain, int type, int protocol)
 {
@@ -86,17 +94,16 @@ int __wrap_close(int fd)
 /* 設定から、解析に渡す表を作る */
 static SecPdu_ParseTable MakeTable(void)
 {
-    static SecPdu_ParseEntry entries[BSW_MAX_MESSAGES];
     SecPdu_ParseTable table;
     uint32_t i;
 
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        entries[i].canId = Bsw_Messages[i].canId;
-        entries[i].payloadLength = Bsw_Messages[i].payloadLength;
-        entries[i].isTx = Bsw_Messages[i].isTx;
+        Entries[i].canId = Bsw_Messages[i].canId;
+        Entries[i].payloadLength = Bsw_Messages[i].payloadLength;
+        Entries[i].isTx = Bsw_Messages[i].isTx;
     }
-    table.entries = entries;
+    table.entries = Entries;
     table.length = Bsw_Ecu.messageCount;
     return table;
 }
@@ -109,17 +116,15 @@ static void CompareParsers(const struct canfd_frame *frame)
     SecPdu_ParseTable table;
     SecPdu_Frame received;
     uint8_t same;
-    uint8_t given;
 
     if (frame != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     received.canId = frame->can_id;
     received.length = (uint8_t)Fuzz_Min(frame->len, CANFD_MAX_DLEN);
     received.data = RustParse_Fence(frame->data, received.length, received.length);
@@ -129,12 +134,14 @@ static void CompareParsers(const struct canfd_frame *frame)
     same = RustParse_IsSame(c, rust);
     if (same == FALSE)
     {
-        Fuzz_Violation(PARSE_RULE, "C と Rust の解析の結果が違う");
+        Fuzz_Violation(PARSE_RULE, TEXT_PARSERS_DIFFER);
     }
     else
     {
         /* 同じ */
     }
+    c = NoResult;
+    rust = NoResult;
 }
 
 /* ほかの決まりだけを見るときは比べない（先に見つけて、その決まりの確かめを隠すため） */
@@ -142,17 +149,15 @@ static void CompareIfNeeded(const struct canfd_frame *frame)
 {
     const FuzzSetup *setup;
     int difference;
-    uint8_t given;
 
     if (frame != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     difference = 0;
     if (setup->onlyRule != NULL)
@@ -231,18 +236,16 @@ ssize_t __wrap_read(int fd, void *buffer, size_t size)
     const Flow *flow;
     World *world;
     uint8_t ready;
-    uint8_t fits;
 
     (void)fd;
-    if ((buffer != NULL) && (size >= FRAME_SIZE))
+    if ((buffer != NULL) && (size >= CANFD_MTU))
     {
-        fits = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        fits = FALSE;
+        Fuzz_Require(FALSE); /* 受け手の置き場が足りない */
     }
-    Fuzz_Require(fits); /* 受け手の置き場が足りない */
     ready = TakeFrame();
     flow = Fuzz_GetFlow();
     world = Fuzz_EditWorld();
@@ -253,7 +256,7 @@ ssize_t __wrap_read(int fd, void *buffer, size_t size)
         world->inFlight = TRUE;
         Fuzz_ChooseFailure(flow->current.failure);
         CompareIfNeeded(&flow->current.frame);
-        (void)memcpy(buffer, &flow->current.frame, FRAME_SIZE);
+        (void)memcpy(buffer, &flow->current.frame, CANFD_MTU);
         result = (ssize_t)flow->current.size;
         errno = EAGAIN;
     }
@@ -268,55 +271,59 @@ ssize_t __wrap_read(int fd, void *buffer, size_t size)
     return result;
 }
 
+/* 送った時点で、保存ずみのカウンター */
+static uint64_t StoredFor(uint32_t canId)
+{
+    const World *world;
+    uint64_t stored;
+    uint8_t index;
+
+    world = Fuzz_GetWorld();
+    stored = 0U;
+    index = Fuzz_IndexOfCanId(canId, TRUE);
+    if (index < BSW_MAX_MESSAGES)
+    {
+        stored = world->stored[index];
+    }
+    else
+    {
+        /* 送るはずのない CAN ID。F-7 で見つかる */
+    }
+    return stored;
+}
+
 ssize_t __wrap_write(int fd, const void *buffer, size_t size)
 {
     static struct canfd_frame frame;
     ssize_t result;
     const World *world;
     Item *item;
-    uint8_t index;
-    uint8_t given;
 
-    if ((buffer != NULL) && (size == FRAME_SIZE))
+    if ((buffer != NULL) && (size == CANFD_MTU))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
-    (void)memcpy(&frame, buffer, FRAME_SIZE);
+    (void)memcpy(&frame, buffer, CANFD_MTU);
     world = Fuzz_GetWorld();
     item = Fuzz_AddActual(ITEM_TX);
-    index = Fuzz_IndexOfCanId(frame.can_id, TRUE);
     item->id = frame.can_id;
     item->length = frame.len;
+    item->stored = StoredFor(frame.can_id);
+    (void)memcpy(item->data, frame.data, CANFD_MAX_DLEN);
     if ((fd == FAKE_SOCKET) && (world->fail.tx == FALSE))
     {
         item->ok = TRUE;
-    }
-    else
-    {
-        item->ok = FALSE;
-    }
-    (void)memcpy(item->data, frame.data, CANFD_MAX_DLEN);
-    if (index < BSW_MAX_MESSAGES)
-    {
-        item->stored = world->stored[index];
-    }
-    else
-    {
-        /* 送るはずのない CAN ID。F-7 で見つかる */
-    }
-    result = -1;
-    if (item->ok == TRUE)
-    {
         result = (ssize_t)size;
     }
     else
     {
-        /* 送れない */
+        item->ok = FALSE;
+        result = -1; /* 送れない */
     }
+    frame = NoCanFrame;
     return result;
 }

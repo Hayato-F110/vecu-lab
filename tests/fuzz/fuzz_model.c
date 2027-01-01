@@ -12,12 +12,11 @@
 #define AAD_BASE (6U)
 #define AAD_FULL (14U)
 #define DATA_ID_BITS (16U)
-#define LAST_COUNTER (18446744073709550591U) /* これより大きければ、使い切った */
-#define HALF_RESERVE (512U)
-
-_Static_assert(AAD_FULL == (AAD_BASE + CHALLENGE_LENGTH), "AAD_FULL の値");
-_Static_assert(LAST_COUNTER == (UINT64_MAX - COUNTER_RESERVE), "LAST_COUNTER の値");
-_Static_assert(HALF_RESERVE == (COUNTER_RESERVE >> 1U), "HALF_RESERVE の値");
+#define TEXT_BOTH_CHALLENGES_ACTIVE ("BOTH_CHALLENGES_ACTIVE")
+#define TEXT_BOTH_WAITING ("BOTH_WAITING")
+#define TEXT_COUNTER_EXHAUSTED ("COUNTER_EXHAUSTED")
+#define TEXT_NVM_WRITE_FAILED ("NVM_WRITE_FAILED")
+#define TEXT_TX_FAILED ("TX_FAILED")
 
 typedef struct
 {
@@ -35,12 +34,18 @@ static AeadSpace Space;
 
 const Model *Fuzz_GetModel(void)
 {
-    return &Now;
+    const Model *place;
+
+    place = &Now;
+    return place;
 }
 
 Model *Fuzz_EditModel(void)
 {
-    return &Now;
+    Model *place;
+
+    place = &Now;
+    return place;
 }
 
 const uint8_t *Fuzz_ModelKey(uint8_t keyId)
@@ -100,17 +105,15 @@ void Fuzz_Seal(SealInput with, const uint8_t *payload, uint8_t *frame)
     Csm_AeadInput in;
     Csm_AeadOutput out;
     Std_ReturnType result;
-    uint8_t given;
 
     if ((payload != NULL) && (frame != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     in = PrepareAead(with.index, with.counter, with.challenge);
     in.input = payload;
     out.data = &frame[COUNTER_BYTES];
@@ -119,13 +122,12 @@ void Fuzz_Seal(SealInput with, const uint8_t *payload, uint8_t *frame)
     result = Crypto_Encrypt(with.cipher, in, out);
     if (result == E_OK)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
 }
 
 uint8_t Fuzz_Unseal(SealInput with, const uint8_t *frame, uint8_t *payload)
@@ -134,17 +136,15 @@ uint8_t Fuzz_Unseal(SealInput with, const uint8_t *frame, uint8_t *payload)
     Std_ReturnType result;
     uint64_t counter;
     uint8_t opened;
-    uint8_t given;
 
     if ((payload != NULL) && (frame != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     counter = Fuzz_GetNumber(frame, COUNTER_BYTES);
     in = PrepareAead(with.index, counter, with.challenge);
     in.input = &frame[COUNTER_BYTES];
@@ -164,17 +164,15 @@ uint8_t Fuzz_Unseal(SealInput with, const uint8_t *frame, uint8_t *payload)
 void Fuzz_ExpectEvent(const char *event, const char *source)
 {
     Item *item;
-    uint8_t given;
 
     if ((event != NULL) && (source != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     item = Fuzz_AddExpected(ITEM_EVENT);
     item->event = event;
     item->source = source;
@@ -214,20 +212,22 @@ uint8_t Fuzz_ExpectStore(uint8_t index, uint64_t value)
 /* 送る前の、カウンターの予約。残りが半分になったら次を予約する。失敗しても、今の予約の中なら送れる */
 static uint8_t ExpectReserve(uint8_t index)
 {
-    const char *name;
     uint64_t next;
     uint64_t left;
+    uint64_t last;
+    uint32_t half;
     uint8_t ok;
 
-    name = Bsw_Messages[index].name;
     ok = TRUE;
+    last = UINT64_MAX - COUNTER_RESERVE; /* これより大きければ、使い切った */
+    half = COUNTER_RESERVE >> 1U;
     left = Now.reserved[index] - Now.counter[index];
-    if (Now.counter[index] > LAST_COUNTER)
+    if (Now.counter[index] > last)
     {
-        Fuzz_ExpectEvent("COUNTER_EXHAUSTED", name);
+        Fuzz_ExpectEvent(TEXT_COUNTER_EXHAUSTED, Bsw_Messages[index].name);
         ok = FALSE;
     }
-    else if (left <= HALF_RESERVE)
+    else if (left <= half)
     {
         next = Now.counter[index] + COUNTER_RESERVE;
         ok = Fuzz_ExpectStore(index, next);
@@ -241,7 +241,7 @@ static uint8_t ExpectReserve(uint8_t index)
         }
         else
         {
-            Fuzz_ExpectEvent("NVM_WRITE_FAILED", name);
+            Fuzz_ExpectEvent(TEXT_NVM_WRITE_FAILED, Bsw_Messages[index].name);
         }
     }
     else
@@ -279,7 +279,7 @@ static uint8_t ExpectTx(Sending what)
     }
     if (item->ok == FALSE)
     {
-        Fuzz_ExpectEvent("TX_FAILED", message->name);
+        Fuzz_ExpectEvent(TEXT_TX_FAILED, message->name);
     }
     else
     {
@@ -309,10 +309,19 @@ uint8_t Fuzz_IsIssued(uint8_t command)
     uint8_t result;
     const ExchangeState *exchange;
     const World *world;
+    uint32_t age;
 
     world = Fuzz_GetWorld();
     exchange = &Now.exchange[command];
-    result = exchange->issued && ((world->tick - exchange->issuedTick) < Bsw_Messages[command].timeoutTicks);
+    age = world->tick - exchange->issuedTick;
+    if ((exchange->issued == TRUE) && (age < Bsw_Messages[command].timeoutTicks))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 
@@ -345,7 +354,7 @@ void Fuzz_SawBothIssued(void)
     }
     if (active > 1U)
     {
-        Fuzz_Saw("BOTH_CHALLENGES_ACTIVE");
+        Fuzz_Saw(TEXT_BOTH_CHALLENGES_ACTIVE);
     }
     else
     {
@@ -369,7 +378,7 @@ void Fuzz_SawBothWaiting(void)
     }
     if (active > 1U)
     {
-        Fuzz_Saw("BOTH_WAITING");
+        Fuzz_Saw(TEXT_BOTH_WAITING);
     }
     else
     {
@@ -400,17 +409,15 @@ uint8_t Fuzz_IsUpdateValid(const uint8_t *payload)
     int updateKeyDifference;
     int speedKeyDifference;
     uint8_t result;
-    uint8_t given;
 
     if (payload != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     key = &payload[UPDATE_KEY_AT];
     updateKeyDifference = memcmp(key, setup->updateKey, CSM_KEY_LENGTH);

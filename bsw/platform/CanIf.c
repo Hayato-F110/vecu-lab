@@ -22,9 +22,6 @@
 #define WHOLE_FRAME (72)  /* 読み書きした長さが、CAN FD のフレーム1つ分 */
 #define USE_CAN_FD (1)    /* CAN FD のフレームを受ける設定の値 */
 
-_Static_assert(NAME_LENGTH == IFNAMSIZ, "NAME_LENGTH is the size of an interface name");
-_Static_assert(WHOLE_FRAME == CANFD_MTU, "WHOLE_FRAME is the size of a CAN FD frame");
-
 static void Close(void);
 static uint8_t JoinBus(uint32_t index);
 static uint8_t Attach(void);

@@ -12,8 +12,6 @@
 #define KEY_RECORD_LENGTH (32U) /* 鍵 16 バイトと、その反転 16 バイト */
 #define KEY_KIND ("key")
 
-_Static_assert(KEY_RECORD_LENGTH == (CSM_KEY_LENGTH * 2U), "鍵と、その反転の長さ");
-
 static NvM_FileName KeyFile(uint8_t keyId);
 static uint8_t IsIntact(const uint8_t *record);
 

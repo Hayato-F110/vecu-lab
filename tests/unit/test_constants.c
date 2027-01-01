@@ -1,6 +1,8 @@
 /* 数で書いた長さが、元の値とずれていないか。ずれてもビルドは止まらないので、ここで確かめる（規約の
  * C02-02・C08-02） */
+#include "Bsw_Cfg.h"
 #include "Challenge.h"
+#include "Csm_Types.h"
 #include "SecPdu.h"
 #include "SecPdu_Bind.h"
 #include "unity.h"

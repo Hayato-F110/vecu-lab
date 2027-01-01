@@ -12,27 +12,31 @@ static Flow Now;
 
 const Flow *Fuzz_GetFlow(void)
 {
-    return &Now;
+    const Flow *place;
+
+    place = &Now;
+    return place;
 }
 
 Flow *Fuzz_EditFlow(void)
 {
-    return &Now;
+    Flow *place;
+
+    place = &Now;
+    return place;
 }
 
 void Fuzz_StartInput(const uint8_t *data, size_t size)
 {
-    uint8_t given;
 
     if ((data != NULL) || (size == 0U))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     Input = data;
     Now.inputSize = size;
     Now.inputUsed = 0U;

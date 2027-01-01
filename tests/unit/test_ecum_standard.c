@@ -38,15 +38,15 @@ static uint8_t IsChosen(uint32_t closed, uint32_t number)
     uint32_t bits;
     uint8_t chosen;
 
-    if (closed >> number)
+    bits = (closed >> number) & 1U;
+    if (bits != 0U)
     {
-        bits = TRUE;
+        chosen = TRUE;
     }
     else
     {
-        bits = FALSE;
+        chosen = FALSE;
     }
-    chosen = ((bits & 1U) != 0U);
     return chosen;
 }
 
@@ -68,9 +68,18 @@ static uint8_t IsOpenAsBefore(uint32_t number)
 
 static uint8_t IsNull(uint32_t number)
 {
+    uint32_t kind;
     uint8_t null;
 
-    null = S_ISCHR(After[number].st_mode) && (After[number].st_rdev == NullDevice.st_rdev);
+    kind = (uint32_t)After[number].st_mode & (uint32_t)S_IFMT;
+    if ((kind == S_IFCHR) && (After[number].st_rdev == NullDevice.st_rdev))
+    {
+        null = TRUE;
+    }
+    else
+    {
+        null = FALSE;
+    }
     return null;
 }
 
@@ -78,14 +87,13 @@ static uint8_t LooksRight(uint32_t closed)
 {
     uint32_t i;
     uint8_t ok;
+    int error;
+    uint8_t isClosed;
+    uint8_t same;
 
     ok = TRUE;
     for (i = 0U; i < NUMBER_COUNT; i++)
     {
-        int error;
-        uint8_t isClosed;
-        uint8_t same;
-
         error = fstat((int)i, &After[i]);
         isClosed = IsChosen(closed, i);
         if (isClosed == TRUE)
@@ -112,13 +120,12 @@ static uint8_t Close(uint32_t closed)
 {
     uint32_t i;
     uint8_t ok;
+    int error;
+    uint8_t isClosed;
 
     ok = TRUE;
     for (i = 0U; i < NUMBER_COUNT; i++)
     {
-        int error;
-        uint8_t isClosed;
-
         error = fstat((int)i, &Before[i]);
         isClosed = IsChosen(closed, i);
         if ((ok == TRUE) && (error == 0))
@@ -185,18 +192,16 @@ static void SWR045_closed_numbers_become_dev_null(void)
 {
     static int status;
     uint32_t closed;
+    pid_t child;
+    uint32_t code;
 
     TEST_ASSERT_EQUAL_INT(0, stat("/dev/null", &NullDevice));
     for (closed = 0U; closed < COMBINATIONS; closed++)
     {
-        pid_t child;
-
         child = fork();
         TEST_ASSERT_TRUE(child >= 0);
         if (child == 0)
         {
-            uint32_t code;
-
             code = TryInChild(closed);
             _exit((int)code); /* 親のテストの後始末を、ここでは動かさない */
         }
@@ -207,6 +212,7 @@ static void SWR045_closed_numbers_become_dev_null(void)
             TEST_ASSERT_EQUAL_INT_MESSAGE(0, status, "閉じた番号が /dev/null にならない");
         }
     }
+    status = 0;
 }
 
 int main(void)

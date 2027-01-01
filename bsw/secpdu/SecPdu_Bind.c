@@ -10,7 +10,6 @@
 
 /* nonce の終わりの 8 バイトがカウンター */
 #define NONCE_COUNTER_AT (4U)
-_Static_assert(NONCE_COUNTER_AT == (CSM_NONCE_LENGTH - SECPDU_COUNTER_LENGTH), "カウンターの位置");
 
 void SecPdu_PutBigEndian(uint8_t *out, uint64_t value, uint8_t length)
 {

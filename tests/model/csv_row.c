@@ -10,12 +10,15 @@
 #define LINE_LENGTH (64)
 #define FIELDS (3)         /* 1行の値の数 */
 #define SPEED_LIMIT (250U) /* config/system.yaml の車速の範囲の上限 */
+#define CSV_HEADER ("lock,fault,deny,motion,state")
 
 static uint8_t IsAllowed(Csv_Row row);
 static Csv_Result SkipHeader(void);
 static Csv_Result Parse(const char *line, Csv_Row *row);
 static Csv_Result Read(Csv_Row *row);
 static Csv_Result ReadAndStep(void);
+
+static const Csv_Row NoRow = {.request = 0U};
 
 static uint8_t IsAllowed(Csv_Row row)
 {
@@ -114,6 +117,7 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
     {
         /* 呼ぶ側の誤り */
     }
+    found = NoRow;
     return result;
 }
 
@@ -154,6 +158,7 @@ static Csv_Result ReadAndStep(void)
     {
         /* 終わったか、決まりと違う行があった */
     }
+    row = NoRow;
     return result;
 }
 
@@ -163,7 +168,7 @@ Csv_Result Csv_Run(void)
     uint32_t i;
 
     result = SkipHeader();
-    (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
+    (void)puts(CSV_HEADER); /* 出なければ、比べる側で落ちる */
     for (i = 0U; i < MAX_ROWS; i++)
     {
         if (result == CSV_ROW)

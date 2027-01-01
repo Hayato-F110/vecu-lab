@@ -3,10 +3,6 @@
 #include "fuzz_swc.h"
 
 #define MAX_FACTS (49U)
-#define TRUSTED_CYCLES (70U) /* 車速を、待つ時間も含めて信じてよい時間 */
-
-_Static_assert(MAX_FACTS == (MAX_OPS + 1U), "MAX_FACTS の値");
-_Static_assert(TRUSTED_CYCLES == (HOLD_CYCLES + SPEED_CYCLES), "TRUSTED_CYCLES の値");
 
 typedef struct
 {
@@ -29,6 +25,8 @@ static uint32_t OrderOf(const FactList *list, uint64_t counter);
 static uint8_t IsStopped(JudgedFact latest);
 static uint8_t Weigh(JudgedFact speed, uint8_t counted, uint8_t before);
 static uint8_t WasStopped(uint32_t order, uint8_t isUpdate);
+static uint8_t HasFailed(uint8_t index, uint64_t counter);
+static uint8_t IsCounted(JudgedFact speed, uint32_t order, uint8_t isUpdate);
 
 static FactList Speeds;
 static FactList Unlocks;
@@ -51,17 +49,15 @@ static void AddFact(FactList *list, const Judgement *judged, uint8_t failed)
 {
     const World *world;
     JudgedFact *fact;
-    uint8_t given;
 
     if ((list != NULL) && (judged != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     world = Fuzz_GetWorld();
     if (list->count < MAX_FACTS)
     {
@@ -75,33 +71,20 @@ static void AddFact(FactList *list, const Judgement *judged, uint8_t failed)
     }
     else
     {
-        /* 1つの入力では、ここまで届かない */
+        Fuzz_Require(FALSE); /* 1つの入力では、ここまで届かない */
     }
 }
 
-/* 車速・解錠の要求・鍵の更新に分けて覚える */
-static void SortFact(const Judgement *judged)
+/* 自分の番号の保存に失敗した車速か */
+static uint8_t HasFailed(uint8_t index, uint64_t counter)
 {
-    const FuzzSetup *setup;
     const World *world;
     Save save;
     uint8_t failed;
-    uint8_t isSpeed;
-    uint8_t given;
 
-    if (judged != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
-    setup = Fuzz_GetSetup();
     world = Fuzz_GetWorld();
-    save = world->saves[judged->index];
-    if ((save.own == TRUE) && (save.value == judged->counter) && (save.status == NVM_FAILED))
+    save = world->saves[index];
+    if ((save.own == TRUE) && (save.value == counter) && (save.status == NVM_FAILED))
     {
         failed = TRUE;
     }
@@ -109,9 +92,29 @@ static void SortFact(const Judgement *judged)
     {
         failed = FALSE;
     }
+    return failed;
+}
+
+/* 車速・解錠の要求・鍵の更新に分けて覚える */
+static void SortFact(const Judgement *judged)
+{
+    const FuzzSetup *setup;
+    uint8_t failed;
+    uint8_t isSpeed;
+
+    if (judged != NULL)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    setup = Fuzz_GetSetup();
     isSpeed = Fuzz_IsSpeed(judged->index);
     if (isSpeed == TRUE)
     {
+        failed = HasFailed(judged->index, judged->counter);
         AddFact(&Speeds, judged, failed);
     }
     else if (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND)
@@ -130,17 +133,15 @@ static void SortFact(const Judgement *judged)
 
 void Fuzz_RecordArrival(const Judgement *judged)
 {
-    uint8_t given;
 
     if (judged != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     if (judged->verdict == ACCEPT)
     {
         ArrivalOrder = Fuzz_Next(ArrivalOrder);
@@ -182,17 +183,15 @@ static uint32_t OrderOf(const FactList *list, uint64_t counter)
 {
     uint32_t i;
     uint32_t order;
-    uint8_t given;
 
     if (list != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     order = ArrivalOrder;
     for (i = 0U; i < list->count; i++)
     {
@@ -212,10 +211,21 @@ static uint32_t OrderOf(const FactList *list, uint64_t counter)
 static uint8_t IsStopped(JudgedFact latest)
 {
     const World *world;
+    uint32_t age;
+    uint32_t trusted; /* 車速を、待つ時間も含めて信じてよい時間 */
     uint8_t result;
 
     world = Fuzz_GetWorld();
-    result = (latest.value < MOVING_SPEED) && ((world->tick - latest.tick) < TRUSTED_CYCLES);
+    age = world->tick - latest.tick;
+    trusted = HOLD_CYCLES + SPEED_CYCLES;
+    if ((latest.value < MOVING_SPEED) && (age < trusted))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 
@@ -236,51 +246,40 @@ static uint8_t Weigh(JudgedFact speed, uint8_t counted, uint8_t before)
     return result;
 }
 
+/* order 番目に届いたものを使うときに、もう使える車速か */
+static uint8_t IsCounted(JudgedFact speed, uint32_t order, uint8_t isUpdate)
+{
+    const World *world;
+    uint8_t counted;
+
+    world = Fuzz_GetWorld();
+    if ((isUpdate == TRUE) && (speed.order < order) && (speed.tick != world->tick))
+    {
+        counted = TRUE; /* 車の状態は、次の周期に変わる */
+    }
+    else if ((isUpdate == FALSE) && ((speed.order < order) || (speed.counter <= world->lastSpeed)))
+    {
+        counted = TRUE; /* SWC が読み終えた車速も使う */
+    }
+    else
+    {
+        counted = FALSE;
+    }
+    return counted;
+}
+
 /* order 番目に届いた解錠の要求か、鍵の更新を使うときに、停車中だったか */
 static uint8_t WasStopped(uint32_t order, uint8_t isUpdate)
 {
-    const World *world;
-    JudgedFact speed;
     uint32_t i;
     uint8_t counted;
     uint8_t result;
 
-    world = Fuzz_GetWorld();
     result = FALSE; /* 車速がなければ、停車中とは言えない */
     for (i = 0U; i < Speeds.count; i++)
     {
-        speed = Speeds.items[i];
-        if (speed.order < order)
-        {
-            counted = TRUE;
-        }
-        else
-        {
-            counted = FALSE;
-        }
-        if (isUpdate == TRUE)
-        {
-            if ((counted == TRUE) && (speed.tick != world->tick)) /* 車の状態は、次の周期に変わる */
-            {
-                counted = TRUE;
-            }
-            else
-            {
-                counted = FALSE;
-            }
-        }
-        else
-        {
-            if ((counted == TRUE) || (speed.counter <= world->lastSpeed)) /* SWC が読み終えた車速も使う */
-            {
-                counted = TRUE;
-            }
-            else
-            {
-                counted = FALSE;
-            }
-        }
-        result = Weigh(speed, counted, result);
+        counted = IsCounted(Speeds.items[i], order, isUpdate);
+        result = Weigh(Speeds.items[i], counted, result);
     }
     return result;
 }

@@ -7,8 +7,7 @@
 
 #define TOO_MANY (9U)
 
-_Static_assert(TOO_MANY == (OS_MAX_TASKS + 1U), "TOO_MANY の値");
-
+static void constants_agree(void);
 static void too_many_tasks_do_not_start(void);
 
 static uint32_t Runs;
@@ -50,11 +49,21 @@ static void too_many_tasks_do_not_start(void)
     TEST_ASSERT_EQUAL_UINT32(0U, Runs);
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(OS_MAX_TASKS + 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, TOO_MANY);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(too_many_tasks_do_not_start);
     failed = UNITY_END();
     return failed;

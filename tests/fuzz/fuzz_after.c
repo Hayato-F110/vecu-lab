@@ -5,13 +5,17 @@
 #include "fuzz_check.h"
 
 #define MAX_NONCES (128U)
-#define ID_SIZE (4U)
-#define VALUE_SIZE (8U)
-#define ITEM_DATA_SIZE (64)
-
-_Static_assert(ID_SIZE == (sizeof(uint32_t)), "ID_SIZE の値");
-_Static_assert(VALUE_SIZE == (sizeof(uint64_t)), "VALUE_SIZE の値");
-_Static_assert(ITEM_DATA_SIZE == (CANFD_MAX_DLEN), "ITEM_DATA_SIZE の値");
+#define RULE_F3 ("F-3")
+#define RULE_F6 ("F-6")
+#define RULE_F7 ("F-7")
+#define TEXT_NONCE_REUSED ("同じ鍵と nonce の組を2度使った")
+#define TEXT_UNKNOWN_ID ("送るはずのない CAN ID")
+#define TEXT_COUNTER_NOT_SAVED ("保存していないカウンターで送った")
+#define TEXT_KEY_IN_USE ("使っている鍵が、替わるはずのないときに替わった（か、替わっていない）")
+#define TEXT_FIXED_KEY ("替えられないはずの鍵が替わった")
+#define TEXT_STORED_KEY ("保存した鍵が、使うはずの鍵と違う")
+#define TEXT_ITEM ("起きたことが違う")
+#define TEXT_ITEM_COUNT ("起きたことの数が違う")
 
 typedef struct
 {
@@ -50,7 +54,7 @@ static void CheckNonce(uint8_t index, uint64_t counter)
         if ((Nonces[i].dataId == Bsw_Messages[index].dataId) && (Nonces[i].counter == counter) &&
             (difference == 0))
         {
-            Fuzz_Violation("F-3", "同じ鍵と nonce の組を2度使った");
+            Fuzz_Violation(RULE_F3, TEXT_NONCE_REUSED);
         }
         else
         {
@@ -93,11 +97,11 @@ static void CheckSentCounters(void)
         }
         else if (index >= BSW_MAX_MESSAGES)
         {
-            Fuzz_Violation("F-7", "送るはずのない CAN ID");
+            Fuzz_Violation(RULE_F7, TEXT_UNKNOWN_ID);
         }
         else if (counter > item->stored)
         {
-            Fuzz_Violation("F-3", "保存していないカウンターで送った");
+            Fuzz_Violation(RULE_F3, TEXT_COUNTER_NOT_SAVED);
         }
         else
         {
@@ -108,20 +112,18 @@ static void CheckSentCounters(void)
 
 static void RequireKeyRule(uint8_t ok, const char *text)
 {
-    uint8_t given;
 
     if (text != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     if (ok == FALSE)
     {
-        Fuzz_Violation("F-6", text);
+        Fuzz_Violation(RULE_F6, text);
     }
     else
     {
@@ -142,7 +144,7 @@ static void CheckKeys(void)
     world = Fuzz_GetWorld();
     model = Fuzz_GetModel();
     same = Csm_IsKeyEqual(setup->unlockKeyId, model->unlockKey);
-    RequireKeyRule(same, "使っている鍵が、替わるはずのないときに替わった（か、替わっていない）");
+    RequireKeyRule(same, TEXT_KEY_IN_USE);
     same = Csm_IsKeyEqual(setup->updateKeyId, setup->updateKey);
     speedSame = Csm_IsKeyEqual(setup->speedKeyId, setup->speedKey);
     if ((same == TRUE) && (speedSame == TRUE))
@@ -153,7 +155,7 @@ static void CheckKeys(void)
     {
         same = FALSE;
     }
-    RequireKeyRule(same, "替えられないはずの鍵が替わった");
+    RequireKeyRule(same, TEXT_FIXED_KEY);
     difference = memcmp(world->unlockKey, model->unlockKey, CSM_KEY_LENGTH);
     if (difference == 0)
     {
@@ -163,7 +165,7 @@ static void CheckKeys(void)
     {
         same = FALSE;
     }
-    RequireKeyRule(same, "保存した鍵が、使うはずの鍵と違う");
+    RequireKeyRule(same, TEXT_STORED_KEY);
 }
 
 static uint8_t IsSame(const Item *a, const Item *b)
@@ -171,38 +173,23 @@ static uint8_t IsSame(const Item *a, const Item *b)
     int events;
     int sources;
     int contents;
+    size_t length;
     uint8_t result;
-    uint8_t given;
 
     if ((a != NULL) && (b != NULL))
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     events = strcmp(a->event, b->event);
     sources = strcmp(a->source, b->source);
-    contents = memcmp(a->data, b->data, ITEM_DATA_SIZE);
-    if ((events == 0) && (sources == 0) && (contents == 0))
-    {
-        result = TRUE;
-    }
-    else
-    {
-        result = FALSE;
-    }
-    if ((result == TRUE) && (a->kind == b->kind) && (a->ok == b->ok) && (a->id == b->id))
-    {
-        result = TRUE;
-    }
-    else
-    {
-        result = FALSE;
-    }
-    if ((result == TRUE) && (a->value == b->value) && (a->length == b->length))
+    length = sizeof(a->data);
+    contents = memcmp(a->data, b->data, length);
+    if ((events == 0) && (sources == 0) && (contents == 0) && (a->kind == b->kind) && (a->ok == b->ok) &&
+        (a->id == b->id) && (a->value == b->value) && (a->length == b->length))
     {
         result = TRUE;
     }
@@ -236,7 +223,7 @@ static void CompareItem(uint32_t at)
     }
     if (same == FALSE)
     {
-        Fuzz_Violation("F-7", "起きたことが違う");
+        Fuzz_Violation(RULE_F7, TEXT_ITEM);
     }
     else
     {
@@ -244,9 +231,12 @@ static void CompareItem(uint32_t at)
     }
     length = strlen(item->event);
     Fuzz_MixBytes((const uint8_t *)item->event, length);
-    Fuzz_MixBytes((const uint8_t *)&item->id, ID_SIZE);
-    Fuzz_MixBytes((const uint8_t *)&item->value, VALUE_SIZE);
-    Fuzz_MixBytes(item->data, ITEM_DATA_SIZE);
+    length = sizeof(item->id);
+    Fuzz_MixBytes((const uint8_t *)&item->id, length);
+    length = sizeof(item->value);
+    Fuzz_MixBytes((const uint8_t *)&item->value, length);
+    length = sizeof(item->data);
+    Fuzz_MixBytes(item->data, length);
 }
 
 void Fuzz_CheckAfter(void)
@@ -273,7 +263,7 @@ void Fuzz_CheckAfter(void)
     }
     if (same == FALSE)
     {
-        Fuzz_Violation("F-7", "起きたことの数が違う");
+        Fuzz_Violation(RULE_F7, TEXT_ITEM_COUNT);
     }
     else
     {

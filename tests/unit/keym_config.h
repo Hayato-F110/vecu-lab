@@ -2,22 +2,16 @@
 #ifndef KEYM_CONFIG_H
 #define KEYM_CONFIG_H
 
-#include "exchange.h"
 
-#define UNLOCK_KEY (1U)
 #define UPDATE_KEY (2U)
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
 #define UPDATE_ID (0x130U)
 #define STATUS_ID (0x132U)
-#define LENGTH (8U)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
 #define TIMEOUT (20U)
-
-_Static_assert(UNLOCK_KEY == (EXCHANGE_KEY), "UNLOCK_KEY の値");
-_Static_assert(LENGTH == (EXCHANGE_LENGTH), "LENGTH の値");
 
 enum
 {

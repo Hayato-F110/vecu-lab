@@ -21,6 +21,8 @@ static uint8_t ExpectUpdate(const PendingFrame *pending);
 static uint8_t SeeSpeed(uint8_t speed);
 static uint8_t SeeRequest(uint8_t request);
 static uint8_t ExpectRte(const Judgement *judged);
+static void SendChallenge(uint8_t index, uint8_t command);
+static uint8_t MotionForUpdate(uint8_t arrived);
 
 /* 問いを送れた。ここから、有効期間を数える */
 static void NoteIssued(uint8_t command, const uint8_t *value)
@@ -28,17 +30,15 @@ static void NoteIssued(uint8_t command, const uint8_t *value)
     Model *model;
     ExchangeState *exchange;
     const World *world;
-    uint8_t given;
 
     if (value != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     model = Fuzz_EditModel();
     world = Fuzz_GetWorld();
     exchange = &model->exchange[command];
@@ -50,44 +50,23 @@ static void NoteIssued(uint8_t command, const uint8_t *value)
     Fuzz_SawBothIssued();
 }
 
-/* 新しい問いを作って送る */
-static void ExpectChallenge(uint8_t index, uint8_t command)
+/* 乱数で問いを作り、送れたら覚える */
+static void SendChallenge(uint8_t index, uint8_t command)
 {
     static uint8_t value[CHALLENGE_LENGTH];
     Model *model;
-    const World *world;
     Sending what;
     uint64_t seed;
     uint8_t sent;
-    uint8_t given;
 
-    if (command < BSW_MAX_MESSAGES)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
     model = Fuzz_EditModel();
-    world = Fuzz_GetWorld();
-    model->exchange[command].issued = FALSE;
+    model->randomCalls = Fuzz_Next(model->randomCalls);
+    seed = Fuzz_Seed(KIND_RANDOM, model->randomCalls);
+    Fuzz_Derive(value, CHALLENGE_LENGTH, seed);
     what.payload = value;
     what.challenge = NULL;
     what.index = index;
-    sent = FALSE;
-    if (world->fail.random == TRUE)
-    {
-        Fuzz_ExpectEvent("RANDOM_FAILED", Bsw_Messages[index].name);
-    }
-    else
-    {
-        model->randomCalls = Fuzz_Next(model->randomCalls);
-        seed = Fuzz_Seed(KIND_RANDOM, model->randomCalls);
-        Fuzz_Derive(value, CHALLENGE_LENGTH, seed);
-        sent = Fuzz_ExpectSend(what);
-    }
+    sent = Fuzz_ExpectSend(what);
     if (sent == TRUE)
     {
         NoteIssued(command, value);
@@ -96,6 +75,34 @@ static void ExpectChallenge(uint8_t index, uint8_t command)
     {
         /* 送れなかった問いは使わない */
     }
+    explicit_bzero(value, CHALLENGE_LENGTH);
+}
+
+/* 新しい問いを作って送る */
+static void ExpectChallenge(uint8_t index, uint8_t command)
+{
+    Model *model;
+    const World *world;
+
+    if (command < BSW_MAX_MESSAGES)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    model = Fuzz_EditModel();
+    world = Fuzz_GetWorld();
+    model->exchange[command].issued = FALSE;
+    if (world->fail.random == TRUE)
+    {
+        Fuzz_ExpectEvent("RANDOM_FAILED", Bsw_Messages[index].name);
+    }
+    else
+    {
+        SendChallenge(index, command);
+    }
 }
 
 /* 開始の合図。中身が決まりどおり（全部 0）なら TRUE */
@@ -103,17 +110,15 @@ static uint8_t ExpectStart(const Judgement *judged)
 {
     uint8_t command;
     uint8_t valid;
-    uint8_t given;
 
     if (judged != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     valid = Fuzz_IsZero(judged->payload, Bsw_Messages[judged->index].payloadLength);
     if (valid == TRUE)
     {
@@ -160,40 +165,29 @@ static void ExpectAnswer(const Judgement *judged)
     ExchangeState *exchange;
     Sending what;
     uint8_t sent;
-    uint8_t given;
 
     if (judged != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     model = Fuzz_EditModel();
     what.index = Fuzz_CommandOf(judged->index);
     if (what.index < BSW_MAX_MESSAGES)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     exchange = &model->exchange[what.index];
     what.payload = exchange->waitingPayload;
     what.challenge = judged->payload;
     if ((exchange->waiting == TRUE) && (exchange->arrived == TRUE))
-    {
-        sent = TRUE;
-    }
-    else
-    {
-        sent = FALSE;
-    }
-    if (sent == TRUE)
     {
         exchange->waiting = FALSE;
         exchange->arrived = FALSE;
@@ -214,17 +208,15 @@ static void ExpectKeyReplaced(const Judgement *judged)
     Model *model;
     Sending what;
     uint8_t sent;
-    uint8_t given;
 
     if (judged != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     model = Fuzz_EditModel();
     (void)memcpy(model->previousKey, model->unlockKey, CSM_KEY_LENGTH);
@@ -253,17 +245,15 @@ static void ExpectKeyStore(const Judgement *judged)
     const FuzzSetup *setup;
     const World *world;
     Item *item;
-    uint8_t given;
 
     if (judged != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     world = Fuzz_GetWorld();
     item = Fuzz_AddExpected(ITEM_KEY);
@@ -288,26 +278,14 @@ static void ExpectKeyStore(const Judgement *judged)
     }
 }
 
-/* 鍵の更新。中身が決まりどおりなら TRUE */
-static uint8_t ExpectUpdate(const PendingFrame *pending)
+/* 届いた時点と渡す時点の、両方とも停車中でなければ断る（SWR-036） */
+static uint8_t MotionForUpdate(uint8_t arrived)
 {
     const Model *model;
     uint8_t motion;
-    uint8_t valid;
-    uint8_t given;
 
-    if (pending != NULL)
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
     model = Fuzz_GetModel();
-    /* 届いた時点と渡す時点の、両方とも停車中でなければ断る（SWR-036） */
-    motion = pending->motion;
+    motion = arrived;
     if (motion == BSWM_MOTION_STOPPED)
     {
         motion = model->motion;
@@ -316,6 +294,24 @@ static uint8_t ExpectUpdate(const PendingFrame *pending)
     {
         /* 届いた時点で、停車中でなかった */
     }
+    return motion;
+}
+
+/* 鍵の更新。中身が決まりどおりなら TRUE */
+static uint8_t ExpectUpdate(const PendingFrame *pending)
+{
+    uint8_t motion;
+    uint8_t valid;
+
+    if (pending != NULL)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    motion = MotionForUpdate(pending->motion);
     valid = Fuzz_IsUpdateValid(pending->judged.payload);
     if (valid == FALSE)
     {
@@ -393,17 +389,15 @@ static uint8_t ExpectRte(const Judgement *judged)
     Item *item;
     uint8_t valid;
     uint8_t isSpeed;
-    uint8_t given;
 
     if (judged != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     item = Fuzz_AddExpected(ITEM_RTE);
     item->id = judged->index;
     item->length = Bsw_Messages[judged->index].payloadLength;
@@ -423,23 +417,19 @@ static uint8_t ExpectRte(const Judgement *judged)
 void Fuzz_ExpectDelivery(const PendingFrame *pending)
 {
     const Judgement *judged;
-    const Bsw_MessageConfig *message;
     uint8_t valid;
-    uint8_t given;
 
     if (pending != NULL)
     {
-        given = TRUE;
+        /* 正しく呼ばれた */
     }
     else
     {
-        given = FALSE;
+        Fuzz_Require(FALSE);
     }
-    Fuzz_Require(given);
     judged = &pending->judged;
-    message = &Bsw_Messages[judged->index];
     valid = TRUE;
-    switch (message->role)
+    switch (Bsw_Messages[judged->index].role)
     {
         case BSW_ROLE_START:
             valid = ExpectStart(judged);
@@ -450,15 +440,13 @@ void Fuzz_ExpectDelivery(const PendingFrame *pending)
         case BSW_ROLE_KEY_UPDATE:
             valid = ExpectUpdate(pending);
             break;
-        case BSW_ROLE_PLAIN:
-        case BSW_ROLE_COMMAND:
-        default:
+        default: /* SWC へ渡すもの */
             valid = ExpectRte(judged);
             break;
     }
     if (valid == FALSE)
     {
-        Fuzz_ExpectEvent("PAYLOAD_INVALID", message->name);
+        Fuzz_ExpectEvent("PAYLOAD_INVALID", Bsw_Messages[judged->index].name);
     }
     else
     {

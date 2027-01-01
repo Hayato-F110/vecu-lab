@@ -10,9 +10,6 @@
 #include "fuzz_check.h"
 #include "fuzz_swc.h"
 
-#define MODEL_SIZE (2120U)
-#define WORLD_SIZE (424U)
-#define LAST_COUNTER (18446744073709550591U) /* これより大きければ、使い切った */
 #define EDGE_COUNT (5U)
 /* 始めの保存の遅さを、メッセージごとに散らすための掛け算 */
 #define SLOW_MASK (127U)
@@ -20,10 +17,8 @@
 #define SLOW_SPREAD (83U)
 #define CLOCK_MASK (31U)
 #define MOTION_MASK (3U)
-
-_Static_assert(MODEL_SIZE == (sizeof(Model)), "MODEL_SIZE の値");
-_Static_assert(WORLD_SIZE == (sizeof(World)), "WORLD_SIZE の値");
-_Static_assert(LAST_COUNTER == (UINT64_MAX - COUNTER_RESERVE), "LAST_COUNTER の値");
+#define RULE_F7 ("F-7")
+#define TEXT_NOT_STARTED ("起動しない")
 
 /* 入力の始めの4バイト */
 typedef struct
@@ -43,6 +38,7 @@ static void PutEdge(uint8_t edge);
 static void StopCar(void);
 static uint32_t ChooseClock(uint8_t choice);
 static Opening TakeOpening(void);
+static uint8_t UsesSwc(uint8_t choice);
 
 /* 本物の起動。起動しなければ F-7 */
 static void StartBsw(void)
@@ -72,12 +68,14 @@ static void StartBsw(void)
     }
     if (started == FALSE)
     {
-        Fuzz_Violation("F-7", "起動しない");
+        Fuzz_Violation(RULE_F7, TEXT_NOT_STARTED);
     }
     else
     {
         /* 起動した */
     }
+    first = 0U;
+    second = 0U;
 }
 
 /* 模型：起動のときの、カウンターの読み出しと予約。失敗は起こさない（起動しないので、F-7 で止まる） */
@@ -85,11 +83,13 @@ static void ExpectCounter(uint8_t index)
 {
     Model *model;
     uint64_t next;
+    uint64_t last;
 
     model = Fuzz_EditModel();
+    last = UINT64_MAX - COUNTER_RESERVE; /* これより大きければ、使い切った */
     model->counter[index] = model->stored[index];
     model->reserved[index] = model->stored[index];
-    if ((Bsw_Messages[index].isTx == TRUE) && (model->stored[index] <= LAST_COUNTER))
+    if ((Bsw_Messages[index].isTx == TRUE) && (model->stored[index] <= last))
     {
         next = model->counter[index] + COUNTER_RESERVE;
         model->reserved[index] = next;
@@ -194,12 +194,15 @@ static void ClearState(void)
     Model *model;
     World *world;
     Flow *flow;
+    size_t length;
 
     model = Fuzz_EditModel();
     world = Fuzz_EditWorld();
     flow = Fuzz_EditFlow();
-    (void)memset(model, 0, MODEL_SIZE);
-    (void)memset(world, 0, WORLD_SIZE);
+    length = sizeof(*model);
+    explicit_bzero(model, length);
+    length = sizeof(*world);
+    explicit_bzero(world, length);
     flow->hasFirst = FALSE;
     flow->hasNext = FALSE;
     flow->opsUsed = 0U;
@@ -247,8 +250,9 @@ static void MakeUnlockKey(void)
 /* 1つのメッセージのカウンターを、使い切る境目に置く */
 static void PutEdge(uint8_t edge)
 {
-    static const uint64_t edges[EDGE_COUNT] = {LAST_COUNTER - 1U, LAST_COUNTER, LAST_COUNTER + 1U,
-                                               UINT64_MAX - 1U, UINT64_MAX};
+    static const uint64_t edges[EDGE_COUNT] = {
+        UINT64_MAX - COUNTER_RESERVE - 1U, UINT64_MAX - COUNTER_RESERVE, UINT64_MAX - COUNTER_RESERVE + 1U,
+        UINT64_MAX - 1U, UINT64_MAX};
     Model *model;
     World *world;
     uint8_t index;
@@ -313,19 +317,36 @@ static Opening TakeOpening(void)
     return with;
 }
 
-void Fuzz_Reset(void)
+/* 4つに1つは、SWC を動かさず、車の状態をでたらめに決める */
+static uint8_t UsesSwc(uint8_t choice)
 {
     const FuzzSetup *setup;
+    uint8_t motion;
+    uint8_t uses;
+
+    setup = Fuzz_GetSetup();
+    motion = choice & MOTION_MASK;
+    if ((setup->isSender == FALSE) && (motion != MOTION_MASK))
+    {
+        uses = TRUE;
+    }
+    else
+    {
+        uses = FALSE;
+    }
+    return uses;
+}
+
+void Fuzz_Reset(void)
+{
     World *world;
     Opening with;
 
-    setup = Fuzz_GetSetup();
     world = Fuzz_EditWorld();
     with = TakeOpening();
     ClearState();
     SlowDown(with.slow);
-    /* 4つに1つは、車の状態をでたらめに決める */
-    world->useSwc = (setup->isSender == FALSE) && ((with.motion & MOTION_MASK) != MOTION_MASK);
+    world->useSwc = UsesSwc(with.motion);
     MakeUnlockKey();
     world->startTick = ChooseClock(with.clock);
     if (with.edge >= 200U)

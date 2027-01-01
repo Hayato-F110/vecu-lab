@@ -83,7 +83,7 @@ static void SWR015_value_goes_to_its_own_message(void)
 {
     static uint8_t expected[BSW_MAX_PAYLOAD];
 
-    (void)memset(expected, 0, BSW_MAX_PAYLOAD);
+    explicit_bzero(expected, BSW_MAX_PAYLOAD);
     expected[0] = KEYREQUEST_UNLOCK;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(UNLOCK_CMD, SentIndex);

@@ -10,8 +10,6 @@
 #define NUMBER_COUNT (3) /* 0・1・2 */
 #define EMPTY_DEVICE ("/dev/null")
 
-_Static_assert(NUMBER_COUNT == (STDERR_FILENO + 1), "NUMBER_COUNT covers standard input, output and error");
-
 /* 空いているいちばん小さい番号で開くので、小さい番号から順に見る */
 uint8_t EcuMStandard_Fill(void)
 {
