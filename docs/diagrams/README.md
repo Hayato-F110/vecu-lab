@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図54個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図59個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -72,3 +72,8 @@
 | [same-key-check.mmd](same-key-check.mmd) | 起動のときに、同じ値の鍵がないかを確かめる順番 | 流れ図 | [test-plans/DTE-29.md](../test-plans/DTE-29.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
+| [timing-steps.mmd](timing-steps.mmd) | 計測の手順 | 流れ図 | [timing.md](../timing.md) |
+| [timing-probe.mmd](timing-probe.mmd) | 処理の入口で時刻を取る仕組み | シーケンス図 | [timing.md](../timing.md) |
+| [timing-max.mmd](timing-max.mmd) | 処理ごとの最大の時間と、10 ms の線 | 棒グラフ | [timing.md](../timing.md) |
+| [timing-os.mmd](timing-os.mmd) | OS の違いによる、1周期の中央の時間 | 棒グラフ | [timing.md](../timing.md) |
+| [timing-disk.mmd](timing-disk.mmd) | 鍵の置き場所による、書き込みの時間 | 棒グラフ | [timing.md](../timing.md) |
