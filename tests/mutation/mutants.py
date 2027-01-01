@@ -1584,8 +1584,8 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
         (
             (
                 OS_FREERTOS,
-                "ready = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);",
-                "ready = (body != NULL);",
+                "if (Bsw_Ecu.taskCount <= OS_MAX_TASKS)",
+                "if (Bsw_Ecu.taskCount <= (OS_MAX_TASKS + 1U))",
             ),
         ),
     ),
@@ -1601,8 +1601,8 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
         (
             (
                 OS_OWN,
-                "usable = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);",
-                "usable = (body != NULL);",
+                "if (Bsw_Ecu.taskCount <= OS_MAX_TASKS)",
+                "if (Bsw_Ecu.taskCount <= (OS_MAX_TASKS + 1U))",
             ),
         ),
     ),

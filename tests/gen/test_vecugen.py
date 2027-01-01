@@ -214,6 +214,18 @@ def test_only_sender_transmits(config: dict[str, Any]) -> None:
     assert ".isTx = FALSE" in config_line(config, "ecu_a", "UnlockChallenge")
 
 
+@pytest.mark.parametrize("ecu", ["ecu_a", "ecu_b"])
+def test_runnables_are_called_by_number(config: dict[str, Any], ecu: str) -> None:
+    """決まり50：表は周期だけを持ち、番号のとおりの処理を、名前で呼ぶ。並びは設定の順。"""
+    names = [run["name"] for swc in config["ecus"][ecu]["swcs"] for run in swc["runnables"]]
+    code = render(config, ecu)["Bsw_Cfg.c"]
+    calls = re.findall(r"case (\d+)U:\n\s+(\w+)\(\);\n\s+break;", code)
+    assert calls == [(str(number), name) for number, name in enumerate(names)]
+    assert re.search(r"default:\n\s+/\*[^*]*\*/\n\s+break;", code), "知らない番号では、何も動かさない"
+    assert len(re.findall(r"\.periodTicks = ", code)) == len(names)
+    assert ".entry" not in code
+
+
 def test_challenge_reaches_c_code(config: dict[str, Any]) -> None:
     """SWR-021：200 ms は、10 ms の周期で 20 回。値を YAML から読まずに確かめる。"""
     for ecu in ("ecu_a", "ecu_b"):

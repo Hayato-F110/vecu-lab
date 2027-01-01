@@ -30,7 +30,6 @@ static const struct sigaction NoAction = {0};
 
 static TaskHandle_t BodyTask;
 static TaskHandle_t Tasks[OS_MAX_TASKS];
-static void (*RegisteredBody)(void);
 static uint8_t BodyDone;
 /* タスクが、動いている間ずっと使うメモリー */
 /* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
@@ -54,7 +53,7 @@ static void RunnableLoop(void *parameter)
         if (parameter != NULL)
         {
             /* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */
-            Os_Tasks[*(const uint8_t *)parameter].entry();
+            Os_CallTask(*(const uint8_t *)parameter);
         }
         else
         {
@@ -111,7 +110,7 @@ static void RunBody(void *parameter)
     ready = ContinueInterruptedCalls();
     if (ready == TRUE)
     {
-        RegisteredBody();
+        Os_MainBody();
         BodyDone = TRUE;
     }
     else
@@ -121,20 +120,19 @@ static void RunBody(void *parameter)
     vTaskEndScheduler();
 }
 
-Std_ReturnType Os_Start(void (*body)(void))
+Std_ReturnType Os_Start(void)
 {
     Std_ReturnType result;
     uint8_t ready;
 
     result = E_NOT_OK;
-    if ((body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS))
+    if (Bsw_Ecu.taskCount <= OS_MAX_TASKS)
     {
-        RegisteredBody = body;
         ready = CreateTasks();
     }
     else
     {
-        ready = FALSE; /* 動かすものがないか、タスクが多すぎる */
+        ready = FALSE; /* タスクが多すぎる */
     }
     if (ready == TRUE)
     {

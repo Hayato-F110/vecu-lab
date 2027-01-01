@@ -66,7 +66,7 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     exchange->arrived = FALSE; /* 前の操作への問いには答えない */
     exchange->waitingTick = world->tick;
     (void)memcpy(exchange->waitingPayload, payload, BSW_MAX_PAYLOAD);
-    Fuzz_SawBoth(Fuzz_IsWaiting, "BOTH_WAITING");
+    Fuzz_SawBothWaiting();
 }
 
 /* SWC が送る：キーの操作か、車速 */

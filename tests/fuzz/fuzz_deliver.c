@@ -48,7 +48,7 @@ static void NoteIssued(uint8_t command, const uint8_t *value)
     exchange->issuedTick = world->tick;
     exchange->issued = TRUE;
     Fuzz_Saw("CHALLENGE_SENT");
-    Fuzz_SawBoth(Fuzz_IsIssued, "BOTH_CHALLENGES_ACTIVE");
+    Fuzz_SawBothIssued();
 }
 
 /* 新しい問いを作って送る */

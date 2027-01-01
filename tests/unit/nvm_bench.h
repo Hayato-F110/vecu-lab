@@ -43,7 +43,8 @@ const char *Bench_CounterPath(void);
 
 /* ファイルの1ビットを変える。bit は、offset から数える */
 void Bench_FlipBit(const char *path, uint32_t offset, uint32_t bit);
-/* 子プロセスで act を動かし、途中で止まったことを確かめる */
-void Bench_StopInChild(void (*act)(void));
+/* 子プロセスで Bench_ActInChild を動かし、途中で止まったことを確かめる */
+void Bench_StopInChild(void);
+void Bench_ActInChild(void); /* 中身は、試験の側（test_nvm.c・test_nvm_key.c）が書く */
 
 #endif

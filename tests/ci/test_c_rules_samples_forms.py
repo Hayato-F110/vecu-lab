@@ -1,4 +1,4 @@
-"""式と型の書き方の決まり（3・34〜41）の、破った見本と守った見本。形は test_c_rules_samples.py と同じ。"""
+"""式と型の書き方の決まり（3・34〜41・50）の、破った見本と守った見本。形は test_c_rules_samples.py と同じ。"""
 
 from pathlib import Path
 
@@ -9,8 +9,10 @@ from c_rules_forms import (
     CALL_IN_EXPRESSION,
     CONDITION,
     DEFINE,
+    FUNCTION_ADDRESS,
     PADDING,
     RETURN_VALUE,
+    STATIC_ASSERT,
     TERNARY,
     UNMEASURED,
     VOID_POINTER,
@@ -28,6 +30,12 @@ def header(text: str) -> str:
     return HEADER.replace("#endif\n", f"{text}\n#endif\n")
 
 
+# 決まり50：関数の番地を持たない。外の部品が決めた形（qsort に渡す関数）は通す
+STEP = "static void Step(void);\nstatic void Step(void)\n{\n(void)Get();\n}\n"
+BY = (
+    "static int By(const void *l, const void *r);\nstatic int By(const void *l, const void *r)\n"
+    "{\n(void)l;\n(void)r;\nreturn 0;\n}\n"
+)
 PADDED = "typedef struct\n{\nuint8_t a;\nuint8_t pad[3];\n} Full;\n"
 
 BROKEN = {
@@ -72,6 +80,36 @@ BROKEN = {
     "自分の関数に渡す void *": (
         VOID_POINTER,
         "void P(void *p);\nvoid P(void *p)\n{\n(void)p;\n}\n" + body("P(NULL);"),
+    ),
+    "関数の番地の変数": (FUNCTION_ADDRESS, STEP + body("static void (*p)(void);\np = &Step;\n(void)p;")),
+    "関数の番地のファイルの変数": (FUNCTION_ADDRESS, "static void (*P)(void);\n" + body("(void)P;")),
+    "関数の番地の配列": (
+        FUNCTION_ADDRESS,
+        STEP + "static void (*const T[1])(void) = {&Step};\n" + body("(void)T[0];"),
+    ),
+    "関数の番地の欄": (
+        FUNCTION_ADDRESS,
+        "typedef struct\n{\nvoid (*entry)(void);\n} Task;\n" + body("(void)Get();"),
+    ),
+    "関数の番地の引数": (FUNCTION_ADDRESS, "void P(void (*act)(void));\n" + body("(void)Get();")),
+    "関数の形のまま書いた引数": (FUNCTION_ADDRESS, "void P(void act(void));\n" + body("(void)Get();")),
+    "名前を付けた型の、関数の番地の変数": (
+        FUNCTION_ADDRESS,
+        "typedef void (*Entry)(void);\nstatic Entry P;\n" + body("(void)P;"),
+    ),
+    "ビルドのときの確かめ": (STATIC_ASSERT, '_Static_assert(LIMIT > 0U, "x");\n' + body("(void)Get();")),
+    "assert.h の名前の、ビルドのときの確かめ": (
+        STATIC_ASSERT,
+        '#include <assert.h>\nstatic_assert(LIMIT > 0U, "x");\n' + body("(void)Get();"),
+    ),
+    "関数の中の、ビルドのときの確かめ": (
+        STATIC_ASSERT,
+        body('_Static_assert(LIMIT > 0U, "x");\n(void)Get();'),
+    ),
+    "ヘッダーの、ビルドのときの確かめ": (
+        STATIC_ASSERT,
+        body("(void)Get();"),
+        header('_Static_assert(sizeof(uint32_t) == 4U, "x");'),
     ),
     "条件が2つ": (CONDITION, body(f"if ((a > b) && (a > 1U)){ELSE}")),
     "条件が関数": (CONDITION, body(f"if (Get() == OK){ELSE}")),
@@ -148,6 +186,12 @@ GOOD = {
         "{\n(void)l;\n(void)r;\nreturn 0;\n}\n" + body("static uint8_t t[4];\nqsort(t, 4U, 1U, By);"),
     ),
     "外の関数から受ける変数": (VOID_POINTER, body("static void *p;\np = malloc(4U);\nfree(p);")),
+    "外の関数に渡す関数": (FUNCTION_ADDRESS, BY + body("static uint8_t t[4];\nqsort(t, 4U, 1U, &By);")),
+    "関数の番地でない、番号の比べ": (
+        FUNCTION_ADDRESS,
+        STEP + body("if (a == LIMIT)\n{\nStep();\n}\nelse\n{\n/* なし */\n}"),
+    ),
+    "関数のふつうの呼び出し": (FUNCTION_ADDRESS, body("(void)Get();\nF(a, b);")),
     "変数どうしの比較": (CONDITION, body(f"if (a > b){ELSE}")),
     "名前付きの定数との比較": (CONDITION, body(f"if (a == OK){ELSE}")),
     "計算の入った定数との比較": (CONDITION, "#define N (LIMIT * 2U)\n" + body(f"if (a == N){ELSE}")),

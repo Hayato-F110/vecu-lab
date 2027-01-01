@@ -15,7 +15,7 @@ static uint8_t IsAllowed(Csv_Row row);
 static Csv_Result SkipHeader(void);
 static Csv_Result Parse(const char *line, Csv_Row *row);
 static Csv_Result Read(Csv_Row *row);
-static Csv_Result ReadAndStep(Csv_Step step);
+static Csv_Result ReadAndStep(void);
 
 static uint8_t IsAllowed(Csv_Row row)
 {
@@ -140,19 +140,15 @@ static Csv_Result Read(Csv_Row *row)
 }
 
 /* 1行読めたら、1周期動かす */
-static Csv_Result ReadAndStep(Csv_Step step)
+static Csv_Result ReadAndStep(void)
 {
     static Csv_Row row;
     Csv_Result result;
 
     result = Read(&row);
-    if (step == NULL)
+    if (result == CSV_ROW)
     {
-        result = CSV_BAD;
-    }
-    else if (result == CSV_ROW)
-    {
-        step(row);
+        Csv_Step(row);
     }
     else
     {
@@ -161,26 +157,18 @@ static Csv_Result ReadAndStep(Csv_Step step)
     return result;
 }
 
-Csv_Result Csv_Run(Csv_Step step)
+Csv_Result Csv_Run(void)
 {
     Csv_Result result;
     uint32_t i;
 
-    result = CSV_BAD;
-    if (step != NULL)
-    {
-        result = SkipHeader();
-    }
-    else
-    {
-        /* 呼ぶ側の誤り */
-    }
+    result = SkipHeader();
     (void)puts("lock,fault,deny,motion,state"); /* 出なければ、比べる側で落ちる */
     for (i = 0U; i < MAX_ROWS; i++)
     {
         if (result == CSV_ROW)
         {
-            result = ReadAndStep(step);
+            result = ReadAndStep();
         }
         else
         {

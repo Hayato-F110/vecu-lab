@@ -1,9 +1,9 @@
-"""C の書き方の決まりのうち、式と型の書き方の形を見るもの（決まり34〜41）。tools/c_rules.py が呼ぶ。"""
+"""C の書き方の決まりのうち、式と型の書き方の形を見るもの（決まり34〜41・50）。tools/c_rules.py が呼ぶ。"""
 
 import re
 from collections.abc import Iterator
 
-from c_rules_syntax import WRAPPERS, called_name
+from c_rules_syntax import WRAPPERS, called_name, type_of
 from c_tree import Node, children, descendants
 
 DEFINE = "define の値にかっこがない"
@@ -11,6 +11,8 @@ TERNARY = "三項演算子を使っている"
 PADDING = "構造体の大きさが4の倍数でない"
 UNMEASURED = "構造体の大きさを確かめられない（名前がないか、関数の中）"
 VOID_POINTER = "void * を使っている"
+FUNCTION_ADDRESS = "関数の番地を持っている"
+STATIC_ASSERT = "_Static_assert を使っている"
 CONDITION = "条件が、変数と定数の比較でない"
 ARGUMENT = "引数が、変数か定数でない"
 CALL_IN_EXPRESSION = "式の中で関数を呼んでいる"
@@ -21,6 +23,8 @@ NAMED = {"VarDecl", "ParmVarDecl", "FieldDecl", "TypedefDecl", "FunctionDecl"}
 DEFINE_LINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\([^)\n]*\))?((?:\\\n|[^\n])*)", re.MULTILINE)
 PROBE_ERROR = re.compile(r"PADDING:([^\"\n]+?)\"?$", re.MULTILINE)
 VOID = re.compile(r"\bvoid(?: const| volatile)*\s*\*")
+# void (*)(void)・void (*const[1])(void)。配列へのポインター uint8_t (*)[4] は、後ろが [ なので当たらない
+TO_FUNCTION = re.compile(r"\(\*[^()]*\)\s*\(")
 
 
 def is_written_here(location: Node) -> bool:
@@ -167,6 +171,16 @@ def void_pointers(declaration: Node, allowed: set[str], given: set[str]) -> Iter
             yield part
 
 
+def function_addresses(declaration: Node, allowed: set[str], given: set[str]) -> Iterator[Node]:
+    """関数の番地を入れる変数・欄・引数と、その型に付けた名前。allowed と given は void_pointers と同じ。"""
+    is_given = declaration.get("name") in given
+    for part in descendants(declaration):
+        if part["kind"] not in NAMED - {"FunctionDecl"} or (is_given and part["kind"] == "ParmVarDecl"):
+            continue
+        if TO_FUNCTION.search(type_of(part)) and part["id"] not in allowed:
+            yield part
+
+
 def broken_forms(node: Node) -> Iterator[tuple[str, Node]]:
     """式か文1つの、破っている決まりと、その式。"""
     condition = condition_of(node)
@@ -198,7 +212,11 @@ def check(declaration: Node, allowed: set[str], given: set[str]) -> Iterator[tup
     """いちばん外にある宣言1つの、破っている決まりと、その場所。"""
     for part in void_pointers(declaration, allowed, given):
         yield VOID_POINTER, part.get("loc") or part["range"]["begin"]
+    for part in function_addresses(declaration, allowed, given):
+        yield FUNCTION_ADDRESS, part["loc"]
     for part in descendants(declaration):
+        if part["kind"] == "StaticAssertDecl":
+            yield STATIC_ASSERT, written_at(part)
         yield from ((rule, written_at(broken)) for rule, broken in broken_forms(part))
 
 

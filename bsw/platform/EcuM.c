@@ -38,7 +38,6 @@ static uint64_t ReadClock(void);
 static void WaitForInput(void);
 static void AdvanceDeadline(void);
 static void RunRealTime(void);
-static void Run(void);
 static uint8_t IsManual(char *const argv[]);
 static Std_ReturnType StartOs(void);
 static void Stop(void);
@@ -143,8 +142,8 @@ static void RunRealTime(void)
     }
 }
 
-/* OS が動き始めてから、終わりの合図まで */
-static void Run(void)
+/* OS が動き始めてから、終わりの合図まで。OS の層が、この名前で呼ぶ */
+void Os_MainBody(void)
 {
     EcuMOutput_Ready();
     Deadline = ReadClock();
@@ -210,7 +209,7 @@ static Std_ReturnType StartOs(void)
 {
     Std_ReturnType result;
 
-    result = Os_Start(&Run);
+    result = Os_Start();
     if (result != E_OK)
     {
         EcuMPrepare_Complain(NO_OS);

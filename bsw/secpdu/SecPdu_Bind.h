@@ -15,10 +15,6 @@
 #define SECPDU_AAD_BASE_LENGTH (6U)
 #define SECPDU_AAD_MAX_LENGTH (14U)
 
-_Static_assert(SECPDU_AAD_BASE_LENGTH == (SECPDU_CAN_ID_LENGTH + SECPDU_DATA_ID_LENGTH),
-               "問いのない AAD の長さ");
-_Static_assert(SECPDU_AAD_MAX_LENGTH == (SECPDU_AAD_BASE_LENGTH + CHALLENGE_LENGTH), "問いのある AAD の長さ");
-
 /* 認証の計算に入れる、毎回ちがう値 */
 typedef struct
 {

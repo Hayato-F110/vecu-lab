@@ -13,23 +13,15 @@
 #define PARSE_RULE ("C-RUST")
 #define IN_CYCLE_OPS (OP_BREAK + 1U) /* 同じ周期の2つ目からのフレームは、作るか、壊すかだけ */
 
-/* 代役の引数と戻り値の形が、本物と同じか。違えば、ビルドが止まる */
-#define SAME_SHAPE(real, fake) (__builtin_types_compatible_p(__typeof__(real), __typeof__(fake)))
-
-_Static_assert(SAME_SHAPE(socket, __wrap_socket), "socket");
-_Static_assert(SAME_SHAPE(setsockopt, __wrap_setsockopt), "setsockopt");
-_Static_assert(SAME_SHAPE(ioctl, __wrap_ioctl), "ioctl");
-_Static_assert(SAME_SHAPE(close, __wrap_close), "close");
-_Static_assert(SAME_SHAPE(read, __wrap_read), "read");
-_Static_assert(SAME_SHAPE(write, __wrap_write), "write");
-
-int __wrap_socket(int domain, int type, int protocol);
-int __wrap_setsockopt(int fd, int level, int name, const void *value, socklen_t length);
-int __wrap_ioctl(int fd, unsigned long request, ...);
+/* 本物と同じ型で宣言する。下の代役の形が違えば、コンパイルが止まる */
+__typeof__(socket) __wrap_socket;
+__typeof__(setsockopt) __wrap_setsockopt;
+__typeof__(ioctl) __wrap_ioctl;
+__typeof__(close) __wrap_close;
+__typeof__(read) __wrap_read;
+__typeof__(write) __wrap_write;
+/* bind の引数は、本物では GNU の特別な型なので、そのまま書く */
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length);
-int __wrap_close(int fd);
-ssize_t __wrap_read(int fd, void *buffer, size_t size);
-ssize_t __wrap_write(int fd, const void *buffer, size_t size);
 
 static SecPdu_ParseTable MakeTable(void);
 static void CompareParsers(const struct canfd_frame *frame);

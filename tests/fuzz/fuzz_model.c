@@ -329,33 +329,47 @@ uint8_t Fuzz_IsWaiting(uint8_t command)
     return result;
 }
 
-void Fuzz_SawBoth(uint8_t (*isActive)(uint8_t command), const char *name)
+void Fuzz_SawBothIssued(void)
 {
     const FuzzSetup *setup;
     uint8_t i;
     uint32_t active;
     uint8_t on;
-    uint8_t given;
 
-    if ((isActive != NULL) && (name != NULL))
-    {
-        given = TRUE;
-    }
-    else
-    {
-        given = FALSE;
-    }
-    Fuzz_Require(given);
     setup = Fuzz_GetSetup();
     active = 0U;
     for (i = 0U; i < setup->commandCount; i++)
     {
-        on = isActive(setup->commands[i]);
+        on = Fuzz_IsIssued(setup->commands[i]);
         active = active + (uint32_t)on;
     }
     if (active > 1U)
     {
-        Fuzz_Saw(name);
+        Fuzz_Saw("BOTH_CHALLENGES_ACTIVE");
+    }
+    else
+    {
+        /* 1つだけか、ない */
+    }
+}
+
+void Fuzz_SawBothWaiting(void)
+{
+    const FuzzSetup *setup;
+    uint8_t i;
+    uint32_t active;
+    uint8_t on;
+
+    setup = Fuzz_GetSetup();
+    active = 0U;
+    for (i = 0U; i < setup->commandCount; i++)
+    {
+        on = Fuzz_IsWaiting(setup->commands[i]);
+        active = active + (uint32_t)on;
+    }
+    if (active > 1U)
+    {
+        Fuzz_Saw("BOTH_WAITING");
     }
     else
     {

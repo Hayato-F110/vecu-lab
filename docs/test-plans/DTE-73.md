@@ -76,7 +76,8 @@ C の決まりは、文字の形で数えたおおまかな数。続きの行を
 | 決まり38・39・42〜48を破る見本を、決まりごとに見つける。守っている見本は通す | `tests/ci/test_c_rules_samples_forms.py`・`test_c_rules_samples_files.py` に足す |
 | 48：計算・`sizeof`・引数・`{ }` のある `#define` を見つける。直値1つは通す | 同じ |
 | 50：関数の番地を入れた変数・配列・構造体の欄・引数を見つける。外の部品に渡す関数は通す | 同じ |
-| 50：`Os_CallTask` は、番号のとおりの処理だけを動かし、知らない番号では何も動かさない | `tests/unit/test_os.c`・`tests/gen/` に足す |
+| 50：`Os_CallTask` は、番号のとおりの処理だけを動かし、知らない番号では何も動かさない | `tests/unit/test_call_task.c`（生成した C を動かす）・`tests/gen/test_vecugen.py` |
+| `_Static_assert` を使うと落ちる。`assert.h` の `static_assert` と、関数の中・ヘッダーに書いたものも見つける | `tests/ci/test_c_rules_samples_forms.py` に足す |
 | 47：戻し忘れ、`return` のあとに戻したもの、一部の変数だけ戻したものを見つける | 同じ |
 | 手書きの C・テストの C・生成した C で、違反が0件 | `tools/check.sh` の `c-rules` |
 | 動きが変わっていない | 単体・結合・攻撃・守りを外す確かめの全部（2つの OS） |

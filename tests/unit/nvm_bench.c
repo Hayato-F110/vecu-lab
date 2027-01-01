@@ -128,21 +128,20 @@ void Bench_FlipBit(const char *path, uint32_t offset, uint32_t bit)
     (void)close(file); /* 書けたかは、次に読む側で確かめる */
 }
 
-void Bench_StopInChild(void (*act)(void))
+void Bench_StopInChild(void)
 {
     static int status;
     pid_t child;
     pid_t ended;
 
-    TEST_ASSERT_TRUE(act != NULL);
     status = -1;
     child = fork();
     TEST_ASSERT_TRUE(child >= 0);
     if (child == 0)
     {
         Arm();
-        act();    /* 途中で止まるので、戻らない */
-        _exit(1); /* 止まらずに終わった */
+        Bench_ActInChild(); /* 途中で止まるので、戻らない */
+        _exit(1);           /* 止まらずに終わった */
     }
     else
     {

@@ -25,7 +25,6 @@ typedef struct
 static void Stop(const char *reason);
 static uint32_t ToCsv(uint32_t value, NameList list);
 static DoorState_t ToDoor(uint32_t value);
-static void Step(Csv_Row row);
 
 static const NameList Locks = {{LOCKCOMMAND_LOCK, LOCKCOMMAND_UNLOCK}, 2U, 1U};
 static const NameList Faults = {{FAULTSTATE_NONE, FAULTSTATE_ACTIVE}, 2U, 0U};
@@ -209,7 +208,7 @@ static DoorState_t ToDoor(uint32_t value)
 }
 
 /* 1周期動かし、出力を1行書く */
-static void Step(Csv_Row row)
+void Csv_Step(Csv_Row row)
 {
     uint32_t state;
 
@@ -243,7 +242,7 @@ int main(void)
     int answer;
     Csv_Result result;
 
-    result = Csv_Run(Step);
+    result = Csv_Run();
     if (result != CSV_END)
     {
         Stop("入力が、決まりと違う");

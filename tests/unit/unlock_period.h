@@ -2,9 +2,8 @@
 #ifndef UNLOCK_PERIOD_H
 #define UNLOCK_PERIOD_H
 
-#include "Rte.h"
-
-/* 周期を変えても10秒が変わらないことを見るため、CMake が 20 ms の版も作る。
+/* 使う側は、先に Rte.h を取り込む（下で、Rte.h の値を替えるため）。
+ * 周期を変えても10秒が変わらないことを見るため、CMake が 20 ms の版も作る。
  * BEFORE_10S_AT_PERIOD は、10秒の1回前。SWC の側の回数とは別に、ここに書く */
 #ifndef TEST_STEP_PERIOD_MS
 #define TEST_STEP_PERIOD_MS (10U)

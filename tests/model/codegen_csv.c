@@ -7,10 +7,8 @@
 
 #include "csv_row.h"
 
-static void Step(Csv_Row row);
-
 /* 1周期動かし、出力を1行書く */
-static void Step(Csv_Row row)
+void Csv_Step(Csv_Row row)
 {
     smart_unlock_model_U.request = (uint8_T)row.request;
     smart_unlock_model_U.door = (uint8_T)row.door;
@@ -27,7 +25,7 @@ int main(void)
     int status;
 
     smart_unlock_model_initialize();
-    result = Csv_Run(Step);
+    result = Csv_Run();
     status = EXIT_SUCCESS;
     if (result != CSV_END)
     {

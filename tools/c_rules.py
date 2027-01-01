@@ -97,7 +97,7 @@ class Checker:
 
     def check_values(self, source: str, tree: Node, program: c_rules_files.Program) -> None:
         """関数の形のほかの決まり。ファイルどうしの関係は、program に足して、最後に見る。"""
-        own = [node for node in children(tree) if self.is_own(place(node["loc"]).file)]
+        own = [node for node in children(tree) if self.is_own(declared_at(node).file)]
         outside = self.outside(tree)
         allowed = c_rules_flow.given_to_outside(tree, outside)
         given = c_rules_forms.names_given_to_outside(tree, outside)
@@ -170,6 +170,12 @@ class Checker:
                 report(NEST, at)
         if branches > MAX_COMPLEXITY:
             report(BRANCH, start)
+
+
+def declared_at(node: Node) -> Place:
+    """宣言を書いた所。assert.h の static_assert はマクロなので、そのままだと、場所が assert.h になる。"""
+    is_check = node["kind"] == "StaticAssertDecl"
+    return place(c_rules_forms.written_at(node) if is_check else node["loc"])
 
 
 def is_branch(node: Node) -> bool:

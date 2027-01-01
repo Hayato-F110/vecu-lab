@@ -110,7 +110,8 @@ uint8_t Fuzz_ExpectSend(Sending what);
 uint8_t Fuzz_IsIssued(uint8_t command);
 uint8_t Fuzz_IsWaiting(uint8_t command);
 /* 2つの組が同時に生きている場面まで届いたか（組の取り違えは、ここでしか見つからない） */
-void Fuzz_SawBoth(uint8_t (*isActive)(uint8_t command), const char *name);
+void Fuzz_SawBothIssued(void);
+void Fuzz_SawBothWaiting(void);
 void Fuzz_ForgetExchanges(void); /* 全部の組の、問いと待ちを捨てる */
 uint8_t Fuzz_IsUpdateValid(const uint8_t *payload);
 

@@ -1,6 +1,6 @@
 # C の書き方の決まり（OK の例と NG の例）
 
-C の書き方の決まり60件を、決まり・理由・NG の例・OK の例の順に書く。C の書き方の決まりは、このファイルが全部。頼っている前提・MISRA C の扱い・Python は [03-coding.md](03-coding.md)。
+C の書き方の決まり63件を、決まり・理由・NG の例・OK の例の順に書く。C の書き方の決まりは、このファイルが全部。頼っている前提・MISRA C の扱い・Python は [03-coding.md](03-coding.md)。
 
 - 見出しの「旧」は、前の番号。前の PR・Jira の記録は、この番号で引く。「なし」は、番号を付けずに書いていたもの
 - 例は、説明する決まりだけに絞った。途中を省いた例もある
@@ -28,7 +28,7 @@ C の書き方の決まり60件を、決まり・理由・NG の例・OK の例�
 - C03-05 は `const` の表を対象にしない（作る所で値を並べるしかない）
 - C02-01 は表を定義する所の値を対象にしない
 - C03-01 は `char` と、外の API が決めた型（`main` の `int`、`read` の戻り値など）を対象にしない
-- C03-03・C07-05 は、外の部品（FreeRTOS・pthread・libFuzzer など）が決めた形を対象にしない
+- C03-03・C07-05・C07-08 は、外の部品（FreeRTOS・pthread・libFuzzer など）が決めた形を対象にしない
 
 ## 条件・引数・return に書ける値
 
@@ -40,16 +40,15 @@ C の書き方の決まり60件を、決まり・理由・NG の例・OK の例�
 | 数や文字列をそのまま | 書けない。名前を付ける | 書けない。名前を付ける | 書けない。変数に入れて返す |
 | 計算、`!`、関数の呼び出し、`sizeof` | 書けない | 書けない | 書けない |
 
-`if (ready)` のように、比べずに値だけを書くこともできない。`if (ready == TRUE)` と書く。`sizeof` は、`#define FRAME_LENGTH (72U)` のように数で名前を付け、`_Static_assert(sizeof(struct canfd_frame) == FRAME_LENGTH, …)` で、数が合っていることをビルドのときに確かめる。
+`if (ready)` のように、比べずに値だけを書くこともできない。`if (ready == TRUE)` と書く。`sizeof` は、`#define FRAME_LENGTH (72U)` のように数で名前を付け、数が合っていることを、単体テストの関数の中で確かめる（`TEST_ASSERT_EQUAL_size_t(sizeof(struct canfd_frame), FRAME_LENGTH);`）。
 
 ## 間違えやすい書き方
 
 | 場面 | 書き方 |
 | --- | --- |
 | 1周期の中のくり返し | 回数に上限のある `for`。`for (; 条件;)` は `while` と同じなので使わない |
-| ECU の主ループ・OS のタスク・保存のスレッド | `for (;;)`。わざと無限にするのは、この3か所だけ |
+| ECU の主ループ・OS のタスク・保存のプロセスの本体 | `for (;;)`。わざと無限にするのは、この3か所だけ |
 | アドレスを渡す作業用の値 | 関数の中の `static`。使うたびに値を入れ直す。鍵が入るものは、使い終わったらすぐ消す |
-| 同時に動くスレッドの作業用の値 | `static` にすると壊し合う。スレッドごとの構造体（`NvM.c` の `SaveJob`）に持つ |
 | 関数の結果で分ける | 先に呼んで変数に受け、比べる：`result = Open();` `if (result == E_OK)` |
 | 2つ以上の条件で分ける | `if` の条件に、1つずつ `( )` で囲んで書く：`if ((path != NULL) && (data != NULL))`。`&&` の左が成り立たなければ、右は読まれない |
 | 配列の番号・指す先に使う関数の結果 | `t[Get()]`・`Find()->x` も、式の中の呼び出し。先に変数に受ける |
@@ -65,7 +64,7 @@ CI は、どの PR でも流す。1つでも破っていれば赤になる。
 
 | 確かめるもの | 件数 | 決まり |
 | --- | --- | --- |
-| `tools/c_rules.py` | 44 | 下の行にないもの全部 |
+| `tools/c_rules.py` | 47 | 下の行にないもの全部 |
 | `tools/c_includes.py` | 6 | C09-01〜C09-05、C10-01（SWC は `Rte.h` だけ） |
 | `tools/judge.py`（結果を `tests/docs/test_refactoring_results.py` が見る） | 4 | C01-01（先頭の説明）、C01-07（40行以上コメントなし）、C02-01（数字の名前）、C06-03（戻り値を捨てる理由）。書いてあるかだけを見るので、分かりやすいかは人か AI が読む |
 | コンパイラー | 1 | C08-01（警告を誤りとして扱う） |
@@ -85,8 +84,8 @@ CI は、どの PR でも流す。1つでも破っていれば赤になる。
 | [C04](#c04-関数) | 関数 | 7 |
 | [C05](#c05-条件とくり返し) | 条件とくり返し | 8 |
 | [C06](#c06-式と計算) | 式と計算 | 7 |
-| [C07](#c07-ポインターとメモリー) | ポインターとメモリー | 7 |
-| [C08](#c08-ビルド) | ビルド | 1 |
+| [C07](#c07-ポインターとメモリー) | ポインターとメモリー | 8 |
+| [C08](#c08-ビルド) | ビルド | 3 |
 | [C09](#c09-インクルード) | インクルード | 5 |
 | [C10](#c10-層と守り) | 層と守り | 5 |
 
@@ -318,7 +317,7 @@ limit = RELOCK_TICKS;
 
 **理由**：展開したあとの値が、見たとおりになる。計算の順番の誤りが起きない。
 
-**弱い所**：計算の結果を数で書くので、元の値とずれないように `_Static_assert` で確かめる。
+**弱い所**：計算の結果を数で書くので、元の値とずれないように、単体テストで確かめる。ビルドでは止まらない。
 
 **近い CERT C**：PRE00-C
 
@@ -335,7 +334,8 @@ limit = RELOCK_TICKS;
 #define LINE_LENGTH (128U)
 #define LINE_END (127U)
 
-_Static_assert(LINE_END == (LINE_LENGTH - 1U), "LINE_END is the last place of a line");
+/* 単体テストの中で */
+TEST_ASSERT_EQUAL_UINT32(LINE_LENGTH - 1U, LINE_END);
 ```
 
 ### C02-03（旧34）
@@ -1375,6 +1375,39 @@ buffer = malloc(length);
 static uint8_t Buffer[BUFFER_LENGTH];
 ```
 
+### C07-08（旧50）
+
+**決まり**：関数の番地を、変数・配列・構造体・引数に入れない（FreeRTOS に渡すタスクの本体など、外の部品が決めた形は除く）
+
+**理由**：どの関数が動くかが、コードを読んだだけで分かる。番地が書き換わって、意図しない所へ飛ぶこともない。
+
+**弱い所**：呼ぶ相手を、あとから入れ替えられない。相手が増えたら、`switch` に1つ足す。
+
+**NG の例**
+
+```c
+const Os_TaskConfig Os_Tasks[] = {{.entry = &SmartUnlock_Step, .periodTicks = 1U}};
+
+Os_Tasks[index].entry();
+```
+
+**OK の例**
+
+```c
+void Os_CallTask(uint8_t index)
+{
+    switch (index)
+    {
+        case 0U:
+            SmartUnlock_Step();
+            break;
+        default:
+            /* 表にない番号。何も動かさない */
+            break;
+    }
+}
+```
+
 ## C08 ビルド
 
 ### C08-01（旧32）
@@ -1397,6 +1430,51 @@ uint8_t unused; /* 使っていない変数の警告が出る */
 
 ```c
 /* 使わない変数を消す。ビルドは、警告を誤りとして止まる（-Werror） */
+```
+
+### C08-02（旧なし）
+
+**決まり**：`_Static_assert`（`assert.h` の `static_assert` も）を使わない。定数どうしの関係は、単体テストの関数の中で確かめる
+
+**理由**：確かめる文を、製品のコードから分けて、テストにまとめる。
+
+**弱い所**：関係が破れても、ビルドは通る。単体テストを流すまで気づけない。
+
+**NG の例**
+
+```c
+_Static_assert(KEY_OFFSET == (UPDATE_LENGTH - KEY_LENGTH), "the key is at the end");
+```
+
+**OK の例**
+
+```c
+static void key_is_at_the_end_of_update(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(UPDATE_LENGTH - KEY_LENGTH, KEY_OFFSET);
+}
+```
+
+### C08-03（旧なし）
+
+**決まり**：使えるかが環境で変わる、並行処理の機能（`<threads.h>`・`<stdatomic.h>`・`_Atomic`・`_Thread_local`・pthread・`semaphore.h`）を使わない。FreeRTOS の中は除く
+
+**理由**：コンパイラーや OS を替えたときに、動かなくなることがない。同じ変数を同時に触る誤りも起きない。
+
+**弱い所**：時間のかかる処理は、別のプロセスに分けて、返事を周期ごとに見る（`NvM.c`）。頼みごとと返事の形を、自分で決めて確かめる必要がある。
+
+**近い CERT C**：CON43-C
+
+**NG の例**
+
+```c
+static _Atomic uint8_t Done; /* 保存のスレッドと、周期の処理の両方が触る */
+```
+
+**OK の例**
+
+```c
+count = read(port, reply, REPLY_LENGTH); /* 待たない設定。来ていなければ、次の周期でまた見る */
 ```
 
 ## C09 インクルード

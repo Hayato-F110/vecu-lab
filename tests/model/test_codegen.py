@@ -11,6 +11,7 @@ from records import ALL_INPUTS, read_record
 from test_model import PROGRAM, first_difference, run_program
 
 TYPES = HERE / "matlab_types"
+BSW = HERE.parents[1] / "bsw/include"  # csv_row.c が使う Std_Types.h
 CODEGEN = PROGRAM.with_name("codegen_csv")  # CMake が、手書きの C と同じ警告と検査を付けて作る
 COMMENT_GAP = 40  # コメントのない行が続いてよい数
 NAME_LENGTH = 31  # C11 が、外から見える名前の区別を保証する長さ
@@ -22,7 +23,7 @@ def build(source: Path, output: Path) -> Path:
         *(HERE / name for name in ("codegen_csv.c", "csv_row.c")),
         *(source / name for name in ("smart_unlock_model.c", "smart_unlock_model_data.c")),
     ]
-    command = ["gcc", "-std=c11", f"-I{source}", f"-I{TYPES}", "-o", output, *files]
+    command = ["gcc", "-std=c11", f"-I{source}", f"-I{TYPES}", f"-I{BSW}", "-o", output, *files]
     subprocess.run(command, check=True)
     return output
 

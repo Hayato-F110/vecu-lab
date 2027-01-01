@@ -43,7 +43,6 @@
 | bsw/keym/KeyM.c | KeyM_OnUpdate | `if (payload != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/os/Os.c | Os_AdvanceTick | `if (Tick < UINT32_MAX)` | 分岐 1/2 | 通らなくてよい | 10 ms の周期で約497日動かし続けたときだけ通る。時計が一周したあとの動きは、時計を偽の関数にした単体テストで見る |
 | bsw/os/Os.c | Os_AdvanceTick | `Tick = 0U;` | 行 | 通らなくてよい | 同上 |
-| bsw/os/OsOwn.c | Os_Start | `usable = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/CanIf.c | Close | `if (Socket >= 0)` | 分岐 1/2 | 通らなくてよい | ソケットを作れないとき（OS の資源の不足）だけ通る。作れなかったことの扱いは、口がないとき（通っている）と同じ |
 | bsw/platform/CanIf.c | Attach | `ok = (enabled == 0) && (found == 0);` | 分岐 1/4 | 通らなくてよい | CAN FD を使えないとき。Linux の設定で決まり、起こすには差し替えの仕組みが要る。失敗したら、口がないとき（通っている）と同じく起動しない |
 | bsw/platform/CanIf.c | Open | `if (Socket >= 0)` | 分岐 1/2 | 通らなくてよい | ソケットを作れないとき（OS の資源の不足）。扱いは、口がないとき（通っている）と同じ |
@@ -79,7 +78,7 @@
 | bsw/platform/EcuM.c | IsManual | `manual = (difference == 0) && (argv[OPTION_AT + 1U] == NULL);` | 分岐 2/4 | 通らなくてよい | 知らない引数・余分な引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | EcuM_Run | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM.c | StartOs | `if (result != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜3個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
-| bsw/platform/EcuM.c | StartOs | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 上の `Os_Start` の行と同じ |
+| bsw/platform/EcuM.c | StartOs | `(void)fprintf(stderr, "%s: OS を始められない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 上の `if` の行と同じ |
 | bsw/platform/EcuM_Input.c | ParseNumber | `ok = (text != NULL) && (value != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | ParseNumber | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/EcuM_Input.c | ParseTicks | `ok = (text != NULL) && (count != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |

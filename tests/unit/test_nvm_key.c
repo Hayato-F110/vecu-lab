@@ -33,7 +33,6 @@ _Static_assert(CREATE == (O_WRONLY | O_CREAT | O_TRUNC), "CREATE の値");
 static void WriteKeyFile(const uint8_t *key, uint32_t length);
 static void ReadKeyFile(uint8_t *record);
 static void ExpectStoredKey(uint8_t isNew);
-static void StoreNewKey(void);
 static void SWR013_no_folder_setting_is_an_error(void);
 static void SWR031_store_calls_in_order(void);
 static void SWR031_stop_at_every_step_leaves_one_valid_key(void);
@@ -145,7 +144,7 @@ static void SWR031_store_calls_in_order(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, actual, KEY_FILE_LENGTH);
 }
 
-static void StoreNewKey(void)
+void Bench_ActInChild(void)
 {
     (void)NvM_WriteKey(KEY, NewKey); /* 途中で止まるので、戻らない */
 }
@@ -160,7 +159,7 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(step);
         Bench_SetStopAfter(NO_STEP);
-        Bench_StopInChild(StoreNewKey);
+        Bench_StopInChild();
         if (step > RENAME_STEP)
         {
             isNew = TRUE;
@@ -174,7 +173,7 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(NO_STEP);
         Bench_SetStopAfter(step);
-        Bench_StopInChild(StoreNewKey);
+        Bench_StopInChild();
         if (step >= RENAME_STEP)
         {
             isNew = TRUE;
@@ -188,7 +187,7 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     Bench_SetStopAfter(NO_STEP);
     Bench_SetHalfWrite(TRUE);
-    Bench_StopInChild(StoreNewKey);
+    Bench_StopInChild();
     ExpectStoredKey(FALSE);
     /* 途中のファイルが残っていても、次の更新は通る */
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));

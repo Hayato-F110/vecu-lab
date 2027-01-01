@@ -3,6 +3,7 @@
 
 # どの ECU の生成したヘッダーで読むか。パスに ECU の名前がなく、最後の ECU（ecu_b）のものでは読めないファイルだけを書く
 ecus:
+  tests/unit/test_call_task.c: ecu_a
   tests/unit/test_key_receiver.c: ecu_a
   tests/unit/test_rte_a.c: ecu_a
   tests/unit/test_speed_sender.c: ecu_a

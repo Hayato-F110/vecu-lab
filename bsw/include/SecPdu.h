@@ -11,10 +11,7 @@
 #define SECPDU_OVERHEAD (24U) /* 中身のほかの長さ */
 #define SECPDU_MAX_FRAME (64U)
 
-/* 数で書いた長さが、元の値とずれたら、ビルドを止める */
-_Static_assert(SECPDU_TAG_LENGTH == CSM_TAG_LENGTH, "認証タグの長さ");
-_Static_assert(SECPDU_OVERHEAD == (SECPDU_COUNTER_LENGTH + SECPDU_TAG_LENGTH), "中身のほかの長さ");
-_Static_assert(SECPDU_MAX_FRAME == (SECPDU_OVERHEAD + BSW_MAX_PAYLOAD), "フレームの長さの上限");
+/* 元の値との関係は、tests/unit/test_constants.c が確かめる */
 
 Std_ReturnType SecPdu_Init(void);
 /* 終わるとき、保存を待っている中身（新しい鍵が入ることがある）を、渡さずに消す */

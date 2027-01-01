@@ -47,9 +47,24 @@ const char *const Bsw_IoNames[{{ io_names | length }}] = {
 {% endfor %}
 };
 
-/* 周期ごとに呼ぶ関数。上から順に呼ぶ */
+/* 処理の周期。上から順に動かす。番号と処理の組は、下の Os_CallTask */
 const Os_TaskConfig Os_Tasks[{{ tasks | length }}] = {
 {% for t in tasks %}
-    {.entry = &{{ t.name }}, .periodTicks = {{ t.period_ticks }}U},
+    {.periodTicks = {{ t.period_ticks }}U},
 {% endfor %}
 };
+
+void Os_CallTask(uint8_t index)
+{
+    switch (index)
+    {
+{% for t in tasks %}
+        case {{ loop.index0 }}U:
+            {{ t.name }}();
+            break;
+{% endfor %}
+        default:
+            /* 表にない番号。何も動かさない */
+            break;
+    }
+}

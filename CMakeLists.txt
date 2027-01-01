@@ -307,6 +307,15 @@ add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
+# 定数どうしの関係
+add_executable(test_constants tests/unit/test_constants.c)
+target_include_directories(test_constants PRIVATE bsw/include bsw/secpdu)
+
+# 生成した Os_CallTask（ecu_a）
+add_executable(test_call_task tests/unit/test_call_task.c ${GENERATED}/ecu_a/Bsw_Cfg.c)
+add_dependencies(test_call_task generate)
+target_include_directories(test_call_task PRIVATE ${GENERATED}/ecu_a bsw/include)
+
 # OS の層。VECU_OS で選んだ版を試す
 foreach(name test_os test_os_limit)
   add_executable(${name} tests/unit/${name}.c)
@@ -314,7 +323,7 @@ foreach(name test_os test_os_limit)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

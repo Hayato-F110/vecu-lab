@@ -19,7 +19,6 @@ static void CheckNext(uint8_t id, uint32_t tick);
 static void EveryTick(void);
 static void EverySecond(void);
 static void EveryTwentieth(void);
-static void Body(void);
 static void body_runs_once_and_returns(void);
 static void runs_each_task_at_its_period_in_table_order(void);
 
@@ -30,9 +29,8 @@ static uint32_t CallsAtZero;
 static uint32_t Checked; /* 確かめ終わった記録の数 */
 static Std_ReturnType StartResult;
 
-const Os_TaskConfig Os_Tasks[] = {{.entry = EveryTick, .periodTicks = 1U},
-                                  {.entry = EverySecond, .periodTicks = SECOND_PERIOD},
-                                  {.entry = EveryTwentieth, .periodTicks = TWENTIETH_PERIOD}};
+const Os_TaskConfig Os_Tasks[] = {
+    {.periodTicks = 1U}, {.periodTicks = SECOND_PERIOD}, {.periodTicks = TWENTIETH_PERIOD}};
 const Bsw_EcuConfig Bsw_Ecu = {.taskCount = 3U};
 
 static void Record(uint8_t id)
@@ -80,7 +78,28 @@ static void EveryTwentieth(void)
     Record(2U);
 }
 
-static void Body(void)
+/* 生成した Bsw_Cfg.c の代わり */
+void Os_CallTask(uint8_t index)
+{
+    switch (index)
+    {
+        case 0U:
+            EveryTick();
+            break;
+        case 1U:
+            EverySecond();
+            break;
+        case 2U:
+            EveryTwentieth();
+            break;
+        default:
+            /* 表にない番号 */
+            break;
+    }
+}
+
+/* EcuM.c の代わり */
+void Os_MainBody(void)
 {
     uint32_t i;
 
@@ -145,7 +164,7 @@ int main(void)
 {
     int failed;
 
-    StartResult = Os_Start(Body);
+    StartResult = Os_Start();
 
     UNITY_BEGIN();
     RUN_TEST(body_runs_once_and_returns);

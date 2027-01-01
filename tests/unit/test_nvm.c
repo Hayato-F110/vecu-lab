@@ -291,6 +291,11 @@ static void RequestNext(void)
     NvM_RequestCounter(BLOCK, NEXT, FALSE);
 }
 
+void Bench_ActInChild(void)
+{
+    RequestNext();
+}
+
 static void SWR013_stop_at_every_step_leaves_old_or_new(void)
 {
     uint32_t step;
@@ -300,7 +305,7 @@ static void SWR013_stop_at_every_step_leaves_old_or_new(void)
         WriteSlots(NEWER, OLDER);
         TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
         Bench_SetStopAfter(step);
-        Bench_StopInChild(RequestNext);
+        Bench_StopInChild();
         if (step < WRITE_STEP)
         {
             TEST_ASSERT_EQUAL_UINT64(NEWER, Stored()); /* 開いただけで、まだ書いていない */
@@ -314,7 +319,7 @@ static void SWR013_stop_at_every_step_leaves_old_or_new(void)
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     Bench_SetStopAfter(NO_STEP);
     Bench_SetHalfWrite(TRUE);
-    Bench_StopInChild(RequestNext);
+    Bench_StopInChild();
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
 }
 

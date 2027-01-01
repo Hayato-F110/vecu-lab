@@ -23,10 +23,10 @@ typedef struct
     uint32_t speed;
 } Csv_Row;
 
-/* 1周期動かし、出力を1行書く処理 */
-typedef void (*Csv_Step)(Csv_Row row);
+/* 1周期動かし、出力を1行書く処理。中身は、使う側（codegen_csv.c・smart_unlock_csv.c）が書く */
+void Csv_Step(Csv_Row row);
 
-/* 出力の見出しを書き、入力の終わりまで step を呼ぶ。最後まで読めたら CSV_END */
-Csv_Result Csv_Run(Csv_Step step);
+/* 出力の見出しを書き、入力の終わりまで Csv_Step を呼ぶ。最後まで読めたら CSV_END */
+Csv_Result Csv_Run(void);
 
 #endif
