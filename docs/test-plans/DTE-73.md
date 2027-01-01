@@ -78,7 +78,7 @@ C の決まりは、文字の形で数えたおおまかな数。続きの行を
 | 50：関数の番地を入れた変数・配列・構造体の欄・引数を見つける。外の部品に渡す関数は通す | 同じ |
 | 50：`Os_CallTask` は、番号のとおりの処理だけを動かし、知らない番号では何も動かさない | `tests/unit/test_call_task.c`（生成した C を動かす）・`tests/gen/test_vecugen.py` |
 | `_Static_assert` を使うと落ちる。`assert.h` の `static_assert` と、関数の中・ヘッダーに書いたものも見つける | `tests/ci/test_c_rules_samples_forms.py` に足す |
-| `_Static_assert` をなくした定数を1つずつずらすと、テストが落ちる | `tests/mutation/mutants.py` の `C08-02` で始まる13件と、OS の層の「時計を32ビットにする」 |
+| `_Static_assert` をなくした定数を1つずつずらすと、テストが落ちる | `tests/mutation/mutants.py` の `C08-02` で始まる13件。FreeRTOS の時計の幅は、Linux 版では設定で変わらず、外の部品が決めるので、ずらせない（次の行のテストで見る） |
 | FreeRTOS の時計が64ビットである | `tests/unit/test_os_clock.c`（FreeRTOS の版だけ） |
 | 47：戻し忘れ、`return` のあとに戻したもの、一部の変数だけ戻したものを見つける | 同じ |
 | 道具が見つけない、文字の付いた8進の定数（`010U`）が、コードにない | `tests/docs/test_standard_mapping.py` の `test_no_octal_constant_in_the_code`・`test_octal_constant_is_found` |

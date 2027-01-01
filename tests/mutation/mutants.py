@@ -1386,7 +1386,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-047 鍵を読んだあとに、保存のプロセスを分ける": (
         ECUM_PREPARE,
         "        ready = EcuMStored_StartSaving(manual);\n",
-        "        (void)Csm_Init();\n        ready = EcuMStored_StartSaving(manual);\n",
+        "        { extern Std_ReturnType Csm_Init(void); (void)Csm_Init(); }\n"
+        "        ready = EcuMStored_StartSaving(manual);\n",
     ),
     "SWR-024 ほかの保存のプロセスの口を閉じない": (
         NVM_PROCESS,
@@ -1952,17 +1953,6 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
         "freertos",
         "落ちた",
         ((OS_FREERTOS, "flags = (uint32_t)SA_RESTART;", "flags = 0U;"),),
-    ),
-    "FreeRTOS 時計を32ビットにする": (
-        "freertos",
-        "落ちた",
-        (
-            (
-                "bsw/os_freertos/FreeRTOSConfig.h",
-                "#define configTICK_TYPE_WIDTH_IN_BITS (2)",
-                "#define configTICK_TYPE_WIDTH_IN_BITS (1)",
-            ),
-        ),
     ),
     "FreeRTOS 周期を1つずらす": ("freertos", "落ちた", (SHIFTED_PERIOD,)),
     "自作 処理の数の上限を見ない": (
