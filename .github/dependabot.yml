@@ -17,7 +17,7 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     commit-message:
-      prefix: "DTE-16" # コミットと PR の題の先頭に付ける課題キー（部品の脆弱性を調べる課題）
+      prefix: "DTE-16" # コミットと PR の題の先頭に付ける作業項目のキー（部品の脆弱性を調べる作業項目）
 
   - package-ecosystem: "docker" # docker/Dockerfile の FROM のイメージ（debian・uv）
     directory: "/docker"

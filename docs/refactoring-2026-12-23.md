@@ -560,6 +560,7 @@ PR が終わるたびに、見たファイルを全部書く。
 | `tests/docs/test_code_excerpts.py` | なし | ④ で作った。設計判断の文書の C の抜粋が、今のコードにあることを確かめる |
 | `tests/docs/test_code_origin.py` | 10 | ④ で足した。外の部品の版を Dockerfile と突き合わせる |
 | `tests/docs/test_diagrams.py` | 2 | — |
+| `tests/docs/test_jira_names.py` | — | 新しく作った。Jira の呼び名が、画面と同じ「作業項目」にそろっていることを確かめる |
 | `tests/docs/test_no_keys.py` | なし | 線を超えた所がない |
 | `tests/docs/test_project_tables.py` | — | 新しく作った。部品と要求の対応・外の部品の選定・プロジェクトのリスクの表に、抜けと合わない数がないことを確かめる |
 | `tests/docs/test_readable_source.py` | なし | 残すもの：番号・日付（試すもの・決まり） 8 |

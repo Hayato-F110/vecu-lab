@@ -1,8 +1,8 @@
-// PreToolUse の Hook（transitionJiraIssue・editJiraIssue・executeWrite）：Jira の課題を「完了」に移す前に、この会話の中で、その課題に
+// PreToolUse の Hook（transitionJiraIssue・editJiraIssue・executeWrite）：Jira の作業項目を「完了」に移す前に、この会話の中で、その作業項目に
 // 「完了条件ごとの証拠の表」をコメントで書いたかを確かめる。なければ止める（終了コード 2）。
-// 表の行に「未達」があるときも止める（未達が1つでもあれば完了にしない。CLAUDE.md「課題を完了にする前に」）。
+// 表の行に「未達」があるときも止める（未達が1つでもあれば完了にしない。CLAUDE.md「作業項目を完了にする前に」）。
 // 証拠に「PR #番号」があり、その PR の URL のリンクがないときも止める。
-// 理由：完了条件を読み直さずに課題を完了にすると、未達の条件を見落とす。文章の決まりだけでは止まらないので、
+// 理由：完了条件を読み直さずに作業項目を完了にすると、未達の条件を見落とす。文章の決まりだけでは止まらないので、
 //       仕組みで止める。
 // 表とみなすもの：Markdown の表で、見出しの行に「完了条件」と「証拠」の列があるもの。
 // 限界：見るのはこの会話の記録だけ。前の会話で書いたコメントは数えないので、そのときはもう一度書く。
@@ -21,7 +21,7 @@ const PROJECT = JSON.parse(readFileSync(path.join(here, "project.json"), "utf8")
 const KEY = String(PROJECT.jiraKey).toUpperCase();
 const DONE_IDS = new Set((PROJECT.doneTransitionIds ?? []).map(String));
 
-/** 課題キーを「DTE-12」の形にそろえる（URL の …/browse/DTE-12 も受ける）。読めなければ null */
+/** 作業項目のキーを「DTE-12」の形にそろえる（URL の …/browse/DTE-12 も受ける）。読めなければ null */
 export const keyOf = (value) => {
   const m = String(value ?? "").match(/([A-Za-z][A-Za-z0-9_]*-\d+)(?!.*[A-Za-z][A-Za-z0-9_]*-\d+)/);
   return m ? m[1].toUpperCase() : null;
@@ -38,7 +38,7 @@ const isDoneTransition = (input) =>
   [input?.transitionId, input?.transition?.id, input?.targetStatus?.id].some((id) => DONE_IDS.has(String(id ?? ""))) ||
   [input?.transitionName, input?.transition?.name, input?.targetStatus?.name].some((n) => DONE_NAME.test(String(n ?? "")));
 
-// PR の書き方：PR #42・pr #42・PR ＃42（全角）・PR-42・PR42・Pull Request #42。「#42」だけは、課題などほかの
+// PR の書き方：PR #42・pr #42・PR ＃42（全角）・PR-42・PR42・Pull Request #42。「#42」だけは、作業項目などほかの
 // 番号と見分けられないので数えない
 // PR と数字の間に空白があるときは「#」「-」を求める（「PR 2 本」を番号とみなさない）
 const PR_MENTION = /(?<![A-Za-z])(?:PR|pull[\s-]*request)(?:\s*[-#]\s*)?(\d+)/gi;
@@ -103,7 +103,7 @@ export const evidenceTableOf = (body) => {
   return found;
 };
 
-/** 会話の記録（JSONL を読んだもの）から、その課題に書いた、成功したコメントの本文を集める */
+/** 会話の記録（JSONL を読んだもの）から、その作業項目に書いた、成功したコメントの本文を集める */
 const commentsFor = (entries, key) => {
   const failed = failedCalls(entries);
   const bodies = [];
@@ -120,7 +120,7 @@ const commentsFor = (entries, key) => {
 /**
  * 道具の呼び出しを、遷移の形（issueIdOrKey・transitionId・transitionName）にそろえる。遷移でなければ null。
  * transitionJiraIssue のほか、汎用の書き込み（executeWrite の遷移の操作）と、
- * 課題の編集で状態（status）か解決（resolution）の欄を変えるものも、完了への移動とみなして見る
+ * 作業項目の編集で状態（status）か解決（resolution）の欄を変えるものも、完了への移動とみなして見る
  */
 export const asTransition = (toolName, toolInput) => {
   const name = String(toolName ?? "");
@@ -151,11 +151,11 @@ export const asTransition = (toolName, toolInput) => {
 export const doneDecision = (toolInput, entries) => {
   if (!isDoneTransition(toolInput)) return null;
   const key = keyOf(toolInput?.issueIdOrKey);
-  // 番号だけの ID は、どの課題か確かめられない（別の課題の表で通ってしまう）ので、キーで指定させる
+  // 番号だけの ID は、どの作業項目か確かめられない（別の作業項目の表で通ってしまう）ので、キーで指定させる
   if (key === null) {
-    return `課題を番号の ID（${toolInput?.issueIdOrKey}）で指定しています。証拠の表と突き合わせるため、課題キー（${KEY}-xx）で指定し直してください。`;
+    return `作業項目を番号の ID（${toolInput?.issueIdOrKey}）で指定しています。証拠の表と突き合わせるため、作業項目のキー（${KEY}-xx）で指定し直してください。`;
   }
-  // よそのプロジェクトの課題は見ない
+  // よそのプロジェクトの作業項目は見ない
   if (!key.startsWith(`${KEY}-`)) return null;
   const results = commentsFor(entries, key).map(evidenceTableOf);
   const last = results.filter((r) => r.table).at(-1);
@@ -163,13 +163,13 @@ export const doneDecision = (toolInput, entries) => {
     return (
       `${key} に、完了条件ごとの証拠の表のコメントを、この会話の中でまだ書いていません。` +
       "getJiraIssue で完了条件を読み直し、見出しに「完了条件」「証拠」「結果」の列がある Markdown の表（証拠は PR・CI の実行・ファイル:行。PR は [PR #番号](https://github.com/…/pull/番号) のリンクで）を、" +
-      "課題キーを指定して addOrEditJiraIssueComment で書いてから、もう一度「完了」に移してください（HTML の表は読めません）。"
+      "作業項目のキーを指定して addOrEditJiraIssueComment で書いてから、もう一度「完了」に移してください（HTML の表は読めません）。"
     );
   }
   if (last.unmet > 0) {
     return (
       `${key} の証拠の表に「未達」が ${last.unmet} 行あります。未達が1つでもあれば完了にしません。` +
-      "未達の部分をほかの課題に移すのは完了条件を書き換えることなので、選択肢としてオーナーに出してください。"
+      "未達の部分をほかの作業項目に移すのは完了条件を書き換えることなので、選択肢としてオーナーに出してください。"
     );
   }
   if (last.unlinked.length > 0) {
@@ -198,7 +198,7 @@ const main = async () => {
   }
   const reason = doneDecision(transition, entries);
   if (reason === null) return;
-  process.stderr.write(`止めました：${reason}（CLAUDE.md「課題を完了にする前に」）\n`);
+  process.stderr.write(`止めました：${reason}（CLAUDE.md「作業項目を完了にする前に」）\n`);
   process.exit(BLOCK);
 };
 

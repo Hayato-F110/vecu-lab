@@ -1,4 +1,4 @@
-"""スプリントの中の日程の図（docs/backlog.md）：課題の顔ぶれと期間が、同じ文書の表と食い違っていないか。
+"""スプリントの中の日程の図（docs/backlog.md）：作業項目の顔ぶれと期間が、同じ文書の表と食い違っていないか。
 
 開始日と期限の正本は Jira。ここでは、Jira とは比べられない（テストから Jira を読まないため）。
 """
@@ -22,7 +22,7 @@ def keys(text: str) -> set[int]:
 
 
 def row(text: str, sprint: int) -> list[str]:
-    """表の、そのスプリントの行。欄は、スプリント・期間・ゴール・課題・ポイント。"""
+    """表の、そのスプリントの行。欄は、スプリント・期間・ゴール・作業項目・ポイント。"""
     found = re.search(rf"^\| {sprint} \|.*$", text, re.MULTILINE)
     assert found is not None, f"スプリント{sprint}の行が表にない"
     return [cell.strip() for cell in found[0].strip("|").split("|")]
