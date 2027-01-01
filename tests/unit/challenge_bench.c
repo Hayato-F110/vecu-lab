@@ -110,6 +110,7 @@ static Std_ReturnType WriteResult;
 static Std_ReturnType RteResult;
 static uint8_t RandomFails;
 static uint32_t Deliveries;
+static uint32_t Arrivals; /* 「相手は動いている」と知らせた回数 */
 static uint32_t Events;
 static const char *LastEvent;
 static uint64_t NextCounter; /* 試験が作るフレームのカウンター */
@@ -128,6 +129,7 @@ void Bench_Start(void)
     RteResult = E_OK;
     RandomFails = FALSE;
     Deliveries = 0U;
+    Arrivals = 0U;
     Events = 0U;
     LastEvent = "";
     NextCounter = 1U;
@@ -158,6 +160,11 @@ void Bench_SetRandomFails(uint8_t fails)
 uint32_t Bench_Deliveries(void)
 {
     return Deliveries;
+}
+
+uint32_t Bench_Arrivals(void)
+{
+    return Arrivals;
 }
 
 uint32_t Bench_Events(void)
@@ -215,6 +222,12 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
         /* 送れなかった。最後に送ったフレームは変えない */
     }
     return TransmitResult;
+}
+
+void Rte_OnMessageArrived(uint8_t messageIndex)
+{
+    TEST_ASSERT_EQUAL_UINT8(B_CMD, messageIndex); /* 知らせるのは、SWC が受けるメッセージの番号だけ */
+    Count_Up(&Arrivals);
 }
 
 void Rte_OnMessageLost(uint8_t messageIndex)

@@ -106,6 +106,8 @@ def _reserved(label: str, name: str) -> list[str]:
 def _check_runnable_name(label: str, name: str) -> list[str]:
     if name == names.CALL_ARGUMENT:
         return [f"{label} は、生成する関数の引数と重なるので使えない"]
+    if name == names.WRITE_IO:
+        return [f"{label} は、生成する関数と重なるので使えない"]
     return _reserved(label, name)
 
 
@@ -265,16 +267,25 @@ def _check_swc(config: Config, ecu_name: str, swc: Config, types: Config, messag
     params = swc.get("params", [])
     problems = _duplicates(f"{where} の口", (p["name"] for p in swc["ports"]))
     problems += _duplicates(f"{where} の値", (p["name"] for p in params))
+    known = {r["name"] for r in swc["runnables"]}
+    for p in (p for p in params if "runnable" in p):
+        if not names.is_time(p):
+            problems.append(f"{where}：{p['name']} は時間でないので、runnable を書けない")
+        elif p["runnable"] not in known:
+            problems.append(f"{where}：{p['name']} を数える {p['runnable']} がない")
     for r in swc["runnables"]:
         if r["period_ms"] % config["tick_ms"] != 0:
             problems.append(f"{where}：{r['name']} の周期が tick_ms の倍数でない")
         problems += [
             f"{where}：{p['name']} が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
             for p in params
-            if names.is_time(p) and p["value"] % r["period_ms"] != 0
+            if names.is_time(p) and names.counted_by(p, r) and p["value"] % r["period_ms"] != 0
         ]
     for port in swc["ports"]:
         problems += _check_port(f"{where}.{port['name']}", ecu_name, port, types, messages)
+        if "report_lost" in port and "max_age_ms" not in port:
+            # 届かないことは、期限で見分ける
+            problems.append(f"{where}.{port['name']}：report_lost は、max_age_ms と一緒に書く")
         if "max_age_ms" in port:
             problems += _check_max_age(f"{where}.{port['name']}", port, types, swc["runnables"])
     return problems
@@ -424,17 +435,14 @@ def _check_max_age(where: str, port: Config, types: Config, runnables: list[Conf
     if port.get("initial") != "UNKNOWN":
         # 一度も受け取っていないのに、受け取ったことになってしまう
         problems.append(f"{where}：max_age_ms を書く口の initial は UNKNOWN にする")
-    problems += [
-        f"{where}：max_age_ms が、{r['name']} の周期 {r['period_ms']} ms の倍数でない"
-        for r in runnables
-        if port["max_age_ms"] % r["period_ms"] != 0
-    ]
+    # 古い値を見分けるのは、値を読む周期。口を読む Runnable は設定に書かないので、いちばん短い周期で決める。
+    # それより長い周期で読む Runnable では、読むたびに期限が切れていることがある（安全な側の「分からない」）
+    name, period = min(((r["name"], r["period_ms"]) for r in runnables), key=lambda r: r[1])
+    if port["max_age_ms"] % period != 0:
+        problems.append(f"{where}：max_age_ms が、{name} の周期 {period} ms の倍数でない")
     # io の値は周期の合間に届くので、最初に読むときには、もう1周期たっている
-    problems += [
-        f"{where}：max_age_ms は、{r['name']} の周期 {r['period_ms']} ms より長くする"
-        for r in runnables
-        if port["max_age_ms"] <= r["period_ms"]
-    ]
+    if port["max_age_ms"] <= period:
+        problems.append(f"{where}：max_age_ms は、{name} の周期 {period} ms より長くする")
     return problems
 
 

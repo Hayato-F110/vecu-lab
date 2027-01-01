@@ -54,6 +54,7 @@ static uint8_t WriteFails;
 static uint32_t Tick;
 static uint8_t Sent[MESSAGES][SMALL_FRAME];
 static uint32_t SentCount[MESSAGES];
+static uint32_t Arrivals[MESSAGES]; /* 「相手は動いている」と知らせた回数 */
 static char Delivered[TEXT_LENGTH];
 static char Events[TEXT_LENGTH];
 static uint64_t NextCounter;
@@ -84,6 +85,8 @@ void Bench_Start(void)
     explicit_bzero(Blocks, length);
     length = sizeof(SentCount);
     explicit_bzero(SentCount, length);
+    length = sizeof(Arrivals);
+    explicit_bzero(Arrivals, length);
     for (i = 0U; i < KEYS; i++)
     {
         fill = (int)(FIRST_FILL + i);
@@ -123,6 +126,11 @@ void Bench_ClearEvents(void)
 void Bench_ClearDelivered(void)
 {
     Delivered[0] = '\0';
+}
+
+uint32_t Bench_Arrivals(uint8_t index)
+{
+    return Arrivals[index];
 }
 
 uint32_t Bench_SentCount(uint8_t index)
@@ -239,6 +247,12 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     Count_Up(&SentCount[index]);
     result = E_OK;
     return result;
+}
+
+void Rte_OnMessageArrived(uint8_t messageIndex)
+{
+    TEST_ASSERT_LESS_THAN_UINT8(MESSAGES, messageIndex);
+    Count_Up(&Arrivals[messageIndex]);
 }
 
 /* 「分からない」にさせたことは、? で残す */

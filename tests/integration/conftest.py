@@ -42,9 +42,11 @@ START_PAYLOAD = bytes(8)
 # 車速の3つ。ecu_a が 200 ms ごとに送り続けるので、解錠のテストでは分けて数える
 SPEED_MESSAGES = {"VehicleSpeed", "SpeedStart", "SpeedChallenge"}
 SPEED_PERIOD_TICKS = 20
-# 模擬のドアのセンサーが、同じ値でも送り直す間隔（SWR-007）
+# 模擬のセンサー（ドア・車速）が、同じ値でも送り直す間隔（SWR-007・SWR-040）
 SENSOR_PERIOD_TICKS = 5
 SENSOR_PERIOD_S = 0.05
+# 送り直す入力の名前 → 送り直してよい値。読めない値は送り直さない。直前の値で「分からない」を上書きしないため
+SENSORS = {"door_state": range(3), "vehicle_speed": [*range(251), 254]}
 LOCKED, UNLOCKED = 0, 1  # 錠の状態（lock_command の値）
 CAN_FD_LENGTHS = [0, 8, 24, 48, 64]  # 長さの誤りを試すときに使う、CAN FD で送れる長さの一部
 
@@ -99,8 +101,8 @@ class Ecu:
         # 出たものを、読み飛ばさずに全部残す（鍵が出ていないかを、あとで調べるため）
         self._stdout = bytearray()
         self._stderr = bytearray()
-        self._door: str | None = None  # センサーが送り直す行。None なら送らない
-        self._sensor_works = True
+        self._repeated: dict[str, str] = {}  # 入力の名前 → センサーが送り直す行
+        self._broken: set[str] = set()  # 壊れたセンサーの、入力の名前
         self._writing = threading.Lock()
         self._ending = threading.Event()
         self.end_codes = (0, -signal.SIGKILL)  # 試験台を閉じるときに、許す終了コード
@@ -115,7 +117,7 @@ class Ecu:
         for reader in self._readers:
             reader.start()
         self.wait_for("ready")
-        self._sensor = None if manual else threading.Thread(target=self._repeat_door, daemon=True)
+        self._sensor = None if manual else threading.Thread(target=self._repeat, daemon=True)
         if self._sensor is not None:
             self._sensor.start()
 
@@ -193,11 +195,14 @@ class Ecu:
         return f"{self.name} の出来事：{events or 'なし'}／断った理由：{self.denials}"
 
     def send(self, line: str) -> None:
-        """1行を入力に書く。ドアの値なら、センサーがこのあと送り直す値にもなる。"""
+        """1行を入力に書く。ドアと車速の値なら、センサーがこのあと送り直す値にもなる。"""
         with self._writing:
-            if self._sensor_works and line.startswith("set door_state"):
-                # 読めない値は送り直さない。直前の値を送り直すと、「分からない」を上書きしてしまう
-                self._door = line if re.fullmatch(r"set door_state [012]", line) else None
+            words = line.split()
+            name = words[1] if len(words) > 1 else ""
+            if name in SENSORS and name not in self._broken:
+                self._repeated.pop(name, None)
+                if re.fullmatch(r"set \w+ \d{1,3}", line) and int(words[2]) in SENSORS[name]:
+                    self._repeated[name] = line
             self._write(line)
 
     def _write(self, line: str) -> None:
@@ -205,19 +210,24 @@ class Ecu:
         self.process.stdin.write(line.encode() + b"\n")
         self.process.stdin.flush()
 
-    def stop_sensor(self) -> None:
-        """センサーを壊す。このあと send した値は1回だけ届き、送り直さない。"""
+    def stop_sensor(self, name: str) -> None:
+        """name のセンサーを壊す。このあと send した値は1回だけ届き、送り直さない。"""
         with self._writing:
-            self._sensor_works = False
-            self._door = None
+            self._broken.add(name)
+            self._repeated.pop(name, None)
 
-    def _repeat_door(self) -> None:
-        """本当の時計で、ドアの値を送り直す。ECU が終わったら、やめる。"""
+    def repair_sensor(self, name: str) -> None:
+        """壊したセンサーを直す。次に send した値から、また送り直す。"""
+        with self._writing:
+            self._broken.remove(name)
+
+    def _repeat(self) -> None:
+        """本当の時計で、センサーの値を送り直す。ECU が終わったら、やめる。"""
         while not self._ending.wait(SENSOR_PERIOD_S):
             with self._writing:
                 try:
-                    if self._door is not None:
-                        self._write(self._door)
+                    for line in self._repeated.values():
+                        self._write(line)
                 except (OSError, ValueError):
                     return
 
@@ -227,12 +237,12 @@ class Ecu:
             self._sensor.join()
 
     def tick(self, count: int = 1) -> None:
-        """時計を進める。センサーが動いていれば、途中でもドアの値を送り直す。"""
+        """時計を進める。センサーが動いていれば、途中でも値を送り直す。"""
         left = count
         while left > 0:
-            step = left if self._door is None else min(left, SENSOR_PERIOD_TICKS)
-            if self._door is not None:
-                self._write(self._door)
+            step = min(left, SENSOR_PERIOD_TICKS) if self._repeated else left
+            for line in self._repeated.values():
+                self._write(line)
             self._write(f"tick {step}")
             self.now = int(self.wait_for("done").split()[1])
             left -= step

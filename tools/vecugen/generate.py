@@ -130,9 +130,10 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         # Rte.c が取り込むヘッダーを決める。使わないものを取り込むと、検査（tools/c_includes.py）が落ちる
         "forms": {p["form"] for p in ports},
         "uses_clock": any("max_age_ticks" in p for p in ports),
-        # CAN から受ける口、そのうち「分からない」にできる口、io から受ける口
+        # CAN から受ける口、そのうち「分からない」にできる口と、届かないことを知らせる口、io から受ける口
         "received": received,
         "lost": [p for p in received if p["has_unknown"]],
+        "arriving": [p for p in received if "report_lost" in p],
         "inputs": [p for p in ports if p["direction"] == "in" and "io" in p],
         "io_names": [p["io"] for p in ports if "io" in p],
         "swcs": swcs,

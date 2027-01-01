@@ -21,7 +21,7 @@ from variants import INSIDE_BSW, VARIANTS
 from vecugen import generate
 from vecugen.generate import render, write_all
 from vecugen.model import MAX_INPUTS, ConfigError, load
-from vecugen.names import declared, macros, port_id
+from vecugen.names import WRITE_IO, declared, macros, port_id
 
 ECUS = 2
 # 1つの ECU につき、Rte.c・Bsw_Cfg.c と、Rte.h を作る
@@ -29,6 +29,13 @@ C_SOURCES = 2 * ECUS
 GENERATED_FILES = 3 * ECUS
 # 長い名前にする所：メッセージ・信号・SWC・Runnable・口・io
 LONG_NAMES = 6
+# Rte.c の中だけで使う名前の頭。後ろに、型か受ける口の名前が付く
+RTE_HEADS = {"IsValid", "Store", "Buffer", "Fresh", "ReceivedTick"} | {
+    "MarkArrived",
+    "CheckArrival",
+    "ArrivedTick",
+    "Arrival",
+}
 
 
 def load_changed(change: Callable[[dict[str, Any]], Any], tmp_path: Path) -> dict[str, Any]:
@@ -190,8 +197,11 @@ def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> No
         names = set(re.findall(r"^static [\w ]+ (\w+)[;(]", source, re.MULTILINE))
         listed = set(declared(config, ecu))
         for name in names:
+            if name == WRITE_IO:
+                assert name in listed
+                continue
             head, _, rest = name.partition("_")
-            assert head in {"IsValid", "Store", "Buffer", "Fresh", "ReceivedTick"}, name
+            assert head in RTE_HEADS, name
             assert (f"{rest}_t" if head == "IsValid" else f"Buffer_{rest}") in listed, name
 
 

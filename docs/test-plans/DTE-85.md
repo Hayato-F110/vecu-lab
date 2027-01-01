@@ -37,6 +37,7 @@ flowchart LR
 | D9 | `ecu_b` が故障とする時間 | 期限と同じ 500 ms。1回の抜けなら間は約 400 ms なので、出ない | 別の時間を足すと、解錠を断っているのに故障が出ない間が増える |
 | D10 | `ecu_b` の起動の直後 | 一度も届いていない間だけ、起動から 1000 ms まで故障にしない（解錠は断る）。1回でも届いたら、500 ms に戻る。**1000 ms は仮の値**：`ecu_a` の初めの車速は起動から約 200 ms で出るので、起動の差を約 0.8 秒まで許す | 2つの ECU の起動の差で、毎回、故障が出る |
 | D11 | `ecu_a` の起動の直後 | 期限と同じ 200 ms。センサーは、`ecu_a` の起動を待たずに送っているとみなす | — |
+| D12 | 出力の口の書き方 | 出力の口ごとに同じ20行を作っていたのを、共通の関数1つ（`WriteIo`）にまとめる | 生成した `ecu_b` の `Rte.c` が、1ファイル500行の上限を超える |
 
 ### 2つの課題の分け方
 
@@ -59,7 +60,7 @@ flowchart LR
 | 85-2. `ecu_a` が、センサーの故障として知らせ、戻りも知らせる | 結合 `test_speed_input_fault_is_reported_and_cleared`（それぞれ1回だけ）、`test_speed_input_fault_after_start`（入力なしで、190 ms は出ず、200 ms で出る）、`test_broken_speed_input_is_a_fault`（でたらめな値が続く） |
 | 85-3・92-1. `ecu_b` が、届かない故障を知らせ、戻りも知らせる | 結合 `test_lost_speed_is_reported_and_cleared`（490 ms は出ず、500 ms で出る。断ることは変わらない） |
 | 85-3・92-2. 起動の直後と、1回の抜けでは出ない | 結合 `test_no_fault_just_after_start`（990 ms は出ず、1000 ms で出る）、`test_lost_after_first_speed`（100 ms に1回届いて止まると、600 ms で出る）、`test_one_missing_speed_is_not_a_fault` |
-| 85-4. 二重に記録しない | 結合 `test_sensor_fault_is_not_reported_as_lost`（2つの ECU。`ecu_b` は出さない）、`test_lost_line_is_not_a_sensor_fault`（CAN だけを止める。`ecu_a` は出さない）、`test_save_failure_is_not_lost_but_denies`（停車中を受けたあと、保存を失敗・遅れさせ続ける。**500 ms で解錠を断り**、「届かない」は出さない）、`test_own_failure_is_not_reported_as_lost`（開始の合図の保存の失敗・遅れ、乱数の失敗、送信の失敗。単体では `SWR042_own_failure_*`） |
+| 85-4. 二重に記録しない | 結合 `test_sensor_fault_is_not_reported_as_lost`（2つの ECU。`ecu_b` は出さない）、`test_lost_line_is_not_a_sensor_fault`（CAN だけを止める。`ecu_a` は出さない）、`test_save_failure_is_not_lost_but_denies`（停車中を受けたあと、保存を失敗させ続ける。**500 ms で解錠を断り**、「届かない」は出さない）、`test_slow_save_is_not_lost_but_denies`（保存を遅らせ続ける。同じことを、本当の時計で見る。手で進める時計では、ECU が保存の終わりを待つため）、`test_own_failure_is_not_reported_as_lost`（結合では送信の失敗。保存の失敗・遅れと、問いを作れない失敗は、単体の `SWR051_own_*` の3つ。乱数の失敗は、動いている ECU では起こせないため） |
 | 85-5・92-3. 断り、戻ると解錠できる | 上の結合テストの最後で、正規の操作で解錠する |
 | 85-6. 文書 | `tests/docs` の突き合わせ、図を描いて目で確かめる |
 
@@ -92,7 +93,7 @@ flowchart LR
 | `ecu_a` の期限をなくす | `test_stopped_speed_input_denies_unlock` |
 | 「届いた」で、値の古さも新しくする | `test_save_failure_is_not_lost_but_denies` |
 | 保存の失敗では「届いた」を知らせない | 同上 |
-| 自分の都合で問いを返せなくても、「届いた」を知らせない | `SWR042_own_failure_*` |
+| 自分の都合で問いを返せなくても、「届いた」を知らせない | `SWR051_own_*` の3つ |
 | 問いを返せたときも、開始の合図で「届いた」を知らせる | `test_lost_speed_with_start_is_reported` |
 | 認証の前に「届いた」を知らせる | `test_rejected_frames_do_not_clear_lost_fault` |
 | 期限切れでも、ふつうの戻り値を返す | `test_lost_speed_is_reported_and_cleared` |

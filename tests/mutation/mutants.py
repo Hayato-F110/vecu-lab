@@ -41,6 +41,11 @@ NVM_SLOT_HEADER = "bsw/platform/NvM_Slot.h"
 BSWM = "bsw/bswm/BswM.c"
 # 車の状態を、BswM.h を取り込んでいない部品で読む式。値は 1 が走行中、2 が停車中
 MOTION = "(__extension__({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); }))"
+# 「届いた」と知らせる文を、Rte_Cbk.h を取り込んでいない部品に足す
+ARRIVED = (
+    "        __extension__({\n            extern void Rte_OnMessageArrived(uint8_t index);\n"
+    "            Rte_OnMessageArrived(messageIndex);\n        });\n"
+)
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
@@ -850,28 +855,149 @@ MUTANTS: dict[str, Change] = {
         "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
+    # 型が同じ口は、ecu_a の入力（io）と ecu_b の受信（signal）の2つ。つなぎ先で選び、片方だけを壊す
     "SWR-042 車速の古さを見ない": (
         RTE,
-        ">= {{ p.max_age_macro }})",
-        '>= {{ "UINT32_MAX" if p.type == "VehicleSpeed" else p.max_age_macro }})',
+        "age >= {{ p.max_age_macro }})",
+        'age >= {{ "UINT32_MAX" if p.signal is defined else p.max_age_macro }})',
     ),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,
-        ">= {{ p.max_age_macro }})",
-        '{{ ">" if p.type == "VehicleSpeed" else ">=" }} {{ p.max_age_macro }})',
+        "age >= {{ p.max_age_macro }})",
+        'age {{ ">" if p.signal is defined else ">=" }} {{ p.max_age_macro }})',
     ),
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if ((value != NULL) && {{ 'TRUE' if p.type == 'VehicleSpeed' else 'FALSE' }})\n        {\n"
-        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "{% if p.signal is defined %}\n        if (value != NULL)\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n"
+        "            return CheckArrival_{{ p.id }}(now);\n        }\n{% endif %}\n"
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
     "SWR-042 最初の車速を 0 km/h にする": (
         RTE,
         "{% else %}\n    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n",
         "{% else %}\n    Buffer_{{ p.id }} = "
-        '{{ "0U" if p.type == "VehicleSpeed" else p.type | upper ~ "_" ~ p.initial }};\n',
+        '{{ "0U" if p.signal is defined else p.type | upper ~ "_" ~ p.initial }};\n',
+    ),
+    "SWR-040 車速の入力に期限を付けない": (
+        YAML,
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 200, report_lost: true }",
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 60000, report_lost: true }",
+    ),
+    "SWR-040 車速の入力の期限を1周期のばす": (
+        YAML,
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 200, report_lost: true }",
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 210, report_lost: true }",
+    ),
+    "SWR-051 「届いた」で、値の古さも新しくする": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = Os_GetTick();\n",
+        "    ArrivedTick_{{ p.id }} = Os_GetTick();\n    ReceivedTick_{{ p.id }} = Os_GetTick();\n",
+    ),
+    "SWR-051 期限が切れても、ふつうの戻り値を返す": (
+        RTE,
+        "        Arrival_{{ p.id }} = RTE_E_MAX_AGE_EXCEEDED;\n",
+        "        Arrival_{{ p.id }} = E_OK;\n",
+    ),
+    "SWR-051 一度も届いていなくても、ふつうの戻り値を返す": (
+        RTE,
+        "    Arrival_{{ p.id }} = RTE_E_NEVER_RECEIVED;\n",
+        "    Arrival_{{ p.id }} = E_OK;\n",
+    ),
+    "SWR-051 届かない印を、次に届くまで持たない": (
+        RTE,
+        "        Arrival_{{ p.id }} = RTE_E_MAX_AGE_EXCEEDED;\n",
+        "        return RTE_E_MAX_AGE_EXCEEDED;\n",
+    ),
+    "SWR-050 決まりにない入力を「届いた」とする": (
+        RTE,
+        "        /* 読めない値は、前の値のままにせず「分からない」にする（安全側） */\n",
+        "{% if p.report_lost is defined %}\n        MarkArrived_{{ p.id }}();\n{% endif %}\n",
+    ),
+    "SWR-051 保存の結果を待ってから「届いた」とする": (
+        HELD,
+        "    SecPduRoute_NotifyAlive(messageIndex); "
+        "/* 保存の結果は待たない。保存の故障は、この ECU の故障 */\n",
+        "",
+    ),
+    "SWR-051 開始の合図の保存の失敗を、相手のせいにする": (
+        HELD,
+        "        /* カウンターを進めない。送り直したフレームを、もう一度確かめられる */\n"
+        "        SecPduRoute_NotifyUnanswered(messageIndex);\n",
+        "",
+    ),
+    "SWR-051 開始の合図の保存の遅れを、相手のせいにする": (
+        HELD,
+        "            SecPduRoute_NotifyUnanswered(i);\n",
+        "",
+    ),
+    "SWR-051 保存を待つ間に捨てた開始の合図を、相手のせいにする": (
+        HELD,
+        "        ReportBusy(messageIndex);\n        SecPduRoute_NotifyUnanswered(messageIndex);\n",
+        "        ReportBusy(messageIndex);\n",
+    ),
+    "SWR-051 問いを出せないことを、相手のせいにする": (
+        ROUTE,
+        "            /* 問いを返せないのは、この ECU の都合。送り手は動いている */\n"
+        "            Rte_OnMessageArrived(message->commandIndex);\n",
+        "",
+    ),
+    "SWR-051 問いを返せた開始の合図でも「届いた」とする": (
+        ROUTE,
+        "            /* 問いを返したか、中身が決まりにない */\n",
+        "            Rte_OnMessageArrived(message->commandIndex);\n",
+    ),
+    "SWR-051 認証に失敗しても「届いた」とする": (
+        SEC,
+        "        Dem_Report(DEM_AUTH_FAILED, Bsw_Messages[messageIndex].name);\n",
+        "        Dem_Report(DEM_AUTH_FAILED, Bsw_Messages[messageIndex].name);\n" + ARRIVED,
+    ),
+    "SWR-051 再送でも「届いた」とする": (
+        SEC,
+        "        Dem_Report(DEM_FRESHNESS_FAILED, message->name);\n",
+        "        Dem_Report(DEM_FRESHNESS_FAILED, message->name);\n" + ARRIVED,
+    ),
+    "SWR-051 問いがなくても「届いた」とする": (
+        SEC,
+        "        Dem_Report(DEM_CHALLENGE_MISSING, message->name);\n",
+        "        Dem_Report(DEM_CHALLENGE_MISSING, message->name);\n" + ARRIVED,
+    ),
+    "SWR-050 入力の故障を、起動の直後に待たない": (
+        SPEED_SENDER,
+        "        if (WaitedCount >= SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT)\n",
+        "        if (WaitedCount >= 1U)\n",
+    ),
+    "SWR-050 入力の故障を、毎周期知らせる": (
+        SPEED_SENDER,
+        "    if (now != InputFault)\n",
+        "    if ((now != InputFault) || (now == FAULTSTATE_ACTIVE))\n",
+    ),
+    "SWR-050 入力が戻っても知らせない": (
+        SPEED_SENDER,
+        "    if (now != InputFault)\n",
+        "    if (now > InputFault)\n",
+    ),
+    "SWR-051 届かない故障を、起動の直後に待たない": (
+        SWC,
+        "        if (SpeedWaitedCount >= SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT)\n",
+        "        if (SpeedWaitedCount >= 1U)\n",
+    ),
+    "SWR-051 起動の待ちを、届いたあとにも当てる": (
+        SWC,
+        "    if (result == RTE_E_MAX_AGE_EXCEEDED)\n",
+        "    if ((result == RTE_E_MAX_AGE_EXCEEDED) &&\n"
+        "        (++SpeedWaitedCount >= SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT))\n",
+    ),
+    "SWR-051 届かない故障を、毎周期知らせる": (
+        SWC,
+        "    if (now != SpeedLost)\n",
+        "    if ((now != SpeedLost) || (now == FAULTSTATE_ACTIVE))\n",
+    ),
+    "SWR-051 届くようになっても知らせない": (
+        SWC,
+        "    if (now != SpeedLost)\n",
+        "    if (now > SpeedLost)\n",
     ),
     "SWR-042 起動で、受け渡す値を初めの値にしない": (ECUM_PREPARE, ("    Rte_Start();\n"), ""),
     "SWR-006 起動で、ドアを「分からない」にしない": (
@@ -1571,7 +1697,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_a",
         "F-5",
         # 届いた時点と答える時点の両方で確かめるので、組の番号を全部取り違えさせる
-        (ROUTE, "(message->commandIndex", "(0U", 3),
+        (ROUTE, "(message->commandIndex", "(0U", 5),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),
@@ -1688,7 +1814,7 @@ GEN_MUTANTS: dict[str, Change] = {
         "    else\n    {\n        /* 新しいものはない。*value は変えない */\n    }\n",
         "",
     ),
-    "else の理由を書かない": (RTE, "        /* 型の決まりにない値。外へ出さない */\n", ""),
+    "else の理由を書かない": (RTE, "        /* 型の決まりにない値。送らない */\n", ""),
     "振り分けの default に、理由を書かずに return する": (
         RTE,
         "            /* 入力でない番号 */\n            break;\n",
@@ -1698,8 +1824,8 @@ GEN_MUTANTS: dict[str, Change] = {
     "1件を長い1行で出す": (BSW_CFG, "U,\n     .", "U, .", 8),
     "番号をじかに書く": (
         RTE,
-        "IoHwAb_Write({{ p.io_macro }}, value)",
-        "IoHwAb_Write({{ p.io_index }}U, value)",
+        "WriteIo({{ p.io_macro }}, value, valid)",
+        "WriteIo({{ p.io_index }}U, value, valid)",
     ),
     "使わない定数を出す": (
         RTE,

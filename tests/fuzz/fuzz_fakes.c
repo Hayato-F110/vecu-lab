@@ -311,6 +311,12 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
     return result;
 }
 
+/* 値は変わらないので、照らし合わせの記録には残さない */
+void Rte_OnMessageArrived(uint8_t messageIndex)
+{
+    Real_Rte_OnMessageArrived(messageIndex);
+}
+
 void Rte_OnMessageLost(uint8_t messageIndex)
 {
     Item *item;

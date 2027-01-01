@@ -23,6 +23,16 @@ Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const
     else if (message->role == BSW_ROLE_START)
     {
         result = Challenge_OnStart(message->commandIndex, payload);
+        if (result == E_NO_DATA)
+        {
+            /* 問いを返せないのは、この ECU の都合。送り手は動いている */
+            Rte_OnMessageArrived(message->commandIndex);
+            result = E_OK; /* 中身は正しい。理由は記録ずみ */
+        }
+        else
+        {
+            /* 問いを返したか、中身が決まりにない */
+        }
     }
     else if (message->role == BSW_ROLE_CHALLENGE)
     {
@@ -55,6 +65,38 @@ uint8_t SecPduRoute_IsForSwc(uint8_t messageIndex)
         forSwc = FALSE;
     }
     return forSwc;
+}
+
+/* 送り手が動いていることを、SWC が届かない故障の見分けに使う（SWR-051）。認証に通ったフレームだけで呼ぶ */
+void SecPduRoute_NotifyAlive(uint8_t messageIndex)
+{
+    uint8_t forSwc;
+
+    forSwc = SecPduRoute_IsForSwc(messageIndex);
+    if (forSwc == TRUE)
+    {
+        Rte_OnMessageArrived(messageIndex);
+    }
+    else
+    {
+        /* 問いを返せるのに答えが来ないことも、届かないということ。ここでは知らせない */
+    }
+}
+
+/* 開始の合図に、この ECU の都合（番号の保存の失敗・遅れ）で問いを返せない。送り手を疑わせない（SWR-051） */
+void SecPduRoute_NotifyUnanswered(uint8_t messageIndex)
+{
+    const Bsw_MessageConfig *message;
+
+    message = &Bsw_Messages[messageIndex];
+    if (message->role == BSW_ROLE_START)
+    {
+        Rte_OnMessageArrived(message->commandIndex);
+    }
+    else
+    {
+        /* SWC へ渡すメッセージは、届いた時に知らせた */
+    }
 }
 
 /* 届いた時点の車の状態や時刻で決めるものに、届いたことを伝える */

@@ -52,7 +52,8 @@ BSW_NAMES = frozenset(
     NVM_BUSY NVM_DONE NVM_FAILED NvM_GetStatus NvM_Lock NvM_ReadCounter NvM_ReadKey
     NvM_RequestCounter NvM_Start NvM_Status NvM_Stop NvM_Unlock NvM_WriteCounter NvM_WriteKey
     OS_MAX_TASKS Os_AdvanceTick Os_CallTask Os_GetTick Os_MainBody Os_RunTick Os_Start Os_TaskConfig Os_Tasks
-    Rte_OnIo Rte_OnMessage Rte_OnMessageLost Rte_Start
+    Rte_OnIo Rte_OnMessage Rte_OnMessageArrived Rte_OnMessageLost Rte_Start
+    RTE_E_MAX_AGE_EXCEEDED RTE_E_NEVER_RECEIVED
     SECPDU_COUNTER_LENGTH SECPDU_MAX_FRAME SECPDU_OVERHEAD SECPDU_TAG_LENGTH SecPdu_DeInit SecPdu_DropHeld
     SecPdu_Init
     SecPdu_MainFunction SecPdu_RxIndication SecPdu_Send SecPdu_Transmit

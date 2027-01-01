@@ -1,6 +1,69 @@
-/* 車速を送り、車の状態を知らせる SWC（SWR-040・SWR-036）。
+/* 車速を送り、車の状態と、入力の故障を知らせる SWC（SWR-040・SWR-036・SWR-050）。
  * 止まっていても送り続ける。届かないことを、受け手が「分からない」とみなせるため */
 #include "Rte.h"
+
+static FaultState_t JudgeArrival(Std_ReturnType result);
+static void ReportInputFault(Std_ReturnType result);
+
+/* 単体テストが戻せるように、ファイルの範囲に置く */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static FaultState_t InputFault; /* 0 の FAULTSTATE_NONE から始まる */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static uint32_t WaitedCount; /* 起動してから、一度も届いていない間に呼ばれた回数 */
+
+/* 読んだときの戻り値から、届いていないかを決める。起動の直後は、決めた時間まで待つ。
+ * 数え方は、ecu_b の SmartUnlock.c の JudgeArrival と同じにする。変えるときは、両方を直す */
+static FaultState_t JudgeArrival(Std_ReturnType result)
+{
+    FaultState_t now;
+
+    now = FAULTSTATE_NONE;
+    if (result == RTE_E_MAX_AGE_EXCEEDED)
+    {
+        now = FAULTSTATE_ACTIVE;
+    }
+    else if (result == RTE_E_NEVER_RECEIVED)
+    {
+        if (WaitedCount < SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT)
+        {
+            WaitedCount++;
+        }
+        else
+        {
+            /* 待つ時間は過ぎた。数え続けると、0 に戻ってしまう */
+        }
+        if (WaitedCount >= SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT)
+        {
+            now = FAULTSTATE_ACTIVE;
+        }
+        else
+        {
+            /* 起動の直後。まだ待つ */
+        }
+    }
+    else
+    {
+        /* 届いている */
+    }
+    return now;
+}
+
+/* 車速の入力が届かないことを、変わったときだけ知らせる（SWR-050）。疑うのは、センサーと配線。 */
+static void ReportInputFault(Std_ReturnType result)
+{
+    FaultState_t now;
+
+    now = JudgeArrival(result);
+    if (now != InputFault)
+    {
+        InputFault = now;
+        (void)Rte_Write_SpeedSender_SpeedInputFault(now); /* 決まった値だけを書くので、断られない */
+    }
+    else
+    {
+        /* 前と同じ */
+    }
+}
 
 void SpeedSender_Step(void)
 {
@@ -33,6 +96,7 @@ void SpeedSender_ReportMotion(void)
     speed = VEHICLESPEED_UNKNOWN;
     motion = VEHICLEMOTION_STOPPED;
     result = Rte_Read_SpeedSender_SpeedInput(&speed);
+    ReportInputFault(result);
     if ((result != E_OK) || (speed == VEHICLESPEED_UNKNOWN))
     {
         motion = VEHICLEMOTION_UNKNOWN;

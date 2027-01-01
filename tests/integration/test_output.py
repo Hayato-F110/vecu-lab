@@ -359,8 +359,11 @@ def test_keeps_time_while_output_is_not_read_for_15s(bench: Bench, start: Start)
     time.sleep(0.5)
     assert bench.sent() == ["UnlockChallenge"]
     time.sleep(begin + 9.5 - time.monotonic())
+    full = door.unread()
     door.resize(LARGE_PIPE)  # 読まずに、書ける場所だけを作る
+    time.sleep(0.1)
     before = door.unread()
+    assert before > full  # 詰まっている間に決まった、車速が届かない故障（SWR-051）が先に出る
     while door.unread() == before and time.monotonic() < begin + 15:
         time.sleep(0.01)
     assert time.monotonic() - begin == pytest.approx(10.0, abs=0.3)
@@ -401,8 +404,9 @@ def test_lock_command_goes_before_records(bench: Bench, start: Start) -> None:
     for _ in range(FILL_LINES):
         door.send("unknown")
     door.settle()
-    first, *records = door.drain()
+    first, second, *records = door.drain()
     assert first == locked
+    assert second.startswith("io speed_lost_fault 1 ")  # 車速も止まっている。いっぱいの間に捨てた知らせ
     assert len(records) == FILL_LINES
     assert [line for line in records if "COMMAND_INVALID" not in line or not LINE.fullmatch(line)] == []
     assert door.end() == 0

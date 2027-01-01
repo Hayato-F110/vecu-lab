@@ -42,6 +42,7 @@ const char *Bench_Delivered(void); /* 渡した順の、メッセージの頭文
 const char *Bench_Events(void);
 void Bench_ClearEvents(void);
 void Bench_ClearDelivered(void);
+uint32_t Bench_Arrivals(uint8_t index); /* 「相手は動いている」と RTE に知らせた回数 */
 uint32_t Bench_SentCount(uint8_t index);
 const uint8_t *Bench_Sent(uint8_t index); /* 最後に送ったフレーム */
 uint8_t Bench_SentByte(uint8_t index, uint32_t at);

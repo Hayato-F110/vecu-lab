@@ -104,7 +104,7 @@ flowchart LR
 | FSR-012 | ドアの開閉のセンサーは、正しい値を 50 ms ごとに送る | SG-001 | B | 対象は、届かない・範囲外だけに気づける。もっともらしい誤りには気づけない | FSR-002 | 決められない（センサーの仕様がない） | 錠を動かさない | 正しい値が届く | なし | 対象の外（ドアのセンサー） | 全部 |
 | FSR-013 | 内側の取っ手は、錠と別に働く。電源がなくても、外から機械の鍵で開けられる | SG-002 | B | なし | なし | 決められない（車両の仕様がない） | 内側からも外からも開けられる | なし | SG-004（走行中も、取っ手でドアが開く） | 対象の外（取っ手と機械の鍵）。守りに数えない。危険ごとに、悪いほうで見る | 全部 |
 | FSR-014 | 錠は、指示のとおりに動き、指示がなければ動かない | SG-001・SG-002・SG-004 | B | なし。錠の状態を読み戻していない | なし | 決められない（錠の仕様がない） | 錠を動かさない | なし | なし | 対象の外（錠を動かす部品） | 全部 |
-| FSR-015 | 車速のセンサーは、正しい値を送り続ける | SG-004 | B | 対象は、範囲外だけに気づける。途切れに気づくのは DTE-85 で足す | FSR-003 | 決められない（センサーの仕様がない） | 錠を動かさない | 正しい値が届く | なし | 対象の外（車速のセンサー） | 全部 |
+| FSR-015 | 車速のセンサーは、正しい値を送り続ける | SG-004 | B | 対象は、範囲外と途切れ（200 ms）に気づける。もっともらしい誤りには気づけない | FSR-003 | 決められない（センサーの仕様がない） | 錠を動かさない | 正しい値が届く | なし | 対象の外（車速のセンサー） | 全部 |
 | FSR-016 | 錠への指示は、出すときのドアと車速に合うものだけを出す。古い指示は出さない | SG-001・SG-004 | B | なし。詰まった出力の、最後の値を覚えて、そのまま出す | なし | 決められない（今は守りがない） | 錠を動かさない | 決めていない | SG-002（解錠の指示も遅れる） | 守りなし。DTE-84 で足す。開いたドアへの施錠を、再現してある | 全部 |
 | FSR-017 | 要求1回につき、解錠と施錠は1回ずつまで。くり返さない | SG-003 | B | 今の状態 | 許した要求1回につき、解錠の指示を1回だけ出す。施錠の指示は、施錠の状態に変わるときに1回だけ出す | 500 ms（仮） | 錠を動かさない | 次の解錠の要求 | なし | 対象の中 | 全部 |
 | FSR-018 | キーの操作の入力は、持ち主がキーを持って触れたときだけ届く | SG-004 | B | なし。`ecu_a` への入力は、だれでも出せる | なし | 決められない（キーの仕様がない） | 錠を動かさない | なし | なし | 対象の外（キーと、その読み取り）。停車中の解錠だけに効く | 全部 |
@@ -148,13 +148,18 @@ FSR を部品に割り当てる。時間は、その部品が使う最大の時�
 | TSR-026 | FSR-002 | EcuM・Dem・IoHwAb | 読めないドアの行を、範囲外の値として RTE に渡す | 時間に関わらない（同じ周期の中で渡す） | SWR-015 |
 | TSR-027 | FSR-017 | SmartUnlock | 許した要求を1回受け取るたびに、解錠の指示を1回出す（待っている間の2回目の要求でも出し、10秒を数え直す）。施錠の指示は、施錠の状態に変わるときに1回だけ出す | 10 ms | SWR-002・SWR-003 |
 | TSR-028 | FSR-004 | EcuM・Dem・IoHwAb | 同じ値の鍵が見つかったら、周期を始めない | 時間に関わらない（起動しない） | SWR-037 |
+| TSR-029 | FSR-003 | RTE | `ecu_a` の車速の入力は、最後に届いてから 200 ms で「分からない」に書き換える | 200 ms | SWR-040 |
+| TSR-030 | FSR-003 | SpeedSender | 車速の入力が 200 ms 届かなければ、入力の故障を知らせる | 時間に関わらない（断ることは TSR-029 がする。知らせるだけ） | SWR-050 |
+| TSR-031 | FSR-003 | SmartUnlock | 車速が 500 ms 届かなければ、届かない故障を知らせる。起動の直後は 1000 ms まで待つ | 時間に関わらない（断ることは TSR-007 がする。知らせるだけ） | SWR-051 |
+| TSR-032 | FSR-003 | RTE | 期限まで届かないことと、一度も届いていないことを、値と別に、戻り値で返す | 時間に関わらない（読むたびに見る） | SWR-050・SWR-051 |
+| TSR-033 | FSR-003 | SecPdu | 認証に通ったフレームが届いたことと、この ECU の都合で問いを返せないことを、RTE に伝える | 時間に関わらない（届いた周期に伝える） | SWR-051 |
 
 時間の合計：
 
 | 要求 | 内訳 | 合計 | 許される時間 |
 | --- | --- | --- | --- |
 | FSR-002 | 期限 200 ms ＋ 1周期 10 ms | 210 ms | 500 ms |
-| FSR-003 | `ecu_a` が問いを待つ 200 ms ＋ 問いの有効期間 200 ms ＋ 保存の待ち 200 ms ＋ 期限 500 ms ＋ 1周期 10 ms | 1,110 ms | 1,500 ms |
+| FSR-003 | `ecu_a` の入力の期限 200 ms ＋ `ecu_a` が問いを待つ 200 ms ＋ 問いの有効期間 200 ms ＋ 保存の待ち 200 ms ＋ 期限 500 ms ＋ 1周期 10 ms | 1,310 ms | 1,500 ms |
 
 この合計は、ECU が止まらないときのもの。止まったときは[残るリスク](06-safety-and-security.md#残るリスク)に書いてある。
 
@@ -190,7 +195,7 @@ SG-002（乗っている人が出られなくならない。ASIL B）は、**果
 | SG-001 | 解錠のあと、ドアが開く・途中で入力が止まる・読めない値が届く。起動の直後 | **出力が詰まった場面（FSR-016。DTE-84 まで）、ECU が止まるか周期が遅れた場面（DTE-96 まで）、大量のフレームで周期が遅れた場面（DTE-88 まで）では、果たせない**。ほかの場面では、ドアが開いてから 500 ms を過ぎたら、ドアが閉まるまで、施錠の指示が1回も出ない。入力が止まってから 500 ms のうちに故障を出す | `test_opening_door_cancels_relock`・`test_does_not_lock_after_door_input_stops`・`test_missed_door_inputs`・`test_invalid_door_value_becomes_unknown`・`test_does_not_lock_at_start_until_door_is_closed` | センサーがもっともらしく誤ったときと、錠が指示と違う動きをしたとき。開いてから 500 ms までに10秒が来ると、施錠しうる |
 | SG-002 | 事故の直後、子どもを残した車、部品の故障 | 人が残っている間、自動の施錠が1回も出ず、事故や故障のあとも外から解錠できる。**今は果たせない**。守りがない。今の動きは、テストで記録する | `test_key_press_unlocks_door_and_relocks_after_10s`・`test_restart_locks_after_door_was_opened`・`test_second_press_locks_after_door_was_opened`・`test_received_unknown_speed_denies_unlock` | 内側の取っ手と、機械の鍵が働くこと |
 | SG-003 | 壊れた鍵と番号、大量のフレーム、読まれない出力、遅い保存、施錠と解錠のくり返し。停車中の、偽・再送の要求（HE-008） | 鍵か、番号の両方の欄が壊れていれば、起動しない。停車中でも、正しい要求がなければ、解錠の指示が1回も出ない。ほかの場面では、ECU が止まらず、フレームが上限まで来なければ、10秒の施錠が、決めた時間の幅のまま続く。要求1回につき、解錠と施錠は1回ずつまで | `test_broken_key_stops_start`・`test_broken_counter_file_stops_start`・`test_relocks_after_10s_in_real_time`・`test_unlocks_and_relocks_with_slow_save`・`test_relocks_on_time_when_save_gets_slow_after_unlock`・`test_relocks_while_output_is_not_read`・`test_keeps_time_while_output_is_not_read_for_15s`・`test_one_request_moves_lock_once_each_way`・`test_replay`・`test_held_frame_is_rejected_later`・`test_spoofing_without_key`・`test_old_key_frames_are_rejected` | マイコンのメモリー・時計・CPU の故障。番号のファイルが消えたとき（DTE-90）。上限いっぱいの大量のフレーム（DTE-88） |
-| SG-004 | 5 km/h 以上で走行中、5 km/h を超えた直後、車速が CAN で届かない。偽・再送の要求と車速 | **出力が詰まった場面（DTE-84 まで）、`ecu_a` の車速の入力が途切れた場面（DTE-85 まで）、ECU が止まるか周期が遅れた場面（DTE-96 まで）、大量のフレームで周期が遅れた場面（DTE-88 まで）では、果たせない**。ほかの場面では、5 km/h 以上になってから 1,500 ms を過ぎたら、解錠の指示が1回も出ない。偽と再送では、いつでも1回も出ない | `test_two_ecus_moving_then_stopped`・`test_unlock_is_denied_when_moving`・`test_speed_age_window_is_500ms`・`test_speed_challenge_window_is_200ms`・`test_replay`・`test_held_frame_is_rejected_later`・`test_spoofing_without_key`・`test_speed_replay`・`test_held_speed_is_rejected_later`・`test_speed_attacks` | 車速のセンサーがもっともらしく誤ったとき。1,500 ms が、人が動くまでの時間より短いか。1,500 ms は、期限ごとのテストと足し算で示し、走り出しから通しでは測っていない。5 km/h 未満の動き（停車とみなすと決めた） |
+| SG-004 | 5 km/h 以上で走行中、5 km/h を超えた直後、車速が CAN で届かない。偽・再送の要求と車速 | **出力が詰まった場面（DTE-84 まで）、ECU が止まるか周期が遅れた場面（DTE-96 まで）、大量のフレームで周期が遅れた場面（DTE-88 まで）では、果たせない**。ほかの場面では、5 km/h 以上になってから 1,500 ms を過ぎたら、解錠の指示が1回も出ない。偽と再送では、いつでも1回も出ない | `test_two_ecus_moving_then_stopped`・`test_unlock_is_denied_when_moving`・`test_speed_age_window_is_500ms`・`test_speed_challenge_window_is_200ms`・`test_replay`・`test_held_frame_is_rejected_later`・`test_spoofing_without_key`・`test_speed_replay`・`test_held_speed_is_rejected_later`・`test_speed_attacks` | 車速のセンサーがもっともらしく誤ったとき。1,500 ms が、人が動くまでの時間より短いか。1,500 ms は、期限ごとのテストと足し算で示し、走り出しから通しでは測っていない。5 km/h 未満の動き（停車とみなすと決めた） |
 
 許される時間（500 ms・1,500 ms）は、公開の根拠を見つけられず、今の設計に余裕を足した仮の値。**基準に通っても、この仮の時間の中での話**になる。
 

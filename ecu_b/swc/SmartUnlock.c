@@ -17,6 +17,8 @@ static VehicleMotion_t ToMotion(VehicleSpeed_t speed);
 static uint8_t IsUnlockAllowed(VehicleMotion_t motion);
 static void ChangeState(DoorState_t door, uint8_t requested);
 static DoorState_t ReadDoor(void);
+static FaultState_t JudgeArrival(Std_ReturnType result);
+static void ReportSpeedLost(Std_ReturnType result);
 static VehicleSpeed_t ReadSpeed(void);
 
 static State Current; /* 0 の STATE_INIT から始まる */
@@ -24,6 +26,10 @@ static uint32_t ElapsedTicks;
 /* 単体テストが戻せるように、ファイルの範囲に置く */
 /* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
 static FaultState_t Fault; /* 0 の FAULTSTATE_NONE から始まる */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static FaultState_t SpeedLost; /* 0 の FAULTSTATE_NONE から始まる */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static uint32_t SpeedWaitedCount; /* 起動してから、車速が一度も届いていない間に呼ばれた回数 */
 
 static void Unlock(DoorState_t door)
 {
@@ -197,6 +203,60 @@ static DoorState_t ReadDoor(void)
     return door;
 }
 
+/* 読んだときの戻り値から、届いていないかを決める。起動の直後は、決めた時間まで待つ。
+ * 数え方は、ecu_a の SpeedSender.c の JudgeArrival と同じにする。変えるときは、両方を直す */
+static FaultState_t JudgeArrival(Std_ReturnType result)
+{
+    FaultState_t now;
+
+    now = FAULTSTATE_NONE;
+    if (result == RTE_E_MAX_AGE_EXCEEDED)
+    {
+        now = FAULTSTATE_ACTIVE;
+    }
+    else if (result == RTE_E_NEVER_RECEIVED)
+    {
+        if (SpeedWaitedCount < SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT)
+        {
+            SpeedWaitedCount++;
+        }
+        else
+        {
+            /* 待つ時間は過ぎた。数え続けると、0 に戻ってしまう */
+        }
+        if (SpeedWaitedCount >= SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT)
+        {
+            now = FAULTSTATE_ACTIVE;
+        }
+        else
+        {
+            /* 起動の直後。まだ待つ */
+        }
+    }
+    else
+    {
+        /* 届いている */
+    }
+    return now;
+}
+
+/* 車速が届かないことを、変わったときだけ知らせる（SWR-051）。疑うのは、ecu_a か CAN の線。 */
+static void ReportSpeedLost(Std_ReturnType result)
+{
+    FaultState_t now;
+
+    now = JudgeArrival(result);
+    if (now != SpeedLost)
+    {
+        SpeedLost = now;
+        (void)Rte_Write_SmartUnlock_SpeedLostFault(now); /* 決まった値だけを書くので、断られない */
+    }
+    else
+    {
+        /* 前と同じ */
+    }
+}
+
 /* 要求がなくても毎周期読む（SWR-042）。
  * RTE は、読まれたときに期限を見て、古い値を「分からない」に変える */
 static VehicleSpeed_t ReadSpeed(void)
@@ -207,6 +267,7 @@ static VehicleSpeed_t ReadSpeed(void)
 
     received = VEHICLESPEED_UNKNOWN;
     result = Rte_Read_SmartUnlock_VehicleSpeed(&received);
+    ReportSpeedLost(result);
     if (result == E_OK)
     {
         speed = received;

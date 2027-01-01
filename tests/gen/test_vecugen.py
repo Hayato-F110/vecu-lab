@@ -19,6 +19,7 @@ from broken import (
     second_message,
     speed_port,
     value_type,
+    wait_param,
     without_speed,
 )
 from variants import min_in_type_name
@@ -96,6 +97,14 @@ def test_io_up_to_the_limit_is_accepted(config: dict[str, Any], tmp_path: Path) 
 def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path: Path) -> None:
     add_runnables(config, OS_MAX_TASKS)
     reload(config, tmp_path)
+
+
+def test_time_is_counted_by_the_chosen_runnable_only(config: dict[str, Any], tmp_path: Path) -> None:
+    """使わない回数の定数を作らない（MISRA C 2.5）。長い周期の倍数でなくてもよい。"""
+    wait_param(config)["value"] = 210
+    header = render(reload(config, tmp_path), "ecu_a")["Rte.h"]
+    assert "SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT ((uint32_t)21U)" in header
+    assert "SPEEDSENDER_STEP_INPUT_START_WAIT_COUNT" not in header
 
 
 def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
@@ -277,6 +286,40 @@ def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
     files = render(config, "ecu_b")
     assert "#define SMARTUNLOCK_MOVING_SPEED_KMH ((uint32_t)7U)" in files["Rte.h"]
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_VEHICLESPEED (30U)" in files["Rte.c"]
+
+
+def test_speed_input_limit_comes_from_yaml(config: dict[str, Any], tmp_path: Path) -> None:
+    """SWR-040：200 ms。10 ms と 200 ms の2つの周期で呼ばれる SWC でも、短いほうの倍数なら通る。"""
+    name = "#define MAX_AGE_TICKS_SPEEDSENDER_SPEEDINPUT"
+    assert f"{name} (20U)" in render(config, "ecu_a")["Rte.c"]
+    port(config, "ecu_a", "SpeedInput")["max_age_ms"] = 210
+    assert f"{name} (21U)" in render(reload(config, tmp_path), "ecu_a")["Rte.c"]
+
+
+def test_start_waits_come_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-050・SWR-051：起動のあと、一度も届かないときに待つ時間。"""
+    header = render(config, "ecu_a")["Rte.h"]
+    assert "#define SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT ((uint32_t)20U)" in header
+    header = render(config, "ecu_b")["Rte.h"]
+    assert "#define SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT ((uint32_t)100U)" in header
+
+
+def test_state_without_limit_does_not_expire(config: dict[str, Any], tmp_path: Path) -> None:
+    """期限を書かない口は、時計を見ない。届かなくても、最後の値が残る。"""
+    entry = port(config, "ecu_a", "SpeedInput")
+    del entry["max_age_ms"], entry["report_lost"]
+    assert "Os_GetTick" not in render(reload(config, tmp_path), "ecu_a")["Rte.c"]
+
+
+@pytest.mark.parametrize("ecu", ["ecu_a", "ecu_b"])
+def test_only_chosen_ports_tell_that_nothing_comes(config: dict[str, Any], ecu: str) -> None:
+    """SWR-050・SWR-051：届かないことを戻り値で返すのは、report_lost を書いた口だけ。ドアは今までどおり。"""
+    code = render(config, ecu)["Rte.c"]
+    functions = re.findall(r"^Std_ReturnType (Rte_Read_\w+)\(.*?^}", code, re.MULTILINE | re.DOTALL)
+    bodies = re.findall(r"^Std_ReturnType Rte_Read_\w+\(.*?^}", code, re.MULTILINE | re.DOTALL)
+    telling = {name for name, body in zip(functions, bodies, strict=True) if "CheckArrival_" in body}
+    wanted = {"ecu_a": "Rte_Read_SpeedSender_SpeedInput", "ecu_b": "Rte_Read_SmartUnlock_VehicleSpeed"}
+    assert telling == {wanted[ecu]}
 
 
 def test_door_limit_comes_from_yaml(config: dict[str, Any]) -> None:

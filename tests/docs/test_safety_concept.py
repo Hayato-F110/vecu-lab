@@ -248,7 +248,7 @@ def test_times_match_goals_and_configuration() -> None:
     text = (ROOT / "config/system.yaml").read_text(encoding="utf-8")
     assert yaml.safe_load(text)["tick_ms"] == milliseconds(technical()["TSR-001"][3])
     ages = {name: int(age) for name, age in re.findall(r"name: (\w+), .*max_age_ms: (\d+)", text)}
-    written = {"DoorInput": "TSR-002", "VehicleSpeed": "TSR-007"}
+    written = {"DoorInput": "TSR-002", "VehicleSpeed": "TSR-007", "SpeedInput": "TSR-029"}
     assert ages == {name: milliseconds(technical()[number][3]) for name, number in written.items()}
     waits = {int(wait) for wait in re.findall(r"timeout_ms: (\d+)", text)}
     assert waits == {milliseconds(technical()[number][3]) for number in ("TSR-005", "TSR-025")}
@@ -271,7 +271,7 @@ def test_residual_risks_leave_no_open_decision() -> None:
     ("goal", "issues"),
     [
         ("SG-001", {"DTE-84", "DTE-88", "DTE-96"}),
-        ("SG-004", {"DTE-84", "DTE-85", "DTE-88", "DTE-96"}),
+        ("SG-004", {"DTE-84", "DTE-88", "DTE-96"}),
     ],
 )
 def test_criteria_say_when_the_goal_is_not_met(goal: str, issues: set[str]) -> None:

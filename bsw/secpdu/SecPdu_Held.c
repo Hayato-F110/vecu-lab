@@ -150,6 +150,7 @@ static void DropLate(void)
         {
             Dem_Report(DEM_NVM_LATE, Bsw_Messages[i].name);
             Drop(i);
+            SecPduRoute_NotifyUnanswered(i);
             TellLost(i);
         }
         else
@@ -201,6 +202,7 @@ static void Reject(uint8_t messageIndex)
     else
     {
         /* カウンターを進めない。送り直したフレームを、もう一度確かめられる */
+        SecPduRoute_NotifyUnanswered(messageIndex);
     }
 }
 
@@ -435,6 +437,7 @@ void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *paylo
     {
         /* 問いを使わない */
     }
+    SecPduRoute_NotifyAlive(messageIndex); /* 保存の結果は待たない。保存の故障は、この ECU の故障 */
     if (payload == NULL)
     {
         /* 起きない。SecPdu.c は、いつも復号した中身を渡す */
@@ -443,6 +446,7 @@ void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *paylo
     {
         /* 前のフレームの保存が終わっていない。ためると、古い値があとから届くので捨てる */
         ReportBusy(messageIndex);
+        SecPduRoute_NotifyUnanswered(messageIndex);
         held->highest = counter;
     }
     else

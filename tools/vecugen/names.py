@@ -18,6 +18,8 @@ PORT_VERBS = {
 
 # Os_CallTask の引数（Bsw_Cfg.c.j2）。Runnable が同じ名前だと、隠れて呼べなくなる
 CALL_ARGUMENT = "index"
+# Rte.c（Rte.c.j2）の中の共通の関数。Runnable が同じ名前だと、static でない宣言とぶつかる
+WRITE_IO = "WriteIo"
 
 
 def _upper(name: str) -> str:
@@ -68,7 +70,9 @@ def port_function(swc: str, port: Config) -> str:
 
 
 def declared(config: Config, ecu_name: str) -> list[str]:
-    """生成した RTE の名前のうち、設定で変わるもの（型・Runnable・口の関数）と、引数の value・index。
+    """生成した RTE の名前のうち、設定で変わるもの（型・Runnable・口の関数）。
+
+    引数の value・index と、共通の関数も入れる。
 
     Rte.c の中だけの名前は、受ける口ごとに Buffer_ だけを入れる。Store_ などは、頭が違うだけで同じ組になる。
     定数は macros が返す。
@@ -81,12 +85,17 @@ def declared(config: Config, ecu_name: str) -> list[str]:
     found += [
         f"Buffer_{port_id(s['name'], p['name'])}" for s in swcs for p in s["ports"] if p["direction"] == "in"
     ]
-    return [*found, "value", CALL_ARGUMENT]
+    return [*found, "value", CALL_ARGUMENT, WRITE_IO]
 
 
 def is_time(param: Config) -> bool:
     """SWC の値のうち、時間（ミリ秒）のもの。名前の終わりで見分ける。"""
     return bool(param["name"].endswith("_MS"))
+
+
+def counted_by(param: Config, runnable: Config) -> bool:
+    """時間の値を、この Runnable で数えるか。書いていなければ、全部の Runnable で数える。"""
+    return bool(param.get("runnable", runnable["name"]) == runnable["name"])
 
 
 def param_macros(swc: Config) -> list[tuple[str, int]]:
@@ -96,7 +105,9 @@ def param_macros(swc: Config) -> list[tuple[str, int]]:
         if is_time(p):
             name = p["name"].removesuffix("_MS")
             found += [
-                (f"{r['name'].upper()}_{name}_COUNT", p["value"] // r["period_ms"]) for r in swc["runnables"]
+                (f"{r['name'].upper()}_{name}_COUNT", p["value"] // r["period_ms"])
+                for r in swc["runnables"]
+                if counted_by(p, r)
             ]
         else:
             found.append((f"{swc['name'].upper()}_{p['name']}", p["value"]))

@@ -30,6 +30,7 @@ static void SWR020_new_start_replaces_challenge(void);
 static void SWR020_random_failure(void);
 static void SWR020_transmit_failure(void);
 static void SWR020_undefined_start_keeps_challenge(void);
+static void SWR051_own_failure_to_issue(void);
 static void SWR021_expires_exactly_at_timeout(void);
 static void SWR021_expired_is_rejected_before_cleanup(void);
 static void SWR021_expired_never_revives(void);
@@ -119,6 +120,33 @@ static void SWR020_transmit_failure(void)
     RequestChallenge(Before);
     Bench_SetTransmitResult(E_NOT_OK);
     StartThatCannotIssue(TEXT_TX_FAILED);
+}
+
+/* この ECU の都合で問いを返せないときは、相手は動いていると知らせる。返せたときと、中身の誤りでは、知らせない
+ */
+static void SWR051_own_failure_to_issue(void)
+{
+    static uint8_t frame[FRAME_LENGTH];
+
+    RequestChallenge(Before);
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_Arrivals());
+    Craft(frame, START_ID, Bench_Unlock);
+    Receive(START_ID, frame);
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_Arrivals());
+    Bench_SetRandomFails(TRUE);
+    Craft(frame, START_ID, Bench_Zero);
+    Receive(START_ID, frame);
+    TEST_ASSERT_EQUAL_STRING(TEXT_RANDOM_FAILED, Bench_LastEvent());
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Arrivals());
+    Bench_SetRandomFails(FALSE);
+    Bench_SetTransmitResult(E_NOT_OK);
+    Craft(frame, START_ID, Bench_Zero);
+    Receive(START_ID, frame);
+    TEST_ASSERT_EQUAL_STRING(TEXT_TX_FAILED, Bench_LastEvent());
+    TEST_ASSERT_EQUAL_UINT32(2U, Bench_Arrivals());
+    Bench_SetTransmitResult(E_OK);
+    AssertStillUnlocks();
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 static void SWR020_undefined_start_keeps_challenge(void)
@@ -352,6 +380,7 @@ int main(void)
     RUN_TEST(SWR020_random_failure);
     RUN_TEST(SWR020_transmit_failure);
     RUN_TEST(SWR020_undefined_start_keeps_challenge);
+    RUN_TEST(SWR051_own_failure_to_issue);
     RUN_TEST(SWR021_expires_exactly_at_timeout);
     RUN_TEST(SWR021_expired_is_rejected_before_cleanup);
     RUN_TEST(SWR021_expired_never_revives);
