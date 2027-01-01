@@ -565,6 +565,11 @@ MUTANTS: dict[str, Change] = {
         "#define LATE_LIMIT_MS (100U)",
         "#define LATE_LIMIT_MS (UINT32_MAX)",
     ),
+    "SWR-049 入力を読んでいる間の遅れを見ない": (
+        ECUM,
+        "(now >= Deadline) && (tooLate == FALSE)",
+        "(now >= Deadline) && (tooLate <= TRUE)",
+    ),
     "SWR-049 番号を進めず、締め切りだけを直す": (
         ECUM,
         "        Os_SkipTicks(missed);",

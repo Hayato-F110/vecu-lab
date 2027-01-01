@@ -31,6 +31,10 @@
 #define LATE_STEPS (11U)  /* 遅れる前の1回と、追いつく分 */
 #define LATE_LENGTH (12U) /* END も入れた長さ */
 #define LATE_99 (109U)    /* 2回目の締め切り（10 ms）から 99 ms あと */
+/* 5 ms から読み始めて、2回目の締め切りから 99・100・195 ms あとに読み終える */
+#define READ_END_99 (109U)
+#define READ_END_100 (110U)
+#define READ_END_195 (205U)
 
 typedef struct
 {
@@ -48,6 +52,7 @@ static void SWR049_skips_before_reading(void);
 static void SWR049_interrupted_wait_does_not_run_a_cycle(void);
 static void SWR049_each_stop_is_reported_once(void);
 static void SWR049_early_input_does_not_skip(void);
+static void SWR049_stop_while_reading_does_not_run_a_cycle(void);
 int __wrap_clock_gettime(clockid_t clock, struct timespec *now);
 int __wrap_ppoll(struct pollfd *fds, nfds_t count, const struct timespec *wait, const sigset_t *mask);
 uint8_t __wrap_EcuMPrepare_All(uint8_t manual);
@@ -69,7 +74,8 @@ static const Step *Script;
 static uint32_t Next; /* Script の、次に使う行 */
 static uint8_t Ended;
 static uint32_t NowMs;
-static uint32_t Base; /* 始めたときの周期の番号。番号は、テストをまたいで進む */
+static uint32_t ReadEndMs; /* 次に入力を読み終える時刻。0 なら、読む間に止まらない */
+static uint32_t Base;      /* 始めたときの周期の番号。番号は、テストをまたいで進む */
 static char Marks[MARKS_LENGTH];
 static uint32_t MarkTicks[MARKS_LENGTH]; /* Marks と同じ順の、そのときの周期の番号（Base からの差） */
 static uint32_t MarkCount;
@@ -82,6 +88,7 @@ void setUp(void)
     Next = 0U;
     Ended = FALSE;
     NowMs = 0U;
+    ReadEndMs = 0U;
     Base = Os_GetTick();
 }
 
@@ -172,6 +179,14 @@ uint8_t __wrap_EcuMInput_Read(uint8_t manual)
     if (Ended == FALSE)
     {
         Record(MARK_READ);
+        if (ReadEndMs > NowMs)
+        {
+            NowMs = ReadEndMs;
+        }
+        else
+        {
+            /* 止まらない */
+        }
         running = TRUE;
     }
     else
@@ -361,6 +376,29 @@ static void SWR049_early_input_does_not_skip(void)
     TEST_ASSERT_EQUAL_UINT32_ARRAY(ticks, MarkTicks, 3U);
 }
 
+/* 遅れを見たあと、入力を読んでいる間に止まった。読んだ値は古いので、周期を動かさずに、遅れを見直す。
+ * 2回目の締め切り（10 ms）から 99 ms 遅れなら動かし、100 ms 遅れなら動かさない */
+static void SWR049_stop_while_reading_does_not_run_a_cycle(void)
+{
+    static const Step end[] = {{0U, NO_INPUT}, {5U, INPUT}, {0U, END}};
+    static const Step resumed[] = {
+        {0U, NO_INPUT}, {5U, INPUT}, {205U, NO_INPUT}, {215U, NO_INPUT}, {0U, END}};
+    static const uint32_t ticks[] = {1U, 1U, 21U, 22U};
+
+    ReadEndMs = READ_END_99;
+    Run(end);
+    TEST_ASSERT_EQUAL_STRING("rir", Marks);
+    setUp();
+    ReadEndMs = READ_END_100;
+    Run(end);
+    TEST_ASSERT_EQUAL_STRING("rie", Marks);
+    setUp();
+    ReadEndMs = READ_END_195;
+    Run(resumed);
+    TEST_ASSERT_EQUAL_STRING("rier", Marks);
+    TEST_ASSERT_EQUAL_UINT32_ARRAY(ticks, MarkTicks, 4U);
+}
+
 int main(void)
 {
     int failed;
@@ -374,6 +412,7 @@ int main(void)
     RUN_TEST(SWR049_interrupted_wait_does_not_run_a_cycle);
     RUN_TEST(SWR049_each_stop_is_reported_once);
     RUN_TEST(SWR049_early_input_does_not_skip);
+    RUN_TEST(SWR049_stop_while_reading_does_not_run_a_cycle);
     failed = UNITY_END();
     return failed;
 }
