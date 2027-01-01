@@ -9,11 +9,14 @@
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 from collections import Counter
 from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -29,6 +32,8 @@ from c_tree import Node, Place, children, fill_places, place
 ROOT = Path(__file__).resolve().parents[1]
 CLANG = "clang-19"  # docker/Dockerfile が入れる版
 COMPILE = [CLANG, "-std=c11", "-D_GNU_SOURCE", "-fsyntax-only"]
+MAX_JOBS = 4  # これより増やすと、CI の CPU（4つ）を、同時に流すほかの検査と取り合う
+FEW_FILES = 8  # これより少なければ、プロセスを作らずに読む。作る時間のほうが長い
 MAX_PARAMS = 3
 MAX_IF_DEPTH = 3
 MAX_COMPLEXITY = 10  # 分かれ道の数＋1
@@ -101,8 +106,8 @@ class Checker:
             if node["kind"] == "FunctionDecl" and body and self.is_own(place(node["loc"]).file):
                 self.check_function(node, body[0], is_ours=node["name"] not in outside)
 
-    def check_values(self, source: str, tree: Node, program: c_rules_files.Program) -> None:
-        """関数の形のほかの決まり。ファイルどうしの関係は、program に足して、最後に見る。"""
+    def check_values(self, source: str, tree: Node, facts: list[c_rules_files.Fact]) -> None:
+        """関数の形のほかの決まり。ファイルどうしの関係は、facts に足して、全部を読んだあとで見る。"""
         own = [node for node in children(tree) if self.is_own(declared_at(node).file)]
         outside = self.outside(tree)
         allowed = c_rules_flow.given_to_outside(tree, outside)
@@ -119,7 +124,7 @@ class Checker:
             for rule, at in [*places, *c_rules_files.check_declaration(node)]:
                 if self.is_own(at.file):
                     self.found.add(Violation(name_of(at.file), at.line, node.get("name", ""), rule))
-            program.add(source, node, promised=outside)
+            facts.append(c_rules_files.read_fact(source, node, promised=outside))
         self.found |= {
             named(violation) for violation in c_rules_files.confusing_names(own) if self.is_own(violation[0])
         }
@@ -290,6 +295,7 @@ def read_options(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument("--generated", type=Path, help="生成した C の場所。下に ECU ごとのフォルダがある")
     parser.add_argument("-I", dest="own", type=Path, action="append", default=[], help="自分のヘッダーの場所")
     parser.add_argument("--outside", action="append", default=[], help="外の部品のヘッダーの場所")
+    parser.add_argument("--jobs", type=int, default=min(MAX_JOBS, os.cpu_count() or 1), help="同時に読む数")
     parser.add_argument("files", type=Path, nargs="+")
     return parser.parse_args(arguments)
 
@@ -307,6 +313,49 @@ def own_folders(source: Path, options: argparse.Namespace, config: dict[str, Any
     return [*options.own, next((ecu for ecu in ecus if ecu.name in names), ecus[-1])]
 
 
+class Reading(NamedTuple):
+    """1つの C のファイルを読んだ結果。"""
+
+    found: set[Violation]
+    problems: list[str]
+    functions: int | None  # 読めなければ None
+    facts: list[c_rules_files.Fact]
+    allowed: set[tuple[str, str]]  # 使わない言葉の許可のうち、使ったもの
+
+
+def read_source(source: Path, options: argparse.Namespace, config: dict[str, Any]) -> Reading:
+    """ほかのファイルを見ずに決まるものを、全部見る。別のプロセスで動くので、結果は戻り値だけで渡す。"""
+    own = own_folders(source, options, config)
+    includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
+    tree, error = read_tree(source, includes)
+    if error:
+        return Reading(set(), [f"読めない：{name_of(str(source))}\n{error}"], None, [], set())
+    others = [Path(folder).resolve() for folder in options.outside]
+    checker = Checker([path.resolve() for path in [*own, source.parent]], others)
+    banned = c_rules_banned.Banned(options.banned)
+    facts: list[c_rules_files.Fact] = []
+    problems = []
+    checker.check(tree)
+    checker.check_values(str(source), tree, facts)
+    checker.check_banned(str(source), tree, banned)
+    if error := checker.check_sizes(source, tree, includes):
+        problems.append(f"構造体の大きさを確かめられない：{name_of(str(source))}\n{error}")
+    count = checker.functions[str(source)]
+    # 数え方が壊れて何も見ていないのを、「違反 0」と取り違えない
+    if count == 0 and seems_to_have_function(source):
+        problems.append(f"関数が1つも見つからない：{name_of(str(source))}")
+    return Reading(checker.found, problems, count, facts, banned.used)
+
+
+def read_sources(options: argparse.Namespace, config: dict[str, Any]) -> list[Reading]:
+    """全部のファイルを読む。結果は、渡したファイルの順に並べる。"""
+    read = partial(read_source, options=options, config=config)
+    if options.jobs == 1 or len(options.files) < FEW_FILES:
+        return [read(source) for source in options.files]
+    with ProcessPoolExecutor(options.jobs) as pool:
+        return list(pool.map(read, options.files))
+
+
 def main(arguments: list[str]) -> int:
     options = read_options(arguments)
     config = yaml.safe_load(options.config.read_text(encoding="utf-8")) or {}
@@ -316,27 +365,15 @@ def main(arguments: list[str]) -> int:
     total = 0
     program = c_rules_files.Program()
     banned = c_rules_banned.Banned(options.banned)
-    for source in options.files:
-        own = own_folders(source, options, config)
-        includes = [f"-I{path}" for path in own] + [f"-isystem{path}" for path in options.outside]
-        tree, error = read_tree(source, includes)
-        if error:
-            problems.append(f"読めない：{name_of(str(source))}\n{error}")
-            continue
-        others = [Path(folder).resolve() for folder in options.outside]
-        checker = Checker([path.resolve() for path in [*own, source.parent]], others)
-        checker.check(tree)
-        checker.check_values(str(source), tree, program)
-        checker.check_banned(str(source), tree, banned)
-        if error := checker.check_sizes(source, tree, includes):
-            problems.append(f"構造体の大きさを確かめられない：{name_of(str(source))}\n{error}")
-        found |= checker.found
-        count = checker.functions[str(source)]
-        total += count
-        print(f"{name_of(str(source))}：関数 {count}個")
-        # 数え方が壊れて何も見ていないのを、「違反 0」と取り違えない
-        if count == 0 and seems_to_have_function(source):
-            problems.append(f"関数が1つも見つからない：{name_of(str(source))}")
+    for source, reading in zip(options.files, read_sources(options, config), strict=True):
+        problems += reading.problems
+        found |= reading.found
+        banned.used |= reading.allowed
+        for fact in reading.facts:
+            program.add(fact)
+        if reading.functions is not None:
+            total += reading.functions
+            print(f"{name_of(str(source))}：関数 {reading.functions}個")
     found |= {named(violation) for violation in program.check()}
     problems += apply_config(found, config)
     problems += banned.unused(name_of(str(source)) for source in options.files)

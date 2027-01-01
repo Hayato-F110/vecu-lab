@@ -94,6 +94,7 @@ PC の上のデジタルツイン（Docker・仮想 CAN）で、2つの仮想 EC
 ## 検査のコマンド
 
 - 全部（ビルド・単体・生成器・結合・攻撃・静的解析・MISRA C）：`docker compose run --rm dev sh tools/check.sh`。結果は1行ずつ `OK`／`NG` で出る
+- コミットの前：`uv run python tools/quick.py`（変えたファイルに合った検査だけを流す。push の前の全体の検査の代わりにはならない）
 - Hook のテスト：`node --test tests/hooks/*.test.mjs`
 - 手元ですぐ流せるもの：`uv run pytest`（生成器・文書・CI の設定）、`uv run ruff check .`・`uv run ruff format --check .`、`uv run mypy`
 - 設定の確かめと生成：`uv run vecugen check`・`uv run vecugen generate`

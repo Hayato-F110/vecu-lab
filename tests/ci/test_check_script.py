@@ -65,3 +65,12 @@ def test_generated_code_format_ignores_only_the_line_length() -> None:
     assert "s/^ColumnLimit:.*/ColumnLimit: 0/" in run
     assert "find build/cmake/generated -name" in run
     assert "--dry-run --Werror" in run
+
+
+def test_checks_named_apart_do_not_run_twice() -> None:
+    """tests/ci のうち、名前を分けて流すものは、ci-config から外す。"""
+    apart = {"mutation-texts": "test_mutation_texts.py", "misra-scope": "test_misra_scope.py"}
+    for check, file in apart.items():
+        assert f"pytest tests/ci/{file} " in command(check)
+    ignored = re.findall(r"--ignore=tests/ci/(\S+)", command("ci-config"))
+    assert ignored == [*apart.values()]
