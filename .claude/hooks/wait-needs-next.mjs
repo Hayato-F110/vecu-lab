@@ -8,7 +8,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { readStdin, withoutCode } from "./hook-io.mjs";
+import { FIX_AND_END, readStdin, withoutCode } from "./hook-io.mjs";
 import { hasRunningTask } from "./no-idle-stop.mjs";
 
 const BLOCK = 2;
@@ -52,7 +52,7 @@ const main = async () => {
   process.stderr.write(
     `止めました：${reason}（CLAUDE.md「CI・マージを待たない」「応答を遅くしない」）。` +
       "「待つ間に進める課題：〜」を1行書き、その課題をすぐ進めてください。" +
-      `本当にないときは「待つ間に進める課題：なし（${jiraKey}-xx：理由）」と書いてください。直す行だけを書いてください（返答の全文を出し直さない）。\n`,
+      `本当にないときは「待つ間に進める課題：なし（${jiraKey}-xx：理由）」と書いてください。「なし」と書くときは、${FIX_AND_END}\n`,
   );
   process.exit(BLOCK);
 };

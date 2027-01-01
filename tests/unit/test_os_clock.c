@@ -1,5 +1,6 @@
 /* FreeRTOS の時計が64ビットか。32ビットだと、1 ms ごとに数えて約49日で0に戻る。
- * 幅は FreeRTOSConfig.h の configTICK_TYPE_WIDTH_IN_BITS で決まる */
+ * Linux 版では、設定（configTICK_TYPE_WIDTH_IN_BITS）によらず、FreeRTOS の portmacro.h が幅を決める。
+ * FreeRTOS の版を上げて変わったら、ここで気づく */
 #include <stddef.h>
 
 #include "FreeRTOS.h"

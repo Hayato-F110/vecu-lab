@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readStdin, withoutCode } from "./hook-io.mjs";
+import { FIX_ONLY, readStdin, withoutCode } from "./hook-io.mjs";
 import { textsOfThisTurn } from "./japanese-reply.mjs";
 
 const BLOCK = 2;
@@ -45,7 +45,7 @@ const main = async () => {
   process.stderr.write(
     `止めました：一般的でない用語を、意味の説明なしで使っています（${found.join("・")}）。\n` +
       "ふつうの言葉に言いかえるか、初めて出す所に「用語（一言の意味）」と書いてください。" +
-      "途中の文は直せないので、その用語と意味の1行を送れば足ります。直す行だけを書いてください（返答の全文を出し直さない）。\n",
+      `途中の文は直せないので、その用語と意味の1行を送れば足ります。${FIX_ONLY}\n`,
   );
   process.exit(BLOCK);
 };

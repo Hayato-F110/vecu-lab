@@ -11,7 +11,7 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { readStdin } from "./hook-io.mjs";
+import { FIX_ONLY, readStdin } from "./hook-io.mjs";
 
 const BLOCK = 2;
 
@@ -98,14 +98,14 @@ const main = async () => {
     const list = found.map((p) => `- [${p.split("/").pop()}](${p})`).join("\n");
     process.stderr.write(
       `止めました：返答の中のファイルのパスが、クリックできるリンクになっていません。次の形のリンクにします` +
-        `（同じパスは、1か所がリンクならよい）。直す行だけを書いてください（返答の全文を出し直さない）。\n${list}\n`,
+        `（同じパスは、1か所がリンクならよい）。${FIX_ONLY}\n${list}\n`,
     );
   }
   if (broken.length > 0) {
     process.stderr.write(
       `止めました：次のリンクは、プロジェクトの根から開けません（ない・外に出る・絶対パス）。` +
         `根からの相対の場所で書き直してください。プロジェクトの外のファイルは、リンクにせず場所を文字で書きます。` +
-        `直す行だけを書いてください（返答の全文を出し直さない）。\n${broken.map((u) => `- ${u}`).join("\n")}\n`,
+        `${FIX_ONLY}\n${broken.map((u) => `- ${u}`).join("\n")}\n`,
     );
   }
   process.exit(BLOCK);

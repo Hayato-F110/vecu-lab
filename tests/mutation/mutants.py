@@ -23,7 +23,6 @@ ECUM_STORED = "bsw/platform/EcuM_Stored.c"
 ECUM_OUTPUT = "bsw/platform/EcuM_Output.c"
 BSW_CFG_H = "bsw/include/Bsw_Cfg.h"
 KEYM_H = "bsw/include/KeyM.h"
-CSM_TYPES_H = "bsw/include/Csm_Types.h"
 NVM = "bsw/platform/NvM.c"
 NVM_SLOT = "bsw/platform/NvM_Slot.c"
 NVM_KEY = "bsw/platform/NvM_Key.c"
@@ -1315,7 +1314,8 @@ MUTANTS: dict[str, Change] = {
     "SWR-047 鍵を読んだあとに、保存のプロセスを分ける": (
         ECUM_PREPARE,
         "        ready = EcuMStored_StartSaving(manual);\n",
-        "        (void)Csm_Init();\n        ready = EcuMStored_StartSaving(manual);\n",
+        "        { extern Std_ReturnType Csm_Init(void); (void)Csm_Init(); }\n"
+        "        ready = EcuMStored_StartSaving(manual);\n",
     ),
     "SWR-024 ほかの保存のプロセスの口を閉じない": (
         NVM_PROCESS,
@@ -1440,9 +1440,9 @@ MUTANTS: dict[str, Change] = {
         "#define KEYM_UPDATE_LENGTH (41U)",
     ),
     "定数 nonce の中で、カウンターがメッセージの番号と重なる": (
-        CSM_TYPES_H,
-        "#define CSM_NONCE_LENGTH (12U)",
-        "#define CSM_NONCE_LENGTH (9U)",
+        BIND,
+        "#define NONCE_COUNTER_AT (4U)",
+        "#define NONCE_COUNTER_AT (1U)",
     ),
     "定数 保存の2つの置き場所が重なる": (
         NVM_SLOT,
@@ -1881,17 +1881,6 @@ OS_MUTANTS: dict[str, tuple[str, str, tuple[tuple[str, str, str], ...]]] = {
         "freertos",
         "落ちた",
         ((OS_FREERTOS, "flags = (uint32_t)SA_RESTART;", "flags = 0U;"),),
-    ),
-    "FreeRTOS 時計を32ビットにする": (
-        "freertos",
-        "落ちた",
-        (
-            (
-                "bsw/os_freertos/FreeRTOSConfig.h",
-                "#define configTICK_TYPE_WIDTH_IN_BITS (2)",
-                "#define configTICK_TYPE_WIDTH_IN_BITS (1)",
-            ),
-        ),
     ),
     "FreeRTOS 周期を1つずらす": ("freertos", "落ちた", (SHIFTED_PERIOD,)),
     "自作 処理の数の上限を見ない": (

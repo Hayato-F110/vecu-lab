@@ -23,8 +23,9 @@
 #define NEWER (9U)
 #define NEXT (10U)
 #define AFTER_NEXT (11U)
-#define SLOT_STEPS (4U)      /* 欄を1つ書くときに OS を呼ぶ回数：開く・書く・確定する・閉じる */
-#define BOTH_SLOT_STEPS (8U) /* 欄を2つ書くとき */
+#define ALL_BYTES (578437695752307201U) /* 8バイトが、下から 1〜8。どのバイトも 0 でない */
+#define SLOT_STEPS (4U)                 /* 欄を1つ書くときに OS を呼ぶ回数：開く・書く・確定する・閉じる */
+#define BOTH_SLOT_STEPS (8U)            /* 欄を2つ書くとき */
 #define WRONG_LENGTHS (5U)
 #define GAP_AT (2048) /* 2つの欄の間。だれも使わない所 */
 #define GARBAGE (165U)
@@ -55,6 +56,7 @@ static void SWR013_wrong_file_length_is_an_error(void);
 static void SWR013_start_value_is_in_both_slots(void);
 static void SWR013_start_file_forgets_what_was_read(void);
 static void SWR013_overwrites_older_slot_in_order(void);
+static void SWR013_every_byte_of_a_slot_is_written(void);
 static void SWR014_both_slots_survive_one_broken_slot(void);
 static void SWR013_failure_at_every_step_keeps_a_valid_slot(void);
 static void SWR013_stop_at_every_step_leaves_old_or_new(void);
@@ -278,6 +280,16 @@ static void SWR013_overwrites_older_slot_in_order(void)
     TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, SlotValue(SECOND_AT));
 }
 
+/* 小さい値だけで見ると、欄の終わりを書き残しても、前に書いた同じバイトが残って気づけない */
+static void SWR013_every_byte_of_a_slot_is_written(void)
+{
+    WriteSlots(OLDER, NEWER);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    Bench_Save(ALL_BYTES, FALSE);
+    TEST_ASSERT_EQUAL_UINT64(ALL_BYTES, SlotValue(FIRST_AT));
+    TEST_ASSERT_EQUAL_UINT64(ALL_BYTES, Stored());
+}
+
 static void SWR014_both_slots_survive_one_broken_slot(void)
 {
     const char *path;
@@ -435,6 +447,7 @@ static void RunAll(void)
     RUN_TEST(SWR013_start_value_is_in_both_slots);
     RUN_TEST(SWR013_start_file_forgets_what_was_read);
     RUN_TEST(SWR013_overwrites_older_slot_in_order);
+    RUN_TEST(SWR013_every_byte_of_a_slot_is_written);
     RUN_TEST(SWR014_both_slots_survive_one_broken_slot);
     RUN_TEST(SWR013_failure_at_every_step_keeps_a_valid_slot);
     RUN_TEST(SWR013_stop_at_every_step_leaves_old_or_new);
