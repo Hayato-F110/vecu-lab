@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図75個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図77個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -68,6 +68,7 @@
 | [support-end.mmd](support-end.mmd) | サポートの終わりと、警告を出す条件 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
+| [sprint-6.mmd](sprint-6.mmd) | スプリント6の課題の日程 | ガントチャート | [backlog.md](../backlog.md) |
 | [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |
 | [counter-order.mmd](counter-order.mmd) | カウンターを保存する順番 | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |
 | [background-save.mmd](background-save.mmd) | カウンターの保存を周期の外で進める | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |
@@ -84,6 +85,7 @@
 | [relock-guard.mmd](relock-guard.mmd) | 自動で施錠するときのドアの条件 | 流れ図 | [design/safety-and-faults.md](../design/safety-and-faults.md) |
 | [manual-tick.mmd](manual-tick.mmd) | 周期を進める2つの方法 | 流れ図 | [design/build-and-test.md](../design/build-and-test.md) |
 | [save-process.mmd](save-process.mmd) | カウンターの保存を別のプロセスに頼み、周期ごとに返事を見る順番 | 順番の図 | [test-plans/DTE-79.md](../test-plans/DTE-79.md) |
+| [same-input.mmd](same-input.mmd) | 書き直しの前と後を、同じ入力で比べる | 流れ図 | [build-and-test.md](../design/build-and-test.md) |
 | [same-key-check.mmd](same-key-check.mmd) | 起動のときに、同じ値の鍵がないかを確かめる順番 | 流れ図 | [test-plans/DTE-29.md](../test-plans/DTE-29.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
