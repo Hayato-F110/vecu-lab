@@ -9,4 +9,11 @@
 
 void LockCheck_Reset(void)
 {
+    LastKnown = LOCKSTATE_UNKNOWN;
+    StartTicks = 0U;
+    IsUnknown = FALSE;
+    IsStuck = FALSE;
+    LockFault = FAULTSTATE_NONE;
+    IsChecking = FALSE;
+    IsOneTry = FALSE;
 }

@@ -12,6 +12,7 @@ PARSE = "bsw/secpdu/SecPdu_Parse.c"
 RUST = "tests/rust/parse.rs"
 CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
+LOCK = "ecu_b/swc/LockCheck.c"
 SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
@@ -1105,6 +1106,155 @@ MUTANTS: dict[str, Change] = {
         SWC,
         "    if (now != SpeedLost)\n",
         "    if (now > SpeedLost)\n",
+    ),
+    # 錠が動いたかの確かめと、出し直し
+    "SWR-053 錠への指示も、BSW が覚えて出し直す": (
+        YAML,
+        "type: LockCommand, io: lock_command, keep_last: false }",
+        "type: LockCommand, io: lock_command }",
+    ),
+    "SWR-053 出し直すとき、待つ間のドアを見ない": (
+        LOCK,
+        "    if (IsDoorSafe == FALSE)\n",
+        "    if ((IsDoorSafe == FALSE) && (Tries == 0U))\n",
+    ),
+    "SWR-053 出し直すとき、待つ間の車速を見ない": (
+        LOCK,
+        ("    if (DropReason != NO_REASON)\n    {\n        IsChecking"),
+        ("    if ((DropReason != NO_REASON) && (Tries == 0U))\n    {\n        IsChecking"),
+    ),
+    "SWR-053 錠の状態を見ず、いつも動いたとみなす": (
+        LOCK,
+        "    else if (lock == Target)\n",
+        "    else if ((lock == Target) || (lock != LOCKSTATE_UNKNOWN))\n",
+    ),
+    "SWR-053 施錠の回数の上限を外す": (
+        LOCK,
+        "    else if ((Tries < SMARTUNLOCK_LOCK_TRIES) && (IsOneTry == FALSE))\n",
+        "    else if (IsOneTry == FALSE)\n",
+    ),
+    "SWR-053 解錠の回数の上限を外す": (
+        LOCK,
+        "    else if (Tries < SMARTUNLOCK_LOCK_TRIES)\n",
+        "    else if (Tries > 0U)\n",
+    ),
+    "SWR-053 10秒ごとの施錠も、3回ずつ出す": (
+        LOCK,
+        "            IsOneTry = TRUE;\n",
+        "            IsOneTry = FALSE;\n",
+    ),
+    "SWR-054 手で開けた錠に、施錠の指示を出す": (
+        SWC,
+        "        Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */\n",
+        "        LockCheck_Order(LOCKCOMMAND_LOCK);\n",
+    ),
+    "SWR-054 手で開けた錠を、10秒後に施錠する": (
+        SWC,
+        "        Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */\n",
+        ("        Current = STATE_WAITING;\n        ElapsedTicks = 0U;\n"),
+    ),
+    "SWR-054 施錠を指示した周期に手で開けると、解錠のままにする": (
+        SWC,
+        "(result == LOCKRESULT_HAND_UNLOCKED) && (before == STATE_LOCKED)",
+        "(result == LOCKRESULT_HAND_UNLOCKED) && ((before, Current) == STATE_LOCKED)",
+    ),
+    "SWR-052 分からない錠を「施錠」とみなす": (
+        LOCK,
+        ("        lock = LOCKSTATE_UNKNOWN;\n    }\n    received = 0U;\n"),
+        (
+            "        lock = LOCKSTATE_LOCKED;\n"
+            "    }\n"
+            "    if (lock == LOCKSTATE_UNKNOWN)\n"
+            "    {\n"
+            "        lock = LOCKSTATE_LOCKED;\n"
+            "    }\n"
+            "    received = 0U;\n"
+        ),
+    ),
+    "SWR-053 錠が分からないとき、出し直さない": (
+        LOCK,
+        "    else if (lock == Target)\n",
+        "    else if ((lock == Target) || (lock == LOCKSTATE_UNKNOWN))\n",
+    ),
+    "SWR-053 300 ms 後の値だけを見る": (
+        LOCK,
+        "    else if (lock == Target)\n",
+        "    else if ((lock == Target) && ((CheckTicks + 1U) >= SMARTUNLOCK_STEP_LOCK_CHECK_COUNT))\n",
+    ),
+    "SWR-053 解錠を出し直すときに、状態も決め直す": (
+        SWC,
+        ("            ElapsedTicks = 0U;\n            break;\n"),
+        ("            ElapsedTicks = 0U;\n            Current = STATE_WAITING;\n            break;\n"),
+    ),
+    "SWR-053 10秒を、1回目の解錠から数える": (
+        SWC,
+        ("            ElapsedTicks = 0U;\n            break;\n"),
+        "            break;\n",
+    ),
+    "SWR-054 起動の直後も、手で動かしたとみなす": (
+        SWC,
+        "(result == LOCKRESULT_HAND_LOCKED) && (Current != STATE_INIT)",
+        "result == LOCKRESULT_HAND_LOCKED",
+    ),
+    "SWR-052 錠の故障の原因を1つにまとめる": (
+        LOCK,
+        ("    IsUnknown = FALSE;\n    if ("),
+        (
+            "    IsUnknown = FALSE;\n"
+            "    if ((lock != LOCKSTATE_UNKNOWN) && (LastKnown == lock))\n"
+            "    {\n"
+            "        IsStuck = FALSE;\n"
+            "    }\n"
+            "    if ("
+        ),
+    ),
+    "SWR-052 錠が動いても、故障を消さない": (
+        LOCK,
+        "    if (HasToMove == TRUE)\n",
+        "    if (HasToMove > TRUE)\n",
+    ),
+    "SWR-052 動いた証拠がなくても、故障を消す": (
+        LOCK,
+        "    if (HasToMove == TRUE)\n",
+        "    if (HasToMove <= TRUE)\n",
+    ),
+    "SWR-052 起動の直後に、錠の状態を待たない": (
+        LOCK,
+        "    if ((lock == LOCKSTATE_UNKNOWN) && (StartTicks >= SMARTUNLOCK_STEP_LOCK_START_WAIT_COUNT))\n",
+        "    if (lock == LOCKSTATE_UNKNOWN)\n",
+    ),
+    "SWR-053 試せなかった指示を残す": (
+        ECUM_OUTPUT,
+        "        DropUnsent(ioIndex);\n",
+        ("        if (ioIndex == 0U)\n        {\n            DropUnsent(ioIndex);\n        }\n"),
+    ),
+    "SWR-053 空けておく 500 ms の期限を外す": (
+        ECUM_OUTPUT,
+        "    if (elapsed >= (KEEP_SPACE_MS / Bsw_Ecu.tickMs))\n",
+        "    if (elapsed > (UINT32_MAX - 1U))\n",
+    ),
+    "SWR-052 錠の状態の期限を外す": (
+        YAML,
+        "io: lock_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: lock_state, initial: UNKNOWN }",
+    ),
+    "SWR-053 新しい要求で、前の確かめを捨てない": (
+        SWC,
+        "        LockCheck_Cancel(); /* 前の指示を、この周期に出し直させない */\n",
+        "        ;\n",
+    ),
+    "SWR-053 場所を空けずに、記録の行を書く": (
+        ECUM_OUTPUT,
+        "        KeepsSpace = TRUE;\n",
+        "        KeepsSpace = FALSE;\n",
+    ),
+    "SWR-053 解錠をあきらめたら「施錠」にする": (
+        LOCK,
+        "            (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_LOCK_STUCK); /* 上と同じ */\n",
+        (
+            "            (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_LOCK_STUCK);\n"
+            "            result = LOCKRESULT_HAND_LOCKED;\n"
+        ),
     ),
     "SWR-042 起動で、受け渡す値を初めの値にしない": (ECUM_PREPARE, ("    Rte_Start();\n"), ""),
     "SWR-006 起動で、ドアを「分からない」にしない": (

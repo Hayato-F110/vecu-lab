@@ -6,10 +6,9 @@ sequenceDiagram
     Note over O: 読まれずに、いっぱい
     D->>B: 閉
     Note over B: 10秒たつ。閉なので施錠と決める
-    B-xO: 施錠（書けないので、覚えておく）
+    B-xO: 施錠（書けないので、捨てる）
     D->>B: 開
-    Note over B: ECU の中は施錠のまま。<br/>覚えた指示は、見直さない
+    L->>B: 錠の状態は、解錠のまま
+    Note over B: 300 ms たつ。動いておらず、<br/>待つ間にドアが開いた。<br/>出し直さず「解錠のまま」にする
     Note over O: 詰まりが取れる
-    B->>O: 覚えていた施錠を出す
-    O->>L: 施錠
-    Note over D,L: 開いたドアに施錠が届く（SG-001 を破る）
+    Note over B,O: 施錠の指示は、出ない

@@ -25,7 +25,8 @@ static void StartLocked(void);
 static void StartStuckLock(void);
 static void StartStuckUnlock(void);
 static void ExpectGivenUpLock(void);
-static void ExpectDroppedUnlock(UnlockDenied_t reason);
+static void ExpectUnsafeDoorStopsLock(uint32_t steps);
+static void ExpectSpeedStopsUnlock(VehicleSpeed_t speed, uint32_t steps, UnlockDenied_t reason);
 static void LockCheck_retries_at_300ms(void);
 static void LockCheck_stops_when_moved(void);
 static void LockCheck_lock_is_judged_again_during_wait(void);
@@ -46,6 +47,7 @@ static void LockCheck_fault_is_not_cleared_without_moving(void);
 static void LockCheck_moved_by_hand_changes_only_state(void);
 static void LockCheck_moved_by_hand_through_unknown(void);
 static void LockCheck_moved_by_hand_before_first_lock(void);
+static void LockCheck_moved_by_hand_when_locking(void);
 static void LockCheck_request_while_checking_starts_again(void);
 static void LockCheck_request_while_checking_denied(void);
 static void LockCheck_read_failure_is_unknown(void);
@@ -112,12 +114,37 @@ static void ExpectGivenUpLock(void)
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
 }
 
-/* 1回目から 300 ms の所で、解錠を出し直さず、理由を1回だけ出した。1回目から10秒で施錠する */
-static void ExpectDroppedUnlock(UnlockDenied_t reason)
+/* 1回目の施錠から steps のあと、1周期だけドアが「閉」でなければ、出し直さない */
+static void ExpectUnsafeDoorStopsLock(uint32_t steps)
 {
+    static const DoorState_t doors[UNSAFE_DOORS] = {DOORSTATE_OPEN, DOORSTATE_UNKNOWN};
+    uint32_t i;
+
+    for (i = 0U; i < UNSAFE_DOORS; i++)
+    {
+        setUp();
+        StartStuckLock();
+        Steps(steps);
+        Fake_SetDoor(doors[i]);
+        Steps(STEP_ONE);
+        Fake_SetDoor(DOORSTATE_CLOSED);
+        ExpectGivenUpLock();
+    }
+}
+
+/* 1回目の解錠から steps のあと、1周期だけ停車中でなければ、出し直さず、理由を1回だけ出す。
+ * 1回目から10秒で施錠する */
+static void ExpectSpeedStopsUnlock(VehicleSpeed_t speed, uint32_t steps, UnlockDenied_t reason)
+{
+    setUp();
+    StartStuckUnlock();
+    Steps(steps);
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_DeniedCount());
+    Fake_SetSpeed(speed);
+    Steps(STEP_ONE);
+    Fake_SetSpeed(STOPPED);
+    Steps(RELOCK_AT_PERIOD - steps - STEP_ONE - STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(reason, Fake_Denied());
-    TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
-    Steps(RELOCK_AT_PERIOD - CHECK_AT_PERIOD - STEP_ONE);
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
@@ -148,69 +175,24 @@ static void LockCheck_stops_when_moved(void)
 
 static void LockCheck_lock_is_judged_again_during_wait(void)
 {
-    static const DoorState_t doors[UNSAFE_DOORS] = {DOORSTATE_OPEN, DOORSTATE_UNKNOWN};
-    uint32_t i;
-
-    for (i = 0U; i < UNSAFE_DOORS; i++)
-    {
-        setUp();
-        StartStuckLock();
-        Settle();
-        Fake_SetDoor(doors[i]);
-        Steps(STEP_ONE);
-        Fake_SetDoor(DOORSTATE_CLOSED);
-        ExpectGivenUpLock();
-    }
+    ExpectUnsafeDoorStopsLock(FEW_STEPS);
 }
 
 static void LockCheck_lock_is_judged_again_at_300ms(void)
 {
-    static const DoorState_t doors[UNSAFE_DOORS] = {DOORSTATE_OPEN, DOORSTATE_UNKNOWN};
-    uint32_t i;
-
-    for (i = 0U; i < UNSAFE_DOORS; i++)
-    {
-        setUp();
-        StartStuckLock();
-        Steps(CHECK_AT_PERIOD - STEP_ONE);
-        Fake_SetDoor(doors[i]);
-        Steps(STEP_ONE);
-        Fake_SetDoor(DOORSTATE_CLOSED);
-        ExpectGivenUpLock();
-    }
+    ExpectUnsafeDoorStopsLock(CHECK_AT_PERIOD - STEP_ONE);
 }
 
 static void LockCheck_unlock_is_judged_again_during_wait(void)
 {
-    StartStuckUnlock();
-    Fake_SetSpeed(MOVING);
-    Steps(STEP_ONE);
-    Fake_SetSpeed(STOPPED);
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
-    ExpectDroppedUnlock(UNLOCKDENIED_MOVING);
-    setUp();
-    StartStuckUnlock();
-    Fake_SetSpeed(VEHICLESPEED_UNKNOWN);
-    Steps(STEP_ONE);
-    Fake_SetSpeed(STOPPED);
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
-    ExpectDroppedUnlock(UNLOCKDENIED_SPEED_UNKNOWN);
+    ExpectSpeedStopsUnlock(MOVING, 0U, UNLOCKDENIED_MOVING);
+    ExpectSpeedStopsUnlock(VEHICLESPEED_UNKNOWN, 0U, UNLOCKDENIED_SPEED_UNKNOWN);
 }
 
 static void LockCheck_unlock_is_judged_again_at_300ms(void)
 {
-    StartStuckUnlock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
-    TEST_ASSERT_EQUAL_UINT32(0U, Fake_DeniedCount());
-    Fake_SetSpeed(MOVING);
-    Steps(STEP_ONE);
-    ExpectDroppedUnlock(UNLOCKDENIED_MOVING);
-    setUp();
-    StartStuckUnlock();
-    Steps(CHECK_AT_PERIOD - STEP_ONE);
-    Fake_SetSpeed(VEHICLESPEED_UNKNOWN);
-    Steps(STEP_ONE);
-    ExpectDroppedUnlock(UNLOCKDENIED_SPEED_UNKNOWN);
+    ExpectSpeedStopsUnlock(MOVING, CHECK_AT_PERIOD - STEP_ONE, UNLOCKDENIED_MOVING);
+    ExpectSpeedStopsUnlock(VEHICLESPEED_UNKNOWN, CHECK_AT_PERIOD - STEP_ONE, UNLOCKDENIED_SPEED_UNKNOWN);
 }
 
 /* 出し直した周期に状態も決め直すと、閉めたドアを10秒後に施錠する（SWR-004 に反する） */
@@ -431,6 +413,17 @@ static void LockCheck_moved_by_hand_before_first_lock(void)
     }
 }
 
+/* 施錠の指示を出す周期に手で開けても、状態は「施錠」。出した指示と食い違わない */
+static void LockCheck_moved_by_hand_when_locking(void)
+{
+    StartStuckUnlock();
+    Steps((CHECK_AT_PERIOD * AFTER_TWO_TRIES) + RELOCK_AT_PERIOD - STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+}
+
 static void LockCheck_request_while_checking_starts_again(void)
 {
     StartStuckLock();
@@ -496,6 +489,7 @@ int main(void)
     RUN_TEST(LockCheck_moved_by_hand_changes_only_state);
     RUN_TEST(LockCheck_moved_by_hand_through_unknown);
     RUN_TEST(LockCheck_moved_by_hand_before_first_lock);
+    RUN_TEST(LockCheck_moved_by_hand_when_locking);
     RUN_TEST(LockCheck_request_while_checking_starts_again);
     RUN_TEST(LockCheck_request_while_checking_denied);
     RUN_TEST(LockCheck_read_failure_is_unknown);

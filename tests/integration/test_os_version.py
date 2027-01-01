@@ -18,6 +18,8 @@ EVENT = re.compile(r"event COMMAND_INVALID stdin \d+")  # 最後の数字は時�
 DOOR_FAULT = "io door_fault 1 1"  # ドアの状態を入れていないので、異常の知らせが1回出る
 # 車速も届かない。1秒より長く動いたときだけ出る（SWR-051）。止まった分だけ、番号が進む
 SPEED_FAULT = re.compile(r"io speed_lost_fault 1 \d+")
+# 錠の状態も入れていない。200 ms より長く動くと、1回出る（SWR-052）
+LOCK_FAULT = re.compile(r"io lock_fault 1 \d+")
 SKIP = re.compile(r"event CYCLES_SKIPPED clock \d+")
 
 
@@ -63,10 +65,11 @@ def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
     # 書き出しを待つ間、ECU は止まっていた。そのことも知らせる（SWR-049）。PC が混むと、2回以上止まりうる
     skips = [line for line in lines if SKIP.fullmatch(line)]
     assert skips
-    # ドアの状態を入れていないので、異常の知らせが1回出る。長く動くと、車速の知らせも1回出る
+    # ドアと錠の状態を入れていないので、異常の知らせが1回ずつ出る。長く動くと、車速の知らせも1回出る
     rest = [line for line in lines if line not in events and line not in skips]
     assert rest[:2] == ["ready", DOOR_FAULT]
-    assert [bool(SPEED_FAULT.fullmatch(line)) for line in rest[2:]] in ([], [True])
+    assert len([line for line in rest[2:] if LOCK_FAULT.fullmatch(line)]) == 1
+    assert len([line for line in rest[2:] if SPEED_FAULT.fullmatch(line)]) == len(rest[2:]) - 1 <= 1
     assert ecu.returncode == 0
 
 
@@ -87,7 +90,8 @@ def test_unread_pipe_does_not_stop_ecu(bench: Bench) -> None:
     events = [line for line in lines if EVENT.fullmatch(line)]
     assert 0 < len(events) < LINES
     # 異常の知らせは、いっぱいのあとなら、捨てられる
-    assert {*lines} - {*events} <= {"ready", DOOR_FAULT, SPEED_FAULT}
+    rest = {*lines} - {*events, "ready", DOOR_FAULT}
+    assert [line for line in rest if not (SPEED_FAULT.fullmatch(line) or LOCK_FAULT.fullmatch(line))] == []
 
 
 @pytest.mark.skipif(VERSION != "freertos", reason="OS の時計の合図があるのは、FreeRTOS の版だけ")
@@ -102,3 +106,4 @@ def test_events_survive_30_seconds_in_real_time(bench: Bench) -> None:
     door.send("set door_state 0")
     door.wait_for("io lock_command 0")
     assert door.events.count("COMMAND_INVALID") == SECONDS * PER_SECOND
+    assert "lock_fault" not in door.io  # 錠の状態は届き続けている

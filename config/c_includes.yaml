@@ -14,7 +14,7 @@ modules:
   - name: SWC
     files: [ecu_a/swc/*, ecu_b/swc/*]
     base: [] # Std_Types.h も直接は使わない。SWC が知ってよいのは Rte.h だけ
-    may_use: [Rte.h]
+    may_use: [Rte.h, LockCheck.h] # LockCheck.h は、SmartUnlock の中の錠の担当。外の部品ではない
     standard: false
   - name: RTE（生成した C）
     files: [generated/*/Rte.c, generated/*/Rte.h]

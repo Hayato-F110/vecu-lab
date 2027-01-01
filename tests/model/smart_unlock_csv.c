@@ -16,6 +16,7 @@
 #define STOP_FORMAT ("smart_unlock_csv: %s\n")
 #define TEXT_BAD_OUTPUT ("C が、決まりにない値を出した")
 #define TEXT_TWO_REASONS ("1周期に2回、断った理由が出た")
+#define TEXT_LOCK_FAULT ("錠がいつも動くのに、故障が出た")
 #define ROW_FORMAT ("%u,%u,%u,%u,%u\n")
 #define TEXT_BAD_INPUT ("入力が、決まりと違う")
 #define NOT_DENIED (0U)
@@ -42,6 +43,7 @@ static const NameList States = {{STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_
 static uint8_t RequestPending;
 static DoorState_t CurrentDoor;
 static VehicleSpeed_t Speed;
+static LockState_t LockNow = LOCKSTATE_UNLOCKED; /* 指示のとおりに、すぐ動く錠。モデルには錠がない */
 /* 0 は「まだ出していない」。C の名前の値は CSV の値と違うので、書かれたときに置き換える */
 static uint32_t LockOut;
 static uint32_t FaultOut;
@@ -154,7 +156,44 @@ Std_ReturnType Rte_Write_SmartUnlock_LockOutput(LockCommand_t value)
     Std_ReturnType result;
 
     LockOut = ToCsv(value, Locks);
+    LockNow = LOCKSTATE_UNLOCKED;
+    if (value == LOCKCOMMAND_LOCK)
+    {
+        LockNow = LOCKSTATE_LOCKED;
+    }
+    else
+    {
+        /* 解錠。決まりにない値なら、上で止まっている */
+    }
     result = E_OK;
+    return result;
+}
+
+Std_ReturnType Rte_Read_SmartUnlock_LockInput(LockState_t *value)
+{
+    Std_ReturnType result;
+
+    result = E_NOT_OK;
+    if (value != NULL)
+    {
+        *value = LockNow;
+        result = E_OK;
+    }
+    else
+    {
+        /* 渡す先がない */
+    }
+    return result;
+}
+
+/* 錠が動かない故障は、モデルにないので比べない。錠はいつも動くので、書かれたら間違い */
+Std_ReturnType Rte_Write_SmartUnlock_LockFault(FaultState_t value)
+{
+    Std_ReturnType result;
+
+    (void)value;
+    Stop(TEXT_LOCK_FAULT);
+    result = E_NOT_OK;
     return result;
 }
 
