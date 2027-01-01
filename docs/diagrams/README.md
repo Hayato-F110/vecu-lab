@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図78個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図82個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -44,6 +44,8 @@
 | [risk-value.mmd](risk-value.mmd) | リスクの値の計算 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [replay-attack.mmd](replay-attack.mmd) | 再送を断る仕組みと、断れない場合 | シーケンス図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
+| [safety-concept-reading.mmd](safety-concept-reading.mmd) | 安全の構想の、目標からテストまでのつながり | 流れ図 | [standard/11-safety-concept.md](../standard/11-safety-concept.md) |
+| [safety-concept-goals.mmd](safety-concept-goals.mmd) | 安全の目標と、車の水準の要求 | 流れ図 | [standard/11-safety-concept.md](../standard/11-safety-concept.md) |
 | [key-first-write.mmd](key-first-write.mmd) | 最初に鍵を書く手順 | 流れ図 | [standard/10-key-procedures.md](../standard/10-key-procedures.md) |
 | [key-erase.mmd](key-erase.mmd) | 鍵を消す手順 | 流れ図 | [standard/10-key-procedures.md](../standard/10-key-procedures.md) |
 | [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
@@ -87,6 +89,8 @@
 | [save-process.mmd](save-process.mmd) | カウンターの保存を別のプロセスに頼み、周期ごとに返事を見る順番 | 順番の図 | [test-plans/DTE-79.md](../test-plans/DTE-79.md) |
 | [same-input.mmd](same-input.mmd) | 書き直しの前と後を、同じ入力で比べる | 流れ図 | [build-and-test.md](../design/build-and-test.md) |
 | [same-key-check.mmd](same-key-check.mmd) | 起動のときに、同じ値の鍵がないかを確かめる順番 | 流れ図 | [test-plans/DTE-29.md](../test-plans/DTE-29.md) |
+| [safety-concept-plan.mmd](safety-concept-plan.mmd) | 安全の構想で、足りなかったもの | 流れ図 | [test-plans/DTE-81.md](../test-plans/DTE-81.md) |
+| [sg002-paths.mmd](sg002-paths.mmd) | 乗っている人が出られなくなる道筋 | 流れ図 | [test-plans/DTE-81.md](../test-plans/DTE-81.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
 | [speed-faults.mmd](speed-faults.mmd) | 車速が届かないときの、2つの ECU の故障の知らせ | 流れ図 | [test-plans/DTE-85.md](../test-plans/DTE-85.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
