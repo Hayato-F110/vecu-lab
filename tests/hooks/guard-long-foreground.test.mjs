@@ -41,4 +41,31 @@ describe("guard-long-foreground", () => {
     assert.notEqual(findCheckPipe('grep "$(uv run pytest | tail -1)" x.txt'), null);
     assert.notEqual(findCheckPipe('grep "`uv run pytest | tail -1`; pytest | tail" x.txt'), null);
   });
+  test("grep で探す文字の中の検査の名前は、長い処理とも取り違えない", () => {
+    assert.equal(findLongForeground(String.raw`grep -n 'cmake\|pytest\|ctest' tools/check.sh | head`, false), null);
+    assert.equal(findLongForeground("git add x; grep -E 'a|pytest' y", false), null);
+    assert.equal(findLongForeground("grep -e 'a' -e 'b|pytest' y", false), null);
+    assert.equal(findLongForeground('rg "a|pytest$" y; uv run pytest', false), "pytest");
+  });
+  test("grep の引用でない所の検査は、つないでいれば止める", () => {
+    const blocked = [
+      "grep -f <(uv run pytest -k 'a' | tail -5) x.txt",
+      "grep -c $(uv run pytest -k 'a' | tail -1) x.txt",
+      String.raw`grep don\'t x.txt; uv run pytest -k 'a' | tail -5`,
+      String.raw`grep $'don\'t' x.txt; uv run pytest -k 'a' | tail -5`,
+      'sh -c "cd build; grep -c foo x.txt"; uv run pytest -k "lock" | tail -5',
+      'grep "$(echo "a" | wc -l; uv run pytest | tail -1; echo "b")" x.txt',
+    ];
+    for (const command of blocked) {
+      assert.notEqual(findCheckPipe(command), null, command);
+      assert.equal(findLongForeground(command, false), "pytest", command);
+    }
+  });
+  test("PowerShell の引用は、PowerShell の決まりで読む", () => {
+    const blocked = String.raw`rg foo "C:\logs\"; uv run pytest | Select-Object -Last 3; echo "x"`;
+    assert.notEqual(findCheckPipe(blocked, "PowerShell"), null);
+    assert.equal(findLongForeground(blocked, false, "PowerShell"), "pytest");
+    assert.notEqual(findCheckPipe('rg a`"b x; uv run pytest -k "c" | Select-Object -Last 3', "PowerShell"), null);
+    assert.equal(findCheckPipe('rg "a|pytest" "C:\\logs\\" | Select-Object -Last 3', "PowerShell"), null);
+  });
 });
