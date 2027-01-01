@@ -499,10 +499,11 @@ MUTANTS: dict[str, Change] = {
         "        motion = VEHICLEMOTION_UNKNOWN;\n",
         "        motion = VEHICLEMOTION_STOPPED;\n",
     ),
-    "SWR-036 ecu_a が 200 ms ごとにだけ知らせる": (
+    # 入力の期限（200 ms）より短い周期でないと、生成器が断る。その中で、いちばん遅い周期
+    "SWR-036 ecu_a が 100 ms ごとにだけ知らせる": (
         YAML,
         "SpeedSender_ReportMotion, period_ms: 10 }",
-        "SpeedSender_ReportMotion, period_ms: 200 }",
+        "SpeedSender_ReportMotion, period_ms: 100 }",
     ),
     "SWR-036 ecu_b が、解錠の要求のある周期だけ知らせる": (
         SWC,
