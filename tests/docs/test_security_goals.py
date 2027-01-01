@@ -191,6 +191,11 @@ def test_remaining_risk_diagram_matches_the_table() -> None:
     assert {issue: ids(written, "AP") for issue, written in given} == refused
     assert ids(one(lines, "|受け入れる|"), "AP") == over.keys() - set().union(*refused.values())
     assert ids(one(lines, "|はい|"), "TS") == {row[0] for row in remaining() if int(row[4]) <= ACCEPTABLE}
+    # 「残るリスク」の節の文も同じ。違うと、受け入れない道筋を、受け入れ済みと読んでしまう
+    text = (STANDARD / "06-safety-and-security.md").read_text(encoding="utf-8")
+    sentence = one(text.splitlines(), "**攻撃の道筋で、受け入れない")
+    said = re.findall(r"（([^（）]*AP-[^（）]*)）は (DTE-\d+)", sentence)
+    assert {issue: ids(written, "AP") for written, issue in said} == refused
 
 
 def test_trace_diagram_matches_the_table() -> None:
