@@ -52,5 +52,6 @@ typedef struct
 extern const Bsw_EcuConfig Bsw_Ecu;
 extern const Bsw_MessageConfig Bsw_Messages[];
 extern const char *const Bsw_IoNames[];
+extern const uint8_t Bsw_IoKeepsLast[]; /* FALSE の値は、書けなければ捨てる。出し直すかは SWC が決める */
 
 #endif

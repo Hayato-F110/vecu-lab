@@ -393,6 +393,23 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         lambda c: speed_port(c).update(report_lost=False),
         "True was expected",
     ),
+    # 書けなかった値を捨てる印。値を覚えるのは io に書く部品だけなので、ほかに書いても何も変わらない
+    "捨てる印を、受ける口に書いた": (
+        lambda c: port(c, "ecu_b", "DoorInput").update(keep_last=False),
+        "DoorInput：keep_last は、io に出す口だけに書く",
+    ),
+    "捨てる印を、CAN に送る口に書いた": (
+        lambda c: port(c, "ecu_a", "SpeedOutput").update(keep_last=False),
+        "SpeedOutput：keep_last は、io に出す口だけに書く",
+    ),
+    "捨てる印を、車の状態の口に書いた": (
+        lambda c: port(c, "ecu_b", "VehicleMotion").update(keep_last=False),
+        "VehicleMotion：keep_last は、io に出す口だけに書く",
+    ),
+    "捨てる印に true と書いた": (
+        lambda c: port(c, "ecu_b", "LockOutput").update(keep_last=True),
+        "False was expected",
+    ),
 }
 
 

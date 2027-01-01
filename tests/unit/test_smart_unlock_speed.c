@@ -1,6 +1,7 @@
 /* スマートアンロックの SWC の単体テスト（車速と、断った要求）。RTE の代役は unlock_rte.h。1回の Step を 10 ms
  * とみなす */
 #include "Rte.h"
+#include "lock_check_reset.h"
 #include "unity.h"
 #include "unlock_rte.h"
 
@@ -45,6 +46,7 @@ void setUp(void)
     Fault = FAULTSTATE_NONE;
     SpeedLost = FAULTSTATE_NONE;
     SpeedWaitedCount = 0U;
+    LockCheck_Reset();
     Fake_Reset();
 }
 

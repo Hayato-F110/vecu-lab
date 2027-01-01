@@ -14,6 +14,11 @@ void Fake_SetDoor(DoorState_t door);
 void Fake_SetDoorResult(Std_ReturnType result);
 void Fake_SetSpeed(VehicleSpeed_t speed);
 void Fake_SetSpeedResult(Std_ReturnType result);
+/* 錠の状態。初めは、解錠で、指示のとおりにすぐ動く。Fake_StopLock のあとは、指示が来ても動かない */
+void Fake_StopLock(void);
+void Fake_RepairLock(void);
+void Fake_SetLockState(LockState_t state);
+void Fake_SetLockResult(Std_ReturnType result);
 
 /* SWC が最後に書いた値と、書いた・読んだ回数 */
 LockCommand_t Fake_Lock(void);
@@ -22,6 +27,8 @@ FaultState_t Fake_Fault(void);
 uint32_t Fake_FaultWrites(void);
 FaultState_t Fake_SpeedLost(void);
 uint32_t Fake_SpeedLostWrites(void);
+FaultState_t Fake_LockFault(void);
+uint32_t Fake_LockFaultWrites(void);
 UnlockDenied_t Fake_Denied(void);
 uint32_t Fake_DeniedCount(void);
 VehicleMotion_t Fake_Motion(void);

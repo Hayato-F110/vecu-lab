@@ -136,7 +136,8 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         "lost": [p for p in received if p["has_unknown"]],
         "arriving": [p for p in received if "report_lost" in p],
         "inputs": [p for p in ports if p["direction"] == "in" and "io" in p],
-        "io_names": [p["io"] for p in ports if "io" in p],
+        # 書けなかった値を覚えて出し直すか。書かなければ覚える
+        "ios": [{"name": p["io"], "keeps_last": p.get("keep_last", True)} for p in ports if "io" in p],
         "swcs": swcs,
         "tasks": [
             {"name": r["name"], "period_ticks": r["period_ms"] // config["tick_ms"]}

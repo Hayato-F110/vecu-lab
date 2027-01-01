@@ -17,6 +17,10 @@ types:
   - name: LockCommand
     base: uint8
     values: { LOCK: 0, UNLOCK: 1 }
+  # 錠の位置のセンサーの値
+  - name: LockState
+    base: uint8
+    values: { LOCKED: 0, UNLOCKED: 1, UNKNOWN: 2 }
   - name: FaultState
     base: uint8
     values: { NONE: 0, ACTIVE: 1 }
@@ -29,10 +33,10 @@ types:
   - name: VehicleMotion
     base: uint8
     values: { UNKNOWN: 0, MOVING: 1, STOPPED: 2 }
-  # 解錠の要求を断った理由（SWR-043）
+  # 解錠の要求を断った・やめた理由（SWR-043・SWR-053）
   - name: UnlockDenied
     base: uint8
-    values: { MOVING: 1, SPEED_UNKNOWN: 2 }
+    values: { MOVING: 1, SPEED_UNKNOWN: 2, LOCK_STUCK: 3 }
 
 # 鍵は番号だけを書く。値はリポジトリに入れない。ECU が、起動のときに環境変数 VECU_KEY_DIR の場所から読む
 keys:
@@ -182,6 +186,12 @@ ecus:
           - { name: MOVING_SPEED_KMH, value: 5 }
           # 要求 SWR-051：起動のあと、車速が一度も届かないとき、故障とするまでの時間。2つの ECU の起動の差を許す
           - { name: SPEED_START_WAIT_MS, value: 1000 }
+          # 要求 SWR-052：起動のあと、錠の状態が一度も届かないとき、故障とするまでの時間。入力の期限と同じ
+          - { name: LOCK_START_WAIT_MS, value: 200 }
+          # 要求 SWR-053：指示を出してから、錠が動いたかを決めるまでの時間。入力の期限 200 ms ＋ 錠が動く時間 100 ms（仮の値）
+          - { name: LOCK_CHECK_MS, value: 300 }
+          # 要求 SWR-053：1つの判断で、指示を出す回数の上限
+          - { name: LOCK_TRIES, value: 3 }
         runnables:
           - { name: SmartUnlock_Step, period_ms: 10 }
         ports:
@@ -191,7 +201,11 @@ ecus:
           - { name: UnlockDenied, direction: out, kind: event, type: UnlockDenied, io: unlock_denied }
           # 要求 SWR-007：センサーは 50 ms ごとに送る。2回続けて抜けても使い、200 ms 届かなければ UNKNOWN になる
           - { name: DoorInput, direction: in, kind: state, type: DoorState, io: door_state, initial: UNKNOWN, max_age_ms: 200 }
-          - { name: LockOutput, direction: out, kind: state, type: LockCommand, io: lock_command }
+          # 要求 SWR-044：古い指示をあとから出さないため、書けなければ捨てる。出し直すかは、SWC が決める（SWR-053）
+          - { name: LockOutput, direction: out, kind: state, type: LockCommand, io: lock_command, keep_last: false }
           - { name: DoorFault, direction: out, kind: state, type: FaultState, io: door_fault }
           - { name: SpeedLostFault, direction: out, kind: state, type: FaultState, io: speed_lost_fault }
+          # 要求 SWR-052：錠の位置のセンサー。送る間隔と期限は、ドアと同じ
+          - { name: LockInput, direction: in, kind: state, type: LockState, io: lock_state, initial: UNKNOWN, max_age_ms: 200 }
+          - { name: LockFault, direction: out, kind: state, type: FaultState, io: lock_fault }
           - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }

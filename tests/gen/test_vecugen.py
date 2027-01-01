@@ -335,6 +335,21 @@ def test_door_limit_comes_from_yaml(config: dict[str, Any]) -> None:
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_DOORINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
 
 
+def test_lock_times_come_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-052・SWR-053：期限と故障の待ちは 200 ms、確かめは 300 ms、3回まで。YAML から読まずに見る。"""
+    assert "#define MAX_AGE_TICKS_SMARTUNLOCK_LOCKINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
+    header = render(config, "ecu_b")["Rte.h"]
+    assert "#define SMARTUNLOCK_STEP_LOCK_START_WAIT_COUNT ((uint32_t)20U)" in header
+    assert "#define SMARTUNLOCK_STEP_LOCK_CHECK_COUNT ((uint32_t)30U)" in header
+    assert "#define SMARTUNLOCK_LOCK_TRIES ((uint32_t)3U)" in header
+
+
+def test_only_lock_command_is_dropped_when_not_written(config: dict[str, Any]) -> None:
+    """SWR-044：書けなければ捨てるのは、錠への指示だけ。ほかの値は、今までどおり覚えて出し直す。"""
+    for ecu, dropped in (("ecu_a", []), ("ecu_b", ["lock_command"])):
+        assert re.findall(r"FALSE, /\* (\w+) \*/", render(config, ecu)["Bsw_Cfg.c"]) == dropped
+
+
 def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
     """SWR-036：2つの ECU の「走行中」は、どちらも 5 km/h から。値を YAML から読まずに確かめる。"""
     for ecu, swc in [("ecu_a", "SPEEDSENDER"), ("ecu_b", "SMARTUNLOCK")]:

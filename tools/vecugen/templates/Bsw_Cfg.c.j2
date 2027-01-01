@@ -12,7 +12,7 @@ const Bsw_EcuConfig Bsw_Ecu = {
     .holdLimitTicks = {{ hold_limit_ticks }}U,
     .answerLimitTicks = {{ answer_limit_ticks }}U,
     .messageCount = {{ messages | length }}U,
-    .ioCount = {{ io_names | length }}U,
+    .ioCount = {{ ios | length }}U,
     .taskCount = {{ tasks | length }}U,
 };
 
@@ -42,9 +42,16 @@ const Bsw_MessageConfig Bsw_Messages[{{ messages | length }}] = {
 };
 
 /* io の名前。並びの番号で呼ぶ */
-const char *const Bsw_IoNames[{{ io_names | length }}] = {
-{% for name in io_names %}
-    "{{ name }}",
+const char *const Bsw_IoNames[{{ ios | length }}] = {
+{% for io in ios %}
+    "{{ io.name }}",
+{% endfor %}
+};
+
+/* 書けなかった値を覚えて、あとで出し直すか（SWR-044）。入力では使わない */
+const uint8_t Bsw_IoKeepsLast[{{ ios | length }}] = {
+{% for io in ios %}
+    {{ "TRUE" if io.keeps_last else "FALSE" }}, /* {{ io.name }} */
 {% endfor %}
 };
 

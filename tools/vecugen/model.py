@@ -288,6 +288,9 @@ def _check_swc(config: Config, ecu_name: str, swc: Config, types: Config, messag
         if "report_lost" in port and "max_age_ms" not in port:
             # 届かないことは、期限で見分ける
             problems.append(f"{where}.{port['name']}：report_lost は、max_age_ms と一緒に書く")
+        if "keep_last" in port and (port["direction"] != "out" or "io" not in port):
+            # 書けなかった値を覚えるのは、io に書く部品だけ
+            problems.append(f"{where}.{port['name']}：keep_last は、io に出す口だけに書く")
         if "max_age_ms" in port:
             problems += _check_max_age(f"{where}.{port['name']}", port, types, swc["runnables"])
     return problems
