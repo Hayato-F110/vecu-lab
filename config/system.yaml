@@ -157,13 +157,17 @@ ecus:
         params:
           # 要求 SWR-036：この車速（km/h）以上を走行中とみなす。ecu_b の値と同じにする
           - { name: MOVING_SPEED_KMH, value: 5 }
+          # 要求 SWR-050：起動のあと、入力が一度も届かないとき、故障とするまでの時間。入力の期限と同じ
+          - { name: INPUT_START_WAIT_MS, value: 200, runnable: SpeedSender_ReportMotion }
         runnables:
           # 要求 SWR-040：車速を送る周期
           - { name: SpeedSender_Step, period_ms: 200 }
-          # 要求 SWR-036：車の状態を知らせる周期
+          # 要求 SWR-036・SWR-050：車の状態と、入力の故障を知らせる周期
           - { name: SpeedSender_ReportMotion, period_ms: 10 }
         ports:
-          - { name: SpeedInput, direction: in, kind: state, type: VehicleSpeed, io: vehicle_speed, initial: UNKNOWN }
+          # 要求 SWR-040・SWR-050：センサーは 50 ms ごとに送る。200 ms 届かなければ UNKNOWN になり、届かないことも分かる
+          - { name: SpeedInput, direction: in, kind: state, type: VehicleSpeed, io: vehicle_speed, initial: UNKNOWN, max_age_ms: 200, report_lost: true }
+          - { name: SpeedInputFault, direction: out, kind: state, type: FaultState, io: speed_input_fault }
           - { name: SpeedOutput, direction: out, kind: state, type: VehicleSpeed, signal: VehicleSpeed.speed }
           - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }
 
@@ -176,15 +180,18 @@ ecus:
           - { name: RELOCK_TIMEOUT_MS, value: 10000 }
           # 要求 SWR-036・SWR-043：この車速（km/h）以上を走行中とみなす。ecu_a の値と同じにする
           - { name: MOVING_SPEED_KMH, value: 5 }
+          # 要求 SWR-051：起動のあと、車速が一度も届かないとき、故障とするまでの時間。2つの ECU の起動の差を許す
+          - { name: SPEED_START_WAIT_MS, value: 1000 }
         runnables:
           - { name: SmartUnlock_Step, period_ms: 10 }
         ports:
           - { name: UnlockRequest, direction: in, kind: event, type: KeyRequest, signal: UnlockCmd.request }
-          # 要求 SWR-042：最後に受け取ってから max_age_ms たったら UNKNOWN になる
-          - { name: VehicleSpeed, direction: in, kind: state, type: VehicleSpeed, signal: VehicleSpeed.speed, initial: UNKNOWN, max_age_ms: 500 }
+          # 要求 SWR-042・SWR-051：最後に受け取ってから max_age_ms たったら UNKNOWN になり、届かないことも分かる
+          - { name: VehicleSpeed, direction: in, kind: state, type: VehicleSpeed, signal: VehicleSpeed.speed, initial: UNKNOWN, max_age_ms: 500, report_lost: true }
           - { name: UnlockDenied, direction: out, kind: event, type: UnlockDenied, io: unlock_denied }
           # 要求 SWR-007：センサーは 50 ms ごとに送る。2回続けて抜けても使い、200 ms 届かなければ UNKNOWN になる
           - { name: DoorInput, direction: in, kind: state, type: DoorState, io: door_state, initial: UNKNOWN, max_age_ms: 200 }
           - { name: LockOutput, direction: out, kind: state, type: LockCommand, io: lock_command }
           - { name: DoorFault, direction: out, kind: state, type: FaultState, io: door_fault }
+          - { name: SpeedLostFault, direction: out, kind: state, type: FaultState, io: speed_lost_fault }
           - { name: VehicleMotion, direction: out, kind: state, type: VehicleMotion, mode: vehicle_motion }

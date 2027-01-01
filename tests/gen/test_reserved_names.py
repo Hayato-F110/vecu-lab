@@ -88,6 +88,8 @@ UNUSABLE: dict[str, tuple[Callable[[Config], Any], str, str]] = {
     # 生成した C は手で直せないので、C の決まり49で落ちる名前は、設定の段階で断る
     # Os_CallTask の引数 index が、同じ名前の関数を隠し、呼べなくなる
     "Runnable が、呼ぶ関数の引数": (_runnable("index"), "Runnable index", GENERATED),
+    "Runnable が、生成した共通の関数": (_runnable("WriteIo"), "Runnable WriteIo", "生成する関数と重なる"),
+    "Runnable と、生成した共通の関数": (_runnable("Writeio"), "Writeio と WriteIo は", CASE_ONLY),
     "Runnable と、呼ぶ関数の引数 index": (_runnable("Index"), "Index と index は", CASE_ONLY),
     "2つの Runnable": (_second_runnable("step"), "Step と step", CASE_ONLY),
     "Runnable と、生成した関数の引数 value": (_runnable("Value"), "Value と value は", CASE_ONLY),

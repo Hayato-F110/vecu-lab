@@ -130,7 +130,7 @@ def test_does_not_lock_after_door_input_stops(bench: Bench, door: Ecu) -> None:
     """SWR-007：「閉」のまま入力が止まったら、開いているかもしれないので施錠しない。戻っても施錠しない。"""
     press_and_unlock(bench.start("ecu_a"), door)
     door.tick(500)
-    door.stop_sensor()
+    door.stop_sensor("door_state")
     door.tick(499)
     assert door.io["door_fault"] == 1
     door.tick()  # 10秒
@@ -146,7 +146,7 @@ def test_locks_when_door_input_is_fresh(bench: Bench, door: Ecu, age: int, expec
     """SWR-007：10秒の時点で、最後の「閉」が 190 ms 前なら施錠し、200 ms 前なら施錠しない。"""
     press_and_unlock(bench.start("ecu_a"), door)
     door.tick(1000 - age)
-    door.stop_sensor()
+    door.stop_sensor("door_state")
     door.send("set door_state 0")
     door.tick(age - 1)
     assert door.io["lock_command"] == UNLOCKED
@@ -157,7 +157,7 @@ def test_locks_when_door_input_is_fresh(bench: Bench, door: Ecu, age: int, expec
 @pytest.mark.parametrize(("gap", "faults"), [(15, []), (20, [1, 0])])
 def test_missed_door_inputs(door: Ecu, gap: int, faults: list[int]) -> None:
     """SWR-007：50 ms ごとの送信が2回続けて抜けても使う。3回なら、1周期だけ「分からない」になる。"""
-    door.stop_sensor()
+    door.stop_sensor("door_state")
     door.send("set door_state 0")
     door.tick()
     before = len(door.io_log)
@@ -170,7 +170,7 @@ def test_missed_door_inputs(door: Ecu, gap: int, faults: list[int]) -> None:
 def test_door_input_recovers(bench: Bench, door: Ecu) -> None:
     """SWR-007：10秒の前に入力が戻れば、故障が消え、ちょうど10秒で施錠する。"""
     press_and_unlock(bench.start("ecu_a"), door)
-    door.stop_sensor()
+    door.stop_sensor("door_state")
     door.tick(990)
     assert door.io["door_fault"] == 1
     door.send("set door_state 0")
@@ -183,7 +183,7 @@ def test_door_input_recovers(bench: Bench, door: Ecu) -> None:
 
 def test_locked_door_stays_locked_when_input_stops(bench: Bench, door: Ecu) -> None:
     """SWR-007：施錠中に止まっても錠は動かず、故障だけが出る。正規の要求では解錠する。"""
-    door.stop_sensor()
+    door.stop_sensor("door_state")
     door.tick(100)
     assert door.io["door_fault"] == 1
     assert [value for name, value in door.io_log if name == "lock_command"] == [LOCKED]
@@ -353,7 +353,7 @@ def test_does_not_lock_after_door_input_stops_in_real_time(bench: Bench) -> None
     time.sleep(0.5)  # 200 ms ごとに送る車速が届くまで
     ecu_a.send("set key_input 1")
     ecu_b.wait_for("io lock_command 1")
-    ecu_b.stop_sensor()
+    ecu_b.stop_sensor("door_state")
     ecu_b.wait_for("io door_fault 1", timeout=2)
     with pytest.raises(TimeoutError):
         ecu_b.wait_for("io lock_command 0", timeout=11)

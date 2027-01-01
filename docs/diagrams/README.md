@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図82個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図83個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -92,6 +92,7 @@
 | [safety-concept-plan.mmd](safety-concept-plan.mmd) | 安全の構想で、足りなかったもの | 流れ図 | [test-plans/DTE-81.md](../test-plans/DTE-81.md) |
 | [sg002-paths.mmd](sg002-paths.mmd) | 乗っている人が出られなくなる道筋 | 流れ図 | [test-plans/DTE-81.md](../test-plans/DTE-81.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
+| [speed-faults.mmd](speed-faults.mmd) | 車速が届かないときの、2つの ECU の故障の知らせ | 流れ図 | [test-plans/DTE-85.md](../test-plans/DTE-85.md) |
 | [stopped-ecu.mmd](stopped-ecu.mmd) | ECU が止まったあと、遅れた周期を動かさずに番号だけを進める分かれ道 | 流れ図 | [test-plans/DTE-96.md](../test-plans/DTE-96.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
 | [security-trace.mmd](security-trace.mmd) | 脅威ごとの突き合わせの結果 | 流れ図 | [reviews/security-trace.md](../reviews/security-trace.md) |
