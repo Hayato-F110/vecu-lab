@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 from test_project_tables import numbers
-from test_safety_goals import chains, goals, highest, requirements
+from test_safety_goals import chains, events, goals, highest, requirements
 from test_standard_mapping import ROOT, STANDARD, ids, table
 
 FILE = STANDARD / "11-safety-concept.md"
@@ -265,6 +265,46 @@ def test_residual_risks_leave_no_open_decision() -> None:
     """残るリスクに、「〜と一緒に決める」のような、決めていないままの文がない。"""
     text = (STANDARD / "06-safety-and-security.md").read_text(encoding="utf-8")
     assert re.findall(r"[^。|]*(?:一緒に|あとで|まだ)決め[^。|]*", text.split("## 残るリスク")[1]) == []
+
+
+@pytest.mark.parametrize(
+    ("goal", "issues"),
+    [
+        ("SG-001", {"DTE-84", "DTE-88", "DTE-96"}),
+        ("SG-004", {"DTE-84", "DTE-85", "DTE-88", "DTE-96"}),
+    ],
+)
+def test_criteria_say_when_the_goal_is_not_met(goal: str, issues: set[str]) -> None:
+    """出力の詰まり・入力の途切れ・大量のフレーム・ECU の停止を直すまで、基準に「果たせない」と書く。"""
+    unmet = re.search(r"\*\*(.*?果たせない)\*\*", criteria()[goal][1])
+    assert unmet, goal
+    assert set(re.findall(r"DTE-\d+", unmet[1])) == issues
+
+
+def test_hazard_named_in_a_requirement_reaches_its_goal() -> None:
+    """車の要求に書いた危険な出来事（HE）の目標が、その要求の目標に入っている。"""
+    wanted = {hazard: cells[-1] for hazard, cells in events().items()}
+    found = [
+        (number, hazard, wanted[hazard] in cells[1])
+        for number, cells in functional().items()
+        for hazard in re.findall(r"HE-\d{3}", cells[0])
+    ]
+    assert found
+    assert [link for link in found if not link[2]] == []
+
+
+def test_old_key_requirement_is_safety_related() -> None:
+    """替える前の鍵を断る要求（SWR-033）が、それを守る2つの部品と、安全の目標につながっている。"""
+    for number in ("TSR-009", "TSR-013"):
+        assert "SWR-033" in ids(technical()[number][4], "SWR"), number
+    assert ids(requirements()["SWR-033"][3], "SG") == ids(functional()["FSR-004"][1], "SG")
+
+
+def test_second_request_is_described_as_the_code_does() -> None:
+    """待っている間の2回目の要求でも、解錠の指示を出す。「状態が変わるときだけ」と書くと、コードと違う。"""
+    for text in (functional()["FSR-017"][4], technical()["TSR-027"][2]):
+        assert "解錠の指示を1回" in text
+        assert "状態が変わるときだけ" not in text
 
 
 def test_no_claim_of_conformity() -> None:
