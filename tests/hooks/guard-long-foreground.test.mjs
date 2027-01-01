@@ -61,6 +61,25 @@ describe("guard-long-foreground", () => {
       assert.equal(findLongForeground(command, false), "pytest", command);
     }
   });
+  test("本文を取り除けなかった heredoc の中の引用符を、引用の始まりと数えない", () => {
+    const heredocs = [
+      String.raw`cat > tmp/n.txt <<\EOF` + "\ngrep don't\nEOF\n",
+      "cat > tmp/n.txt <<'END-1'\ngrep don't\nEND-1\n",
+      "cat > tmp/n.sh <<'EOF'\ngrep don't\nEOF\n",
+    ];
+    for (const heredoc of heredocs) {
+      assert.notEqual(findCheckPipe(heredoc + "uv run pytest -k 'b' | tail -5"), null, heredoc);
+      assert.equal(findLongForeground(heredoc + "uv run pytest -k 'b'", false), "pytest", heredoc);
+    }
+    // 取り除けた heredoc と、1行で渡す <<< のあとの探す文字は、今までどおり取り違えない
+    assert.equal(findCheckPipe("cat > n.txt <<'EOF'\ndon't\nEOF\ngrep -E 'a|pytest' y | head"), null);
+    assert.equal(findCheckPipe("cat <<< x; grep -E 'a|pytest' y | head"), null);
+  });
+  test("PowerShell の曲がった引用符があれば、後ろは外さない", () => {
+    const blocked = 'rg \u2018a"b\u2019 x; uv run pytest -k "c" | Select-Object -Last 3';
+    assert.notEqual(findCheckPipe(blocked, "PowerShell"), null);
+    assert.equal(findLongForeground(blocked, false, "PowerShell"), "pytest");
+  });
   test("PowerShell の引用は、PowerShell の決まりで読む", () => {
     const blocked = String.raw`rg foo "C:\logs\"; uv run pytest | Select-Object -Last 3; echo "x"`;
     assert.notEqual(findCheckPipe(blocked, "PowerShell"), null);

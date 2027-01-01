@@ -115,6 +115,10 @@ const STRINGS = {
 const IN_SEARCH = new RegExp(String.raw`^\s*${PREFIX}(?:git\s+grep|[ef]?grep|rg)\s`);
 // 引用の終わりを決められないもの：二重引用の中の $( )・${ }・` `（中にも引用を書ける）と、$'…'・`"（前の1文字で読み方が変わる）
 const hasInnerCommand = (token) => token[0] === '"' && /\$[({]|`/.test(token);
+// 引用の外にあると、そこから後ろの引用符の読み方を決められないもの。
+// Bash：normalize が本文を残した heredoc（本文の don't の ' を、引用の始まりと数える）。1行で渡す <<< は除く。
+// PowerShell：曲がった引用符（引用として働くが、STRINGS は数えない）
+const UNREADABLE = { Bash: /(?<!<)<<(?!<|heredoc)/, PowerShell: /[\u2018-\u201e]/ };
 /**
  * grep・rg の引数の引用の中を、TEXT に置きかえた文。中の | や検査の名前は、命令ではない。
  * 引用の開き閉じは、文の先頭から追う（途中から読むと、閉じる引用符を始まりと取り違え、後ろの命令まで消す）。
@@ -126,6 +130,7 @@ const hideSearchText = (code, tool) => {
   let from = 0;
   for (const m of code.matchAll(STRINGS[tool])) {
     const between = code.slice(from, m.index);
+    if (UNREADABLE[tool].test(between)) break;
     const isQuote = /^["']/.test(m[0]);
     if (isQuote && (/[$`]$/.test(between) || hasInnerCommand(m[0]))) break;
     outside += between;
