@@ -9,6 +9,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+PART_COUNT = 6  # CI で同時に流す組の数
+GUARD_PART_COUNT = 5  # そのうち、守りの確かめを分けた組の数
 
 
 def job() -> dict[str, Any]:
@@ -52,9 +54,9 @@ def test_every_part_first_runs_the_unbroken_version() -> None:
 def test_one_part_runs_only_the_generator() -> None:
     # 生成器の確かめは長い。守りの確かめと同じ組に入れると、その組だけが20分に近づく
     parts = [[*mutate.selected(part)] for part in job()["strategy"]["matrix"]["part"]]
-    assert len(parts) == 6
+    assert len(parts) == PART_COUNT
     assert parts.count(["gen"]) == 1
-    assert sum("guard" in groups for groups in parts) == 5
+    assert sum("guard" in groups for groups in parts) == GUARD_PART_COUNT
 
 
 def test_ci_gives_the_part_and_does_not_stop_early() -> None:
