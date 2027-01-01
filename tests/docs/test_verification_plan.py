@@ -58,6 +58,13 @@ def test_every_stage_has_method_and_pass_criteria() -> None:
         assert all(cells), name
 
 
+def test_every_integration_file_has_a_stage() -> None:
+    """V4〜V6 は同じ検査で流れるので、落ちたファイルから段階を引けるようにする。"""
+    rows = table(section(PLAN[0], "### V4〜V6 の見分け方"), r"V\d|混ざる")
+    written = [name for cells in rows for name in re.findall(r"`([^`]+)`", cells[1])]
+    assert sorted(written) == sorted(path.name for path in (ROOT / "tests/integration").glob("test_*.py"))
+
+
 def test_limits_are_the_decided_ones() -> None:
     """オーナーが決めた上限。「仮」は、測って決め直すまで消さない。"""
     rows = table(section("12-verification.md", "## 時間・メモリー・通信の量の上限"), r".+")
