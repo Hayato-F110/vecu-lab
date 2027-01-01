@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant K as キー
+    participant A as ecu_a
+    participant B as ecu_b
+    K->>A: 操作
+    Note over A: ① 今、停車中か。違えば捨てる
+    A->>B: 開始の合図
+    B-->>A: 問い
+    Note over A: ② 答える時も、停車中か。違えば捨てる
+    A->>B: 問いを含む要求
+    Note over B: ③ 今までどおり、届いた車速でも断る
