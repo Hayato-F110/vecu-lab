@@ -1,0 +1,19 @@
+flowchart TB
+    make["1. 鍵を、暗号に使える<br/>乱数で作る"]:::main --> who["2. どの ECU に、<br/>何を書くかを決める"]:::main
+    who --> same["解錠用・車速の鍵<br/>両方の ECU に同じ値"]:::base
+    who --> diff["更新専用の鍵<br/>ECU ごとに違う値"]:::base
+    same --> write["3. 鍵のファイルを書く<br/>鍵と、全部のビットを<br/>反転した値"]:::main
+    diff --> write
+    write --> tool{"4. 更新の道具に、<br/>鍵を覚えさせる<br/>使うのは初めてか"}:::warn
+    tool -->|はい| zero["道具のカウンターを<br/>初めの値にする"]:::base
+    tool -->|"いいえ（ECU の取り替え）"| cont["道具のカウンターは<br/>前の続きから"]:::base
+    zero --> folder["5. ECU のカウンターは、<br/>ファイルを作らず、<br/>フォルダだけ作る"]:::main
+    cont --> folder
+    folder --> boot{"6. 両方が起動し、<br/>停車中に解錠できるか"}:::warn
+    boot -->|はい| clean["7. 書き込みに使った場所に<br/>鍵の値を残さない"]:::ok
+    boot -->|いいえ| check["鍵の値とファイルを見直す<br/>同じ値の鍵があると、<br/>起動しない"]:::ng
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

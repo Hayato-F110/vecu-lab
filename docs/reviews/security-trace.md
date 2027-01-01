@@ -8,6 +8,21 @@
 
 ## 脅威ごとの結果
 
+```mermaid
+flowchart LR
+    all["脅威 13件を<br/>1件ずつ読む"]:::base --> ok["要求で守れる<br/>例外は表に書いた<br/>TS-002・TS-006・TS-008<br/>TS-010・TS-012・TS-013"]:::ok
+    all --> lack["要求が足りなかった<br/>TS-001・TS-003<br/>TS-007・TS-011"]:::ng
+    all --> part["一部だけ守れる<br/>TS-004・TS-005"]:::warn
+    all --> none["受け入れた<br/>TS-009"]:::base
+    lack --> add["対処の表に、<br/>要求を足した"]:::main
+    part --> left["守れない所を、<br/>残るリスクに書いた"]:::main
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
+
 | 脅威 | 目標 | 要求で守れるか | テストで分かるか | 直したこと・残ること |
 | --- | --- | --- | --- | --- |
 | TS-001 再送 | CG-001 | **足りなかった**。番号を保存する前に電源が切れると、番号では断れない。問い（SWR-020・021）が断る | 分かる。再起動の前と後を、別に見る | 対処の表に SWR-020・021 を足した |

@@ -30,8 +30,8 @@ PROTECTIONS = re.compile(r"SWR-0[1-4]\d")  # 通信の守り・鍵の更新・�
 DOCKERFILE = ROOT / "docker/Dockerfile"
 PLACES = {  # 決めた手順と条件 → 書く文書
     "## 脆弱性の扱い": "docs/standard/05-process.md",
-    "## 最初に鍵を書く手順": "docs/standard/06-safety-and-security.md",
-    "## 鍵を消す手順": "docs/standard/06-safety-and-security.md",
+    "## 最初に鍵を書く手順": "docs/standard/10-key-procedures.md",
+    "## 鍵を消す手順": "docs/standard/10-key-procedures.md",
     "## サポートの終わり": "SECURITY.md",
 }
 
@@ -153,3 +153,54 @@ def test_every_apt_tool_has_its_version() -> None:
 
 def test_goal_ids_are_explained() -> None:
     assert "| `CG-001` |" in (STANDARD / "05-process.md").read_text(encoding="utf-8")
+
+
+def drawn(name: str) -> list[str]:
+    """図の、矢印か箱がある行。"""
+    text = (ROOT / f"docs/diagrams/{name}.mmd").read_text(encoding="utf-8")
+    return [line for line in text.splitlines() if '["' in line]
+
+
+def one(lines: list[str], words: str) -> str:
+    """この言葉がある、ただ1つの行。"""
+    (found,) = [line for line in lines if words in line]
+    return found
+
+
+def test_goal_diagram_matches_the_table() -> None:
+    """目標の図の、脅威と要求の数が、表と同じ。目標のない脅威は、受け入れたもの。"""
+    lines = drawn("security-goals")
+    assert len(lines) == len(goals()) + 1
+    for name, (_, threats, requirements_, _) in goals().items():
+        line = one(lines, f'["{name}<br/>')
+        assert ids(line, "TS") == ids(threats, "TS"), name
+        assert f"要求 {len(ids(requirements_, 'SWR'))}件" in line, name
+    accepted = {name for name, cells in treatments().items() if cells[0] != REDUCED}
+    assert ids(one(lines, "目標なし"), "TS") == accepted
+
+
+def test_remaining_risk_diagram_matches_the_table() -> None:
+    """残るリスクの図の、受け入れた道筋・受け入れない道筋と課題・線より下の脅威が、表と同じ。"""
+    lines = drawn("remaining-risk")
+    over = {row[1]: row[-1] for row in remaining() if int(row[4]) > ACCEPTABLE}
+    refused: dict[str, set[str]] = {}
+    for path, decision in over.items():
+        if found := re.match(r"受け入れない（(DTE-\d+)）", decision):
+            refused.setdefault(found[1], set()).add(path)
+    given = re.findall(r"(DTE-\d+)：([^<\"]+)", one(lines, "|受け入れない|"))
+    assert {issue: ids(written, "AP") for issue, written in given} == refused
+    assert ids(one(lines, "|受け入れる|"), "AP") == over.keys() - set().union(*refused.values())
+    assert ids(one(lines, "|はい|"), "TS") == {row[0] for row in remaining() if int(row[4]) <= ACCEPTABLE}
+
+
+def test_trace_diagram_matches_the_table() -> None:
+    """突き合わせの図に、全部の脅威が1回ずつあり、「足りなかった」と「受け入れる」が表と同じ。"""
+    lines = drawn("security-trace")
+    text = (ROOT / "docs/reviews/security-trace.md").read_text(encoding="utf-8")
+    rows = table(text, r"TS-\d{3} .+")
+    written = [name for line in lines for name in sorted(ids(line, "TS"))]
+    assert sorted(written) == sorted(row[0][:6] for row in rows)
+    lacking = {row[0][:6] for row in rows if "足りなかった" in row[2]}
+    assert ids(one(lines, "要求が足りなかった"), "TS") == lacking
+    accepted = {row[0][:6] for row in rows if "受け入れる" in row[1]}
+    assert ids(one(lines, "受け入れた"), "TS") == accepted
