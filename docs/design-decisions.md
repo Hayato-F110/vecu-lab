@@ -29,3 +29,6 @@
 | DD-013 | カウンターは別のプロセスに保存させ、周期を止めない | [通信の守り](design/secure-communication.md) |
 | ファジング | 異常終了だけでなく、守りの決まりも毎回照らし合わせる | [作り方と試し方](design/build-and-test.md) |
 | 守りを外す確かめ | 数を減らさず、分けて同時に流す | [作り方と試し方](design/build-and-test.md) |
+| C の書き方の決まり | 文書に書くだけにせず、自作の検査で毎回確かめる | [作り方と試し方](design/build-and-test.md) |
+| 大きな書き直し | 前の版と同じ入力を流し、起きたことの要約を比べる | [作り方と試し方](design/build-and-test.md) |
+| 処理の呼び分け | 関数の番地の表をやめ、`switch` を生成する | [作り方と試し方](design/build-and-test.md) |

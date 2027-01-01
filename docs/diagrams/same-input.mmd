@@ -1,0 +1,14 @@
+flowchart LR
+    i["ファジングが作った<br/>同じ入力"]:::main --> o["前の版"]:::base
+    i --> n["書き直した版"]:::main
+    o --> a["起きたことの要約"]:::base
+    n --> b["起きたことの要約"]:::main
+    a --> c{"同じか"}:::warn
+    b --> c
+    c -->|同じ| ok["動きは変わっていない<br/>（この入力の範囲で）"]:::ok
+    c -->|違う| ng["どの入力で違うかを調べる"]:::ng
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
