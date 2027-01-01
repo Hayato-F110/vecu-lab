@@ -116,6 +116,7 @@ def test_undefined_value_is_not_compared(tmp_path: Path, old: str, new: str) -> 
         [
             "gcc",
             "-std=c11",
+            "-D_GNU_SOURCE",  # CMake のビルドと同じ。csv_row.c の explicit_bzero に要る
             *(f"-I{p}" for p in includes),
             "-o",
             program,

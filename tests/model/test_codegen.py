@@ -23,7 +23,17 @@ def build(source: Path, output: Path) -> Path:
         *(HERE / name for name in ("codegen_csv.c", "csv_row.c")),
         *(source / name for name in ("smart_unlock_model.c", "smart_unlock_model_data.c")),
     ]
-    command = ["gcc", "-std=c11", f"-I{source}", f"-I{TYPES}", f"-I{BSW}", "-o", output, *files]
+    command = [
+        "gcc",
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        f"-I{source}",
+        f"-I{TYPES}",
+        f"-I{BSW}",
+        "-o",
+        output,
+        *files,
+    ]
     subprocess.run(command, check=True)
     return output
 

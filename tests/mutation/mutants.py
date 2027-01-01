@@ -903,7 +903,7 @@ MUTANTS: dict[str, Change] = {
         "        speed = VEHICLESPEED_UNKNOWN;\n",
         "        (void)speed;\n",
     ),
-    "SWR-042 範囲の上を1つ広げる": (NAMES, '{name}", ends[end])', '{name}", ends[end] + (end == "max"))'),
+    "SWR-042 範囲の上を1つ広げる": (NAMES, 'ends["max"], "<="', 'ends["max"] + 1, "<="'),
     "SWR-041 車速だけ、問いがなくても受け入れる": (
         SEC,
         "        ready = Challenge_GetValid(messageIndex, challenge);",
