@@ -64,7 +64,45 @@ const term = CASES.find((c) => c.hook === "plain-terms.mjs");
 term.bad = `${terms[0].term}を直しました。`;
 term.fix = `${terms[0].term}（一言の意味）です。`;
 
+const END_AFTER_FIX = /書いたら、作業を再開せずに返答を終え/;
+
 describe("返答を止める Hook は、直す行だけを書かせる", () => {
+  test("answer-first（道具を呼ぶ前に止める）も、書いたら返答を終えさせる", () => {
+    const result = run("answer-first.mjs", {
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      transcript_path: transcript([owner, queued("今の状況は?")]),
+    });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, END_AFTER_FIX);
+  });
+  describe("answer-in-final：答えの見出しと、合間に書いたリンクの両方が抜けた返答", () => {
+    const before = [owner, queued("今の状況は?"), says("結果は [a](docs/a.md) です。")];
+    const call = (entries, last, active) =>
+      run("answer-in-final.mjs", {
+        hook_event_name: "Stop",
+        stop_hook_active: active,
+        transcript_path: transcript([...entries, says(last)]),
+        last_assistant_message: last,
+      });
+    const tool = { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: {} }] } };
+    test("1回の止める文に両方が出て、両方を書けば次は通る", () => {
+      const bad = "作業を終えました。";
+      const first = call([...before, tool], bad, false);
+      assert.equal(first.status, 2, first.stderr);
+      assert.match(first.stderr, /見出しと答えがない/);
+      assert.match(first.stderr, /- 今の状況は/);
+      assert.match(first.stderr, /作業の合間に書いたリンクが、最後の返答にない[^\n]*\n- docs\/a\.md/);
+      const fix = "## 途中のメッセージへの答え\n\n- 「今の状況は?」：[a](docs/a.md) です。";
+      const second = call([...before, tool, says(bad), stopped], fix, true);
+      assert.equal(second.status, 0, second.stderr);
+    });
+    test("リンクが抜けていなければ、リンクのことは書かない", () => {
+      const result = call([owner, queued("今の状況は?")], "作業を終えました。", false);
+      assert.equal(result.status, 2);
+      assert.doesNotMatch(result.stderr, /合間に書いたリンク/);
+    });
+  });
   for (const { hook, name, bad, fix, more, queue } of CASES) {
     test(`${hook}${name ? `（${name}）` : ""}：止める文に入っていて、直す行だけで通る`, () => {
       const before = [owner, ...(queue ? [queued(queue)] : [])];
@@ -77,6 +115,8 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
       });
       assert.equal(first.status, 2, first.stderr);
       assert.match(first.stderr, /直す行だけを書いてください（返答の全文を出し直さない）/);
+      // 直したあとに作業を再開すると、前の答えが見えない文と数えられ、同じ答えを書き直すことになる
+      assert.match(first.stderr, END_AFTER_FIX);
 
       const second = run(hook, {
         hook_event_name: "Stop",
