@@ -25,10 +25,10 @@ if(NOT VECU_OS MATCHES "^(own|freertos)$")
 endif()
 
 # 守られたフレームの部品。受ける側と窓口、送る側、認証へ渡す値、外側の解析
-set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Held.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
+set(SECPDU_SOURCES bsw/secpdu/SecPdu.c bsw/secpdu/SecPdu_Held.c bsw/secpdu/SecPdu_Queue.c bsw/secpdu/SecPdu_Route.c bsw/secpdu/SecPdu_Tx.c bsw/secpdu/SecPdu_Bind.c bsw/secpdu/SecPdu_Parse.c)
 
 # 電源を切っても残す値。別のプロセスを作る NvM_Process.c と、その本体 NvM_Worker.c は、使う所で足す（テストは代役に替えるため）
-set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c bsw/platform/NvM_Message.c bsw/platform/NvM_Reply.c)
+set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot.c bsw/platform/NvM_Key.c bsw/platform/NvM_File.c bsw/platform/NvM_Place.c bsw/platform/NvM_Message.c bsw/platform/NvM_Reply.c)
 
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
@@ -100,10 +100,10 @@ if(VECU_FUZZ)
   set_source_files_properties(bsw/crypto/Crypto.c PROPERTIES COMPILE_DEFINITIONS Crypto_Random=Real_Crypto_Random)
   set(FUZZ_SOURCES
     tests/fuzz/fuzz_rx.c tests/fuzz/fuzz_cycle.c tests/fuzz/fuzz_start.c # 入口と操作、1周期、起動
-    tests/fuzz/fuzz_input.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_build.c # 入力とフレーム
-    tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_can.c tests/fuzz/rust_parse.c # 代役と、Rust との比較
+    tests/fuzz/fuzz_input.c tests/fuzz/fuzz_frame.c tests/fuzz/fuzz_build.c tests/fuzz/fuzz_break.c # 入力とフレーム
+    tests/fuzz/fuzz_fakes.c tests/fuzz/fuzz_secrets.c tests/fuzz/fuzz_can.c tests/fuzz/rust_parse.c # 代役と、Rust との比較
     tests/fuzz/fuzz_model.c tests/fuzz/fuzz_judge.c tests/fuzz/fuzz_deliver.c
-    tests/fuzz/fuzz_queue.c tests/fuzz/fuzz_arrive.c # 模型
+    tests/fuzz/fuzz_queue.c tests/fuzz/fuzz_drain.c tests/fuzz/fuzz_arrive.c # 模型
     tests/fuzz/fuzz_check.c tests/fuzz/fuzz_after.c tests/fuzz/fuzz_facts.c # 照らし合わせ
     tests/fuzz/fuzz_common.c tests/fuzz/fuzz_setup.c tests/fuzz/fuzz_report.c) # 共通
   # スタックの深さは記録しない。起動のたびにアドレスがずれると深さの値も変わることがあり、同じ種でも、選ぶ入力が変わってしまう。
@@ -171,7 +171,7 @@ foreach(ecu ecu_a ecu_b)
   add_executable(${ecu}
     ${ecu}/main.c ${SWC_SOURCES} ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
     ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
-    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Standard.c bsw/platform/EcuM_Stored.c ${NVM_SOURCES} bsw/platform/NvM_Process.c bsw/platform/NvM_Worker.c)
+    bsw/platform/CanIf.c bsw/platform/EcuM.c bsw/platform/EcuM_Input.c bsw/platform/EcuM_Memory.c bsw/platform/EcuM_Output.c bsw/platform/EcuM_Prepare.c bsw/platform/EcuM_Standard.c bsw/platform/EcuM_Stored.c ${NVM_SOURCES} bsw/platform/NvM_Process.c bsw/platform/NvM_Worker.c)
   add_dependencies(${ecu} generate)
   target_include_directories(${ecu} PRIVATE ${GENERATED}/${ecu} bsw/include)
   target_link_libraries(${ecu} PRIVATE vecu_options crypto os)
@@ -191,7 +191,7 @@ target_link_options(keys_after_run PRIVATE -Wl,--wrap=SecPdu_DeInit)
 if(VECU_TIMING)
   foreach(ecu ecu_a ecu_b)
     get_target_property(sources ${ecu} SOURCES)
-    add_executable(${ecu}_timing ${sources} tests/timing/timing.c)
+    add_executable(${ecu}_timing ${sources} tests/timing/timing.c tests/timing/timing_save.c)
     add_dependencies(${ecu}_timing generate)
     target_include_directories(${ecu}_timing PRIVATE ${GENERATED}/${ecu} bsw/include bsw/os)
     target_link_libraries(${ecu}_timing PRIVATE vecu_options crypto os)
@@ -227,7 +227,7 @@ target_link_libraries(smart_unlock_csv PRIVATE vecu_options)
 # 同じことを、モデルから自動生成した C で行う。ECU には入れない
 add_executable(codegen_csv tests/model/codegen_csv.c tests/model/csv_row.c
   tests/model/generated/smart_unlock_model.c tests/model/generated/smart_unlock_model_data.c)
-target_include_directories(codegen_csv PRIVATE tests/model/generated tests/model/matlab_types)
+target_include_directories(codegen_csv PRIVATE tests/model/generated tests/model/matlab_types bsw/include)
 target_link_libraries(codegen_csv PRIVATE vecu_options)
 
 add_executable(test_speed_sender tests/unit/test_speed_sender.c tests/unit/count.c)
@@ -244,10 +244,10 @@ foreach(name test_nvm test_nvm_key)
 endforeach()
 
 # 保存のプロセスとのやり取り：頼む側（テストが保存のプロセスの役）、保存する側（テストが ECU の役）、バイトの並べ方
-add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/save_request.c tests/unit/count.c ${NVM_SOURCES})
+add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/reply_bench.c tests/unit/save_request.c tests/unit/count.c ${NVM_SOURCES})
 target_link_options(test_nvm_reply PRIVATE -Wl,--wrap=recv,--wrap=nanosleep)
 add_executable(test_nvm_worker tests/unit/test_nvm_worker.c tests/unit/save_request.c tests/unit/count.c
-  bsw/platform/NvM_Worker.c bsw/platform/NvM_Message.c bsw/platform/NvM_Slot.c bsw/platform/NvM_File.c)
+  bsw/platform/NvM_Worker.c bsw/platform/NvM_Message.c bsw/platform/NvM_Slot.c bsw/platform/NvM_File.c bsw/platform/NvM_Place.c)
 target_link_options(test_nvm_worker PRIVATE -Wl,--wrap=fsync,--wrap=send)
 add_executable(test_nvm_message tests/unit/test_nvm_message.c bsw/platform/NvM_Message.c)
 foreach(name test_nvm_reply test_nvm_worker test_nvm_message)
@@ -284,11 +284,11 @@ foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_
   target_sources(${name} PRIVATE tests/unit/frame.c)
 endforeach()
 foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender)
-  target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_config.c)
+  target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_steps.c tests/unit/held_config.c)
 endforeach()
 # 待つ列の場所を知るため、中身を消す関数を差し替える
 target_link_options(test_held_update PRIVATE -Wl,--wrap=SecPdu_Wipe)
-target_sources(test_keym PRIVATE tests/unit/keym_config.c)
+target_sources(test_keym PRIVATE tests/unit/keym_config.c tests/unit/keym_fakes.c)
 target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U)
 # 問いのテストの、差し替えと道具。乱数の失敗を試すため、__wrap_Crypto_Random に差し替える
 foreach(name test_challenge test_challenge_sender)
@@ -300,7 +300,8 @@ endforeach()
 add_executable(test_parse tests/unit/test_parse.c bsw/secpdu/SecPdu_Parse.c)
 add_executable(test_parse_rust tests/unit/test_parse.c)
 add_dependencies(test_parse_rust rust_parse)
-target_compile_definitions(test_parse_rust PRIVATE PARSE=Rust_Parse)
+target_compile_definitions(test_parse PRIVATE PARSE_UNDER_TEST=SecPdu_Parse)
+target_compile_definitions(test_parse_rust PRIVATE PARSE_UNDER_TEST=Rust_Parse)
 target_link_libraries(test_parse_rust PRIVATE ${RUST_PARSE})
 foreach(name test_parse test_parse_rust)
   target_include_directories(${name} PRIVATE bsw/include bsw/secpdu)
@@ -332,17 +333,30 @@ add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
-# OS の層。VECU_OS で選んだ版を試す
+# 生成した Os_CallTask（ecu_a）
+add_executable(test_call_task tests/unit/test_call_task.c tests/unit/count.c ${GENERATED}/ecu_a/Bsw_Cfg.c)
+add_dependencies(test_call_task generate)
+target_include_directories(test_call_task PRIVATE ${GENERATED}/ecu_a bsw/include)
+
 # 別々に決めた定数どうしの関係
 add_executable(test_constants tests/unit/test_constants.c)
 target_include_directories(test_constants PRIVATE bsw/include bsw/secpdu)
+
+# OS の層。VECU_OS で選んだ版を試す
 foreach(name test_os test_os_limit)
   add_executable(${name} tests/unit/${name}.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_constants test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
+# FreeRTOS の時計の幅。自作の版には、この型がない
+if(VECU_OS STREQUAL freertos)
+  add_executable(test_os_clock tests/unit/test_os_clock.c)
+  target_link_libraries(test_os_clock PRIVATE vecu_options freertos unity)
+  add_test(NAME test_os_clock COMMAND test_os_clock)
+endif()
+
+foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

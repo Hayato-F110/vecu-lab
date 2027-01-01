@@ -8,7 +8,7 @@
 #define BLOCK (7U)
 #define NO_STEP (99U)    /* どの呼び出しでもない番号 */
 #define SECOND_AT (4096) /* 2つ目の欄が始まる位置 */
-#define COUNTER_FILE_LENGTH (SECOND_AT + 16)
+#define COUNTER_FILE_LENGTH (4112)
 
 /* 仮のフォルダを作る。main が、最初に1回だけ呼ぶ */
 Std_ReturnType Bench_Prepare(void);
@@ -21,15 +21,15 @@ void Disarm(void);
 void Bench_SetFailAt(uint32_t step);     /* この番号の呼び出しを失敗させる */
 void Bench_SetStopBefore(uint32_t step); /* この番号の呼び出しの直前で、プロセスを終わらせる */
 void Bench_SetStopAfter(uint32_t step);  /* 直後で終わらせる */
-void Bench_SetHalfWrite(bool half);      /* 書き込みの途中で終わらせる */
-void Bench_SetFolderSyncFails(bool fails);
+void Bench_SetHalfWrite(uint8_t half);   /* 書き込みの途中で終わらせる */
+void Bench_SetFolderSyncFails(uint8_t fails);
 /* 仮のファイルを消した直後に、その名前へ、target を指すリンクを置く。NULL なら置かない */
 void Bench_SetLinkAfterUnlink(const char *target);
 const char *Bench_Calls(void); /* 呼んだ順の、関数と対象 */
 uint32_t Bench_FolderSyncs(void);
 
 /* カウンターの保存を頼み、保存する側（NvM_Worker.c の本体）も動かす。結果は NvM_GetStatus で見る */
-void Bench_Save(uint64_t value, bool both);
+void Bench_Save(uint64_t value, uint8_t both);
 
 const char *Bench_Folder(void);
 const char *Bench_KeyFolder(void);
@@ -38,7 +38,8 @@ const char *Bench_CounterPath(void);
 
 /* ファイルの1ビットを変える。bit は、offset から数える */
 void Bench_FlipBit(const char *path, uint32_t offset, uint32_t bit);
-/* 子プロセスで act を動かし、途中で止まったことを確かめる */
-void Bench_StopInChild(void (*act)(void));
+/* 子プロセスで Bench_ActInChild を動かし、途中で止まったことを確かめる */
+void Bench_StopInChild(void);
+void Bench_ActInChild(void); /* 中身は、試験の側（test_nvm.c・test_nvm_key.c）が書く */
 
 #endif

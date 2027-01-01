@@ -5,7 +5,7 @@
 
 static NvM_Status InlineStatus; /* 頼まれる前に読まれることはない */
 
-void NvM_RequestCounter(uint16_t blockId, uint64_t value, bool both)
+void NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
 {
     Std_ReturnType written;
 

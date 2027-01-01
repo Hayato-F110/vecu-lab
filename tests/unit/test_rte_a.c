@@ -20,13 +20,9 @@
 #define NOT_SET (0xEEU) /* どの名前の値とも違う値 */
 #define MOTIONS (4U)
 #define MUCH_LATER (1000000U) /* 周期の数。約2時間46分 */
-
-static uint32_t Tick;
-static uint32_t Transmits;
-static uint8_t SentIndex;
-static uint8_t SentPayload[BSW_MAX_PAYLOAD];
-static Std_ReturnType TransmitResult;
-static uint8_t SavedMotion;
+#define OUT_OF_RANGE (2U)
+#define VALUE_ON (1U)
+#define NUMBERS (256U) /* 1バイトで表せる番号の数 */
 
 static void SWR015_undefined_value_is_not_sent(void);
 static void SWR015_value_goes_to_its_own_message(void);
@@ -37,6 +33,13 @@ static void SWR015_key_operation_is_delivered_once(void);
 static void SWR015_ecu_a_takes_nothing_from_can(void);
 static void SWR042_state_without_max_age_does_not_expire(void);
 static void SWR036_motion_reaches_bsw(void);
+
+static uint32_t Tick;
+static uint32_t Transmits;
+static uint8_t SentIndex;
+static uint8_t SentPayload[BSW_MAX_PAYLOAD];
+static Std_ReturnType TransmitResult;
+static uint8_t SavedMotion;
 
 uint32_t Os_GetTick(void)
 {
@@ -71,7 +74,7 @@ void tearDown(void)
 
 static void SWR015_undefined_value_is_not_sent(void)
 {
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_KeyReceiver_UnlockRequest(2U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Send_KeyReceiver_UnlockRequest(OUT_OF_RANGE));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SpeedSender_SpeedOutput(TOO_FAST));
     TEST_ASSERT_EQUAL_UINT32(0U, Transmits);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
@@ -83,7 +86,7 @@ static void SWR015_value_goes_to_its_own_message(void)
 {
     static uint8_t expected[BSW_MAX_PAYLOAD];
 
-    (void)memset(expected, 0, BSW_MAX_PAYLOAD);
+    explicit_bzero(expected, BSW_MAX_PAYLOAD);
     expected[0] = KEYREQUEST_UNLOCK;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Send_KeyReceiver_UnlockRequest(KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(UNLOCK_CMD, SentIndex);
@@ -92,6 +95,7 @@ static void SWR015_value_goes_to_its_own_message(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_SpeedOutput(SOME_SPEED));
     TEST_ASSERT_EQUAL_UINT8(VEHICLE_SPEED, SentIndex);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, SentPayload, BSW_MAX_PAYLOAD);
+    explicit_bzero(expected, BSW_MAX_PAYLOAD);
 }
 
 /* 送れなかったことを、SWC に隠さない */
@@ -109,13 +113,15 @@ static void SWR015_input_goes_to_its_own_port(void)
 
     key = KEYREQUEST_NONE;
     speed = 0U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, 1U));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, VALUE_ON));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&key));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(1U, speed);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(SPEED_INPUT, TOO_FAST));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(VEHICLESPEED_UNKNOWN, speed);
+    key = 0U;
+    speed = 0U;
 }
 
 static void SWR015_undefined_key_operation_is_not_delivered(void)
@@ -123,12 +129,13 @@ static void SWR015_undefined_key_operation_is_not_delivered(void)
     static KeyRequest_t value;
 
     value = KEYREQUEST_NONE;
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(KEY_INPUT, 2U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(KEY_INPUT, OUT_OF_RANGE));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(NO_SUCH_INPUT, KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(KEY_INPUT, KEYREQUEST_UNLOCK));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_KeyReceiver_KeyInput(&value));
+    value = 0U;
 }
 
 /* 1回の操作は、1回だけ渡す。次の周期に、もう一度は渡さない */
@@ -141,6 +148,7 @@ static void SWR015_key_operation_is_delivered_once(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_KeyReceiver_KeyInput(&value));
     TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, value);
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
+    value = 0U;
 }
 
 /* ecu_a の SWC は、CAN から何も受け取らない。どの番号で届いても断る */
@@ -151,11 +159,12 @@ static void SWR015_ecu_a_takes_nothing_from_can(void)
     static KeyRequest_t value;
 
     value = KEYREQUEST_NONE;
-    for (i = 0U; i <= UINT8_MAX; i++)
+    for (i = 0U; i < NUMBERS; i++)
     {
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage((uint8_t)i, unlock));
     }
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
+    value = 0U;
 }
 
 /* 期限を書かない口の値は、届かなくても残る */
@@ -168,6 +177,7 @@ static void SWR042_state_without_max_age_does_not_expire(void)
     Tick = MUCH_LATER;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(SOME_SPEED, speed);
+    speed = 0U;
 }
 
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */

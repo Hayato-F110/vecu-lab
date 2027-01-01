@@ -14,11 +14,11 @@ typedef struct
     uint8_t value[CSM_KEY_LENGTH];
 } KeySlot;
 
-static KeySlot Slots[BSW_MAX_MESSAGES];
-static uint8_t SlotCount;
-
 static const uint8_t *FindKey(uint8_t keyId);
 static Std_ReturnType LoadKey(uint8_t keyId);
+
+static KeySlot Slots[BSW_MAX_MESSAGES];
+static uint8_t SlotCount;
 
 static const uint8_t *FindKey(uint8_t keyId)
 {
@@ -135,12 +135,10 @@ Std_ReturnType Csm_AeadDecrypt(uint8_t keyId, Csm_AeadInput in, uint8_t *output)
 {
     const uint8_t *key;
     Std_ReturnType result;
-    bool usable;
 
     key = FindKey(keyId);
     result = E_NOT_OK;
-    usable = (key != NULL) && (output != NULL);
-    if (usable == true)
+    if ((key != NULL) && (output != NULL))
     {
         result = Crypto_Decrypt(key, in, output);
     }
@@ -175,10 +173,7 @@ Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
     result = E_NOT_OK;
     for (i = 0U; i < SlotCount; i++)
     {
-        bool isTarget;
-
-        isTarget = (value != NULL) && (Slots[i].id == keyId);
-        if (isTarget == true)
+        if ((value != NULL) && (Slots[i].id == keyId))
         {
             /* 保存が先、使い始めるのがあと。逆だと、電源を入れ直したときに前の鍵へ戻る */
             result = NvM_WriteKey(keyId, value);
@@ -199,20 +194,19 @@ Std_ReturnType Csm_KeyUpdate(uint8_t keyId, const uint8_t *value)
     return result;
 }
 
-bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value)
+uint8_t Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value)
 {
     const uint8_t *key;
     uint8_t difference;
-    bool usable;
-    bool equal;
+    uint8_t usable;
+    uint8_t equal;
+    uint32_t i;
 
     key = FindKey(keyId);
     difference = 0U;
-    usable = (key != NULL) && (value != NULL);
-    if (usable == true)
+    if ((key != NULL) && (value != NULL))
     {
-        uint32_t i;
-
+        usable = TRUE;
         /* 違いを見つけても途中でやめない。やめると、かかる時間から何バイト目まで合ったかが分かる */
         for (i = 0U; i < CSM_KEY_LENGTH; i++)
         {
@@ -221,19 +215,27 @@ bool Csm_IsKeyEqual(uint8_t keyId, const uint8_t *value)
     }
     else
     {
+        usable = FALSE;
         /* 比べるものがない */
     }
-    equal = usable && (difference == 0U);
+    if ((usable == TRUE) && (difference == NO_BITS))
+    {
+        equal = TRUE;
+    }
+    else
+    {
+        equal = FALSE;
+    }
     return equal;
 }
 
-bool Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId)
+uint8_t Csm_AreKeysEqual(uint8_t firstKeyId, uint8_t secondKeyId)
 {
     const uint8_t *second;
-    bool equal;
+    uint8_t equal;
 
     second = FindKey(secondKeyId);
-    equal = false;
+    equal = FALSE;
     if (second != NULL)
     {
         equal = Csm_IsKeyEqual(firstKeyId, second);

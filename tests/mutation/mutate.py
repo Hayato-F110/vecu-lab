@@ -119,10 +119,11 @@ def os_copy(name: str, work: Path) -> str:
     def run(*command: str) -> bool:
         return subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300).returncode == 0
 
+    targets = ["test_os", "test_os_limit", "ecu_b", *(["test_os_clock"] if version == "freertos" else [])]
     options = ("-G", "Ninja", "-DPython3_EXECUTABLE=/opt/venv/bin/python", f"-DVECU_OS={version}")
     if not (
         run("cmake", "-S", ".", "-B", build, *options)
-        and run("cmake", "--build", build, "--target", "test_os", "test_os_limit", "ecu_b")
+        and run("cmake", "--build", build, "--target", *targets)
     ):
         return "ビルドできない"
     tests = ("ctest", "--test-dir", build, "-R", "^test_os", "--no-tests=error", "--timeout", "60")
@@ -144,14 +145,15 @@ def run_tests(work: Path, *tests: str) -> str:
 def audit_copy(name: str, work: Path) -> str:
     """部品の脆弱性の検査を弱め、tests/ci の結果を返す。
 
-    C の決まり・観点の判定・MISRA C の範囲のテストは、写しにない docs/ や build/ を読むので除く。
+    観点の判定・MISRA C の範囲のテストは、写しにない docs/ や build/ を読むので除く。
+    C の決まりのテスト（見本も）は、脆弱性の検査と関係がなく、1回に2分を超えるので除く。
     元の文があるかのテストは、壊しただけで落ちるので除く。
     """
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
     return error or run_tests(
         work,
         "tests/ci",
-        "--ignore=tests/ci/test_c_rules.py",
+        "--ignore-glob=*/test_c_rules*.py",
         "--ignore=tests/ci/test_judge.py",
         "--ignore=tests/ci/test_misra_scope.py",
         "--ignore=tests/ci/test_mutation_texts.py",

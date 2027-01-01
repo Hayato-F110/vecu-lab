@@ -20,7 +20,7 @@ void tearDown(void)
 static void SWR024_saved_by_next_tick_is_delivered(void)
 {
     ReceiveNew(SPEED, One);
-    Complete(SPEED, true);
+    Complete(SPEED, TRUE);
     NextTick();
     TEST_ASSERT_EQUAL_STRING("S", Bench_Delivered());
     TEST_ASSERT_EQUAL_STRING("", Bench_Events());
@@ -31,8 +31,8 @@ static void SWR024_update_after_speed_in_same_tick_is_delivered(void)
 {
     ReceiveNew(SPEED, One);
     ReceiveUpdate();
-    Complete(SPEED, true);
-    Complete(UPDATE, true);
+    Complete(SPEED, TRUE);
+    Complete(UPDATE, TRUE);
     NextTick();
     TEST_ASSERT_EQUAL_STRING("S", Bench_Delivered());
     TEST_ASSERT_EQUAL_STRING("", Bench_Events());

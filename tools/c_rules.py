@@ -21,6 +21,7 @@ import c_rules_banned
 import c_rules_files
 import c_rules_flow
 import c_rules_forms
+import c_rules_layout
 import c_rules_syntax
 import yaml
 from c_tree import Node, Place, children, fill_places, place
@@ -102,15 +103,17 @@ class Checker:
 
     def check_values(self, source: str, tree: Node, program: c_rules_files.Program) -> None:
         """関数の形のほかの決まり。ファイルどうしの関係は、program に足して、最後に見る。"""
-        own = [node for node in children(tree) if self.is_own(place(node["loc"]).file)]
+        own = [node for node in children(tree) if self.is_own(declared_at(node).file)]
         outside = self.outside(tree)
         allowed = c_rules_flow.given_to_outside(tree, outside)
         given = c_rules_forms.names_given_to_outside(tree, outside)
+        zeros = c_rules_layout.zero_constants(own)
         for node in own:
             found = [
                 *c_rules_syntax.check(node),
                 *c_rules_flow.check(node, allowed, given),
                 *c_rules_forms.check(node, allowed, given),
+                *c_rules_layout.check(node, zeros),
             ]
             places = [(rule, place(location)) for rule, location in found]
             for rule, at in [*places, *c_rules_files.check_declaration(node)]:
@@ -120,8 +123,10 @@ class Checker:
         self.found |= {
             named(violation) for violation in c_rules_files.confusing_names(own) if self.is_own(violation[0])
         }
+        written = c_rules_layout.by_file(own)
         for file in self.texts(source):
-            self.found |= {named(violation) for violation in c_rules_files.check_text(file)}
+            here = written[c_rules_layout.whole_path(file)]
+            self.found |= {named(violation) for violation in c_rules_files.check_text(file, here)}
 
     def check_banned(self, source: str, tree: Node, banned: c_rules_banned.Banned) -> None:
         """使わないと決めた関数・言葉・ヘッダー（config/c_banned.yaml）。"""
@@ -189,6 +194,12 @@ class Checker:
                 report(NEST, at)
         if branches > MAX_COMPLEXITY:
             report(BRANCH, start)
+
+
+def declared_at(node: Node) -> Place:
+    """宣言を書いた所。assert.h の static_assert はマクロなので、そのままだと、場所が assert.h になる。"""
+    is_check = node["kind"] == "StaticAssertDecl"
+    return place(c_rules_forms.written_at(node) if is_check else node["loc"])
 
 
 def is_branch(node: Node) -> bool:

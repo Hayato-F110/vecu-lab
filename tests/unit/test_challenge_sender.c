@@ -6,9 +6,11 @@
 #include "challenge_bench.h"
 #include "unity.h"
 
-#define LONG_AFTER (3U * TIMEOUT)
-#define BEFORE_TIMEOUT (TIMEOUT - 5U)
+#define LONG_AFTER (60U)
+#define BEFORE_TIMEOUT (15U)
+#define ONE_TICK (1U)
 
+static void constants_agree(void);
 static void SWR022_answers_only_within_timeout(void);
 static void SWR022_answers_once(void);
 static void SWR022_does_not_answer_without_press(void);
@@ -72,7 +74,7 @@ static void SWR023_gives_up_once_at_timeout(void)
     Press();
     Advance(TIMEOUT_LAST);
     TEST_ASSERT_EQUAL_UINT32(0U, Bench_Events());
-    Advance(1U);
+    Advance(ONE_TICK);
     TEST_ASSERT_EQUAL_STRING("CHALLENGE_TIMEOUT", Bench_LastEvent());
     Advance(LONG_AFTER);
     TEST_ASSERT_EQUAL_UINT32(1U, Bench_Events());
@@ -101,11 +103,23 @@ static void SWR023_failed_start_does_not_wait(void)
     TEST_ASSERT_EQUAL_UINT32(0U, Bench_SentCount(CMD));
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(3U * TIMEOUT);
+    TEST_ASSERT_EQUAL_UINT64(expected, LONG_AFTER);
+    expected = (uint64_t)(TIMEOUT - 5U);
+    TEST_ASSERT_EQUAL_UINT64(expected, BEFORE_TIMEOUT);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR022_answers_only_within_timeout);
     RUN_TEST(SWR022_answers_once);
     RUN_TEST(SWR022_does_not_answer_without_press);

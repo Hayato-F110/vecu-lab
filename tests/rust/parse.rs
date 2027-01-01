@@ -11,7 +11,7 @@ const TAG_LENGTH: usize = 16;
 pub struct Entry {
     can_id: u32,
     payload_length: u8,
-    is_tx: bool,
+    is_tx: u8,
 }
 
 /// C の SecPdu_ParseTable と同じ並び
@@ -47,7 +47,7 @@ pub struct Parsed {
 
 fn parse(table: &[Entry], can_id: u32, data: &[u8]) -> Parsed {
     for (index, entry) in (0u8..).zip(table) {
-        if entry.is_tx || entry.can_id != can_id {
+        if entry.is_tx != 0 || entry.can_id != can_id {
             continue;
         }
         let expected = COUNTER_LENGTH + usize::from(entry.payload_length) + TAG_LENGTH;

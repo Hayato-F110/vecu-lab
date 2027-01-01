@@ -7,9 +7,13 @@
 #include "nvm_calls.h"
 #include "unity.h"
 
+#define FOUND (0) /* stat の、調べられたときの値 */
+
+static uint8_t IsSameFile(struct stat status, const char *path);
+
 static const char *LinkTarget;
 
-static bool IsSameFile(struct stat status, const char *path);
+static const struct stat NoStatus = {.st_mode = 0U};
 
 void Files_Reset(void)
 {
@@ -43,21 +47,29 @@ void Files_PutLink(const char *path)
     }
 }
 
-static bool IsSameFile(struct stat status, const char *path)
+static uint8_t IsSameFile(struct stat status, const char *path)
 {
     static struct stat other;
-    bool result;
+    uint8_t result;
     int found;
 
     TEST_ASSERT_NOT_NULL(path);
     found = stat(path, &other);
-    result = (found == 0) && (other.st_ino == status.st_ino) && (other.st_dev == status.st_dev);
+    if ((found == FOUND) && (other.st_ino == status.st_ino) && (other.st_dev == status.st_dev))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
+    other = NoStatus;
     return result;
 }
 
-bool Files_IsFolder(struct stat status)
+uint8_t Files_IsFolder(struct stat status)
 {
-    bool result;
+    uint8_t result;
 
     result = S_ISDIR(status.st_mode);
     return result;
@@ -69,24 +81,24 @@ const char *Files_Name(struct stat status)
     const char *name;
     const char *folder;
     const char *keyFolder;
-    bool isFolder;
-    bool isKeyFolder;
-    bool isCounterFolder;
+    uint8_t isFolder;
+    uint8_t isKeyFolder;
+    uint8_t isCounterFolder;
 
     folder = Bench_Folder();
     keyFolder = Bench_KeyFolder();
     isFolder = Files_IsFolder(status);
     isKeyFolder = IsSameFile(status, keyFolder);
     isCounterFolder = IsSameFile(status, folder);
-    if (isFolder == false)
+    if (isFolder == FALSE)
     {
         name = "ファイル";
     }
-    else if (isKeyFolder == true)
+    else if (isKeyFolder == TRUE)
     {
         name = "鍵のフォルダ";
     }
-    else if (isCounterFolder == true)
+    else if (isCounterFolder == TRUE)
     {
         name = "カウンターのフォルダ";
     }

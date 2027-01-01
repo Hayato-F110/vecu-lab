@@ -5,10 +5,16 @@
 
 #define NS_PER_US (1000U)
 #define MAX_TICKS (100000U) /* くり返しの上限。測り終えたあとの残りは、何もしない */
+#define TEXT_PERIOD ("周期")
+#define TEXT_PRIORITY ("優先度")
+#define TEXT_NO_LOCK ("排他なし")
 
 static void SleepUntil(uint64_t deadline);
-static void RunTick(uint32_t untilLong);
-static void MeasurePeriod(bool withLong);
+static void RunTick(uint8_t isLong);
+static void MeasurePeriod(uint8_t withLong);
+
+static const struct timespec NoTime = {.tv_sec = 0};
+static volatile uint32_t Shared;
 
 /* 早く起きても、間隔の記録に出る */
 static void SleepUntil(uint64_t deadline)
@@ -27,12 +33,13 @@ static void SleepUntil(uint64_t deadline)
     {
         /* 遅れている。すぐに動かす */
     }
+    rest = NoTime;
 }
 
-static void RunTick(uint32_t untilLong)
+static void RunTick(uint8_t isLong)
 {
     Compare_Short();
-    if (untilLong == 0U)
+    if (isLong == TRUE)
     {
         Compare_Work(LONG_US);
     }
@@ -42,35 +49,37 @@ static void RunTick(uint32_t untilLong)
     }
 }
 
-static void MeasurePeriod(bool withLong)
+static void MeasurePeriod(uint8_t withLong)
 {
     uint32_t tick;
-    uint32_t untilLong;
+    uint32_t sinceLong; /* 長い処理からの周期の数 */
+    uint32_t lastWait;  /* 次の周期に、長い処理を動かす数 */
+    uint8_t isLong;
     uint64_t deadline;
-    bool done;
+    uint8_t done;
 
     deadline = Compare_NowUs();
-    untilLong = 1U - (uint32_t)withLong; /* 長い処理がなければ、0 にならない */
+    sinceLong = 0U;
+    lastWait = LONG_EVERY - 1U;
+    isLong = withLong; /* 長い処理があれば、最初の周期に動かす */
     Compare_StartShort();
     for (tick = 0U; tick < MAX_TICKS; tick++)
     {
         done = Compare_IsDone();
-        if (done == false)
+        if (done == FALSE)
         {
             SleepUntil(deadline);
-            RunTick(untilLong);
+            RunTick(isLong);
             deadline = deadline + PERIOD_US;
-            if (withLong == false)
+            if (sinceLong < lastWait)
             {
-                /* 長い処理はない */
-            }
-            else if (untilLong == 0U)
-            {
-                untilLong = LONG_EVERY - 1U;
+                sinceLong++;
+                isLong = FALSE;
             }
             else
             {
-                untilLong -= 1U;
+                sinceLong = 0U;
+                isLong = withLong;
             }
         }
         else
@@ -82,22 +91,21 @@ static void MeasurePeriod(bool withLong)
 
 void Compare_RunAll(void)
 {
-    static volatile uint32_t shared;
     uint32_t i;
     uint32_t value;
 
-    MeasurePeriod(false);
-    Compare_Report("周期");
-    MeasurePeriod(true);
-    Compare_Report("優先度");
-    shared = 0U;
+    MeasurePeriod(FALSE);
+    Compare_Report(TEXT_PERIOD);
+    MeasurePeriod(TRUE);
+    Compare_Report(TEXT_PRIORITY);
+    Shared = 0U;
     for (i = 0U; i < ADDITIONS; i++)
     {
-        value = shared;
+        value = Shared;
         Compare_Work(SLOW_ADD_US);
-        shared = value + 1U;
-        shared = shared + 1U; /* 速い処理は、遅い処理が終わってから動く */
+        Shared = value + 1U;
+        Shared = Shared + 1U; /* 速い処理は、遅い処理が終わってから動く */
     }
-    value = shared;
-    Compare_ReportSum("排他なし", value);
+    value = Shared;
+    Compare_ReportSum(TEXT_NO_LOCK, value);
 }

@@ -3,11 +3,11 @@
 
 #include "fuzz_model.h"
 
-#define JUDGEMENT_SIZE (sizeof(Judgement))
-
 static SealInput SealingOf(uint8_t index);
 static FuzzVerdict JudgeTag(const struct canfd_frame *frame, Judgement *judged);
 static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged);
+
+static const Judgement NoJudgement = {.index = 0U};
 
 /* このメッセージを、いま守るはずの鍵と問い */
 static SealInput SealingOf(uint8_t index)
@@ -35,15 +35,20 @@ static FuzzVerdict JudgeTag(const struct canfd_frame *frame, Judgement *judged)
 {
     SealInput with;
     FuzzVerdict verdict;
-    bool opened;
-    bool given;
+    uint8_t opened;
 
-    given = (frame != NULL) && (judged != NULL);
-    Fuzz_Require(given);
+    if ((frame != NULL) && (judged != NULL))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     with = SealingOf(judged->index);
     opened = Fuzz_Unseal(with, frame->data, judged->payload);
     verdict = REJECT_AUTH;
-    if (opened == true)
+    if (opened == TRUE)
     {
         verdict = ACCEPT;
     }
@@ -60,15 +65,19 @@ static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged
     FuzzVerdict verdict;
     uint64_t last;
     uint8_t length;
-    bool lacksChallenge;
-    bool given;
+    uint8_t issued;
 
-    given = (frame != NULL) && (judged != NULL);
-    Fuzz_Require(given);
+    if ((frame != NULL) && (judged != NULL))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     length = Fuzz_FrameLength(judged->index);
     last = Fuzz_LastCounter(judged->index);
-    lacksChallenge = Fuzz_IsIssued(judged->index);
-    lacksChallenge = (lacksChallenge == false) && (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND);
+    issued = Fuzz_IsIssued(judged->index);
     judged->counter = Fuzz_GetNumber(frame->data, COUNTER_BYTES);
     if (frame->len != length)
     {
@@ -78,7 +87,7 @@ static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged
     {
         verdict = REJECT_FRESHNESS;
     }
-    else if (lacksChallenge == true)
+    else if ((issued == FALSE) && (Bsw_Messages[judged->index].role == BSW_ROLE_COMMAND))
     {
         verdict = REJECT_CHALLENGE;
     }
@@ -92,18 +101,24 @@ static FuzzVerdict JudgeKnown(const struct canfd_frame *frame, Judgement *judged
 Judgement Fuzz_Judge(const IncomingFrame *incoming)
 {
     static Judgement judged;
-    bool whole;
-    bool given;
+    Judgement result;
+    size_t length;
 
-    given = (incoming != NULL);
-    Fuzz_Require(given);
-    (void)memset(&judged, 0, JUDGEMENT_SIZE);
+    if (incoming != NULL)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    length = sizeof(judged);
+    explicit_bzero(&judged, length);
     judged.verdict = REJECT_SILENT;
     judged.index = BSW_MAX_MESSAGES;
-    whole = (incoming->size == FRAME_SIZE) && (incoming->frame.len <= CANFD_MAX_DLEN);
-    if (whole == true)
+    if ((incoming->size == CANFD_MTU) && (incoming->frame.len <= CANFD_MAX_DLEN))
     {
-        judged.index = Fuzz_IndexOfCanId(incoming->frame.can_id, false);
+        judged.index = Fuzz_IndexOfCanId(incoming->frame.can_id, FALSE);
     }
     else
     {
@@ -117,24 +132,38 @@ Judgement Fuzz_Judge(const IncomingFrame *incoming)
     {
         /* 受け取るメッセージではない */
     }
-    return judged;
+    result = judged;
+    judged = NoJudgement;
+    return result;
 }
 
-bool Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
+uint8_t Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
 {
     static uint8_t payload[BSW_MAX_PAYLOAD];
     const FuzzSetup *setup;
     const Model *model;
     SealInput with;
-    bool result;
-    bool given;
+    uint8_t result;
 
-    given = (frame != NULL);
-    Fuzz_Require(given);
+    if (frame != NULL)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     setup = Fuzz_GetSetup();
     model = Fuzz_GetModel();
-    result = (Bsw_Messages[index].keyId == setup->unlockKeyId) && (model->keyChanges > 0U);
-    if (result == true)
+    if ((Bsw_Messages[index].keyId == setup->unlockKeyId) && (model->keyChanges > NONE))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
+    if (result == TRUE)
     {
         with = SealingOf(index);
         with.cipher = model->previousKey;
@@ -144,5 +173,6 @@ bool Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
     {
         /* 替わらない鍵か、まだ替えていない */
     }
+    explicit_bzero(payload, BSW_MAX_PAYLOAD);
     return result;
 }

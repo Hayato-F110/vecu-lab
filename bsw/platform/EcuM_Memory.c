@@ -4,24 +4,34 @@
 
 #include <sys/prctl.h>
 
+#include "Posix.h"
+
 #define HIDDEN (0UL) /* PR_SET_DUMPABLE の値 */
 #define VISIBLE (1UL)
+#define NOT_USED (0UL) /* prctl の、使わない引数 */
 
-static bool SetVisibility(unsigned long visibility);
+static uint8_t SetVisibility(unsigned long visibility);
 
-static bool SetVisibility(unsigned long visibility)
+static uint8_t SetVisibility(unsigned long visibility)
 {
     int error;
-    bool ok;
+    uint8_t ok;
 
-    error = prctl(PR_SET_DUMPABLE, visibility, 0UL, 0UL, 0UL);
-    ok = (error == 0);
+    error = prctl(PR_SET_DUMPABLE, visibility, NOT_USED, NOT_USED, NOT_USED);
+    if (error == POSIX_OK)
+    {
+        ok = TRUE;
+    }
+    else
+    {
+        ok = FALSE;
+    }
     return ok;
 }
 
-bool EcuMMemory_Hide(void)
+uint8_t EcuMMemory_Hide(void)
 {
-    bool ok;
+    uint8_t ok;
 
     ok = SetVisibility(HIDDEN);
     return ok;

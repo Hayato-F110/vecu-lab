@@ -2,6 +2,9 @@
 #include "BswM.h"
 #include "unity.h"
 
+#define FIRST_UNDEFINED (3U) /* 決まりにある値は 0〜2 */
+#define VALUES (256U)        /* 1バイトで表せる値の数 */
+
 static void SWR036_numbers_are_fixed(void);
 static void SWR036_unknown_until_first_report(void);
 static void SWR036_keeps_last_report(void);
@@ -48,7 +51,7 @@ static void SWR036_undefined_value_is_unknown(void)
 {
     uint32_t value;
 
-    for (value = 3U; value <= 255U; value++)
+    for (value = FIRST_UNDEFINED; value < VALUES; value++)
     {
         BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
         BswM_SetVehicleMotion((uint8_t)value);

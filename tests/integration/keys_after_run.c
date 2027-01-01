@@ -12,6 +12,9 @@
 #include "csm_use.h"
 
 #define LEFT_KEY (3)
+#define TEXT_WIPED ("待っている中身：消す")
+#define TEXT_KEY_GONE ("鍵：使えない")
+#define FIRST_MESSAGE (0U)
 
 void __wrap_SecPdu_DeInit(void);
 void __real_SecPdu_DeInit(void);
@@ -19,14 +22,14 @@ void __real_SecPdu_DeInit(void);
 /* 呼ばれたことを知らせてから、本物を呼ぶ（リンカーの --wrap で差し替える） */
 void __wrap_SecPdu_DeInit(void)
 {
-    (void)puts("待っている中身：消す"); /* 書けなければ、テストが落ちる */
+    (void)puts(TEXT_WIPED); /* 書けなければ、テストが落ちる */
     __real_SecPdu_DeInit();
 }
 
 int main(int argc, char *argv[])
 {
     Std_ReturnType result;
-    bool usable;
+    uint8_t usable;
     int code;
 
     (void)argc; /* argv は NULL で終わるので、数は要らない */
@@ -39,9 +42,9 @@ int main(int argc, char *argv[])
     {
         /* 起きない。引数がなくても、argv はある */
     }
-    usable = CsmUse_IsUsable(Bsw_Messages[0].keyId);
+    usable = CsmUse_IsUsable(Bsw_Messages[FIRST_MESSAGE].keyId);
     code = EXIT_FAILURE;
-    if (usable == true)
+    if (usable == TRUE)
     {
         code = LEFT_KEY;
     }
@@ -53,9 +56,9 @@ int main(int argc, char *argv[])
     {
         /* 起動に失敗した */
     }
-    if (usable == false)
+    if (usable == FALSE)
     {
-        (void)puts("鍵：使えない"); /* 書けなければ、テストが落ちる */
+        (void)puts(TEXT_KEY_GONE); /* 書けなければ、テストが落ちる */
     }
     else
     {

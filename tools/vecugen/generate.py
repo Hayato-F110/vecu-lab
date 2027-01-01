@@ -95,22 +95,13 @@ def _ports(config: Config, ecu_name: str, messages: Items) -> Items:
     return ports
 
 
-def _range_check(value_type: Config) -> str:
-    """values にない数を受け入れる条件（C の式）。"""
-    if "range" not in value_type:
-        return "false"
-    low, high = value_type["range"]["min"], value_type["range"]["max"]
-    # 符号なしの数で「0 以上」を確かめると、いつも真になり、コンパイラーが警告する
-    return f"(value <= {high}U)" if low == 0 else f"(value >= {low}U) && (value <= {high}U)"
-
-
 def _types(config: Config, ports: Items) -> Items:
     """この ECU が使う型だけ（MISRA C 2.3・2.5。どの ECU が何を知るかも、最小になる）。"""
     used = {p["type"] for p in ports}
     # 車の状態は、決まりにない値も BSW へ渡し、BSW が「分からない」にする。RTE では確かめない
     checked = {p["type"] for p in ports if "mode" not in p}
     return [
-        {**t, "checked": t["name"] in checked, "range_check": _range_check(t)}
+        {**t, "checked": t["name"] in checked, "range_macros": names.range_macros(t)}
         for t in config["types"]
         if t["name"] in used
     ]
