@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図83個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図86個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -27,6 +27,8 @@
 | [requirement-links.mmd](requirement-links.mmd) | システムの要求とソフトの要求のつながり | 流れ図 | [standard/02-requirements.md](../standard/02-requirements.md) |
 | [lock-states.mmd](lock-states.mmd) | 錠の状態の変わり方 | 状態遷移図 | [standard/02-requirements.md](../standard/02-requirements.md) |
 | [five-gates.mmd](five-gates.mmd) | 届いたフレームを確かめる5つの関門 | 流れ図 | [standard/02-requirements.md](../standard/02-requirements.md) |
+| [challenge-states.mmd](challenge-states.mmd) | 問いを出す側と答える側の、状態の変わり方 | 状態遷移図 | [standard/02-requirements.md](../standard/02-requirements.md) |
+| [save-motion-states.mmd](save-motion-states.mmd) | 番号の保存と、車の状態の変わり方 | 状態遷移図 | [standard/02-requirements.md](../standard/02-requirements.md) |
 | [key-update.mmd](key-update.mmd) | 鍵の更新の流れ | シーケンス図 | [standard/02-requirements.md](../standard/02-requirements.md) |
 | [checks.mmd](checks.mmd) | 書いてから PR までの検査の順番 | 流れ図 | [standard/03-coding.md](../standard/03-coding.md) |
 | [misra-scope.mmd](misra-scope.mmd) | MISRA C の検査をかける範囲 | 流れ図 | [standard/03-coding.md](../standard/03-coding.md) |
@@ -46,6 +48,7 @@
 | [safety-or-security.mmd](safety-or-security.mmd) | 安全とセキュリティがぶつかるときの決め方 | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
 | [safety-concept-reading.mmd](safety-concept-reading.mmd) | 安全の構想の、目標からテストまでのつながり | 流れ図 | [standard/11-safety-concept.md](../standard/11-safety-concept.md) |
 | [safety-concept-goals.mmd](safety-concept-goals.mmd) | 安全の目標と、車の水準の要求 | 流れ図 | [standard/11-safety-concept.md](../standard/11-safety-concept.md) |
+| [verification-stages.mmd](verification-stages.mmd) | 検証の段階と、落ちたときに調べる順番 | 流れ図 | [standard/12-verification.md](../standard/12-verification.md) |
 | [key-first-write.mmd](key-first-write.mmd) | 最初に鍵を書く手順 | 流れ図 | [standard/10-key-procedures.md](../standard/10-key-procedures.md) |
 | [key-erase.mmd](key-erase.mmd) | 鍵を消す手順 | 流れ図 | [standard/10-key-procedures.md](../standard/10-key-procedures.md) |
 | [standard-reading-order.mmd](standard-reading-order.mmd) | 標準の文書を読む順番 | 流れ図 | [standard/README.md](../standard/README.md) |
