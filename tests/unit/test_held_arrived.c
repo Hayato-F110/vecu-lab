@@ -18,6 +18,7 @@ static void SWR051_answered_start_is_not_arrival(void);
 static void SWR051_own_failure_to_save_start(void);
 static void SWR051_own_delay_to_save_start(void);
 static void SWR051_replayed_start_is_not_arrival(void);
+static void SWR051_replayed_start_without_answer(void);
 static void SWR051_replayed_plain_is_not_arrival(void);
 static void SWR051_answer_just_before_limit(void);
 static uint32_t ArrivalsAfterSave(uint32_t ticks);
@@ -150,6 +151,26 @@ static void SWR051_replayed_start_is_not_arrival(void)
     TEST_ASSERT_EQUAL_UINT32(2U, Bench_Arrivals(B_CMD));
 }
 
+/* 保存が戻ったあと、問いを送れない間の再送。合図1つごとに故障を隠させない */
+static void SWR051_replayed_start_without_answer(void)
+{
+    TestFrame old;
+
+    old = Craft(B_START, Zero);
+    Receive(old);
+    Complete(B_START, FALSE);
+    NextTick();
+    Bench_SetSendFails(TRUE);
+    Receive(old);
+    Complete(B_START, TRUE);
+    NextTick();
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Arrivals(B_CMD));
+    ReceiveNew(B_START, Zero); /* 正規の、新しい合図 */
+    Complete(B_START, TRUE);
+    NextTick();
+    TEST_ASSERT_EQUAL_UINT32(2U, Bench_Arrivals(B_CMD));
+}
+
 static void SWR051_replayed_plain_is_not_arrival(void)
 {
     TestFrame old;
@@ -209,6 +230,7 @@ int main(void)
     RUN_TEST(SWR051_own_failure_to_save_start);
     RUN_TEST(SWR051_own_delay_to_save_start);
     RUN_TEST(SWR051_replayed_start_is_not_arrival);
+    RUN_TEST(SWR051_replayed_start_without_answer);
     RUN_TEST(SWR051_replayed_plain_is_not_arrival);
     RUN_TEST(SWR051_answer_just_before_limit);
     failed = UNITY_END();

@@ -13,7 +13,8 @@
 static uint64_t SeenCounters[BSW_MAX_MESSAGES];
 
 /* 認証に通った中身を、役割ごとの行き先に渡す。SWC に届くのは、問いのやり取りと鍵の更新でないものだけ */
-Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
+Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload,
+                                   uint8_t firstSeen)
 {
     const Bsw_MessageConfig *message;
     Std_ReturnType result;
@@ -29,8 +30,7 @@ Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const
         result = Challenge_OnStart(message->commandIndex, payload);
         if (result == E_NO_DATA)
         {
-            /* 問いを返せないのは、この ECU の都合。送り手は動いている */
-            Rte_OnMessageArrived(message->commandIndex);
+            SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);
             result = E_OK; /* 中身は正しい。理由は記録ずみ */
         }
         else
@@ -110,7 +110,8 @@ void SecPduRoute_NotifyAlive(uint8_t messageIndex, uint8_t firstSeen)
     }
 }
 
-/* 開始の合図に、この ECU の都合（番号の保存の失敗・遅れ）で問いを返せない。送り手を疑わせない（SWR-051） */
+/* 開始の合図に、この ECU の都合（番号の保存の失敗・遅れ、乱数・送信の失敗）で
+ * 問いを返せない。送り手を疑わせない（SWR-051） */
 void SecPduRoute_NotifyUnanswered(uint8_t messageIndex, uint8_t firstSeen)
 {
     const Bsw_MessageConfig *message;

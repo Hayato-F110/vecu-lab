@@ -28,7 +28,7 @@ Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
 Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);
 
 const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .answerLimitTicks = 17U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     {.name = "A_CMD",
      .canId = CMD_ID,

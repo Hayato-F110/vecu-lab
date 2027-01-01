@@ -58,6 +58,7 @@ uint64_t Bench_LastCounter(void); /* 最後に作ったフレームのカウン�
 
 /* 差し替えた部品の動き */
 void Bench_SetWriteFails(uint8_t fails);
+void Bench_SetSendFails(uint8_t fails);
 void Bench_LoseSave(uint8_t index); /* 途中の保存が、電源と一緒に消えた */
 void Bench_MoveClock(uint32_t ticks);
 /* 保存を終わらせる。渡すのは、次の周期の SecPdu_MainFunction */

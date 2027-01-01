@@ -958,14 +958,18 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-051 間に合う問いでも、この ECU の都合とする": (
         HELD,
-        "#define ANSWER_MARGIN_TICKS (3U)\n",
-        "#define ANSWER_MARGIN_TICKS (4U)\n",
+        "    if (waited >= Bsw_Ecu.answerLimitTicks)\n",
+        "    if ((waited + 1U) >= Bsw_Ecu.answerLimitTicks)\n",
     ),
     "SWR-051 問いを出せないことを、相手のせいにする": (
         ROUTE,
-        "            /* 問いを返せないのは、この ECU の都合。送り手は動いている */\n"
-        "            Rte_OnMessageArrived(message->commandIndex);\n",
-        "",
+        "            SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);\n",
+        "            (void)firstSeen;\n",
+    ),
+    "SWR-051 問いを返せない間の再送で、届かない故障を消す": (
+        ROUTE,
+        "            SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);\n",
+        "            (void)firstSeen;\n            SecPduRoute_NotifyUnanswered(messageIndex, TRUE);\n",
     ),
     "SWR-051 問いを返せた開始の合図でも「届いた」とする": (
         ROUTE,

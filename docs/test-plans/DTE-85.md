@@ -72,6 +72,8 @@ flowchart LR
 | 車速のフレームだけを止め、開始の合図は通す攻撃でも、500 ms で故障が出る | 攻撃 `test_lost_speed_with_start_is_reported` |
 | `ecu_b` が番号を保存できない間に、録った開始の合図を流し続けても、500 ms で故障が出る | 攻撃 `test_replayed_start_does_not_hide_lost_speed`、単体 `SWR051_replayed_start_is_not_arrival`・`SWR051_replayed_plain_is_not_arrival` |
 | 番号の保存が期限の間際（170〜190 ms）に終わり、問いが間に合わないときは、「届かない」を出さない | 単体 `SWR051_answer_just_before_limit`（境目の 160 ms と 170 ms も見る）。結合では見ない（手で進める時計は保存の終わりを待ち、本当の時計では 10 ms の差を決めて作れないため） |
+| 番号は保存できたが、乱数・送信の失敗で問いを出せない間に、録った開始の合図を再送しても、「届いた」としない。新しい合図なら「届いた」とする | 単体 `SWR051_replayed_start_without_answer` |
+| 「間に合わない」の境目は、時間（170 ms）から周期の数を作る。周期が 66 ms でも、すぐ保存できた合図は「間に合う」 | 生成器 `test_answer_limit_is_170_ms`・`test_longest_tick_is_accepted` |
 | 攻撃で車速を止めても、1回の遮断につき、出る・消えるが1行ずつ | 同上 |
 | `ecu_a` の入力が止まると、`ecu_a` の鍵の更新を断り、戻すと通る | 結合 `test_update_is_denied_after_speed_input_stops` |
 | 時計が一周しても、故障が消えない | 単体 `SWR042_lost_stays_after_clock_wraps`（戻り値を見る） |

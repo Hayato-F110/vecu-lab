@@ -293,7 +293,7 @@ endforeach()
 # 待つ列の場所を知るため、中身を消す関数を差し替える
 target_link_options(test_held_update PRIVATE -Wl,--wrap=SecPdu_Wipe)
 target_sources(test_keym PRIVATE tests/unit/keym_config.c tests/unit/keym_fakes.c)
-target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U)
+target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U ANSWER_TICKS=2U)
 # 問いのテストの、差し替えと道具。乱数の失敗を試すため、__wrap_Crypto_Random に差し替える
 foreach(name test_challenge test_challenge_sender)
   target_sources(${name} PRIVATE tests/unit/challenge_bench.c)

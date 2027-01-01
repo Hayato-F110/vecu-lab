@@ -44,7 +44,7 @@ static void SWR010_unknown_key_is_never_used(void);
 
 static const uint8_t KeyIds[KEYS] = {UNLOCK_KEY, UPDATE_KEY, SPEED_KEY};
 const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .answerLimitTicks = 17U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     {.name = "M", .canId = 0x100U, .dataId = 0x100U, .keyId = UNLOCK_KEY, .payloadLength = 8U, .isTx = TRUE},
     {.name = "M", .canId = 0x101U, .dataId = 0x101U, .keyId = UNLOCK_KEY, .payloadLength = 8U, .isTx = TRUE},

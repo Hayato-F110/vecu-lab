@@ -15,10 +15,6 @@
 #include "SecPdu_Queue.h"
 #include "SecPdu_Route.h"
 
-/* 問いが相手に届いて読まれるまでの周期。保存が終わるのが、これより期限に近いと、返した問いは
- * 相手の期限に間に合わないことがある */
-#define ANSWER_MARGIN_TICKS (3U)
-
 /* 認証に通り、カウンターの保存を待っているフレーム。メッセージごとに1つまで */
 typedef struct
 {
@@ -181,7 +177,7 @@ static void Release(uint8_t messageIndex)
     }
     else
     {
-        result = SecPduRoute_Deliver(messageIndex, held->counter, held->payload);
+        result = SecPduRoute_Deliver(messageIndex, held->counter, held->payload, held->firstSeen);
         TellAnsweredLate(messageIndex);
     }
     if (result != E_OK)
@@ -222,8 +218,7 @@ static void TellAnsweredLate(uint8_t messageIndex)
 
     now = Os_GetTick();
     waited = now - HeldFrames[messageIndex].tick;
-    /* 期限に届いたフレームは DropLate が先に捨てるので、足しても一周しない */
-    if ((waited + ANSWER_MARGIN_TICKS) >= Bsw_Ecu.holdLimitTicks)
+    if (waited >= Bsw_Ecu.answerLimitTicks)
     {
         SecPduRoute_NotifyUnanswered(messageIndex, HeldFrames[messageIndex].firstSeen);
     }

@@ -120,12 +120,20 @@ def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> Non
         for entry in (p for p in swc["ports"] if "max_age_ms" in p):
             entry["max_age_ms"] = 3 * MAX_TICK_MS
     # 鍵の更新は、2周期待つことがある。待つ上限の中に、周期が3つ入らないと、正しい更新を捨てる
-    assert ".holdLimitTicks = 3U," in render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
+    generated = render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
+    assert ".holdLimitTicks = 3U," in generated
+    # SWR-051：次の周期（66 ms）に保存が終わったら、問いは間に合う。この ECU のせいにしない
+    assert ".answerLimitTicks = 2U," in generated
 
 
 def test_hold_limit_is_200_ms(config: dict[str, Any]) -> None:
     """SWR-024：200 ms は、10 ms の周期で 20 回。"""
     assert ".holdLimitTicks = 20U," in render(config, "ecu_b")["Bsw_Cfg.c"]
+
+
+def test_answer_limit_is_170_ms(config: dict[str, Any]) -> None:
+    """SWR-051：保存に 170 ms 以上かかると、返した問いは、相手の 200 ms の期限に間に合わないことがある。"""
+    assert ".answerLimitTicks = 17U," in render(config, "ecu_b")["Bsw_Cfg.c"]
 
 
 def test_longest_tick_is_tested_in_c() -> None:

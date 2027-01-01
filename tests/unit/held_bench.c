@@ -51,6 +51,7 @@ static const TestFrame NoFrame = {.index = 0U};
 static uint8_t Keys[KEYS][CSM_KEY_LENGTH]; /* 番号ごとの鍵。解錠用の鍵は、更新で替わる */
 static Block Blocks[MESSAGES];
 static uint8_t WriteFails;
+static uint8_t SendFails;
 static uint32_t Tick;
 static uint8_t Sent[MESSAGES][SMALL_FRAME];
 static uint32_t SentCount[MESSAGES];
@@ -93,6 +94,7 @@ void Bench_Start(void)
         (void)memset(Keys[i], fill, CSM_KEY_LENGTH);
     }
     WriteFails = FALSE;
+    SendFails = FALSE;
     Tick = FIRST_TICK;
     Delivered[0] = '\0';
     Events[0] = '\0';
@@ -209,6 +211,11 @@ void Bench_SetWriteFails(uint8_t fails)
     WriteFails = fails;
 }
 
+void Bench_SetSendFails(uint8_t fails)
+{
+    SendFails = fails;
+}
+
 void Bench_LoseSave(uint8_t index)
 {
     Blocks[index].status = NVM_FAILED;
@@ -245,7 +252,14 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     TEST_ASSERT_LESS_OR_EQUAL_UINT64(Blocks[index].stored, counter);
     (void)memcpy(Sent[index], data, SMALL_FRAME);
     Count_Up(&SentCount[index]);
-    result = E_OK;
+    if (SendFails == TRUE)
+    {
+        result = E_NOT_OK;
+    }
+    else
+    {
+        result = E_OK;
+    }
     return result;
 }
 

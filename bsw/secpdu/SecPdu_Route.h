@@ -5,7 +5,8 @@
 #include "Std_Types.h"
 
 /* 中身を、役割ごとの行き先に渡す。カウンターを保存できてから呼ぶ */
-Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload);
+Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload,
+                                   uint8_t firstSeen);
 /* SWC へ渡すメッセージか */
 uint8_t SecPduRoute_IsForSwc(uint8_t messageIndex);
 /* 届いた時点で決めることがある行き先に、届いたことを伝える */
