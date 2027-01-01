@@ -204,6 +204,8 @@
 | build/coverage/generated/ecu_a/Rte.c | Rte_Read_SpeedSender_SpeedInput | `if (value != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageLost | `void Rte_OnMessageLost(uint8_t messageIndex)` | 行 | 通らなくてよい | `ecu_a` には、SWC へ渡す受信のメッセージがないので、呼ばれない。`ecu_b` の側は `SWR042_lost_message_becomes_unknown` で確かめている |
 | build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageLost | `}` | 行 | 通らなくてよい | 同上 |
+| build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageArrived | `void Rte_OnMessageArrived(uint8_t messageIndex)` | 行 | 通らなくてよい | `ecu_a` には、SWC へ渡す受信のメッセージがないので、呼ばれない。`ecu_b` の側は `SWR051_arrival_does_not_refresh_value` で確かめている |
+| build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageArrived | `}` | 行 | 通らなくてよい | 同上 |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `switch (index)` | 分岐 1/2 | 通らなくてよい | 知らない番号のとき。番号は OS の層が、同じ設定から作った数までで数えるので、起きない。何も動かさないことは、ecu_a の同じ形の関数を使う `test_call_task.c` で確かめている |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `default:` | 行 | 通らなくてよい | 同上 |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `break;` | 行 | 通らなくてよい | 同上 |
