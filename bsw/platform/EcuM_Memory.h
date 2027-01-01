@@ -1,4 +1,4 @@
-/* 鍵を持っている間、メモリーの中を見せない設定（SWR-047）。EcuM.c だけが使う */
+/* 鍵を持っている間、メモリーの中を見せない設定（SWR-047）。EcuM.c と EcuM_Stored.c が使う */
 #ifndef ECUM_MEMORY_H
 #define ECUM_MEMORY_H
 

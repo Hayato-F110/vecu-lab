@@ -21,9 +21,15 @@ RECURSION = "自分を呼んでいる"
 LONG_FUNCTION = "関数が長い"
 LONG_FILE = "ファイルが長い"
 CONFUSING = "大文字と小文字だけが違う名前がある"
+CONCURRENT = "同時に動く処理の部品を使っている"
 
 # コメントと文字列を、先に始まったほうから順に読む。文字列の中の // は、コメントではない
 TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.DOTALL)
+# スレッド・アトミックの部品。使えるかが環境で変わる。コンパイラーだけの書き方（__thread・__atomic_〜）も同じ
+PARALLEL = re.compile(
+    r'#\s*include\s*[<"](?:threads|stdatomic|pthread|semaphore)\.h[>"]'
+    r"|\b(?:_Atomic|_Thread_local|thread_local|__thread|__(?:atomic|sync)_\w+)\b"
+)
 HEADER_GUARD = re.compile(r"\s*#ifndef (\w+)\s*\n#define \1\s*\n.*#endif\s*", re.DOTALL)
 
 # リンカーの --wrap は、F を呼ぶ所を __wrap_F につなぐ。C の中では、だれも __wrap_F を呼ばない。
@@ -39,6 +45,12 @@ NAMED_KINDS = {"VarDecl", "ParmVarDecl", "FunctionDecl", "TypedefDecl", "RecordD
 Found = tuple[str, int, str, str]  # ファイル、行、名前、決まり
 
 
+def hide(text: str, token: re.Match[str]) -> str:
+    """文字列の中身を消す。#include の行の名前だけは残す。"""
+    line = text[text.rfind("\n", 0, token.start()) + 1 : token.start()]
+    return token[0] if line.strip().replace(" ", "") == "#include" else '""'
+
+
 def check_text(file: str) -> Iterator[Found]:
     """1つのファイルの文字だけで決まるもの。"""
     text = Path(file).read_text(encoding="utf-8")
@@ -52,6 +64,10 @@ def check_text(file: str) -> Iterator[Found]:
     lines = TOKEN.sub(lambda m: "\n" * m[0].count("\n") if m[0].startswith("/") else m[0], text)
     for line in bare_defines(lines):
         yield file, line, "", DEFINE
+    # 取り込む名前の "…" は残し、ほかの文字列の中は見ない
+    bare = TOKEN.sub(lambda m: "\n" * m[0].count("\n") if m[0][0] == "/" else hide(text, m), text)
+    for found in PARALLEL.finditer(bare):
+        yield file, bare.count("\n", 0, found.start()) + 1, "", CONCURRENT
     if file.endswith(".h") and not HEADER_GUARD.fullmatch(code):
         yield file, 1, "", GUARD
 

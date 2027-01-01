@@ -28,11 +28,8 @@ void Bench_SetLinkAfterUnlink(const char *target);
 const char *Bench_Calls(void); /* 呼んだ順の、関数と対象 */
 uint32_t Bench_FolderSyncs(void);
 
-/* 裏の処理が、値 value を書く所で待つ・待つのをやめる */
-void Bench_Hold(uint64_t value);
-void Bench_Release(void);
-/* 起こされた裏の処理を、止める合図（NvM_Stop）のあとまで待たせる */
-void Bench_WakeLate(void);
+/* カウンターの保存を頼み、保存する側（NvM_Worker.c の本体）も動かす。結果は NvM_GetStatus で見る */
+void Bench_Save(uint64_t value, bool both);
 
 const char *Bench_Folder(void);
 const char *Bench_KeyFolder(void);

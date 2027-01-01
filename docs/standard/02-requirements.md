@@ -13,7 +13,7 @@ flowchart LR
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002<br/>SWR-006・007"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022・024<br/>SWR-045"]:::main
-    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜037<br/>SWR-046・047"]:::main
+    y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜037<br/>SWR-046〜048"]:::main
     y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
@@ -40,7 +40,7 @@ flowchart LR
 | KeyM（鍵の更新） | `bsw/keym/` | SWR-030・SWR-031・SWR-033・SWR-034・SWR-036・SWR-037 | `test_keym.c`・`test_keym_init.c` | `test_key_update.py`・`test_update_motion.py`・`test_same_key.py` |
 | BswM（車の状態） | `bsw/bswm/` | SWR-036 | `test_bswm.c` | `test_update_motion.py` |
 | Csm・Crypto（鍵と暗号の計算） | `bsw/csm/`・`bsw/crypto/` | SWR-010・SWR-011・SWR-020（乱数）・SWR-032・SWR-037（鍵を比べる）・SWR-047 | `test_crypto.c`・`test_csm.c`。ほかは、SecPdu と KeyM のテストで本物を使う | `test_attacks.py`・`test_same_key.py` |
-| NvM（保存） | `bsw/platform/NvM` | SWR-013・SWR-014・SWR-024・SWR-031・SWR-032・SWR-046 | `test_nvm.c`・`test_nvm_key.c` | `test_slow_save.py`・`test_key_update.py`・`test_start_guards.py` |
+| NvM（保存） | `bsw/platform/NvM` | SWR-013・SWR-014・SWR-024・SWR-031・SWR-032・SWR-046・SWR-047（鍵を渡さない）・SWR-048 | `test_nvm.c`・`test_nvm_key.c`・`test_nvm_reply.c`・`test_nvm_worker.c`・`test_nvm_message.c` | `test_save_process.py`・`test_slow_save.py`・`test_key_update.py`・`test_start_guards.py` |
 | CanIf（CAN の口） | `bsw/platform/CanIf.c` | SWR-015（CAN ID と種類）・SWR-016・SWR-019 | なし（本物の口が要る） | `test_attacks.py`・`test_smart_unlock_e2e.py` |
 | EcuM・Dem・IoHwAb（起動・記録・入出力） | `bsw/platform/EcuM` | SWR-015（入力の行）・SWR-018・SWR-019・SWR-032・SWR-037（起動しない）・SWR-044・SWR-045・SWR-047 | `test_ecum_output.c`・`test_ecum_standard.c`・`test_ecum_tick.c`（書き出しと、閉じた番号を埋めることと、1周期に呼ぶ順番だけ。ほかはプロセスごと動かす） | `test_start_guards.py`・`test_output.py`・`test_bad_input.py`・`test_same_key.py`・`test_key_update.py` |
 | Os（周期） | `bsw/os/`・`bsw/os_freertos/` | SWR-003（10秒の数え方） | `test_os.c`・`test_os_limit.c` | `test_os_version.py` |
@@ -117,7 +117,7 @@ stateDiagram-v2
 ```mermaid
 flowchart TB
     f["届いたフレーム"] --> g1["① 長さ：決めた長さか"]:::main -->|合う| g2["② 新しさ：カウンターが<br/>前より大きいか<br/>解錠の要求と車速は、<br/>有効な問いもあるか<br/>（比べるだけ）"]:::main
-    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求と車速は、<br/>問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか<br/>（裏で進め、周期は<br/>止めない）"]:::main
+    g2 -->|新しい| g3["③ 認証：タグが合うか<br/>（解錠の要求と車速は、<br/>問いも含める）"]:::main -->|通る| g4["④ 保存：保存できたか<br/>（別のプロセスで進め、<br/>周期は止めない）"]:::main
     g4 -->|"200 ms 未満でできた<br/>（届いた順に渡す）"| c["カウンターを進める"]:::ok --> g5["⑤ 値の範囲：決めた値か"]:::warn -->|正しい| swc["SWC へ渡す<br/>（開始の合図と問いは<br/>Challenge へ、<br/>鍵の更新は KeyM へ）"]:::ok
     g1 & g2 & g3 -->|断る| n1["何も変えず<br/>理由を記録"]:::ng
     g4 -->|保存に失敗| n3["錠・タイマー・カウンターは<br/>変えず、理由を記録<br/>（問いは使い終わり）"]:::ng
@@ -145,7 +145,7 @@ flowchart TB
 | SWR-021 | `ecu_b` は、有効な問いがあり、その問いを認証の計算に含めた要求（解錠の要求と車速）だけを受け入れる。問いは、送ってから 200 ms の間だけ有効で（200 ms ちょうどは無効。時計の値が一周しても、有効に戻らない）、認証に通った要求1回で使い終わる（保存や値の範囲で断ったときも）。認証に通る前に断った要求では、問いを変えない。電源を入れ直すと無効になる | SYS-005 | `SWR021_*`、`test_held_frame_*`、`test_old_response_is_rejected_under_new_challenge`、`test_command_without_challenge`、`test_challenge_window_is_200ms` | SG-004 | B |
 | SWR-022 | `ecu_a` は、自分のキー操作・車速の送信から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` | SG-004 | B |
 | SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作（車速は、その回の送信）をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` | SG-004 | B |
-| SWR-024 | カウンターの保存を待つ間も、周期を止めない。認証に通ったフレームは保存できるまで渡さずに持ち、**届いた順に**渡す。持つのはメッセージごとに1つで、待つ間に届いた次のフレームは捨て、1回だけ `NVM_BUSY` を記録する。捨てたフレームのカウンターも覚えて保存し、あとで流されても断る（カウンターを保存する前に電源が切れた場合を除く。`06-safety-and-security.md` の「残るリスク」）。届いてから 200 ms たっても保存が終わらなければ、その周期に捨てて `NVM_LATE` を記録し、カウンターだけを覚えて保存する（あとで保存が終わっても渡さない。時計の値が一周しても、有効に戻らない）。車速を、遅れて捨てたとき・待つ間に次の車速を捨てたときは、新しい値があったと分かっているので、SWC の車速を「分からない」にする | SYS-001・SYS-002・SYS-005 | `SWR024_*`、`test_slow_save.py` の全部 | SG-003・SG-004 | B |
+| SWR-024 | カウンターの保存を待つ間も、周期を止めない。保存は、別のプロセス（メモリーを分けた、別のプログラム）に頼み、返事が来たかを毎周期、待たずに見る。返事の長さ・番号・値・書けた数が頼んだものと違えば、保存できなかったとみなし、電源を入れ直すまでそのプロセスを使わない。保存のプロセスを作れなければ起動しない。終わるときは、頼んだ保存の返事と、保存のプロセスの終わりを、合わせて約2秒まで待つ。終わらなければ、その保存を失敗とし、理由と、異常を示す終了コードを出して終わる。認証に通ったフレームは保存できるまで渡さずに持ち、**届いた順に**渡す。持つのはメッセージごとに1つで、待つ間に届いた次のフレームは捨て、1回だけ `NVM_BUSY` を記録する。捨てたフレームのカウンターも覚えて保存し、あとで流されても断る（カウンターを保存する前に電源が切れた場合を除く。`06-safety-and-security.md` の「残るリスク」）。届いてから 200 ms たっても保存が終わらなければ、その周期に捨てて `NVM_LATE` を記録し、カウンターだけを覚えて保存する（あとで保存が終わっても渡さない。時計の値が一周しても、有効に戻らない）。車速を、遅れて捨てたとき・待つ間に次の車速を捨てたときは、新しい値があったと分かっているので、SWC の車速を「分からない」にする | SYS-001・SYS-002・SYS-005 | `SWR024_*`、`SWR013_broken_reply_is_refused`、`test_slow_save.py` の全部、`test_stopped_save_process_refuses_but_relocks`、`test_does_not_start_without_save_process`、`test_quit_finishes_saves`、`test_quit_gives_up_on_stuck_save` | SG-003・SG-004 | B |
 
 ## ソフトウェアの要求：車速（SWR-040〜）
 
@@ -192,7 +192,8 @@ sequenceDiagram
 | SWR-036 | ECU は、KeyUpdate を受けた時点か、そのカウンターを保存できた時点で、SWC の最後の知らせが「走行中」（車速 5 km/h 以上）か「車速が分からない」なら、正しい KeyUpdate でも鍵を替えない。SWC は 10 ms ごとに車の状態を知らせる。受信はその周期の SWC より先なので、**使うのは前の周期の知らせ**（同じ周期に届いた車速はまだ使わない）。前の周期までに届いた車速か解錠の要求を、保存を待ったあとに渡した周期・捨てたフレームのカウンターの保存が終わった周期では、更新を次の周期まで待たせ、その周期の SWC の知らせで決める（車速を捨てて「分からない」になった直後に、前の「停車中」で替えないため）。起動してから SWC が初めて知らせるまでは「分からない」とする。断ったときは、理由を1回だけ記録し、KeyStatus を返さず、鍵・出した問い・待っている操作・錠・タイマーを変えない。カウンターだけ進める。断った更新は捨て、停車しても替えない | SYS-006・SYS-007 | `SWR036_*`、`test_update_motion.py` の全部、生成器の `BROKEN_MODE` | — | — |
 | SWR-037 | ECU が持つ鍵のうち、どれか2つが同じ値なら、起動しない。カウンターを読む前・CAN の口を開く前に比べ、CAN には何も送らない。理由と、その2つの鍵の番号を標準エラーに出し、鍵の値は出さない | SYS-006 | `SWR037_*`、`test_same_keys_stop_start`、`test_same_keys_are_found_first`、`test_restart_after_rejected_same_key` | SG-004 | B |
 | SWR-046 | 鍵・カウンターのファイルは、ふつうのファイルだけを読み書きする。リンク・名前付きパイプ・フォルダなら、待たずに失敗にする（起動のときは起動しない。行き先のないリンクも、工場出荷の状態とみなさない）。仮のファイル（`.new`）は、残っていれば消してから、持ち主だけが読める権限で新しく作り、すでにあるファイルには書かない | SYS-005・SYS-006 | `SWR046_*`、`test_odd_stored_file_stops_start`、`test_leftover_new_file_is_replaced` | SG-003・SG-004 | B |
-| SWR-047 | 鍵の表と、保存を待っている中身（更新の新しい鍵が入る）は、正常に終わるときと、起動に失敗したときに消す。鍵を持っている間は、異常終了の記録を取らせず、ほかのプロセスに中をのぞかせない。その設定ができなければ起動しない | SYS-005・SYS-006 | `SWR047_*`、`test_keys_are_gone_after_run`、`test_memory_is_not_dumped` | — | — |
+| SWR-047 | 鍵の表と、保存を待っている中身（更新の新しい鍵が入る）は、正常に終わるときと、起動に失敗したときに消す。鍵を持っている間は、異常終了の記録を取らせず、ほかのプロセスに中をのぞかせない。その設定ができなければ起動しない。保存のプロセスは、鍵を読む前に分ける（鍵の写しを持たせない） | SYS-005・SYS-006 | `SWR047_*`、`test_keys_are_gone_after_run`、`test_memory_is_not_dumped`、`test_save_process_has_no_keys` | — | — |
+| SWR-048 | 同じ ECU の、前の保存のプロセスが全部終わるまで、起動を最長5秒待つ。終わらなければ、理由を出して起動しない。印にするファイル（`lock_<ECU の名前>`）が、ふつうのファイルでなければ、待たずに起動しない。同じ ECU を2つ同時に動かすことも断る | SYS-005・SYS-006 | `test_old_save_does_not_overwrite_new_one`、`test_start_waits_up_to_five_seconds`、`test_second_instance_does_not_start`、`test_odd_lock_file_stops_start` | SG-003・SG-004 | B |
 
 片方の ECU だけ替わった間は、解錠できない（`test_one_side_updated_then_recovers`）。停車中に、道具がもう一度送れば直る。
 
