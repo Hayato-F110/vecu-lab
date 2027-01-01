@@ -39,16 +39,21 @@ C = {
     *("clang-tidy", "clang-tidy-freertos", "misra-scope"),
     *("misra-ecu_a", "misra-ecu_b", "misra-freertos"),
 }
-TOOLS = {"ci-config", "checks"}
+# tests/ci/ の全部。名前を分けた2つのうち、mutation-texts は ALWAYS にある
+CI = {"ci-config", "misra-scope"}
+TOOLS = CI | {"checks"}
 
 # 先に当てはまった行を使う。どれにも当てはまらないファイルは、全部を流す
 KINDS: list[tuple[str, set[str]]] = [
     # 決まりの上限・逸脱の一覧・コマンドの説明を、道具のテストが読んで比べている
-    (r"docs/standard/03-.*\.md|CLAUDE\.md|\.claude/skills/story/SKILL\.md", {"ci-config"}),
+    (r"docs/standard/03-.*\.md|CLAUDE\.md|\.claude/skills/story/SKILL\.md", CI),
     (r"docs/standard/04-.*\.md", {"generator"}),
     (r"docs/.*|[^/]+\.md|LICENSE|\.claude/(?:agents|skills)/.*\.md|\.github/[^/]+\.md", ALWAYS),
     (r"\.claude/hooks/.*|\.claude/settings\.json|tests/hooks/.*", {"hooks"}),
-    (r"(?:bsw|ecu_a|ecu_b|tests)/.*\.[ch]|CMakeLists\.txt|\.clang-format", C),
+    # BSW の名前・上限・ビルドの指定を、生成器と警告のテストが読んで比べている
+    (r"CMakeLists\.txt", C | {"generator", "checks"}),
+    (r"bsw/.*\.[ch]|\.clang-format", C | {"generator"}),
+    (r"(?:ecu_a|ecu_b|tests)/.*\.[ch]", C),
     (r"tests/model/.*", {"model"} | PYTHON),
     (r"tools/vecugen/.*|config/(?:system\.yaml|schema/.*)", C | {"generator"} | PYTHON),
     (r"tools/ide_setup\.py|\.vscode/.*", {"generator"} | PYTHON),
@@ -56,7 +61,7 @@ KINDS: list[tuple[str, set[str]]] = [
     (r"tests/docs/.*\.py", PYTHON),
     (r"tests/checks/.*\.py", {"checks"} | PYTHON),
     (r"tests/integration/.*\.py", {"integration"} | PYTHON),
-    (r"tests/(?:ci|mutation)/.*\.py|\.github/workflows/.*", {"ci-config"} | PYTHON),
+    (r"tests/(?:ci|mutation)/.*\.py|\.github/workflows/.*", CI | PYTHON),
     # C を見る道具と表。道具のテストだけでなく、今の C にも当て直す
     (r"tools/(?:c_\w+\.py|(?:misra|static|warnings|check)\.sh)", C | TOOLS | PYTHON),
     (r"config/[\w-]+\.(?:yaml|txt)", C | TOOLS | PYTHON),

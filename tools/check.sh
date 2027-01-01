@@ -16,6 +16,9 @@ for name in "$@"; do
   echo "$NAMES" | grep -qxF -e "$name" || { echo "NG 知らない検査：$name"; exit 2; }
 done
 mkdir -p "$OUT" || exit 1
+# 同じ作業場所で2つ同時に流すと、先に落ちた検査の結果を消して合格に見せる。終わるまで鍵を持ち、2つ目は始めない
+exec 9> build/check.lock
+flock -n 9 || { echo "NG ほかの検査が動いている。終わってから流す"; exit 2; }
 rm -f "$OUT"/*.code "$OUT"/*.txt
 
 # 仮想 CAN が作れるかを先に見る。だめなら、直し方を出して止まる
@@ -43,11 +46,13 @@ run warnings sh tools/warnings.sh
 run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
-# ci-config の中の1つ。約2秒で済み、C を直すとよく落ちるので、1つだけでも流せるようにする
+# tests/ci の中の1つ。約2秒で済み、C を直すとよく落ちるので、名前を分ける
 run mutation-texts python -m pytest tests/ci/test_mutation_texts.py -p no:cacheprovider
-# これも ci-config の中の1つ。承認の番号のない「指摘を消すコメント」と、MISRA C の検査に渡し忘れた C を見つける
+# これも tests/ci の中の1つ。承認の番号のない「指摘を消すコメント」と、MISRA C の検査に渡し忘れた C を見つける
 run misra-scope python -m pytest tests/ci/test_misra_scope.py -p no:cacheprovider
-run ci-config python -m pytest tests/ci -p no:cacheprovider
+# 上の2つは、2回流さないように外す
+run ci-config python -m pytest tests/ci -p no:cacheprovider \
+  --ignore=tests/ci/test_mutation_texts.py --ignore=tests/ci/test_misra_scope.py
 # 検査の道具に、わざと誤りを入れた C を渡す。守りを外す確かめが、壊し方ごとに流し直さないように、tests/ci/ と分ける
 run checks python -m pytest tests/checks -p no:cacheprovider
 # Simulink のモデルの出力の記録と、C の出力を比べる（docs/model-comparison.md）

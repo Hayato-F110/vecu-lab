@@ -76,7 +76,7 @@ const isCheck = (words) => {
   if (nameOf(w[0]) === "docker" && w[1] === "compose" && w.includes("run"))
     return isCheck(skipOptions(w.slice(w.indexOf("run") + 1), DOCKER_RUN_VALUES).slice(1));
   if (["sh", "bash"].includes(nameOf(w[0]))) {
-    if (w[1] === "-c") return /tools\/check|mutate\.py|\b(?:pytest|ctest|mypy|ruff)\b/.test(w[2] ?? "");
+    if (w[1] === "-c") return /tools\/(?:check|quick\.py)|mutate\.py|\b(?:pytest|ctest|mypy|ruff)\b/.test(w[2] ?? "");
     w = w.slice(1);
   }
   w = withoutRunner(w);

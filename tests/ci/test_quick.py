@@ -1,5 +1,6 @@
 """コミットの前の速い検査（tools/quick.py）：変えたファイルに合う検査を選び、名前が check.sh にあること。"""
 
+import contextlib
 import io
 import re
 import shutil
@@ -24,6 +25,9 @@ NAMES = set(re.findall(r"^run ([\w-]+) ", SCRIPT.read_text(encoding="utf-8"), re
     ("file", "expected"),
     [
         ("bsw/platform/CanIf.c", {"unit", "c-rules", "misra-ecu_a", "misra-scope", "clang-tidy", "model"}),
+        ("bsw/include/Bsw_Cfg.h", {"unit", "generator"}),
+        ("CMakeLists.txt", {"unit", "generator", "checks"}),
+        (".clang-format", {"clang-format", "generator"}),
         ("tests/unit/test_os.c", {"unit", "c-rules"}),
         ("tests/model/csv_row.c", {"model", "c-rules"}),
         ("tools/vecugen/templates/Rte.c.j2", {"generator", "c-rules", "unit", "misra-ecu_a"}),
@@ -34,6 +38,7 @@ NAMES = set(re.findall(r"^run ([\w-]+) ", SCRIPT.read_text(encoding="utf-8"), re
         ("tests/gen/test_vecugen.py", {"generator", "ruff"}),
         ("tests/integration/test_attacks.py", {"integration", "ruff"}),
         ("tests/mutation/mutants.py", {"ci-config", "ruff"}),
+        ("tests/ci/test_misra_scope.py", {"ci-config", "misra-scope"}),
         ("docs/backlog.md", {"docs"}),
         ("README.md", {"docs"}),
         ("docs/standard/03-coding.md", {"ci-config"}),
@@ -49,6 +54,17 @@ def test_checks_follow_the_kind_of_file(file: str, expected: set[str]) -> None:
     assert unknown == []
     assert expected <= chosen
     assert quick.ALWAYS <= chosen
+
+
+@pytest.mark.parametrize(("folder", "check"), [("gen", "generator"), ("checks", "checks")])
+def test_files_read_by_python_tests_choose_them(folder: str, check: str) -> None:
+    """Python のテストが読む C・ビルドの設定を変えたら、そのテストも選ぶ。"""
+    source = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "tests" / folder).glob("*.py"))
+    places = [ROOT / name for name in re.findall(r'ROOT / "((?:bsw|CMakeLists|\.clang)[^"]*)"', source)]
+    files = {file for place in places for file in (place.rglob("*.[ch]") if place.is_dir() else [place])}
+    assert files
+    names = {file.relative_to(ROOT).as_posix() for file in files}
+    assert {name for name in names if check not in quick.select([name])[0]} == set()
 
 
 def test_always_covers_the_file_records() -> None:
@@ -259,6 +275,22 @@ def test_unknown_name_stops_the_script(names: list[str]) -> None:
     result = subprocess.run(["sh", SCRIPT, *names], capture_output=True, text=True, timeout=30)
     assert result.returncode == WRONG_USE
     assert "知らない検査" in result.stdout
+    assert "OK" not in result.stdout
+
+
+@pytest.mark.only_in_image
+def test_second_run_in_the_same_place_stops() -> None:
+    """同じ作業場所で2つ目を流すと、先の結果を消してしまう。始める前に止まる。"""
+    import fcntl  # Windows にはない
+
+    (ROOT / "build").mkdir(exist_ok=True)
+    with (ROOT / "build/check.lock").open("w") as lock:
+        # 全体の検査の中でこのテストが流れているときは、外側がもう持っている
+        with contextlib.suppress(BlockingIOError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = subprocess.run(["sh", SCRIPT, "ruff"], capture_output=True, text=True, timeout=30)
+    assert result.returncode == WRONG_USE
+    assert "ほかの検査が動いている" in result.stdout
     assert "OK" not in result.stdout
 
 

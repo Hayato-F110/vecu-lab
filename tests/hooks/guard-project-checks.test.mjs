@@ -61,6 +61,7 @@ describe("guard-commit：このプロジェクトの検査", () => {
     "docker compose run --rm -e A=1 dev python tests/mutation/mutate.py",
     'docker compose run --rm dev sh -c "sh tools/check.sh"',
     "uv run python tools/quick.py",
+    'bash -c "uv run python tools/quick.py"',
     "uv run mypy",
     "uv run vecugen check",
     "ctest --test-dir build",
