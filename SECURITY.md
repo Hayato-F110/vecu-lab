@@ -22,6 +22,35 @@ vecu-lab は、個人の学習プロジェクトです。データはすべて�
 - **責任**：最後の責任はオーナーにあります。AI（Claude）は下書きと作業をし、リスクを受け入れる決定はしません
 - **見直す**：スプリントの終わりと、弱点の報告を受けたときに、この方針と残るリスクを見直します
 
+## サポートの終わり
+
+直すのは `main` の最新だけです。前のコミットやフォークは直しません。
+
+```mermaid
+flowchart LR
+    main["main の最新だけを直す"]:::ok --> w{"新しく分かった<br/>鍵なしで、解錠できる・<br/>鍵を替えられる<br/>鍵や個人の情報が出た<br/>部品が改ざんされた"}:::warn
+    w -->|どれかに当たる| warn["直す前でも、README に<br/>「使わないでください」<br/>と書く"]:::ng
+    main --> e{"学習が終わった・<br/>部品の検査を続けられない"}:::warn
+    e -->|オーナーが決める| stop["README に、日付と<br/>「これからは直さない」<br/>を書く"]:::main
+    stop --> read["リポジトリを<br/>読み取り専用にする"]:::base
+    read --> after["そのあとの脆弱性は<br/>知らせない"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+```
+
+- **終わりの決め方**：学習が終わったとき、または、部品の脆弱性の検査を続けられなくなったときに、オーナーが決めます
+- **知らせ方**：README の最初に、日付と「これからは脆弱性を直さない」ことを書き、リポジトリを読み取り専用にします
+- **終わったあとに残ること**：鍵を消す手順は [10](docs/standard/10-key-procedures.md#鍵を消す手順) にあります。使っている部品に新しい脆弱性が出ても、知らせません
+
+**警告を出す条件**：次のどれかが新しく分かったら、直す前でも、README の最初に「使わないでください」と書きます（攻撃のしかたは書きません）。すでに分かっていて、[残るリスク](docs/standard/06-safety-and-security.md#残るリスク)に書いてあるものでは、書きません。警告を出すかはオーナーが決め、Claude が文を書いて PR にします。自動では書きません。
+
+- 鍵がなくても、解錠できる・鍵を替えられる
+- 鍵や個人の情報が、リポジトリか CI の記録に出ていた
+- 使っている部品の改ざんが見つかった
+
 ## 設計上の方針
 
 要点だけを書きます。正本は [02 要求](docs/standard/02-requirements.md) と [06 安全とセキュリティ](docs/standard/06-safety-and-security.md) です。

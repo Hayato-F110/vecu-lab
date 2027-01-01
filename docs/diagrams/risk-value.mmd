@@ -1,0 +1,13 @@
+flowchart LR
+    s["5つの点数を足す<br/>時間・専門の力<br/>製品の知識<br/>機会・道具"]:::base --> e["攻撃のしやすさ<br/>13まで 高<br/>19まで 中<br/>24まで 低<br/>25から とても低い"]:::main
+    d["起きる損害ごとに<br/>4つの面の段階<br/>安全・金銭・運用<br/>プライバシー"]:::base --> i["影響<br/>いちばん重い段階"]:::main
+    e --> v["リスクの値<br/>表で引く。1〜5"]:::warn
+    i --> v
+    v --> q{"2 以下か"}:::warn
+    q -->|はい| ok["受け入れてよい"]:::ok
+    q -->|いいえ| o["オーナーが<br/>1件ずつ決める"]:::ng
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

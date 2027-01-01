@@ -63,7 +63,7 @@ Simulink が生成した C（[tests/model/generated/](../../tests/model/generate
 | Python の部品（cryptography・pytest など。ほとんどが MIT・BSD・Apache-2.0。`python-can` は LGPL-3.0、`pathspec` は MPL-2.0、`typing-extensions` は PSF-2.0、`cffi` は MIT-0） | 生成器・試験・静的解析 | イメージの `/opt/venv/`、手元の `.venv/` | `uv.lock`（版とハッシュ） | PR が自動で作られる | `pyproject.toml` の範囲と設定 |
 | hatchling（Python の部品をまとめる道具。MIT） | 生成器 `vecugen` を入れるとき | 入れるときだけ取る | **固定していない**（`uv.lock` に載らない） | 入れるたびに新しい版になる | `pyproject.toml` の `build-system` |
 | もとになるイメージ（debian は中の部品ごとに違う。uv は MIT か Apache-2.0） | 開発用のイメージ | Docker の中 | 中身のハッシュ（digest） | PR が自動で作られる | Dockerfile の `FROM` の行 |
-| `apt` で入れる道具（gcc・cmake・cppcheck・clang・rustc など。ライセンスは道具ごとに違い、gcc・cppcheck・make は GPL） | ビルド・静的解析・ファジング・Rust との比較 | イメージの `/usr/` | **固定していない**。イメージを作り直した日の版になる。`rustc` だけは 1.85.1 に固定し、Debian の修正版は受け入れる | イメージの作り直しで変わる | Dockerfile の `apt-get install` の行 |
+| `apt` で入れる道具（gcc・cmake・cppcheck・clang・clang-tidy・rustc など。ライセンスは道具ごとに違い、gcc・cppcheck・make は GPL） | ビルド・静的解析・ファジング・Rust との比較 | イメージの `/usr/` | **固定していない**。イメージを作り直した日の版になる。`rustc` だけは 1.85.1 に固定し、Debian の修正版は受け入れる | イメージの作り直しで変わる | Dockerfile の `apt-get install` の行 |
 | Linux の追加の部品（`linux-modules-extra`。仮想 CAN の `vcan` が入っている。GPL-2.0） | CI の仮想 CAN | GitHub の実行環境に `vcan` がないときだけ取る | **固定していない**（実行環境の Linux の版に合わせる） | 実行環境と一緒に変わる | `.github/workflows/ci.yml` の「vcan を読み込む」の段 |
 | GitHub のアクション（checkout・setup-node・setup-uv。どれも MIT） | CI | GitHub が実行のたびに取る | コミットの番号 | PR が自動で作られる | `.github/workflows/` の呼び出し |
 | Node.js（MIT。中の部品は別の条件） | CI の Hook のテスト（オーナーの PC でも、入れてある版で Hook を動かす） | GitHub の実行環境が取る | 大きい版（26）だけ | 小さい版は自動で変わる | `.github/workflows/ci.yml` の `node-version` |

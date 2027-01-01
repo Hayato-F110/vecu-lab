@@ -437,6 +437,26 @@ def test_keys_never_appear_in_output(bench: Bench, tool: KeyTool, key: Ecu, door
             assert not any(form in text for text in texts)
 
 
+@pytest.mark.parametrize("ecu_name", ECUS)
+def test_new_key_is_readable_only_with_update_key(
+    bench: Bench, tool: KeyTool, key: Ecu, door: Ecu, ecu_name: str
+) -> None:
+    """SWR-010：バスを流れる更新から、新しい鍵を読めるのは、その ECU の更新専用の鍵を持つ者だけ。"""
+    new_key = secrets.token_bytes(16)
+    payload = update_payload(new_key)
+    frame = tool.frame(ecu_name, payload)
+    assert new_key not in frame
+    other = next(name for name in ECUS if name != ecu_name)
+    for wrong in (bench.key_for("UnlockCmd"), bench.speed_key, bench.update_keys[other]):
+        with pytest.raises(InvalidTag):
+            unprotect(wrong, frame, UPDATE[ecu_name])
+    assert unprotect(bench.update_keys[ecu_name], frame, UPDATE[ecu_name])[1] == payload
+    ecu = {"ecu_a": key, "ecu_b": door}[ecu_name]
+    bench.set_speed(ecu)
+    assert exchange(bench, ecu, frame) is not None  # 調べたフレームは、本当に受け入れられる更新
+    assert ecu.events == ["KEY_UPDATED"]
+
+
 # ---- 更新の道具（SWR-035） ----
 
 
