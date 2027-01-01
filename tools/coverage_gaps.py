@@ -1,7 +1,7 @@
 """テストが通っていない行と分岐を、仕分けの表と突き合わせて Markdown で出す。
 
 使い方：python tools/coverage_gaps.py <gcovr の JSON> <仕分けの表（docs/coverage-gaps.md）>
-割合や未仕分けの数では落とさない。落とすのは、結果を読めないときだけ。
+割合では落とさない。落とすのは、未仕分けが1件以上のとき（終了の番号 1）と、結果を読めないとき。
 仕分けは、ファイル・関数・行の文で突き合わせる（行の番号は、関係のない変更でもずれるため）。
 1つの仕分けは1か所にだけ効き、通っていない分岐が決めたときより増えたら「未仕分け」に戻る。
 """
@@ -74,7 +74,7 @@ def main(report: Path, table: Path) -> int:
     for (file, function, text), rows in decided.items():
         for kind, _ in rows:
             print(f"\nもう通っている：{file} {function} {text} {kind}（表から外す）")
-    return 0
+    return int(unsorted > 0)
 
 
 if __name__ == "__main__":

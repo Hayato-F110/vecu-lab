@@ -1,0 +1,18 @@
+flowchart TB
+    q{"手放すのは"}:::warn
+    q -->|片方だけ| change["1. 捨てる ECU を外し、<br/>残る ECU と更新の道具の<br/>鍵を替える<br/>捨てる ECU には書かない"]:::main
+    q -->|両方| erase["2. 手放す ECU の、鍵・<br/>書きかけ・カウンターの<br/>ファイルを消す"]:::main
+    change --> erase
+    erase --> boot["3. 鍵がなく、<br/>起動しないことを確かめる"]:::main
+    boot --> new{"残る ECU と<br/>代わりの ECU は"}:::warn
+    new -->|代わりを付けた| keep["4. 道具の鍵は消さない<br/>1 で新しい値になっている"]:::ok
+    new -->|代わりを付けない| del["4. 道具から、<br/>捨てた ECU の<br/>更新専用の鍵を消す"]:::ok
+    new -->|両方を手放した| all["道具の鍵も全部消す"]:::ok
+    keep --> cnt["道具のカウンターは<br/>消さない<br/>消すと、代わりの ECU の<br/>鍵を替えられない"]:::ng
+    del --> cnt
+    boot -.->|渡した先で使うなら| other["渡した先が、<br/>「最初に鍵を書く手順」で<br/>全部を書く"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

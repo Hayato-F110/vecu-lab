@@ -1,0 +1,12 @@
+flowchart LR
+    main["main の最新だけを直す"]:::ok --> w{"新しく分かった<br/>鍵なしで、解錠できる・<br/>鍵を替えられる<br/>鍵や個人の情報が出た<br/>部品が改ざんされた"}:::warn
+    w -->|どれかに当たる| warn["直す前でも、README に<br/>「使わないでください」<br/>と書く"]:::ng
+    main --> e{"学習が終わった・<br/>部品の検査を続けられない"}:::warn
+    e -->|オーナーが決める| stop["README に、日付と<br/>「これからは直さない」<br/>を書く"]:::main
+    stop --> read["リポジトリを<br/>読み取り専用にする"]:::base
+    read --> after["そのあとの脆弱性は<br/>知らせない"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

@@ -1,0 +1,14 @@
+flowchart LR
+    policy["方針<br/>何を守るか"]:::base --> plan["この計画"]:::main
+    who["だれが<br/>役割と、要る力"]:::base --> plan
+    plan --> act["何をするか<br/>活動の計画"]:::main
+    parts["どの部品か<br/>関わる・関わらない"]:::base --> act
+    act --> left["省いた活動と<br/>足りないこと"]:::ng
+    act --> rest["残るリスクの<br/>見直し"]:::warn
+    left --> rest
+    rest -- スプリントの終わり --> plan
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

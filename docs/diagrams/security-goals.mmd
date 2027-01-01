@@ -1,0 +1,15 @@
+flowchart LR
+    t1["TS-001 再送<br/>TS-002 改ざん<br/>TS-003 なりすまし<br/>TS-006 止めておいて流す"]:::ng --> CG-001["CG-001<br/>解錠は、正規の要求だけ"]:::main --> r1["要求 11件"]:::ok
+    t2["TS-005 保存した値"]:::ng --> CG-002["CG-002<br/>壊れた値で動かない"]:::main --> r2["要求 5件"]:::ok
+    t3["TS-007 鍵の更新"]:::ng --> CG-003["CG-003<br/>鍵は、正規の更新<br/>だけで替わる"]:::main --> r3["要求 11件"]:::ok
+    t4["TS-008 車速"]:::ng --> CG-004["CG-004<br/>車速を偽られても、<br/>走行中に解錠しない"]:::main --> r4["要求 5件"]:::ok
+    t5["TS-004 邪魔<br/>TS-010 更新を止める"]:::ng --> CG-005["CG-005<br/>邪魔されても、<br/>開く側に倒れない"]:::main --> r5["要求 6件"]:::ok
+    t6["TS-011 更新から鍵を読む"]:::ng --> CG-006["CG-006<br/>新しい鍵を、<br/>読める形で出さない"]:::main --> r6["要求 3件"]:::ok
+    t7["TS-012 偽の返事"]:::ng --> CG-007["CG-007<br/>本物の返事だけで<br/>完了にする"]:::main --> r7["要求 2件"]:::ok
+    t8["TS-013 施錠を遅らせる"]:::ng --> CG-008["CG-008<br/>10秒の施錠を遅らせない"]:::main --> r8["要求 3件"]:::ok
+    t9["TS-009 鍵の読み出し"]:::ng --> none["目標なし<br/>受け入れた"]:::warn
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
