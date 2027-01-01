@@ -3,14 +3,16 @@
 当時の記録（作業日誌・ふりかえり・テストの一覧）と、規格の文の写し（対応表）は、対象にしない。
 """
 
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PLACES = (
     "CLAUDE.md",
     "README.md",
-    ".claude",
+    ".claude/settings.json",
+    ".claude/agents",
+    ".claude/hooks",
+    ".claude/skills",
     "docs/backlog.md",
     "docs/claude-setup.md",
     "docs/project-risks.md",
@@ -32,11 +34,11 @@ def old_names(files: dict[str, str]) -> list[str]:
 
 
 def targets() -> dict[str, str]:
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", *PLACES], cwd=ROOT, check=True, capture_output=True
-    ).stdout.decode()
-    names = [name for name in listed.split("\0") if name and (ROOT / name).is_file()]
-    return {name: (ROOT / name).read_text(encoding="utf-8") for name in names}
+    """PLACES の下の全部のファイル。コンテナの中では Git の記録を読めないので、フォルダからたどる。"""
+    found = [
+        file for place in PLACES for file in (ROOT / place, *(ROOT / place).rglob("*")) if file.is_file()
+    ]
+    return {file.relative_to(ROOT).as_posix(): file.read_text(encoding="utf-8") for file in found}
 
 
 def test_old_name_is_not_used() -> None:
