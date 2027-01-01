@@ -4,6 +4,7 @@
 """
 
 import re
+from pathlib import Path
 
 import pytest
 import yaml
@@ -146,6 +147,22 @@ def test_rows_are_filled() -> None:
             assert [cell for cell in cells if cell in EMPTY] == [], number
 
 
+def table_widths(text: str) -> list[set[int]]:
+    """表ごとの、見出し・区切り・中身の行の欄の数。違うと、GitHub は表として見せない。"""
+    blocks = re.findall(r"(?:^\|.*\n)+", text + "\n", re.MULTILINE)
+    return [{len(re.findall(r"(?<!\\)\|", line)) for line in block.splitlines()} for block in blocks]
+
+
+@pytest.mark.parametrize("path", sorted(STANDARD.glob("*.md")), ids=lambda path: path.stem)
+def test_tables_have_the_same_number_of_columns(path: Path) -> None:
+    widths = table_widths(path.read_text(encoding="utf-8"))
+    assert [index for index, found in enumerate(widths, 1) if len(found) != 1] == []
+
+
+def test_broken_table_is_found() -> None:
+    assert table_widths("| a | b c |\n| --- | --- | --- |\n") == [{3, 4}]
+
+
 def test_part_is_responsible_for_the_requirement() -> None:
     """部品の要求に書いた SWR と、02 の表でその部品が受け持つ安全の要求が、同じ。"""
     known = parts()
@@ -242,6 +259,12 @@ def test_nothing_is_left_for_this_issue() -> None:
     for path in STANDARD.glob("*.md"):
         text = path.read_text(encoding="utf-8")
         assert re.findall(r"DTE-81 で(?:決め|見直す|作る|行う)[^。|]*", text) == [], path.name
+
+
+def test_residual_risks_leave_no_open_decision() -> None:
+    """残るリスクに、「〜と一緒に決める」のような、決めていないままの文がない。"""
+    text = (STANDARD / "06-safety-and-security.md").read_text(encoding="utf-8")
+    assert re.findall(r"[^。|]*(?:一緒に|あとで|まだ)決め[^。|]*", text.split("## 残るリスク")[1]) == []
 
 
 def test_no_claim_of_conformity() -> None:
