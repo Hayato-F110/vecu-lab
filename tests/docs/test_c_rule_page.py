@@ -5,7 +5,7 @@ from pathlib import Path
 
 PAGE = (Path(__file__).parents[2] / "docs/standard/03-c-rules.md").read_text(encoding="utf-8")
 RULES = re.split(r"^### ", PAGE, flags=re.MULTILINE)[1:]
-OLD_NUMBERS = [str(number) for number in range(1, 51)] + list("ABCDE") + ["なし"] * 8
+OLD_NUMBERS = [str(number) for number in range(1, 51)] + list("ABCDE") + ["なし"] * 9
 
 
 def test_every_rule_has_reason_and_both_examples() -> None:

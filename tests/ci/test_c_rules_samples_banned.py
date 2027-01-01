@@ -8,6 +8,7 @@ from pathlib import Path
 import c_rules
 import c_rules_banned
 import pytest
+import yaml
 from test_c_rules_samples import HEADER, assert_found, assert_quiet, body
 
 BANNED = c_rules_banned.BANNED
@@ -130,11 +131,12 @@ def test_other_use_is_quiet(tmp_path: Path, capsys: pytest.CaptureFixture[str], 
     assert_quiet(tmp_path, capsys, BANNED, sample)
 
 
-def test_fractions_are_refused_in_other_tests() -> None:
-    """小数を使ってよいのは、OS を比べる道具だけ。ほかのテストの C と、製品の C では断る。"""
-    banned = c_rules_banned.Banned(c_rules.ROOT / "config/c_banned.yaml")
-    files = ["bsw/os/Os.c", "tests/unit/test_os.c", "tests/os_compare/compare.c"]
-    assert [banned.is_refused("words", "double", file) for file in files] == [True, True, False]
+def test_fractions_are_refused_everywhere() -> None:
+    """小数を使ってよいファイルはない（オーナーの決定）。製品の C も、テストの C も、測る道具の C も同じ。"""
+    rows = yaml.safe_load((c_rules.ROOT / "config/c_banned.yaml").read_text(encoding="utf-8"))["groups"]
+    (row,) = [row for row in rows if "double" in row.get("words", [])]
+    assert {"float", "double", "_Complex"} <= set(row["words"])
+    assert not {"allowed", "tests_may_use"} & set(row)
 
 
 SAMPLE = """groups:
