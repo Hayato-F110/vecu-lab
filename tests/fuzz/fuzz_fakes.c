@@ -9,6 +9,7 @@
 #include "fuzz_swc.h"
 
 #define REQUEST_UNLOCK (1U)
+#define REQUEST_AT (0U) /* 中身の中の、要求の値の位置 */
 
 /* SWC は範囲の外。生成した設定が名前を使うので、空の関数を置く */
 void KeyReceiver_Step(void);
@@ -235,7 +236,7 @@ void Fuzz_AdvanceSaves(void)
         save = &Now.saves[i];
         if (save->status == NVM_BUSY)
         {
-            save->waited++;
+            save->waited = Fuzz_Next(save->waited);
             if (save->waited >= save->delay)
             {
                 Settle(i);
@@ -298,7 +299,7 @@ Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
     {
         Now.lastSpeed = Now.stored[messageIndex];
     }
-    else if (payload[0] == REQUEST_UNLOCK)
+    else if (payload[REQUEST_AT] == REQUEST_UNLOCK)
     {
         Now.lastUnlock = Now.stored[messageIndex];
     }

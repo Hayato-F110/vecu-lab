@@ -20,6 +20,7 @@
 #define MAX_FRAMES_PER_TICK (64U)
 #define NAME_LENGTH (16U) /* 口の名前の長さ。終わりの印も入る */
 #define WHOLE_FRAME (72)  /* 読み書きした長さが、CAN FD のフレーム1つ分 */
+#define CLOSED (-1)       /* Socket が、どのファイルの番号でもない */
 #define USE_CAN_FD (1)    /* CAN FD のフレームを受ける設定の値 */
 
 static void Close(void);
@@ -35,8 +36,7 @@ static const struct ifreq NoRequest = {0};
 static const struct sockaddr_can NoAddress = {0};
 static const struct canfd_frame NoFrame = {0};
 
-/* 閉じたあとの番号は、別のファイルが使うことがある。IsOpen が TRUE の間だけ、読み書きする */
-static uint8_t IsOpen;
+/* 閉じている間は CLOSED。閉じたあとの番号は、別のファイルが使うことがある。CanIf_Init が、使う前に入れる */
 static int Socket;
 static char Interface[NAME_LENGTH];
 /* 読めないことを記録ずみ。続く間は、くり返し記録しない */
@@ -44,7 +44,7 @@ static uint8_t Failed;
 
 static void Close(void)
 {
-    if (IsOpen == TRUE)
+    if (Socket >= FIRST_FILE)
     {
         (void)close(Socket); /* 失敗しても、この番号はもう使わない */
     }
@@ -52,7 +52,7 @@ static void Close(void)
     {
         /* もう閉じている */
     }
-    IsOpen = FALSE;
+    Socket = CLOSED;
 }
 
 /* 開いた口を、番号の示す CAN につなぐ */
@@ -120,7 +120,6 @@ static Std_ReturnType Open(void)
     Socket = socket(PF_CAN, (int)kind, CAN_RAW);
     if (Socket >= FIRST_FILE)
     {
-        IsOpen = TRUE;
         ok = Attach();
     }
     else
@@ -144,9 +143,10 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
 {
     Std_ReturnType result;
     size_t length;
+    size_t size;
 
     result = E_NOT_OK;
-    IsOpen = FALSE;
+    Socket = CLOSED;
     length = NAME_LENGTH;
     if (interfaceName != NULL)
     {
@@ -158,7 +158,8 @@ Std_ReturnType CanIf_Init(const char *interfaceName)
     }
     if (length < NAME_LENGTH)
     {
-        (void)strcpy(Interface, interfaceName);
+        size = length + 1U; /* 終わりの文字まで */
+        (void)memcpy(Interface, interfaceName, size);
         result = Open();
     }
     else
@@ -212,7 +213,7 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     Std_ReturnType result;
 
     result = E_NOT_OK;
-    if ((IsOpen == TRUE) && (data != NULL) && (length <= CANFD_MAX_DLEN))
+    if ((data != NULL) && (length <= CANFD_MAX_DLEN))
     {
         frame = NoFrame;
         frame.can_id = canId;
@@ -225,12 +226,12 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
         }
         else
         {
-            /* 送れない。記録は SecPdu がする */
+            /* 送れないか、口が閉じている。記録は SecPdu がする */
         }
     }
     else
     {
-        /* 口が閉じているか、中身がないか、長すぎる。切り詰めて送らない */
+        /* 中身がないか、長すぎる。切り詰めて送らない */
     }
     frame = NoFrame;
     return result;
@@ -285,7 +286,7 @@ void CanIf_MainFunction(void)
     uint8_t more;
 
     opened = E_OK;
-    if (IsOpen == FALSE)
+    if (Socket < FIRST_FILE)
     {
         opened = Open();
     }

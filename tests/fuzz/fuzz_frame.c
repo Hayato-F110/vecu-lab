@@ -8,6 +8,10 @@
 #define NEXT_MASK (7U)     /* 8回に1回は、同じ周期に次のフレームも届く */
 #define SHORT_LENGTH (32U) /* 正しい全長の、短いほう */
 #define LONG_LENGTH (48U)  /* 長いほう */
+#define FRAME_FORMAT ("frame id=0x%x len=%u verdict=%u\n")
+#define KNOWN_ID_BELOW (192U)  /* 選ぶ1バイトが、これより小さければ、設定にある ID */
+#define ANY_LENGTH_FROM (128U) /* 1バイトが、ここからなら、でたらめな長さ */
+#define ANY_SIZE_FROM (240U)   /* ここからなら、フレームの大きさも、でたらめにする */
 
 static uint32_t RawId(void);
 static uint8_t RawLength(uint8_t shape);
@@ -37,7 +41,7 @@ static uint32_t RawId(void)
     uint8_t choice;
 
     choice = Fuzz_TakeByte();
-    if (choice < 192U)
+    if (choice < KNOWN_ID_BELOW)
     {
         choice = Fuzz_Pick(choice, Bsw_Ecu.messageCount);
         canId = Bsw_Messages[choice].canId;
@@ -55,11 +59,11 @@ static uint8_t RawLength(uint8_t shape)
     uint8_t odd;
 
     odd = shape & 1U;
-    if (shape >= 128U)
+    if (shape >= ANY_LENGTH_FROM)
     {
         length = Fuzz_TakeByte();
     }
-    else if (odd == 0U)
+    else if (odd == NO_BITS)
     {
         length = SHORT_LENGTH;
     }
@@ -88,7 +92,7 @@ static void RawFrame(IncomingFrame *incoming)
     shape = Fuzz_TakeByte();
     incoming->frame.can_id = RawId();
     incoming->frame.len = RawLength(shape);
-    if (shape >= 240U)
+    if (shape >= ANY_SIZE_FROM)
     {
         sizes = (uint8_t)(CANFD_MTU + 1U);
         incoming->size = Fuzz_TakePick(sizes);
@@ -200,11 +204,11 @@ static uint8_t FillFrame(uint8_t op, IncomingFrame *incoming)
         Fuzz_BuildFrame(incoming);
         Fuzz_BreakFrame(incoming);
     }
-    else if ((op == OP_REPLAY) && (model->acceptedCount > 0U))
+    else if ((op == OP_REPLAY) && (model->acceptedCount > NONE))
     {
         Replay(incoming);
     }
-    else if ((op == OP_UNSTASH) && (StashCount > 0U))
+    else if ((op == OP_UNSTASH) && (StashCount > NONE))
     {
         Unstash(incoming);
     }
@@ -260,8 +264,8 @@ static void TraceFrame(FuzzVerdict verdict)
     if (setup->isTracing == TRUE)
     {
         /* 表示だけなので、書けたかは見ない */
-        (void)fprintf(stderr, "frame id=0x%x len=%u verdict=%u\n", flow->current.frame.can_id,
-                      flow->current.frame.len, (uint32_t)verdict);
+        (void)fprintf(stderr, FRAME_FORMAT, flow->current.frame.can_id, flow->current.frame.len,
+                      (uint32_t)verdict);
     }
     else
     {

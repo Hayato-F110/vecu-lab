@@ -42,7 +42,7 @@ static void Rest(void);
 static void WaitInPlace(SaveJob *job);
 static void CheckQuiet(SaveJob *job);
 static void Ask(SaveJob *job, uint64_t value, uint8_t both);
-static uint8_t StartJob(SaveJob *job, uint16_t blockId);
+static uint8_t StartJob(uint32_t index);
 static uint8_t HasFinished(void);
 static void EndJob(SaveJob *job);
 
@@ -334,23 +334,25 @@ NvM_Status NvM_GetStatus(uint16_t blockId)
     return status;
 }
 
-/* 保存のプロセスを1つ作り、初めの状態にする */
-static uint8_t StartJob(SaveJob *job, uint16_t blockId)
+/* index 番目のメッセージのための、保存のプロセスを1つ作り、初めの状態にする */
+static uint8_t StartJob(uint32_t index)
 {
+    SaveJob *job;
     uint8_t ok;
 
-    ok = FALSE;
-    if (job != NULL)
+    job = &Jobs[index];
+    job->request.blockId = Bsw_Messages[index].dataId;
+    job->next = 0U;
+    job->status = NVM_FAILED;
+    job->isLost = FALSE;
+    ok = NvMProcess_Start(Bsw_Messages[index].dataId, &job->port);
+    if (ok == TRUE)
     {
-        job->request.blockId = blockId;
-        job->next = 0U;
-        job->status = NVM_FAILED;
-        job->isLost = FALSE;
-        ok = NvMProcess_Start(blockId, &job->port);
+        JobCount = index + 1U;
     }
     else
     {
-        /* 起きない。頼みごとは、いつもある */
+        /* 数えない。NvM_Stop は、作った分だけを終わらせる */
     }
     return ok;
 }
@@ -375,19 +377,11 @@ Std_ReturnType NvM_Start(uint8_t waits)
     {
         if (ok == TRUE)
         {
-            ok = StartJob(&Jobs[i], Bsw_Messages[i].dataId);
+            ok = StartJob(i);
         }
         else
         {
             /* 前のプロセスを作れなかった */
-        }
-        if (ok == TRUE)
-        {
-            JobCount = i + 1U;
-        }
-        else
-        {
-            /* 数えない。NvM_Stop は、作った分だけを終わらせる */
         }
     }
     result = E_NOT_OK;

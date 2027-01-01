@@ -27,6 +27,7 @@
 #define NS_PER_MS (1000000)
 
 static uint8_t MakePath(char *path);
+static uint8_t IsPlainFile(int file);
 static uint8_t OpenLock(const char *path);
 static uint8_t TryLock(uint8_t *mustWait);
 static uint8_t WaitForLock(void);
@@ -66,13 +67,32 @@ static uint8_t MakePath(char *path)
     return ok;
 }
 
+/* フォルダでも、名前付きパイプでもない、ふつうのファイルか */
+static uint8_t IsPlainFile(int file)
+{
+    static struct stat status;
+    uint32_t kind;
+    int error;
+    uint8_t plain;
+
+    error = fstat(file, &status);
+    kind = (uint32_t)status.st_mode & (uint32_t)S_IFMT;
+    if ((error == POSIX_OK) && (kind == S_IFREG))
+    {
+        plain = TRUE;
+    }
+    else
+    {
+        plain = FALSE;
+    }
+    status = NoStatus;
+    return plain;
+}
+
 /* ふつうのファイルだけを開く。中身は読まず、書かない */
 static uint8_t OpenLock(const char *path)
 {
-    static struct stat status;
     uint32_t flags;
-    uint32_t kind;
-    int error;
     uint8_t ok;
 
     ok = FALSE;
@@ -91,22 +111,12 @@ static uint8_t OpenLock(const char *path)
     if (LockFile >= FIRST_FILE)
     {
         IsOpen = TRUE;
-        error = fstat(LockFile, &status);
-        kind = (uint32_t)status.st_mode & (uint32_t)S_IFMT;
-        if ((error == POSIX_OK) && (kind == S_IFREG))
-        {
-            ok = TRUE;
-        }
-        else
-        {
-            /* ふつうのファイルではない */
-        }
+        ok = IsPlainFile(LockFile);
     }
     else
     {
         IsOpen = FALSE; /* リンクかフォルダか、作れない */
     }
-    status = NoStatus;
     return ok;
 }
 

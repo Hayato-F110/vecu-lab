@@ -11,6 +11,9 @@
 #define SECOND_PERIOD (2U)
 #define TWENTIETH_PERIOD (20U)
 #define EXPECTED_CALLS (62U) /* 毎回・2回に1回・20回に1回 */
+#define EVERY_TICK (0U)
+#define EVERY_SECOND (1U)
+#define EVERY_TWENTIETH (2U)
 
 static void constants_agree(void);
 static void Record(uint8_t id);
@@ -49,7 +52,7 @@ static void Record(uint8_t id)
 /* 次に確かめる記録が、番号 id の処理で、時刻 tick に動いたか */
 static void CheckNext(uint8_t id, uint32_t tick)
 {
-    TEST_ASSERT_TRUE(Checked < CallCount);
+    TEST_ASSERT_LESS_THAN_UINT32(CallCount, Checked);
     TEST_ASSERT_EQUAL_UINT8(id, Calls[Checked]);
     TEST_ASSERT_EQUAL_UINT32(tick, CallTick[Checked]);
     if (Checked < MAX_CALLS)
@@ -64,17 +67,17 @@ static void CheckNext(uint8_t id, uint32_t tick)
 
 static void EveryTick(void)
 {
-    Record(0U);
+    Record(EVERY_TICK);
 }
 
 static void EverySecond(void)
 {
-    Record(1U);
+    Record(EVERY_SECOND);
 }
 
 static void EveryTwentieth(void)
 {
-    Record(2U);
+    Record(EVERY_TWENTIETH);
 }
 
 /* 生成した Bsw_Cfg.c の代わり */
@@ -127,6 +130,7 @@ static void body_runs_once_and_returns(void)
 
 static void runs_each_task_at_its_period_in_table_order(void)
 {
+    uint32_t i;
     uint32_t tick;
     uint32_t second;    /* 次に EverySecond が動く時刻 */
     uint32_t twentieth; /* 次に EveryTwentieth が動く時刻 */
@@ -134,12 +138,13 @@ static void runs_each_task_at_its_period_in_table_order(void)
     TEST_ASSERT_EQUAL_UINT32(EXPECTED_CALLS, CallCount);
     second = SECOND_PERIOD;
     twentieth = TWENTIETH_PERIOD;
-    for (tick = 1U; tick <= TICKS; tick++)
+    for (i = 0U; i < TICKS; i++)
     {
-        CheckNext(0U, tick);
+        tick = i + 1U;
+        CheckNext(EVERY_TICK, tick);
         if (tick == second)
         {
-            CheckNext(1U, tick);
+            CheckNext(EVERY_SECOND, tick);
             second = tick + SECOND_PERIOD;
         }
         else
@@ -148,7 +153,7 @@ static void runs_each_task_at_its_period_in_table_order(void)
         }
         if (tick == twentieth)
         {
-            CheckNext(2U, tick);
+            CheckNext(EVERY_TWENTIETH, tick);
             twentieth = tick + TWENTIETH_PERIOD;
         }
         else

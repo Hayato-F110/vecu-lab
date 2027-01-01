@@ -29,7 +29,7 @@ Flow *Fuzz_EditFlow(void)
 void Fuzz_StartInput(const uint8_t *data, size_t size)
 {
 
-    if ((data != NULL) || (size == 0U))
+    if ((data != NULL) || (size == NONE))
     {
         /* 正しく呼ばれた */
     }

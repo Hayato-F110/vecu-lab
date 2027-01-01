@@ -1,4 +1,6 @@
 /* 認証に通ったフレームを、保存できてから、届いた順に渡す（SWR-013・SWR-021・SWR-024） */
+#include <string.h>
+
 #include "Os.h"
 #include "Std_Types.h"
 #include "exchange.h"
@@ -13,6 +15,8 @@
 /* 期限の周期から、時計が一周する1つ前の周期まで */
 #define REST_OF_LAP (4294967275U)
 #define NEAR_WRAP (4294967290U) /* 時計が 0 に戻る6周期前 */
+#define HALF_LIMIT (5U)
+#define MANY_NEW (3U) /* 続けて届く、新しいフレームの数 */
 
 static void constants_agree(void);
 static void SWR024_delivers_once_after_saved(void);
@@ -114,7 +118,7 @@ static void SWR024_frames_while_saving(void)
     TEST_ASSERT_EQUAL_STRING("FRESHNESS_FAILED:SPEED FRESHNESS_FAILED:SPEED AUTH_FAILED:SPEED ",
                              Bench_Events());
     Bench_ClearEvents();
-    for (i = 0U; i < 3U; i++)
+    for (i = 0U; i < MANY_NEW; i++)
     {
         ReceiveNew(SPEED, One);
     }
@@ -217,6 +221,7 @@ static void SWR024_late_frame_behind_first_is_dropped(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("??", Bench_Delivered());
     AssertStillUnlocks();
+    explicit_bzero(challenge, LENGTH);
 }
 
 /* 待つ間に時計が 0 に戻っても、190 ms は渡し、200 ms は捨てる */
@@ -307,7 +312,7 @@ static void SWR024_late_speed_becomes_unknown_before_next_command(void)
 
     IssueChallenge(challenge);
     ReceiveNew(SPEED, One);
-    Bench_MoveClock(5U);
+    Bench_MoveClock(HALF_LIMIT);
     ReceiveAnswer(challenge);
     Complete(B_CMD, TRUE);
     Bench_MoveClock(LIMIT_LESS_6);
@@ -315,6 +320,7 @@ static void SWR024_late_speed_becomes_unknown_before_next_command(void)
     NextTick(); /* 車速は 200 ms、要求は 150 ms */
     TEST_ASSERT_EQUAL_STRING("?C", Bench_Delivered());
     TEST_ASSERT_EQUAL_STRING("NVM_LATE:SPEED ", Bench_Events());
+    explicit_bzero(challenge, LENGTH);
 }
 
 /* 先に届いた車速（走行中かもしれない）より先に、解錠の要求を渡さない */
@@ -332,6 +338,7 @@ static void SWR024_keeps_arrival_order(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("SC", Bench_Delivered());
     TEST_ASSERT_EQUAL_STRING("", Bench_Events());
+    explicit_bzero(challenge, LENGTH);
 }
 
 static void SWR024_failed_save_lets_next_one_pass(void)
@@ -346,6 +353,7 @@ static void SWR024_failed_save_lets_next_one_pass(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("C", Bench_Delivered());
     TEST_ASSERT_EQUAL_STRING("NVM_WRITE_FAILED:SPEED ", Bench_Events());
+    explicit_bzero(challenge, LENGTH);
 }
 
 /* 保存に失敗しても、待つ間に新しい車速を捨てたことは変わらない。前の「停車中」を信じさせない */
@@ -374,6 +382,7 @@ static void SWR021_challenge_is_used_when_command_arrives(void)
     NextTick();
     TEST_ASSERT_EQUAL_STRING("C", Bench_Delivered());
     AssertStillUnlocks();
+    explicit_bzero(challenge, LENGTH);
 }
 
 /* 要求の保存が終わるまで、次の開始の合図も渡さない。新しい問いを出すのは、前の要求を渡したあと */

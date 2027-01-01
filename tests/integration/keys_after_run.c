@@ -14,6 +14,7 @@
 #define LEFT_KEY (3)
 #define TEXT_WIPED ("待っている中身：消す")
 #define TEXT_KEY_GONE ("鍵：使えない")
+#define FIRST_MESSAGE (0U)
 
 void __wrap_SecPdu_DeInit(void);
 void __real_SecPdu_DeInit(void);
@@ -41,7 +42,7 @@ int main(int argc, char *argv[])
     {
         /* 起きない。引数がなくても、argv はある */
     }
-    usable = CsmUse_IsUsable(Bsw_Messages[0].keyId);
+    usable = CsmUse_IsUsable(Bsw_Messages[FIRST_MESSAGE].keyId);
     code = EXIT_FAILURE;
     if (usable == TRUE)
     {

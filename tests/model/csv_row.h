@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define CSV_BAD_INPUT (2)  /* 入力が決まりと違うときの、終わりの番号 */
+#define CSV_REQUEST (1U)   /* 要求あり。要求の値の上限でもある */
 #define CSV_DOOR_OPEN (2U) /* ドアの値の上限 */
 #define CSV_SPEED_UNKNOWN (254U)
 

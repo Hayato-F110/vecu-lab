@@ -6,6 +6,7 @@
 #define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。docs/standard/02-requirements.md から書く */
 #define TEXT_FUZZ_ONLY ("FUZZ_ONLY")
 #define TEXT_FUZZ_TRACE ("FUZZ_TRACE")
+#define ONLY_ONE (0U) /* この種類の鍵は、1つだけ */
 
 static void NoteMessage(uint8_t index);
 static void MakeKeys(void);
@@ -58,11 +59,11 @@ static void MakeKeys(void)
 {
     uint64_t seed;
 
-    seed = Fuzz_Seed(KIND_UPDATE_KEY, 0U);
+    seed = Fuzz_Seed(KIND_UPDATE_KEY, ONLY_ONE);
     Fuzz_Derive(Setup.updateKey, CSM_KEY_LENGTH, seed);
-    seed = Fuzz_Seed(KIND_SPEED_KEY, 0U);
+    seed = Fuzz_Seed(KIND_SPEED_KEY, ONLY_ONE);
     Fuzz_Derive(Setup.speedKey, CSM_KEY_LENGTH, seed);
-    seed = Fuzz_Seed(KIND_PEER_KEY, 0U);
+    seed = Fuzz_Seed(KIND_PEER_KEY, ONLY_ONE);
     Fuzz_Derive(Setup.peerKey, CSM_KEY_LENGTH, seed);
 }
 

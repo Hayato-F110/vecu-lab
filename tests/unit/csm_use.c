@@ -6,6 +6,8 @@
 #include "Csm.h"
 #include "Csm_Types.h"
 
+#define ONE_BYTE (1U)
+
 uint8_t CsmUse_IsUsable(uint8_t keyId)
 {
     static uint8_t nonce[CSM_NONCE_LENGTH];
@@ -33,7 +35,7 @@ uint8_t CsmUse_IsUsable(uint8_t keyId)
         usable = FALSE;
     }
     explicit_bzero(nonce, CSM_NONCE_LENGTH);
-    explicit_bzero(data, 1);
+    explicit_bzero(data, ONE_BYTE);
     explicit_bzero(tag, CSM_TAG_LENGTH);
     return usable;
 }

@@ -98,12 +98,15 @@ flowchart LR
 
 | 検査 | 見つけるもの | いつ |
 | --- | --- | --- |
-| gcc の警告（`-Wall -Wextra -Wconversion` など）を誤りとして扱う | 型の変換、宣言の抜け | ビルド |
+| gcc の警告（`-Wall -Wextra -Wconversion` など）を誤りとして扱う | 型の変換、宣言の抜け、C11 にない書き方 | ビルド |
+| `tools/warnings.sh`（最適化 `-O2` を付けて作るだけ。動かさない） | 最適化しないと出ない警告と、1つの関数が使うスタックが 512 バイトを超えること | `tools/check.sh` |
+| `tools/static.sh tidy`（clang-tidy） | 誤りやすい書き方、CERT C の一部、通り道をたどると分かる誤り。手書きの製品の C と、それが読む自分のヘッダーを見る | `tools/check.sh` |
+| `tools/static.sh style`（cppcheck の style） | むだな計算、だれも使わない値。対象は `bsw/platform` と `bsw/crypto` | `tools/check.sh` |
 | ASan・UBSan | メモリーの誤り、未定義の動作 | テストを動かしたとき |
 | cppcheck | 誤りになりやすい書き方 | `tools/check.sh` |
 | cppcheck の MISRA の追加機能 | MISRA C:2012 の一部 | `tools/check.sh` |
-| `tools/c_rules.py`（clang の構文の木を読む） | 書き方の決まりのうち、道具で見られるものと、複雑さの違反。例外と残りの数が、実際と合わないこと | `tools/check.sh` |
-| `tools/fuzz.sh`（libFuzzer。でたらめな入力を大量に入れる） | **人が思いつかなかった入力**での異常終了と、守りの決まりの違反 | 短い版は `tools/check.sh`（種と件数が固定で、毎回同じ結果）。長い版は、受信の処理を変えたとき |
+| `tools/c_rules.py`（clang の構文の木を読む） | 書き方の決まりのうち、道具で見られるものと、複雑さの違反。使わないと決めた関数・言葉・ヘッダー（表は [config/c_banned.yaml](../../config/c_banned.yaml)）、ポインターの大小比べ、`&` のない関数の名前。例外と残りの数が、実際と合わないこと | `tools/check.sh` |
+| `tools/fuzz.sh`（libFuzzer。でたらめな入力を大量に入れる） | **人が思いつかなかった入力**（CAN のフレームと、標準入力の行）での異常終了と、守りの決まりの違反 | 短い版は `tools/check.sh`（種と件数が固定で、毎回同じ結果）。長い版は、受信の処理を変えたとき |
 | `audit.yml`（OSV・Trivy・`uv audit`） | 使っている部品に、**あとから公開された脆弱性** | 毎週と PR のとき。マージの条件にはしない |
 | `versions.yml` | git から取る部品（wolfSSL・Unity・FreeRTOS）の**新しい版** | 毎週。PR では動かない |
 | `tests/mutation/mutate.py` | **テストの抜け**（守りを外しても落ちないテスト） | 守りに関わる変更のとき。CI では毎回流れる |

@@ -25,6 +25,15 @@
 #define PERMISSION_BITS (0777U)
 #define PATH_LENGTH (128U)
 #define SUFFIX_LENGTH (4U)
+#define SUFFIX_SIZE (5U) /* 終わりの文字も入れた大きさ */
+#define ENV_FOLDER ("VECU_NVM_DIR")
+#define ENV_KEY_FOLDER ("VECU_KEY_DIR")
+#define ANY_COUNTER (1U)
+#define ZERO_FILL (0)
+#define FIRST_BYTE (0U)
+#define NEW_SUFFIX (".new")
+#define TARGET_FORMAT ("%s/target")
+#define TEXT_NO_FOLDER ("仮のフォルダを作れない\n")
 
 static void constants_agree(void);
 static void WriteKeyFile(const uint8_t *key, uint32_t length);
@@ -44,6 +53,7 @@ static void ExpectAfterStop(uint32_t before, uint32_t after, uint8_t isNew);
 
 static const uint8_t OldKey[CSM_KEY_LENGTH] = {0x11U, 0x22U};
 static const uint8_t NewKey[CSM_KEY_LENGTH] = {0xA5U, 0x5AU, 0x01U};
+static const struct stat NoStatus = {.st_size = 0};
 
 void setUp(void)
 {
@@ -61,12 +71,14 @@ static void SWR013_no_folder_setting_is_an_error(void)
     static uint64_t value;
 
     value = 0U;
-    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_NVM_DIR"));
-    TEST_ASSERT_EQUAL_INT(0, unsetenv("VECU_KEY_DIR"));
+    TEST_ASSERT_EQUAL_INT(0, unsetenv(ENV_FOLDER));
+    TEST_ASSERT_EQUAL_INT(0, unsetenv(ENV_KEY_FOLDER));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteCounter(BLOCK, 1U));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteCounter(BLOCK, ANY_COUNTER));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
+    explicit_bzero(key, CSM_KEY_LENGTH);
+    value = 0U;
 }
 
 /* 仕様の形：鍵 16 バイトと、全ビットを反転した 16 バイト。NvM の部品を使わずに書く */
@@ -80,17 +92,18 @@ static void WriteKeyFile(const uint8_t *key, uint32_t length)
 
     TEST_ASSERT_NOT_NULL(key);
     path = Bench_KeyPath();
-    (void)memset(record, 0, TOO_LONG);
+    (void)memset(record, ZERO_FILL, TOO_LONG);
     for (i = 0U; i < CSM_KEY_LENGTH; i++)
     {
         record[i] = key[i];
         record[CSM_KEY_LENGTH + i] = (uint8_t)~key[i];
     }
     file = open(path, CREATE, OWNER_ONLY);
-    TEST_ASSERT_TRUE(file >= 0);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, file);
     written = write(file, record, length);
     TEST_ASSERT_EQUAL_INT64(length, written);
     TEST_ASSERT_EQUAL_INT(0, close(file));
+    explicit_bzero(record, TOO_LONG);
 }
 
 static void ReadKeyFile(uint8_t *record)
@@ -112,7 +125,7 @@ static void ExpectStoredKey(uint8_t isNew)
 {
     static uint8_t key[CSM_KEY_LENGTH];
 
-    (void)memset(key, 0, CSM_KEY_LENGTH);
+    (void)memset(key, ZERO_FILL, CSM_KEY_LENGTH);
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadKey(KEY, key));
     if (isNew == TRUE)
     {
@@ -122,6 +135,7 @@ static void ExpectStoredKey(uint8_t isNew)
     {
         TEST_ASSERT_EQUAL_UINT8_ARRAY(OldKey, key, CSM_KEY_LENGTH);
     }
+    explicit_bzero(key, CSM_KEY_LENGTH);
 }
 
 static void SWR031_store_calls_in_order(void)
@@ -140,6 +154,8 @@ static void SWR031_store_calls_in_order(void)
                              Bench_Calls());
     ReadKeyFile(actual);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, actual, KEY_FILE_LENGTH);
+    explicit_bzero(expected, KEY_FILE_LENGTH);
+    explicit_bzero(actual, KEY_FILE_LENGTH);
 }
 
 void Bench_ActInChild(void)
@@ -159,13 +175,15 @@ static void ExpectAfterStop(uint32_t before, uint32_t after, uint8_t isNew)
 
 static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
 {
+    uint32_t i;
     uint32_t step;
     uint8_t beforeIsNew;
     uint8_t afterIsNew;
 
     beforeIsNew = FALSE;
-    for (step = 1U; step <= KEY_STEPS; step++)
+    for (i = 0U; i < KEY_STEPS; i++)
     {
+        step = i + 1U;
         /* 名前を替える段が終わってから止まれば、新しい鍵になる */
         if (step >= RENAME_STEP)
         {
@@ -223,11 +241,12 @@ static void SWR032_any_flipped_bit_is_detected(void)
     for (bit = 0U; bit < FILE_BITS; bit++)
     {
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
-        Bench_FlipBit(path, 0U, bit);
+        Bench_FlipBit(path, FIRST_BYTE, bit);
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     ExpectStoredKey(FALSE);
+    explicit_bzero(key, CSM_KEY_LENGTH);
 }
 
 static void SWR032_missing_or_wrong_length_is_detected(void)
@@ -245,6 +264,7 @@ static void SWR032_missing_or_wrong_length_is_detected(void)
     }
     TEST_ASSERT_EQUAL_INT(0, unlink(path));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadKey(KEY, key));
+    explicit_bzero(key, CSM_KEY_LENGTH);
 }
 
 /* 仮のファイルの名前：保存先の「.bin」を「.new」に替えたもの */
@@ -259,8 +279,8 @@ static void NewPath(char *path)
     length = strlen(stored);
     TEST_ASSERT_LESS_THAN_size_t(PATH_LENGTH, length);
     stem = length - SUFFIX_LENGTH;
-    (void)strcpy(path, stored);
-    (void)strcpy(&path[stem], ".new");
+    (void)memcpy(path, stored, stem);
+    (void)memcpy(&path[stem], NEW_SUFFIX, SUFFIX_SIZE);
 }
 
 /* 先に置かれた仮のファイルの権限のまま鍵を書くと、ほかの人が鍵を読める */
@@ -274,7 +294,7 @@ static void SWR046_new_file_is_always_private(void)
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     NewPath(path);
     file = open(path, CREATE, OWNER_ONLY);
-    TEST_ASSERT_TRUE(file >= 0);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, file);
     TEST_ASSERT_EQUAL_INT(0, fchmod(file, FOR_EVERYONE));
     TEST_ASSERT_EQUAL_INT(0, close(file));
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));
@@ -282,6 +302,8 @@ static void SWR046_new_file_is_always_private(void)
     TEST_ASSERT_EQUAL_INT(0, stat(stored, &status));
     TEST_ASSERT_EQUAL_UINT32(OWNER_ONLY, status.st_mode & PERMISSION_BITS);
     ExpectStoredKey(TRUE);
+    explicit_bzero(path, PATH_LENGTH);
+    status = NoStatus;
 }
 
 /* 消してから開くまでの間に、リンクを置かれた。リンクの先に、鍵を書かない */
@@ -296,10 +318,10 @@ static void SWR046_does_not_open_existing_new_file(void)
 
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     folder = Bench_KeyFolder();
-    length = snprintf(target, PATH_LENGTH, "%s/target", folder);
+    length = snprintf(target, PATH_LENGTH, TARGET_FORMAT, folder);
     TEST_ASSERT_GREATER_THAN_INT(0, length);
     file = open(target, CREATE, OWNER_ONLY);
-    TEST_ASSERT_TRUE(file >= 0);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, file);
     TEST_ASSERT_EQUAL_INT(0, close(file));
     Bench_SetLinkAfterUnlink(target);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_WriteKey(KEY, NewKey));
@@ -312,6 +334,9 @@ static void SWR046_does_not_open_existing_new_file(void)
     NewPath(path);
     TEST_ASSERT_EQUAL_INT(-1, lstat(path, &status));
     TEST_ASSERT_EQUAL_INT(0, unlink(target));
+    explicit_bzero(target, PATH_LENGTH);
+    explicit_bzero(path, PATH_LENGTH);
+    status = NoStatus;
 }
 
 static void RunAll(void)
@@ -355,7 +380,7 @@ int main(void)
     }
     else
     {
-        (void)fputs("仮のフォルダを作れない\n", stderr); /* 終わりの番号でも分かる */
+        (void)fputs(TEXT_NO_FOLDER, stderr); /* 終わりの番号でも分かる */
     }
     return failed;
 }

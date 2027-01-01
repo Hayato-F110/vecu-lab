@@ -30,8 +30,8 @@
 #define MARK_LOST ("?")
 #define MARK_SOURCE (":")
 #define MARK_END (" ")
-
-static const TestFrame NoFrame = {.index = 0U};
+#define TEXT_FORMAT ("%s")
+#define INITIAL_LENGTH (2U) /* 頭文字と、終わりの文字 */
 
 /* 不揮発メモリーの、1つのメッセージの分 */
 typedef struct
@@ -47,8 +47,8 @@ typedef struct
 static void Append(char *list, const char *text);
 static TestFrame Make(uint8_t index, const uint8_t *key, Frame_Message message);
 
+static const TestFrame NoFrame = {.index = 0U};
 static uint8_t Keys[KEYS][CSM_KEY_LENGTH]; /* 番号ごとの鍵。解錠用の鍵は、更新で替わる */
-
 static Block Blocks[MESSAGES];
 static uint8_t WriteFails;
 static uint32_t Tick;
@@ -69,7 +69,7 @@ static void Append(char *list, const char *text)
     TEST_ASSERT_NOT_NULL(text);
     used = strlen(list);
     room = TEXT_LENGTH - used;
-    written = snprintf(&list[used], room, "%s", text);
+    written = snprintf(&list[used], room, TEXT_FORMAT, text);
     TEST_ASSERT_GREATER_THAN_INT(0, written);
     TEST_ASSERT_LESS_THAN_size_t(room, (size_t)written); /* 入りきらなければ、比べる前に落とす */
 }
@@ -182,7 +182,10 @@ uint8_t Bench_IsBusy(uint8_t index)
 
 uint8_t Bench_UnlockKey(void)
 {
-    return Keys[UNLOCK_KEY][0];
+    uint8_t first;
+
+    first = Keys[UNLOCK_KEY][0];
+    return first;
 }
 
 uint64_t Bench_LastCounter(void)
@@ -231,7 +234,7 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
         counter = (counter << BITS_PER_BYTE) | data[i];
     }
     /* どのテストでも、保存し終えた予約の中のカウンターでしか送らない */
-    TEST_ASSERT_TRUE(counter <= Blocks[index].stored);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT64(Blocks[index].stored, counter);
     (void)memcpy(Sent[index], data, SMALL_FRAME);
     Count_Up(&SentCount[index]);
     result = E_OK;
@@ -248,13 +251,14 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
     Std_ReturnType result;
-    static char initial[2]; /* 頭文字と、終わりの文字 */
+    static char initial[INITIAL_LENGTH];
 
     TEST_ASSERT_NOT_NULL(payload);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(One, payload, LENGTH);
     initial[0] = Bsw_Messages[messageIndex].name[0];
     Append(Delivered, initial);
     result = E_OK;
+    explicit_bzero(initial, INITIAL_LENGTH);
     return result;
 }
 
@@ -313,7 +317,7 @@ void NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
     uint8_t index;
 
     index = Bench_IndexOf(blockId);
-    TEST_ASSERT_TRUE(Blocks[index].status != NVM_BUSY);
+    TEST_ASSERT_NOT_EQUAL_INT(NVM_BUSY, Blocks[index].status);
     Blocks[index].status = NVM_BUSY;
     Blocks[index].requested = value;
     Blocks[index].both = both;

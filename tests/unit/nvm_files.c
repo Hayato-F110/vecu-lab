@@ -7,6 +7,8 @@
 #include "nvm_calls.h"
 #include "unity.h"
 
+#define FOUND (0) /* stat の、調べられたときの値 */
+
 static uint8_t IsSameFile(struct stat status, const char *path);
 
 static const char *LinkTarget;
@@ -53,7 +55,7 @@ static uint8_t IsSameFile(struct stat status, const char *path)
 
     TEST_ASSERT_NOT_NULL(path);
     found = stat(path, &other);
-    if ((found == 0) && (other.st_ino == status.st_ino) && (other.st_dev == status.st_dev))
+    if ((found == FOUND) && (other.st_ino == status.st_ino) && (other.st_dev == status.st_dev))
     {
         result = TRUE;
     }

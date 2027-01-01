@@ -11,6 +11,10 @@
 
 #define NUMBER_COUNT (3U)
 #define COMBINATIONS (8U) /* 3つの番号の、閉じる・閉じないの組み合わせ */
+#define NULL_NAME ("/dev/null")
+#define NO_OPTIONS (0)
+#define WORKED (0)      /* fstat・close の、成功したときの値 */
+#define NEW_PROCESS (0) /* fork の結果：分けた、新しいほう */
 
 static uint8_t IsChosen(uint32_t closed, uint32_t number);
 static uint8_t IsOpenAsBefore(uint32_t number);
@@ -39,7 +43,7 @@ static uint8_t IsChosen(uint32_t closed, uint32_t number)
     uint8_t chosen;
 
     bits = (closed >> number) & 1U;
-    if (bits != 0U)
+    if (bits != NO_BITS)
     {
         chosen = TRUE;
     }
@@ -104,7 +108,7 @@ static uint8_t LooksRight(uint32_t closed)
         {
             same = IsOpenAsBefore(i);
         }
-        if ((ok == TRUE) && (same == TRUE) && (error == 0))
+        if ((ok == TRUE) && (same == TRUE) && (error == WORKED))
         {
             ok = TRUE;
         }
@@ -128,7 +132,7 @@ static uint8_t Close(uint32_t closed)
     {
         error = fstat((int)i, &Before[i]);
         isClosed = IsChosen(closed, i);
-        if ((ok == TRUE) && (error == 0))
+        if ((ok == TRUE) && (error == WORKED))
         {
             ok = TRUE;
         }
@@ -139,7 +143,7 @@ static uint8_t Close(uint32_t closed)
         if (isClosed == TRUE)
         {
             error = close((int)i);
-            if ((ok == TRUE) && (error == 0))
+            if ((ok == TRUE) && (error == WORKED))
             {
                 ok = TRUE;
             }
@@ -195,12 +199,12 @@ static void SWR045_closed_numbers_become_dev_null(void)
     pid_t child;
     uint32_t code;
 
-    TEST_ASSERT_EQUAL_INT(0, stat("/dev/null", &NullDevice));
+    TEST_ASSERT_EQUAL_INT(0, stat(NULL_NAME, &NullDevice));
     for (closed = 0U; closed < COMBINATIONS; closed++)
     {
         child = fork();
-        TEST_ASSERT_TRUE(child >= 0);
-        if (child == 0)
+        TEST_ASSERT_GREATER_OR_EQUAL_INT(NEW_PROCESS, child);
+        if (child == NEW_PROCESS)
         {
             code = TryInChild(closed);
             _exit((int)code); /* 親のテストの後始末を、ここでは動かさない */
@@ -208,7 +212,7 @@ static void SWR045_closed_numbers_become_dev_null(void)
         else
         {
             status = -1;
-            TEST_ASSERT_EQUAL_INT(child, waitpid(child, &status, 0));
+            TEST_ASSERT_EQUAL_INT(child, waitpid(child, &status, NO_OPTIONS));
             TEST_ASSERT_EQUAL_INT_MESSAGE(0, status, "閉じた番号が /dev/null にならない");
         }
     }

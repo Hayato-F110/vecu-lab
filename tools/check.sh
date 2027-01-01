@@ -30,10 +30,14 @@ run() { # run 名前 コマンド…
   ( "$@" > "$OUT/$name.txt" 2>&1; echo $? > "$OUT/$name.code" ) &
 }
 run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
+# 最適化を付けたビルドの警告
+run warnings sh tools/warnings.sh
 run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
+# 検査の道具に、わざと誤りを入れた C を渡す。守りを外す確かめが、壊し方ごとに流し直さないように、tests/ci/ と分ける
+run checks python -m pytest tests/checks -p no:cacheprovider
 # Simulink のモデルの出力の記録と、C の出力を比べる（docs/model-comparison.md）
 run model python -m pytest tests/model -p no:cacheprovider
 run integration python -m pytest tests/integration -m "not realtime" -p no:cacheprovider
@@ -59,6 +63,10 @@ run c-rules python tools/c_rules.py --generated "$CMAKE_DIR/generated" -I bsw/in
 run c-includes python tools/c_includes.py --generated "$CMAKE_DIR/generated"
 run cppcheck cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --enable=warning,performance,portability \
   --suppress=missingIncludeSystem -I bsw/include -D_GNU_SOURCE bsw ecu_a ecu_b
+# 手書きの製品の C に、誤りやすい書き方を見る道具（clang-tidy）と、むだな計算・使わない値を見る種類（cppcheck の style）
+run clang-tidy sh tools/static.sh tidy "$CMAKE_DIR"
+run clang-tidy-freertos sh tools/static.sh tidy "$RTOS_DIR" bsw/os_freertos/OsFreeRtos.c
+run cppcheck-style sh tools/static.sh style
 # MISRA C：手書きの C と生成した C の全部（docs/standard/03-coding.md「適用の範囲」）
 for ecu in ecu_a ecu_b; do
   run "misra-$ecu" sh tools/misra.sh "$ecu" "$CMAKE_DIR/generated"

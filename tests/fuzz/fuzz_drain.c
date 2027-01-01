@@ -7,6 +7,8 @@
 #define TEXT_DELIVERED_AFTER_WAIT ("DELIVERED_AFTER_WAIT")
 #define TEXT_DROPPED_COUNTER_SAVED ("DROPPED_COUNTER_SAVED")
 #define TEXT_UPDATE_WAITED_FOR_SPEED ("UPDATE_WAITED_FOR_SPEED")
+#define TEXT_NVM_LATE ("NVM_LATE")
+#define TEXT_NVM_WRITE_FAILED ("NVM_WRITE_FAILED")
 
 static uint8_t GoesToSwc(uint8_t index);
 static void ExpectDiscard(uint8_t index, const char *reason);
@@ -99,7 +101,7 @@ static void ExpectLost(uint8_t index)
 
 static void SawWait(uint32_t waited)
 {
-    if (waited > 0U)
+    if (waited > NONE)
     {
         Fuzz_Saw(TEXT_DELIVERED_AFTER_WAIT);
     }
@@ -168,7 +170,7 @@ static void ExpectLate(void)
         }
         if ((waited >= HOLD_CYCLES) && (pending->dropped == FALSE))
         {
-            ExpectDrop(pending, "NVM_LATE");
+            ExpectDrop(pending, TEXT_NVM_LATE);
             ExpectLost(i);
         }
         else
@@ -263,7 +265,7 @@ static void ExpectFinish(const PendingFrame *pending)
     }
     else
     {
-        ExpectDiscard(pending->judged.index, "NVM_WRITE_FAILED");
+        ExpectDiscard(pending->judged.index, TEXT_NVM_WRITE_FAILED);
         RefuseDropped(*pending);
     }
     if (pending->highest > pending->judged.counter)
@@ -360,7 +362,7 @@ static uint8_t DrainFirst(void)
 
     model = Fuzz_GetModel();
     ready = FALSE;
-    if (model->queueCount > 0U)
+    if (model->queueCount > NONE)
     {
         ready = TakeFirst(&first);
     }

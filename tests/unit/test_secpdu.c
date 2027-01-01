@@ -29,8 +29,8 @@
 #define HALF_RESERVE (512U) /* 予約の半分 */
 #define WRONG_INDEXES (3U)  /* 送れない番号の、見本の数 */
 #define LAST_COUNTERS (3U)  /* 使い切る手前のカウンターの、見本の数 */
-#define HIGHEST_BIT (0x80U)
 #define CAN_FD_LENGTH (64U)
+#define LENGTHS (65U) /* 0〜CAN_FD_LENGTH の、長さの数 */
 
 static void Restart(void);
 static void Receive(void);
@@ -256,13 +256,15 @@ static void SWR010_payload_is_encrypted_and_differs_each_time(void)
 static void SWR011_every_flipped_bit_is_rejected(void)
 {
     uint32_t i;
+    uint32_t place;
     uint32_t bit;
 
     Send();
     for (i = 0U; i < FRAME_LENGTH; i++)
     {
-        for (bit = 1U; bit <= HIGHEST_BIT; bit <<= 1U)
+        for (place = 0U; place < BITS_PER_BYTE; place++)
         {
+            bit = 1U << place;
             Sent[i] ^= (uint8_t)bit;
             Receive();
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
@@ -445,7 +447,7 @@ static void SWR015_wrong_lengths_are_rejected(void)
     uint8_t length;
 
     Send();
-    for (length = 0U; length <= CAN_FD_LENGTH; length++)
+    for (length = 0U; length < LENGTHS; length++)
     {
         if (length != FRAME_LENGTH)
         {

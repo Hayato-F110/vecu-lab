@@ -13,6 +13,7 @@
 #define SPLIT_SHIFT_1 (30U)
 #define SPLIT_SHIFT_2 (27U)
 #define SPLIT_SHIFT_3 (24U)
+#define ZERO_BYTE (0U)
 
 static Item *Add(ItemList *list, ItemKind kind);
 
@@ -137,7 +138,7 @@ uint8_t Fuzz_Pick(uint8_t value, uint8_t count)
     uint32_t taken;
     uint32_t next;
 
-    if (count > 0U)
+    if (count > NONE)
     {
         /* 正しく呼ばれた */
     }
@@ -146,9 +147,9 @@ uint8_t Fuzz_Pick(uint8_t value, uint8_t count)
         Fuzz_Require(FALSE);
     }
     taken = 0U;
-    for (i = 1U; i <= PICK_BITS; i++)
+    for (i = 0U; i < PICK_BITS; i++)
     {
-        next = taken + ((uint32_t)count << (PICK_BITS - i));
+        next = taken + ((uint32_t)count << (PICK_BITS - 1U - i));
         if (next <= value)
         {
             taken = next;
@@ -257,7 +258,7 @@ uint8_t Fuzz_IsZero(const uint8_t *data, uint32_t length)
     zero = TRUE;
     for (i = 0U; i < length; i++)
     {
-        if ((zero == TRUE) && (data[i] == 0U))
+        if ((zero == TRUE) && (data[i] == ZERO_BYTE))
         {
             zero = TRUE;
         }

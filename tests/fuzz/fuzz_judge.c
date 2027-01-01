@@ -155,7 +155,7 @@ uint8_t Fuzz_IsOnlyKeyOld(uint8_t index, const uint8_t *frame)
     }
     setup = Fuzz_GetSetup();
     model = Fuzz_GetModel();
-    if ((Bsw_Messages[index].keyId == setup->unlockKeyId) && (model->keyChanges > 0U))
+    if ((Bsw_Messages[index].keyId == setup->unlockKeyId) && (model->keyChanges > NONE))
     {
         result = TRUE;
     }

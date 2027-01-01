@@ -80,7 +80,7 @@ static void ExpectReadError(void)
 
     world = Fuzz_EditWorld();
     model = Fuzz_EditModel();
-    if ((world->readError != 0U) && (world->readError != EINTR))
+    if ((world->readError != NONE) && (world->readError != EINTR))
     {
         failed = TRUE;
     }

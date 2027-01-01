@@ -38,7 +38,7 @@ const Judgement Fuzz_NoFrame = {.verdict = NO_FRAME, .index = BSW_MAX_MESSAGES};
 
 static PendingFrame Arriving; /* 届いたばかりのフレーム。FindDeliverable が番地を返す */
 
-static PendingFrame Update; /* 更新の写し。CopyUpdate が番地を返す */
+static PendingFrame KeptUpdate; /* 更新の写し。CopyUpdate が番地を返す */
 
 /* 本物が渡してよいフレーム：保存待ちの列にあるか、いま届いて認証に通ったもの。なければ NULL */
 static const PendingFrame *FindDeliverable(Judgement judged, uint8_t index)
@@ -195,7 +195,7 @@ static void CheckKeyContent(const PendingFrame *update, const Item *item)
     difference = memcmp(item->data, &update->judged.payload[UPDATE_KEY_AT], CSM_KEY_LENGTH);
     ok = Fuzz_IsUpdateValid(update->judged.payload);
     if ((ok == TRUE) && (update->judged.verdict == ACCEPT) && (item->id == setup->unlockKeyId) &&
-        (difference == 0))
+        (difference == SAME))
     {
         ok = TRUE;
     }
@@ -345,18 +345,18 @@ static const PendingFrame *CopyUpdate(Judgement judged)
 
     setup = Fuzz_GetSetup();
     /* FindDeliverable は同じ置き場を使い回すので、更新の中身は写しておく */
-    length = sizeof(Update);
-    explicit_bzero(&Update, length);
+    length = sizeof(KeptUpdate);
+    explicit_bzero(&KeptUpdate, length);
     found = FindDeliverable(judged, setup->updateIndex);
     if (found != NULL)
     {
-        Update = *found;
+        KeptUpdate = *found;
     }
     else
     {
         /* 更新はない */
     }
-    found = &Update;
+    found = &KeptUpdate;
     return found;
 }
 

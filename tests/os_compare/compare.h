@@ -8,10 +8,7 @@
 #define LONG_EVERY (20U)
 #define LONG_US (50000U)
 #define ADDITIONS (100U)
-#define ADDITIONS_BOTH (200U)
 #define SLOW_ADD_US (3000U) /* 「読む・待つ・書く」の待つ時間 */
-
-_Static_assert(ADDITIONS_BOTH == (ADDITIONS + ADDITIONS), "ADDITIONS_BOTH の値");
 
 uint64_t Compare_NowUs(void);
 /* CPU を使い続ける。眠ると、ほかの処理に譲ってしまう */

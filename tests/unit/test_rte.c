@@ -110,6 +110,7 @@ static void SWR002_request_is_not_erased_by_following_none(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&value));
     TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, value);
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+    value = 0U;
 }
 
 static Std_ReturnType Receive(uint8_t speed)
@@ -126,10 +127,13 @@ static Std_ReturnType Receive(uint8_t speed)
 static uint8_t ReadSpeed(void)
 {
     static VehicleSpeed_t speed;
+    VehicleSpeed_t result;
 
     speed = 0U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_VehicleSpeed(&speed));
-    return speed;
+    result = speed;
+    speed = 0U;
+    return result;
 }
 
 static void SWR042_never_received(void)
@@ -158,6 +162,8 @@ static void SWR042_start_forgets_old_values(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, door);
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&request));
+    request = 0U;
+    door = 0U;
 }
 
 /* 渡す先・読む先がなければ断る。届いている出来事は消さない */
@@ -173,6 +179,7 @@ static void SWR015_null_is_refused(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Receive_SmartUnlock_UnlockRequest(NULL));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&request));
     TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, request);
+    request = 0U;
 }
 
 /* 500 ms は、10 ms の周期で 50 回。値を設定から読まずに書く */
@@ -239,10 +246,13 @@ static void SWR042_range_boundaries(void)
 static uint8_t ReadDoor(void)
 {
     static DoorState_t door;
+    DoorState_t result;
 
     door = DOORSTATE_OPEN;
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
-    return door;
+    result = door;
+    door = 0U;
+    return result;
 }
 
 static void SWR007_door_expires_exactly_at_max_age(void)
@@ -327,6 +337,7 @@ static void SWR015_signal_is_read_from_its_byte(void)
     TEST_ASSERT_EQUAL_UINT8(7U, ReadSpeed());
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnMessage(UNLOCK_CMD, request));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+    value = 0U;
 }
 
 /* 開いているかが読めないドアを、前の「閉」のままにしない */
@@ -339,6 +350,7 @@ static void SWR015_undefined_door_becomes_unknown(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(DOOR_STATE, NOT_A_DOOR));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, door);
+    door = 0U;
 }
 
 static void SWR015_undefined_request_is_not_delivered(void)
@@ -349,6 +361,7 @@ static void SWR015_undefined_request_is_not_delivered(void)
     value = KEYREQUEST_NONE;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnMessage(UNLOCK_CMD, undefined));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
+    value = 0U;
 }
 
 /* 知らない番号の値を、別の入力の値として扱わない */
@@ -366,6 +379,8 @@ static void SWR015_unknown_index_is_rejected(void)
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_SmartUnlock_UnlockRequest(&value));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SmartUnlock_DoorInput(&door));
     TEST_ASSERT_EQUAL_UINT8(DOORSTATE_OPEN, door);
+    value = 0U;
+    door = 0U;
 }
 
 /* 新しい車速が届いたのに渡せないときは、前の「停車中」を使い続けない。要求は、消さない */
@@ -385,6 +400,7 @@ static void SWR042_lost_message_becomes_unknown(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_SmartUnlock_UnlockRequest(&value));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3)); /* 次の正規の車速は使う */
     TEST_ASSERT_EQUAL_UINT8(3U, ReadSpeed());
+    value = 0U;
 }
 
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */

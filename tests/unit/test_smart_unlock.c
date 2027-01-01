@@ -14,6 +14,7 @@
 #define STEPS_5_S (500U)
 #define STEPS_9_S (900U)
 #define STEPS_10_S (1000U)
+#define WRITTEN_PERIOD_MS (10U)
 
 static void SWR002_starts_locked(void);
 static void SWR002_does_not_lock_open_or_unknown_door_at_start(void);
@@ -199,11 +200,13 @@ static void SWR006_fault_clears_and_timer_still_relocks_when_door_known_again(vo
 int main(void)
 {
     int failed;
+    uint32_t period;
 
     UNITY_BEGIN();
     RUN_TEST(SWR003_10s_does_not_depend_on_period);
     /* ほかのテストは、1回の Step を 10 ms とみなして書いてある */
-    if (TEST_STEP_PERIOD_MS == 10U)
+    period = TEST_STEP_PERIOD_MS;
+    if (period == WRITTEN_PERIOD_MS)
     {
         RUN_TEST(SWR002_starts_locked);
         RUN_TEST(SWR002_does_not_lock_open_or_unknown_door_at_start);

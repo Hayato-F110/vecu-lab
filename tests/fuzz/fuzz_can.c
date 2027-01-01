@@ -11,8 +11,16 @@
 
 #define FAKE_SOCKET (1000)
 #define PARSE_RULE ("C-RUST")
-#define IN_CYCLE_OPS (OP_BREAK + 1U) /* 同じ周期の2つ目からのフレームは、作るか、壊すかだけ */
 #define TEXT_PARSERS_DIFFER ("C と Rust の解析の結果が違う")
+
+/* bind の引数は、本物では GNU の特別な型なので、そのまま書く */
+int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length);
+static SecPdu_ParseTable MakeTable(void);
+static void CompareParsers(const struct canfd_frame *frame);
+static void CompareIfNeeded(const struct canfd_frame *frame);
+static uint8_t TakeNext(void);
+static uint8_t TakeFrame(void);
+static uint64_t StoredFor(uint32_t canId);
 
 /* 本物と同じ型で宣言する。下の代役の形が違えば、コンパイルが止まる */
 __typeof__(socket) __wrap_socket;
@@ -21,20 +29,8 @@ __typeof__(ioctl) __wrap_ioctl;
 __typeof__(close) __wrap_close;
 __typeof__(read) __wrap_read;
 __typeof__(write) __wrap_write;
-/* bind の引数は、本物では GNU の特別な型なので、そのまま書く */
-int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length);
-
-static SecPdu_ParseTable MakeTable(void);
-static void CompareParsers(const struct canfd_frame *frame);
-static void CompareIfNeeded(const struct canfd_frame *frame);
-static uint8_t TakeNext(void);
-static uint8_t TakeFrame(void);
-static uint64_t StoredFor(uint32_t canId);
-
 static SecPdu_ParseEntry Entries[BSW_MAX_MESSAGES]; /* 解析の表の行。MakeTable が番地を渡す */
-
 static const SecPdu_ParseResult NoResult = {.counter = 0U};
-
 static const struct canfd_frame NoCanFrame = {.can_id = 0U};
 
 int __wrap_socket(int domain, int type, int protocol)
@@ -168,7 +164,7 @@ static void CompareIfNeeded(const struct canfd_frame *frame)
     {
         /* 全部の決まりを見る */
     }
-    if (difference == 0)
+    if (difference == SAME)
     {
         CompareParsers(frame);
     }
@@ -184,6 +180,7 @@ static uint8_t TakeNext(void)
     Flow *flow;
     uint8_t ready;
     uint8_t running;
+    uint8_t kinds;
     uint8_t op;
 
     flow = Fuzz_EditFlow();
@@ -202,7 +199,8 @@ static uint8_t TakeNext(void)
     if (ready == TRUE)
     {
         Fuzz_UseOperation();
-        op = Fuzz_TakePick(IN_CYCLE_OPS);
+        kinds = (uint8_t)(OP_BREAK + 1U); /* 同じ周期の2つ目からのフレームは、作るか、壊すかだけ */
+        op = Fuzz_TakePick(kinds);
         ready = Fuzz_MakeFrame(op);
     }
     else
@@ -260,7 +258,7 @@ ssize_t __wrap_read(int fd, void *buffer, size_t size)
         result = (ssize_t)flow->current.size;
         errno = EAGAIN;
     }
-    else if (world->readError != 0U)
+    else if (world->readError != NONE)
     {
         errno = (int)world->readError;
     }

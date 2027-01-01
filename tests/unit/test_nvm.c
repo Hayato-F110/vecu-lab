@@ -2,6 +2,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -26,6 +27,13 @@
 #define BOTH_SLOT_STEPS (8U) /* 欄を2つ書くとき */
 #define WRONG_LENGTHS (5U)
 #define PATH_LENGTH (128U)
+#define ENV_FOLDER ("VECU_NVM_DIR")
+#define NO_SUCH_FOLDER ("/tmp/nvm_no_such_folder")
+#define OVERWRITE (1)
+#define FIRST_STEP (1U)
+#define ANY_BIT (3U)
+#define TARGET_FORMAT ("%s/target")
+#define TEXT_NO_FOLDER ("仮のフォルダを作れない\n")
 
 static void constants_agree(void);
 static void WriteSlots(uint64_t first, uint64_t second);
@@ -66,6 +74,7 @@ static void SWR013_missing_block_is_factory_state(void)
 
     value = 0U;
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, NvM_ReadCounter(BLOCK, &value));
+    value = 0U;
 }
 
 static void SWR013_missing_folder_is_an_error(void)
@@ -73,8 +82,9 @@ static void SWR013_missing_folder_is_an_error(void)
     static uint64_t value;
 
     value = 0U;
-    TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", "/tmp/nvm_no_such_folder", 1));
+    TEST_ASSERT_EQUAL_INT(0, setenv(ENV_FOLDER, NO_SUCH_FOLDER, OVERWRITE));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    value = 0U;
 }
 
 /* あるのに読めないファイルを、工場出荷の状態（カウンター 0）とみなすと、再送を受け入れてしまう */
@@ -83,9 +93,10 @@ static void SWR013_unreadable_file_is_not_factory_state(void)
     static uint64_t value;
 
     value = 0U;
-    Bench_SetFailAt(1U);
+    Bench_SetFailAt(FIRST_STEP);
     Arm();
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
+    value = 0U;
 }
 
 static void SWR013_write_also_syncs_folder(void)
@@ -110,6 +121,7 @@ static void WriteSlots(uint64_t first, uint64_t second)
     const char *path;
     ssize_t written;
     int file;
+    uint32_t i;
 
     path = Bench_CounterPath();
     file = open(path, CREATE, OWNER_ONLY);
@@ -122,6 +134,10 @@ static void WriteSlots(uint64_t first, uint64_t second)
     written = pwrite(file, record, RECORD_LENGTH, SECOND_AT);
     TEST_ASSERT_EQUAL_INT64(RECORD_LENGTH, written);
     (void)close(file); /* 書けたかは、次に読む側で確かめる */
+    for (i = 0U; i < RECORD_WORDS; i++)
+    {
+        record[i] = 0U;
+    }
 }
 
 static uint64_t SlotValue(off_t offset)
@@ -131,6 +147,7 @@ static uint64_t SlotValue(off_t offset)
     ssize_t length;
     uint64_t result;
     int file;
+    uint32_t i;
 
     path = Bench_CounterPath();
     file = open(path, O_RDONLY);
@@ -139,16 +156,23 @@ static uint64_t SlotValue(off_t offset)
     TEST_ASSERT_EQUAL_INT64(RECORD_LENGTH, length);
     TEST_ASSERT_EQUAL_UINT64(~record[1], record[0]);
     result = record[0];
+    for (i = 0U; i < RECORD_WORDS; i++)
+    {
+        record[i] = 0U;
+    }
     return result;
 }
 
 static uint64_t Stored(void)
 {
     static uint64_t value;
+    uint64_t result;
 
     value = 0U;
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadCounter(BLOCK, &value));
-    return value;
+    result = value;
+    value = 0U;
+    return result;
 }
 
 static void SWR013_reads_larger_valid_slot(void)
@@ -171,6 +195,7 @@ static void SWR013_reads_larger_valid_slot(void)
         Bench_FlipBit(path, SECOND_AT, bit);
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     }
+    value = 0U;
 }
 
 static void SWR013_wrong_file_length_is_an_error(void)
@@ -190,6 +215,7 @@ static void SWR013_wrong_file_length_is_an_error(void)
         TEST_ASSERT_EQUAL_INT(0, truncate(path, lengths[i]));
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, NvM_ReadCounter(BLOCK, &value));
     }
+    value = 0U;
 }
 
 static void SWR013_start_value_is_in_both_slots(void)
@@ -234,7 +260,7 @@ static void SWR014_both_slots_survive_one_broken_slot(void)
     TEST_ASSERT_EQUAL_STRING("open:ファイル pwrite:0 fsync:ファイル close:ファイル "
                              "open:ファイル pwrite:1 fsync:ファイル close:ファイル ",
                              Bench_Calls());
-    Bench_FlipBit(path, FIRST_AT, 3U);
+    Bench_FlipBit(path, FIRST_AT, ANY_BIT);
     TEST_ASSERT_EQUAL_UINT64(NEXT, Stored());
 }
 
@@ -262,14 +288,17 @@ static void FailAndSaveAgain(uint32_t step, uint8_t both)
 
 static void SWR013_failure_at_every_step_keeps_a_valid_slot(void)
 {
+    uint32_t i;
     uint32_t step;
 
-    for (step = 1U; step <= SLOT_STEPS; step++)
+    for (i = 0U; i < SLOT_STEPS; i++)
     {
+        step = i + 1U;
         FailAndSaveAgain(step, FALSE);
     }
-    for (step = 1U; step <= BOTH_SLOT_STEPS; step++)
+    for (i = 0U; i < BOTH_SLOT_STEPS; i++)
     {
+        step = i + 1U;
         FailAndSaveAgain(step, TRUE);
     }
 }
@@ -286,10 +315,12 @@ void Bench_ActInChild(void)
 
 static void SWR013_stop_at_every_step_leaves_old_or_new(void)
 {
+    uint32_t i;
     uint32_t step;
 
-    for (step = 1U; step <= SLOT_STEPS; step++)
+    for (i = 0U; i < SLOT_STEPS; i++)
     {
+        step = i + 1U;
         WriteSlots(NEWER, OLDER);
         TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
         Bench_SetStopAfter(step);
@@ -327,6 +358,7 @@ static void SWR046_pipe_is_not_factory_state(void)
     TEST_ASSERT_EQUAL_INT(0, unlink(path));
     WriteSlots(NEWER, OLDER);
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    value = 0U;
 }
 
 /* 動いている間に、保存先が別のファイルへのリンクや、名前付きパイプに替わった */
@@ -341,7 +373,7 @@ static void SWR046_does_not_write_through_link(void)
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     path = Bench_CounterPath();
     folder = Bench_Folder();
-    length = snprintf(target, PATH_LENGTH, "%s/target", folder);
+    length = snprintf(target, PATH_LENGTH, TARGET_FORMAT, folder);
     TEST_ASSERT_GREATER_THAN_INT(0, length);
     TEST_ASSERT_EQUAL_INT(0, rename(path, target));
     TEST_ASSERT_EQUAL_INT(0, symlink(target, path));
@@ -357,6 +389,7 @@ static void SWR046_does_not_write_through_link(void)
     TEST_ASSERT_EQUAL_UINT64(OLDER, SlotValue(SECOND_AT));
     RequestNext(); /* ふつうのファイルに戻れば、保存できる */
     TEST_ASSERT_EQUAL_UINT64(NEXT, Stored());
+    explicit_bzero(target, PATH_LENGTH);
 }
 
 static void RunAll(void)
@@ -404,7 +437,7 @@ int main(void)
     }
     else
     {
-        (void)fputs("仮のフォルダを作れない\n", stderr); /* 終わりの番号でも分かる */
+        (void)fputs(TEXT_NO_FOLDER, stderr); /* 終わりの番号でも分かる */
     }
     return failed;
 }

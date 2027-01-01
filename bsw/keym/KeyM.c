@@ -181,7 +181,7 @@ static Std_ReturnType CheckLater(uint8_t messageIndex, uint8_t *first, uint8_t *
     uint8_t same;
 
     check = E_OK;
-    for (i = messageIndex + 1U; i < Bsw_Ecu.messageCount; i++)
+    for (i = (uint8_t)(messageIndex + 1U); i < Bsw_Ecu.messageCount; i++)
     {
         same = IsSameValue(Bsw_Messages[messageIndex].keyId, Bsw_Messages[i].keyId);
         if ((same == TRUE) && (check == E_OK) && (first != NULL) && (second != NULL))

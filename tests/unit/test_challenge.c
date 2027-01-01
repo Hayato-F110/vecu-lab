@@ -11,7 +11,6 @@
 #define REST_OF_LAP (4294967276U) /* TIMEOUT 進んだ時計が、一周して元の値に戻るまで */
 #define OLD_COUNTER (2U)          /* 先に使う要求のカウンター */
 #define NEW_COUNTER (0x100U)      /* あとから使う要求のカウンター */
-#define HIGHEST_BIT (0x80U)
 #define CAN_FD_LENGTH (64U)
 #define TEXT_AUTH_FAILED ("AUTH_FAILED")
 #define TEXT_CHALLENGE_MISSING ("CHALLENGE_MISSING")
@@ -22,6 +21,7 @@
 #define TEXT_RANDOM_FAILED ("RANDOM_FAILED")
 #define TEXT_TX_FAILED ("TX_FAILED")
 #define SAME_COUNTER (100U) /* 期限切れの要求と、あとの要求の両方で使う */
+#define LENGTHS (65U)       /* 0〜CAN_FD_LENGTH の、長さの数 */
 
 static void constants_agree(void);
 static void StartThatCannotIssue(const char *event);
@@ -287,13 +287,15 @@ static void SWR021_rejection_keeps_challenge(void)
 static void AssertFlippedBitsRejected(uint8_t *frame)
 {
     uint32_t i;
+    uint32_t place;
     uint32_t bit;
 
     TEST_ASSERT_NOT_NULL(frame);
     for (i = 0U; i < FRAME_LENGTH; i++)
     {
-        for (bit = 1U; bit <= HIGHEST_BIT; bit <<= 1U)
+        for (place = 0U; place < BITS_PER_BYTE; place++)
         {
+            bit = 1U << place;
             frame[i] ^= (uint8_t)bit;
             Receive(CMD_ID, frame);
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Bench_Deliveries(), "flipped bit was accepted");
@@ -311,7 +313,7 @@ static void AssertWrongLengthsRejected(const uint8_t *frame)
     TEST_ASSERT_NOT_NULL(frame);
     explicit_bzero(data, CAN_FD_LENGTH);
     (void)memcpy(data, frame, FRAME_LENGTH);
-    for (length = 0U; length <= CAN_FD_LENGTH; length++)
+    for (length = 0U; length < LENGTHS; length++)
     {
         if (length != FRAME_LENGTH)
         {

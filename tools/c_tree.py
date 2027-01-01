@@ -39,7 +39,18 @@ def place(location: Node) -> Place:
 
 
 def children(node: Node) -> list[Node]:
-    return [child for child in node.get("inner", []) if child]
+    """すぐ中の文と式。_Generic の選択肢のように、種類のない項目は、その中身に替える。
+
+    _Generic の中の型は、書いた場所を持たず、文でも式でもないので除く。
+    """
+    in_generic = node.get("kind") == "GenericSelectionExpr" or "associationKind" in node
+    found = []
+    for child in node.get("inner", []):
+        if child and "kind" not in child:
+            found += children(child)
+        elif child and not (in_generic and "range" not in child):
+            found.append(child)
+    return found
 
 
 def descendants(node: Node) -> Iterator[Node]:

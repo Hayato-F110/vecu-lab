@@ -28,6 +28,8 @@
 #define DIGEST_START (0xCBF29CE484222325U) /* 要約（ハッシュ）の始めの値。方式は FNV-1a の 64 ビット */
 #define HOLD_CYCLES (20U)                  /* 200 ms。これ以上待った分は渡さない（SWR-024） */
 #define SPEED_CYCLES (50U)                 /* 500 ms。渡した車速を使ってよい時間（SWR-042） */
+#define SAME (0)                           /* memcmp・strcmp の、同じときの値 */
+#define NONE (0U)                          /* 数えた結果が、1つもない */
 
 /* ---- 起きたこと・起きるはずのこと ---- */
 

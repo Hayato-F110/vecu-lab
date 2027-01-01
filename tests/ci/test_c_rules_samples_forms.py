@@ -6,11 +6,13 @@ import pytest
 from c_rules_files import IN_HEADER
 from c_rules_forms import (
     ARGUMENT,
+    BARE_FUNCTION,
     CALL_IN_EXPRESSION,
     CONDITION,
     DEFINE,
     FUNCTION_ADDRESS,
     PADDING,
+    POINTER_ORDER,
     RETURN_VALUE,
     STATIC_ASSERT,
     TERNARY,
@@ -37,6 +39,9 @@ BY = (
     "{\n(void)l;\n(void)r;\nreturn 0;\n}\n"
 )
 PADDED = "typedef struct\n{\nuint8_t a;\nuint8_t pad[3];\n} Full;\n"
+
+POINTERS = "static const uint8_t *p;\nstatic const uint8_t *q;\n"
+CALLBACK = "typedef void (*Callback)(uint8_t a, uint8_t b);\n"
 
 BROKEN = {
     "かっこのない数": (DEFINE, "#define N 4U\n" + body("(void)Get();")),
@@ -167,6 +172,26 @@ BROKEN = {
         body("(void)Get();"),
         header("extern const char *Names[];"),
     ),
+    **{
+        f"ポインターどうしの {mark}": (POINTER_ORDER, POINTERS + body(f"if (p {mark} q){ELSE}"))
+        for mark in ("<", "<=", ">", ">=")
+    },
+    "名前を付けたポインターの大小": (
+        POINTER_ORDER,
+        "typedef const uint8_t *Ptr;\nstatic Ptr p;\nstatic Ptr q;\n" + body(f"if (p < q){ELSE}"),
+    ),
+    "配列とポインターの大小": (
+        POINTER_ORDER,
+        "static const uint8_t *p;\nstatic uint8_t t[4];\n" + body(f"if (p < t){ELSE}"),
+    ),
+    "& のない関数を引数に書く": (
+        BARE_FUNCTION,
+        "static int By(const void *l, const void *r);\nstatic int By(const void *l, const void *r)\n"
+        "{\n(void)l;\n(void)r;\nreturn 0;\n}\n" + body("static uint8_t t[4];\nqsort(t, 4U, 1U, By);"),
+    ),
+    "& のない関数を表に書く": (BARE_FUNCTION, CALLBACK + "static const Callback Table[1] = {F};\n"),
+    "& のない関数を代入する": (BARE_FUNCTION, CALLBACK + body("static Callback c;\nc = F;")),
+    "& のない関数を NULL と比べる": (BARE_FUNCTION, body(f"if (F == NULL){ELSE}")),
 }
 GOOD = {
     "かっこのある define": (DEFINE, "#define N ((uint8_t)(1U + 2U))\n" + body("(void)Get();")),
@@ -193,6 +218,12 @@ GOOD = {
     ),
     "関数のふつうの呼び出し": (FUNCTION_ADDRESS, body("(void)Get();\nF(a, b);")),
     "変数どうしの比較": (CONDITION, body(f"if (a > b){ELSE}")),
+    "ポインターが同じか": (POINTER_ORDER, POINTERS + body(f"if (p == q){ELSE}\nif (p != q){ELSE}")),
+    "指す先の大小": (POINTER_ORDER, POINTERS + body(f"if (*p < *q){ELSE}")),
+    "数の大小": (POINTER_ORDER, body(f"if (a < b){ELSE}")),
+    "& を付けた関数": (BARE_FUNCTION, CALLBACK + "static const Callback Table[1] = {&F};\n"),
+    "関数の呼び出し": (BARE_FUNCTION, CALLBACK + body("static Callback c;\nF(a, b);\nc(a, b);\n(*c)(a, b);")),
+    "マクロに渡した関数": (BARE_FUNCTION, "#define RUN(f) (f(a, b))\n" + body("RUN(F);")),
     "名前付きの定数との比較": (CONDITION, body(f"if (a == OK){ELSE}")),
     "計算の入った定数との比較": (CONDITION, "#define N (LIMIT * 2U)\n" + body(f"if (a == N){ELSE}")),
     "欄と要素の比較": (CONDITION, body(f"static Item t[4];\nif (t[a].x == b){ELSE}")),

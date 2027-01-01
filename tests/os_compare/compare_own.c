@@ -14,6 +14,7 @@ static void RunTick(uint8_t isLong);
 static void MeasurePeriod(uint8_t withLong);
 
 static const struct timespec NoTime = {.tv_sec = 0};
+static volatile uint32_t Shared;
 
 /* 早く起きても、間隔の記録に出る */
 static void SleepUntil(uint64_t deadline)
@@ -52,12 +53,14 @@ static void MeasurePeriod(uint8_t withLong)
 {
     uint32_t tick;
     uint32_t sinceLong; /* 長い処理からの周期の数 */
+    uint32_t lastWait;  /* 次の周期に、長い処理を動かす数 */
     uint8_t isLong;
     uint64_t deadline;
     uint8_t done;
 
     deadline = Compare_NowUs();
     sinceLong = 0U;
+    lastWait = LONG_EVERY - 1U;
     isLong = withLong; /* 長い処理があれば、最初の周期に動かす */
     Compare_StartShort();
     for (tick = 0U; tick < MAX_TICKS; tick++)
@@ -68,15 +71,15 @@ static void MeasurePeriod(uint8_t withLong)
             SleepUntil(deadline);
             RunTick(isLong);
             deadline = deadline + PERIOD_US;
-            sinceLong++;
-            if (sinceLong >= LONG_EVERY)
+            if (sinceLong < lastWait)
             {
-                sinceLong = 0U;
-                isLong = withLong;
+                sinceLong++;
+                isLong = FALSE;
             }
             else
             {
-                isLong = FALSE;
+                sinceLong = 0U;
+                isLong = withLong;
             }
         }
         else
@@ -88,7 +91,6 @@ static void MeasurePeriod(uint8_t withLong)
 
 void Compare_RunAll(void)
 {
-    static volatile uint32_t shared;
     uint32_t i;
     uint32_t value;
 
@@ -96,14 +98,14 @@ void Compare_RunAll(void)
     Compare_Report(TEXT_PERIOD);
     MeasurePeriod(TRUE);
     Compare_Report(TEXT_PRIORITY);
-    shared = 0U;
+    Shared = 0U;
     for (i = 0U; i < ADDITIONS; i++)
     {
-        value = shared;
+        value = Shared;
         Compare_Work(SLOW_ADD_US);
-        shared = value + 1U;
-        shared = shared + 1U; /* 速い処理は、遅い処理が終わってから動く */
+        Shared = value + 1U;
+        Shared = Shared + 1U; /* 速い処理は、遅い処理が終わってから動く */
     }
-    value = shared;
+    value = Shared;
     Compare_ReportSum(TEXT_NO_LOCK, value);
 }

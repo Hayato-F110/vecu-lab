@@ -17,6 +17,8 @@
 #define TEXT_COUNTER_EXHAUSTED ("COUNTER_EXHAUSTED")
 #define TEXT_NVM_WRITE_FAILED ("NVM_WRITE_FAILED")
 #define TEXT_TX_FAILED ("TX_FAILED")
+#define ONLY_ONE (1U)
+#define KEY_ID_AT (0U) /* 鍵の更新の中の、替える鍵の番号の位置 */
 
 typedef struct
 {
@@ -235,7 +237,7 @@ static uint8_t ExpectReserve(uint8_t index)
         {
             Now.reserved[index] = next;
         }
-        else if (left > 0U)
+        else if (left > NONE)
         {
             ok = TRUE;
         }
@@ -330,11 +332,19 @@ uint8_t Fuzz_IsWaiting(uint8_t command)
     uint8_t result;
     const ExchangeState *exchange;
     const World *world;
+    uint32_t waited;
 
     world = Fuzz_GetWorld();
     exchange = &Now.exchange[command];
-    result =
-        exchange->waiting && ((world->tick - exchange->waitingTick) < Bsw_Messages[command].timeoutTicks);
+    waited = world->tick - exchange->waitingTick; /* 時計が一周しても、差は正しい */
+    if ((exchange->waiting == TRUE) && (waited < Bsw_Messages[command].timeoutTicks))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 
@@ -352,7 +362,7 @@ void Fuzz_SawBothIssued(void)
         on = Fuzz_IsIssued(setup->commands[i]);
         active = active + (uint32_t)on;
     }
-    if (active > 1U)
+    if (active > ONLY_ONE)
     {
         Fuzz_Saw(TEXT_BOTH_CHALLENGES_ACTIVE);
     }
@@ -376,7 +386,7 @@ void Fuzz_SawBothWaiting(void)
         on = Fuzz_IsWaiting(setup->commands[i]);
         active = active + (uint32_t)on;
     }
-    if (active > 1U)
+    if (active > ONLY_ONE)
     {
         Fuzz_Saw(TEXT_BOTH_WAITING);
     }
@@ -423,8 +433,8 @@ uint8_t Fuzz_IsUpdateValid(const uint8_t *payload)
     updateKeyDifference = memcmp(key, setup->updateKey, CSM_KEY_LENGTH);
     speedKeyDifference = memcmp(key, setup->speedKey, CSM_KEY_LENGTH);
     result = Fuzz_IsZero(&payload[UPDATE_ZEROS_AT], UPDATE_ZEROS);
-    if ((result == TRUE) && (payload[0] == setup->unlockKeyId) && (updateKeyDifference != 0) &&
-        (speedKeyDifference != 0))
+    if ((result == TRUE) && (payload[KEY_ID_AT] == setup->unlockKeyId) && (updateKeyDifference != SAME) &&
+        (speedKeyDifference != SAME))
     {
         result = TRUE;
     }

@@ -25,7 +25,7 @@ static void BreakId(struct canfd_frame *frame, uint8_t value)
     }
     mark = CAN_ERR_FLAG;
     odd = value & 1U;
-    if (odd == 0U)
+    if (odd == NO_BITS)
     {
         mark = CAN_RTR_FLAG;
     }
@@ -46,7 +46,7 @@ static uint32_t BrokenSize(uint8_t value)
     sizes = (uint8_t)(CANFD_MTU + 1U);
     size = Fuzz_Pick(value, sizes);
     kind = value & 3U;
-    if (kind == 0U)
+    if (kind == NO_BITS)
     {
         size = CAN_MTU;
     }

@@ -32,7 +32,7 @@ void EcuMPrepare_Complain(const char *reason)
 {
     if (reason != NULL)
     {
-        (void)fprintf(stderr, PLAIN_FORMAT, Bsw_Ecu.name, reason);
+        (void)fprintf(stderr, PLAIN_FORMAT, Bsw_Ecu.name, reason); /* 書けなくても、終了コードで分かる */
     }
     else
     {
@@ -65,7 +65,7 @@ static uint8_t PrepareCan(void)
     {
         ready = FALSE;
         /* 口がないか、CAN FD を使えない */
-        (void)fprintf(stderr, CAN_FORMAT, Bsw_Ecu.name, interfaceName);
+        (void)fprintf(stderr, CAN_FORMAT, Bsw_Ecu.name, interfaceName); /* 書けなくても、終了コードで分かる */
     }
     return ready;
 }

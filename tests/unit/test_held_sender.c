@@ -11,6 +11,7 @@
 #define COUNTER_LOW_AT (7U)  /* フレームの中の、カウンターのいちばん下のバイト */
 #define COUNTER_NEXT_AT (6U) /* その1つ上のバイト */
 #define LIMIT_LESS_1 (19U)
+#define HALF_LIMIT (5U)
 
 static void constants_agree(void);
 static void SWR022_judges_time_at_arrival(void);
@@ -37,7 +38,7 @@ static void SWR022_judges_time_at_arrival(void)
     Press();
     Bench_MoveClock(LIMIT_LESS_1);
     ReceiveNew(A_CHALLENGE, One);
-    Bench_MoveClock(5U);
+    Bench_MoveClock(HALF_LIMIT);
     Challenge_MainFunction();
     TEST_ASSERT_EQUAL_UINT32(0U, Bench_SentCount(A_CMD));
     Complete(A_CHALLENGE, TRUE);

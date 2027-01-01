@@ -3,7 +3,6 @@
  * 測っている間に書き出すと、書き出しの時間まで測ってしまうので、配列にため、プロセスの終わりに書く。
  *   VECU_TIMING_FILE  記録を書くファイル（形は tools/timing_table.py）
  *   VECU_TIMING_SLOW  この名前の処理を、わざと 3 ms 遅くする（正しい処理を測れていることの確かめ） */
-#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,10 +25,14 @@
 #define NAME_LENGTH (32U)
 #define MAX_WAITS (100000000U) /* 時計を見る回数の上限。3 ms で約10万回なので、届かない */
 #define TEXT_VECU_TIMING_SLOW ("VECU_TIMING_SLOW")
-
-static const struct timespec NoTime = {.tv_sec = 0};
-
-static char Name[NAME_LENGTH]; /* 測った所の名前。NameOf が番地を返す */
+#define NAME_FORMAT ("%s")
+#define RUNNABLE_FORMAT ("runnable_%u")
+#define CALL_FORMAT ("%s %lu %d\n")
+#define END_FORMAT ("end %u\n")
+#define ENV_FILE ("VECU_TIMING_FILE")
+#define WRITE_MODE ("w")
+#define START_FORMAT ("timing 1 %u\n")
+#define SAME (0) /* strcmp の、同じときの値 */
 
 typedef struct
 {
@@ -37,13 +40,6 @@ typedef struct
     uint32_t probe;
     uint8_t worked;
 } Call;
-
-static const char *NameOf(uint32_t probe);
-static uint8_t IsSlowRunnable(uint32_t probe);
-static void SlowDown(void);
-static void WriteCalls(FILE *file, uint32_t count);
-static void MeasureEmpty(void) __attribute__((constructor));
-static void WriteRecord(void) __attribute__((destructor));
 
 /* 型は、本物のヘッダーの宣言から取る。書き写すと、本物の引数が変わったときに、ずれたままビルドが通る */
 __typeof__(Os_AdvanceTick) __real_Os_AdvanceTick, __wrap_Os_AdvanceTick;
@@ -60,9 +56,17 @@ __typeof__(Crypto_Decrypt) __real_Crypto_Decrypt, __wrap_Crypto_Decrypt;
 __typeof__(Crypto_Encrypt) __real_Crypto_Encrypt, __wrap_Crypto_Encrypt;
 __typeof__(NvM_WriteKey) __real_NvM_WriteKey, __wrap_NvM_WriteKey;
 
+static const char *NameOf(uint32_t probe);
+static uint8_t IsSlowRunnable(uint32_t probe);
+static void SlowDown(void);
+static void WriteCalls(FILE *file, uint32_t count);
+static void MeasureEmpty(void) __attribute__((constructor));
+static void WriteRecord(void) __attribute__((destructor));
+
+static const struct timespec NoTime = {.tv_sec = 0};
+static char ProbeName[NAME_LENGTH]; /* 測った所の名前。NameOf が番地を返す */
 static const char *const Names[] = {"empty",     "cycle",   "receive", "frame",     "deliver",
                                     "challenge", "decrypt", "encrypt", "write_key", "save_counter"};
-
 static Call Calls[MAX_CALLS];
 static uint32_t CallCount;
 static uint32_t LostCount; /* Calls に入らなかった数 */
@@ -88,14 +92,15 @@ static const char *NameOf(uint32_t probe)
 
     if (probe < (uint32_t)PROBE_RUNNABLE)
     {
-        (void)snprintf(Name, NAME_LENGTH, "%s", Names[probe]); /* どの名前も NAME_LENGTH より短い */
+        /* どの名前も NAME_LENGTH より短い */
+        (void)snprintf(ProbeName, NAME_LENGTH, NAME_FORMAT, Names[probe]);
     }
     else
     {
         index = probe - (uint32_t)PROBE_RUNNABLE;
-        (void)snprintf(Name, NAME_LENGTH, "runnable_%u", (unsigned int)index); /* 同上 */
+        (void)snprintf(ProbeName, NAME_LENGTH, RUNNABLE_FORMAT, (unsigned int)index); /* 同上 */
     }
-    return Name;
+    return ProbeName;
 }
 
 /* VECU_TIMING_SLOW に書いた処理か */
@@ -117,7 +122,7 @@ static uint8_t IsSlowRunnable(uint32_t probe)
     {
         /* ふつうの測定 */
     }
-    if (difference == 0)
+    if (difference == SAME)
     {
         isSlow = TRUE;
     }
@@ -391,9 +396,9 @@ static void WriteCalls(FILE *file, uint32_t count)
         for (i = 0U; i < count; i++)
         {
             name = NameOf(Calls[i].probe);
-            (void)fprintf(file, "%s %" PRIu64 " %d\n", name, Calls[i].ns, (int)Calls[i].worked); /* 同上 */
+            (void)fprintf(file, CALL_FORMAT, name, Calls[i].ns, (int)Calls[i].worked); /* 同上 */
         }
-        (void)fprintf(file, "end %u\n", (unsigned int)count); /* 同上 */
+        (void)fprintf(file, END_FORMAT, (unsigned int)count); /* 同上 */
     }
     else
     {
@@ -408,10 +413,10 @@ static void WriteRecord(void)
     FILE *file;
 
     file = NULL;
-    path = getenv("VECU_TIMING_FILE");
+    path = getenv(ENV_FILE);
     if (path != NULL)
     {
-        file = fopen(path, "w");
+        file = fopen(path, WRITE_MODE);
     }
     else
     {
@@ -419,7 +424,7 @@ static void WriteRecord(void)
     }
     if (file != NULL)
     {
-        (void)fprintf(file, "timing 1 %u\n", (unsigned int)LostCount); /* 書けなければ、読む側が気づく */
+        (void)fprintf(file, START_FORMAT, (unsigned int)LostCount); /* 書けなければ、読む側が気づく */
         WriteCalls(file, CallCount);
         (void)fclose(file); /* 同上 */
     }

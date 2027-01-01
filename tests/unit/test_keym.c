@@ -28,6 +28,7 @@
 #define THIRD_KEY (0x33)
 #define TEXT_DENIED_MOVING ("KEY_UPDATE_DENIED_MOVING ")
 #define TEXT_DENIED_SPEED_UNKNOWN ("KEY_UPDATE_DENIED_SPEED_UNKNOWN ")
+#define EVENT_FORMAT ("%s ")
 
 static Frame_Message NextMessage(uint32_t id, const uint8_t *payload, uint32_t length);
 static Std_ReturnType ReadSent(uint32_t id, const uint8_t *key, uint8_t *payload);
@@ -105,7 +106,7 @@ void Dem_Report(const char *event, const char *source)
     (void)source;
     used = strlen(Events);
     room = EVENTS_LENGTH - used;
-    written = snprintf(&Events[used], room, "%s ", event);
+    written = snprintf(&Events[used], room, EVENT_FORMAT, event);
     TEST_ASSERT_GREATER_THAN_INT(0, written);
 }
 

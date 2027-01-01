@@ -17,6 +17,14 @@
 #define MOTION_COUNT (3U)
 #define FEW_CYCLES_MASK (3U)
 #define MANY_CYCLES (31U)
+#define TEXT_SAVE_SURVIVED_RESTART ("SAVE_SURVIVED_RESTART")
+#define TEXT_SAVE_VANISHED_AT_RESTART ("SAVE_VANISHED_AT_RESTART")
+#define TEXT_RESTART ("RESTART")
+#define ZERO_FILL (0)
+#define RULE_R1 ("R-1")
+#define TEXT_NOT_REPEATABLE ("同じ入力を2回流したら、結果が違った")
+#define MANY_FROM (128U)          /* 選ぶ1バイトが、ここからなら、多くの周期を動かす */
+#define KNOWN_MOTION_BELOW (224U) /* 1バイトが、これより小さければ、決まりにある車の状態 */
 
 /* libFuzzer が呼ぶ入口 */
 int LLVMFuzzerInitialize(int *argc, char ***argv);
@@ -81,7 +89,7 @@ static void Transmit(void)
     choice = Fuzz_TakeByte();
     command = Fuzz_Pick(choice, setup->commandCount);
     command = setup->commands[command];
-    (void)memset(payload, 0, BSW_MAX_PAYLOAD);
+    (void)memset(payload, ZERO_FILL, BSW_MAX_PAYLOAD);
     payload[0] = 1U; /* 解錠 */
     isSpeed = Fuzz_IsSpeed(command);
     if (isSpeed == TRUE)
@@ -97,6 +105,7 @@ static void Transmit(void)
     Fuzz_CheckBefore(Fuzz_NoFrame);
     ExpectStart(command, payload);
     Fuzz_CheckAfter();
+    explicit_bzero(payload, BSW_MAX_PAYLOAD);
 }
 
 /* 模型：途中の保存が、書けていたか、消えたか */
@@ -105,11 +114,11 @@ static void ExpectStopped(PendingFrame pending, uint8_t written)
     if (written == TRUE)
     {
         Fuzz_SettlePending(pending);
-        Fuzz_Saw("SAVE_SURVIVED_RESTART");
+        Fuzz_Saw(TEXT_SAVE_SURVIVED_RESTART);
     }
     else
     {
-        Fuzz_Saw("SAVE_VANISHED_AT_RESTART");
+        Fuzz_Saw(TEXT_SAVE_VANISHED_AT_RESTART);
     }
 }
 
@@ -154,7 +163,7 @@ static void StopWhileSaving(uint8_t keep)
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         bit = ((uint32_t)keep >> i) & 1U;
-        if (bit != 0U)
+        if (bit != NO_BITS)
         {
             written = TRUE;
         }
@@ -177,7 +186,7 @@ static void RunCycles(void)
 
     choice = Fuzz_TakeByte();
     cycles = choice & FEW_CYCLES_MASK;
-    if (choice >= 128U)
+    if (choice >= MANY_FROM)
     {
         cycles = Fuzz_Pick(choice, MANY_CYCLES);
     }
@@ -219,7 +228,7 @@ static void Restart(void)
     keep = Fuzz_TakeByte();
     StopWhileSaving(keep);
     Fuzz_Start();
-    Fuzz_Saw("RESTART");
+    Fuzz_Saw(TEXT_RESTART);
 }
 
 static void FailRead(void)
@@ -241,7 +250,7 @@ static void ChangeMotion(void)
 
     world = Fuzz_GetWorld();
     motion = Fuzz_TakeByte();
-    if (motion < 224U)
+    if (motion < KNOWN_MOTION_BELOW)
     {
         motion = Fuzz_Pick(motion, MOTION_COUNT);
     }
@@ -322,7 +331,7 @@ static void RunInput(const uint8_t *data, size_t size)
     uint8_t op;
     uint8_t running;
 
-    if ((data != NULL) || (size == 0U))
+    if ((data != NULL) || (size == NONE))
     {
         /* 正しく呼ばれた */
     }
@@ -356,7 +365,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     (void)argv;
     result = 0;
     Fuzz_Prepare();
-    (void)atexit(Fuzz_PrintSummary); /* 登録できなければ、fuzz.sh が SUMMARY の行がないことで気づく */
+    (void)atexit(&Fuzz_PrintSummary); /* 登録できなければ、fuzz.sh が SUMMARY の行がないことで気づく */
     return result;
 }
 
@@ -366,7 +375,7 @@ static void RunAgain(const uint8_t *data, size_t size)
     uint64_t first;
     uint64_t second;
 
-    if ((data != NULL) || (size == 0U))
+    if ((data != NULL) || (size == NONE))
     {
         /* 正しく呼ばれた */
     }
@@ -379,7 +388,7 @@ static void RunAgain(const uint8_t *data, size_t size)
     second = Fuzz_GetDigest();
     if (second != first)
     {
-        Fuzz_Violation("R-1", "同じ入力を2回流したら、結果が違った");
+        Fuzz_Violation(RULE_R1, TEXT_NOT_REPEATABLE);
     }
     else
     {
@@ -393,7 +402,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     int result;
     uint8_t abandoned;
 
-    if ((data != NULL) || (size == 0U))
+    if ((data != NULL) || (size == NONE))
     {
         /* 正しく呼ばれた */
     }
@@ -406,7 +415,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     turn = Fuzz_CountInput();
     turn = turn & RERUN_MASK;
     abandoned = Fuzz_IsAbandoned();
-    if ((abandoned == FALSE) && (turn == 0U))
+    if ((abandoned == FALSE) && (turn == NO_BITS))
     {
         RunAgain(data, size);
     }

@@ -9,6 +9,17 @@
 #define SPEED_HIGHEST (250U)
 #define SPEED_UNKNOWN (254U)
 #define REQUEST_UNLOCK (1U) /* いちばん大きい値でもある */
+#define TEXT_CHALLENGE_SENT ("CHALLENGE_SENT")
+#define TEXT_RANDOM_FAILED ("RANDOM_FAILED")
+#define TEXT_CHALLENGE_UNEXPECTED ("CHALLENGE_UNEXPECTED")
+#define TEXT_KEY_UPDATED ("KEY_UPDATED")
+#define TEXT_STATUS_SENT ("STATUS_SENT")
+#define TEXT_KEY_STORE_FAILED ("KEY_STORE_FAILED")
+#define TEXT_KEY_UPDATE_DENIED_MOVING ("KEY_UPDATE_DENIED_MOVING")
+#define TEXT_KEY_UPDATE_DENIED_SPEED_UNKNOWN ("KEY_UPDATE_DENIED_SPEED_UNKNOWN")
+#define TEXT_UNLOCK_DELIVERED ("UNLOCK_DELIVERED")
+#define TEXT_PAYLOAD_INVALID ("PAYLOAD_INVALID")
+#define VALUE_AT (0U)
 
 static void NoteIssued(uint8_t command, const uint8_t *value);
 static void ExpectChallenge(uint8_t index, uint8_t command);
@@ -46,7 +57,7 @@ static void NoteIssued(uint8_t command, const uint8_t *value)
     (void)memcpy(exchange->issuedValue, value, CHALLENGE_LENGTH);
     exchange->issuedTick = world->tick;
     exchange->issued = TRUE;
-    Fuzz_Saw("CHALLENGE_SENT");
+    Fuzz_Saw(TEXT_CHALLENGE_SENT);
     Fuzz_SawBothIssued();
 }
 
@@ -97,7 +108,7 @@ static void ExpectChallenge(uint8_t index, uint8_t command)
     model->exchange[command].issued = FALSE;
     if (world->fail.random == TRUE)
     {
-        Fuzz_ExpectEvent("RANDOM_FAILED", Bsw_Messages[index].name);
+        Fuzz_ExpectEvent(TEXT_RANDOM_FAILED, Bsw_Messages[index].name);
     }
     else
     {
@@ -196,7 +207,7 @@ static void ExpectAnswer(const Judgement *judged)
     }
     else
     {
-        Fuzz_ExpectEvent("CHALLENGE_UNEXPECTED", Bsw_Messages[judged->index].name);
+        Fuzz_ExpectEvent(TEXT_CHALLENGE_UNEXPECTED, Bsw_Messages[judged->index].name);
     }
 }
 
@@ -223,7 +234,7 @@ static void ExpectKeyReplaced(const Judgement *judged)
     (void)memcpy(model->unlockKey, &judged->payload[UPDATE_KEY_AT], CSM_KEY_LENGTH);
     model->keyChanges = Fuzz_Next(model->keyChanges);
     Fuzz_ForgetExchanges(); /* 前の鍵のときの問いと待ち。車速の組も、いっしょに捨てる */
-    Fuzz_ExpectEvent("KEY_UPDATED", Bsw_Messages[judged->index].name);
+    Fuzz_ExpectEvent(TEXT_KEY_UPDATED, Bsw_Messages[judged->index].name);
     Fuzz_ExpectReplaced(setup->unlockKeyId);
     Fuzz_PutNumber(status, judged->counter, KEYM_STATUS_LENGTH);
     what.payload = status;
@@ -232,12 +243,13 @@ static void ExpectKeyReplaced(const Judgement *judged)
     sent = Fuzz_ExpectSend(what);
     if (sent == TRUE)
     {
-        Fuzz_Saw("STATUS_SENT");
+        Fuzz_Saw(TEXT_STATUS_SENT);
     }
     else
     {
         /* 返事は送れなくても、鍵は替わっている */
     }
+    explicit_bzero(status, KEYM_STATUS_LENGTH);
 }
 
 static void ExpectKeyStore(const Judgement *judged)
@@ -274,7 +286,7 @@ static void ExpectKeyStore(const Judgement *judged)
     }
     else
     {
-        Fuzz_ExpectEvent("KEY_STORE_FAILED", Bsw_Messages[judged->index].name);
+        Fuzz_ExpectEvent(TEXT_KEY_STORE_FAILED, Bsw_Messages[judged->index].name);
     }
 }
 
@@ -319,11 +331,11 @@ static uint8_t ExpectUpdate(const PendingFrame *pending)
     }
     else if (motion == BSWM_MOTION_MOVING)
     {
-        Fuzz_ExpectEvent("KEY_UPDATE_DENIED_MOVING", Bsw_Messages[pending->judged.index].name);
+        Fuzz_ExpectEvent(TEXT_KEY_UPDATE_DENIED_MOVING, Bsw_Messages[pending->judged.index].name);
     }
     else if (motion != BSWM_MOTION_STOPPED)
     {
-        Fuzz_ExpectEvent("KEY_UPDATE_DENIED_SPEED_UNKNOWN", Bsw_Messages[pending->judged.index].name);
+        Fuzz_ExpectEvent(TEXT_KEY_UPDATE_DENIED_SPEED_UNKNOWN, Bsw_Messages[pending->judged.index].name);
     }
     else
     {
@@ -374,7 +386,7 @@ static uint8_t SeeRequest(uint8_t request)
     }
     if (request == REQUEST_UNLOCK)
     {
-        Fuzz_Saw("UNLOCK_DELIVERED");
+        Fuzz_Saw(TEXT_UNLOCK_DELIVERED);
     }
     else
     {
@@ -405,11 +417,11 @@ static uint8_t ExpectRte(const Judgement *judged)
     isSpeed = Fuzz_IsSpeed(judged->index);
     if (isSpeed == TRUE)
     {
-        valid = SeeSpeed(judged->payload[0]);
+        valid = SeeSpeed(judged->payload[VALUE_AT]);
     }
     else
     {
-        valid = SeeRequest(judged->payload[0]);
+        valid = SeeRequest(judged->payload[VALUE_AT]);
     }
     return valid;
 }
@@ -446,7 +458,7 @@ void Fuzz_ExpectDelivery(const PendingFrame *pending)
     }
     if (valid == FALSE)
     {
-        Fuzz_ExpectEvent("PAYLOAD_INVALID", Bsw_Messages[judged->index].name);
+        Fuzz_ExpectEvent(TEXT_PAYLOAD_INVALID, Bsw_Messages[judged->index].name);
     }
     else
     {

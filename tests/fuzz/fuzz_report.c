@@ -6,6 +6,14 @@
 #include "fuzz.h"
 
 #define SIGHT_COUNT (42U)
+#define SIGHT_FORMAT ("%s %s %u\n")
+#define SUMMARY_FORMAT ("SUMMARY %s inputs=%u frames=%u digest=%016llx\n")
+#define ITEM_FORMAT ("    %s %s %s id=0x%x value=%llu length=%u %s\n")
+#define TITLE_FORMAT ("  %s:\n")
+#define TITLE_HAPPENED ("起きたこと")
+#define STOP_FORMAT ("VIOLATION %s %s tick=%u：%s\n")
+#define TITLE_EXPECTED ("expected")
+#define TITLE_ACTUAL ("actual")
 
 typedef struct
 {
@@ -88,7 +96,7 @@ void Fuzz_Saw(const char *name)
     for (i = 0U; i < SIGHT_COUNT; i++)
     {
         difference = strcmp(Sights[i].name, name);
-        if (difference == 0)
+        if (difference == SAME)
         {
             SeenCounts[i] = Fuzz_Next(SeenCounts[i]);
         }
@@ -109,7 +117,7 @@ static void PrintSight(uint32_t at)
     const char *state;
 
     state = "MISSING";
-    if (SeenCounts[at] > 0U)
+    if (SeenCounts[at] > NONE)
     {
         state = "SEEN";
     }
@@ -117,7 +125,7 @@ static void PrintSight(uint32_t at)
     {
         /* 1回も起きていない */
     }
-    (void)printf("%s %s %u\n", state, Sights[at].name, SeenCounts[at]); /* 出なければ、fuzz.sh が気づく */
+    (void)printf(SIGHT_FORMAT, state, Sights[at].name, SeenCounts[at]); /* 出なければ、fuzz.sh が気づく */
 }
 
 void Fuzz_PrintSummary(void)
@@ -147,8 +155,7 @@ void Fuzz_PrintSummary(void)
             /* この ECU では起きない */
         }
     }
-    (void)printf("SUMMARY %s inputs=%u frames=%u digest=%016llx\n", Bsw_Ecu.name, InputCount, FrameCount,
-                 (unsigned long long)Digest);
+    (void)printf(SUMMARY_FORMAT, Bsw_Ecu.name, InputCount, FrameCount, (unsigned long long)Digest);
     (void)fflush(stdout); /* 出なければ、fuzz.sh が SUMMARY の行がないことで気づく */
 }
 
@@ -167,8 +174,8 @@ static void PrintItem(Item item)
         /* 失敗した */
     }
     /* 表示だけなので、書けたかは見ない */
-    (void)fprintf(stderr, "    %s %s %s id=0x%x value=%llu length=%u %s\n", names[item.kind], item.event,
-                  item.source, item.id, (unsigned long long)item.value, item.length, state);
+    (void)fprintf(stderr, ITEM_FORMAT, names[item.kind], item.event, item.source, item.id,
+                  (unsigned long long)item.value, item.length, state);
 }
 
 static void PrintList(const char *title, const ItemList *list)
@@ -185,7 +192,7 @@ static void PrintList(const char *title, const ItemList *list)
         Fuzz_Require(FALSE);
     }
     /* 表示だけ。違反は、このあとの abort で必ず伝わるので、書けたかは見ない */
-    (void)fprintf(stderr, "  %s:\n", title);
+    (void)fprintf(stderr, TITLE_FORMAT, title);
     count = Fuzz_Min(list->count, MAX_ITEMS);
     for (i = 0U; i < count; i++)
     {
@@ -202,7 +209,7 @@ void Fuzz_TraceItems(void)
     if (setup->isTracing == TRUE)
     {
         actual = Fuzz_Actual();
-        PrintList("起きたこと", actual);
+        PrintList(TITLE_HAPPENED, actual);
     }
     else
     {
@@ -228,11 +235,11 @@ static void Stop(const char *rule, const char *text)
     world = Fuzz_GetWorld();
     tick = world->tick - world->startTick;
     /* 書けなくても、下の abort で止まる */
-    (void)fprintf(stderr, "VIOLATION %s %s tick=%u：%s\n", rule, Bsw_Ecu.name, tick, text);
+    (void)fprintf(stderr, STOP_FORMAT, rule, Bsw_Ecu.name, tick, text);
     list = Fuzz_Expected();
-    PrintList("expected", list);
+    PrintList(TITLE_EXPECTED, list);
     list = Fuzz_Actual();
-    PrintList("actual", list);
+    PrintList(TITLE_ACTUAL, list);
     (void)fflush(stderr); /* 書けなくても、次の行で止まる */
     abort();
 }
@@ -264,7 +271,7 @@ void Fuzz_Violation(const char *rule, const char *text)
     before = Abandoned;
     Abandoned = TRUE;
     /* 先に別の決まりが破れた入力は、そこで捨てる（あとの違いは、その続きかもしれない） */
-    if ((before == FALSE) && (difference == 0))
+    if ((before == FALSE) && (difference == SAME))
     {
         Stop(rule, text);
     }

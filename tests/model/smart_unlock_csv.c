@@ -13,6 +13,12 @@
 
 #define CSV_DOOR_CLOSED (1U) /* CSV のドアの値。0 は、開閉が分からない */
 #define MAX_NAMES (4U)
+#define STOP_FORMAT ("smart_unlock_csv: %s\n")
+#define TEXT_BAD_OUTPUT ("C が、決まりにない値を出した")
+#define TEXT_TWO_REASONS ("1周期に2回、断った理由が出た")
+#define ROW_FORMAT ("%u,%u,%u,%u,%u\n")
+#define TEXT_BAD_INPUT ("入力が、決まりと違う")
+#define NOT_DENIED (0U)
 
 /* C の値を CSV の値に置き換える表。CSV の値は、names の何番目か ＋ first */
 typedef struct
@@ -47,7 +53,7 @@ static void Stop(const char *reason)
 {
     if (reason != NULL)
     {
-        (void)fprintf(stderr, "smart_unlock_csv: %s\n", reason); /* 終わりの番号でも分かる */
+        (void)fprintf(stderr, STOP_FORMAT, reason); /* 終わりの番号でも分かる */
     }
     else
     {
@@ -77,7 +83,7 @@ static uint32_t ToCsv(uint32_t value, NameList list)
     }
     if (found >= list.count)
     {
-        Stop("C が、決まりにない値を出した");
+        Stop(TEXT_BAD_OUTPUT);
     }
     else
     {
@@ -165,9 +171,9 @@ Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
 {
     Std_ReturnType result;
 
-    if (DeniedOut != 0U)
+    if (DeniedOut != NOT_DENIED)
     {
-        Stop("1周期に2回、断った理由が出た");
+        Stop(TEXT_TWO_REASONS);
     }
     else
     {
@@ -212,7 +218,7 @@ void Csv_Step(Csv_Row row)
 {
     uint32_t state;
 
-    if (row.request == 1U)
+    if (row.request == CSV_REQUEST)
     {
         RequestPending = TRUE;
     }
@@ -230,11 +236,11 @@ void Csv_Step(Csv_Row row)
     {
         /* 分からない */
     }
-    DeniedOut = 0U;
+    DeniedOut = NOT_DENIED;
     SmartUnlock_Step();
     state = ToCsv((uint32_t)Current, States);
     /* 出なければ、比べる側で落ちる */
-    (void)printf("%u,%u,%u,%u,%u\n", LockOut, FaultOut, DeniedOut, MotionOut, state);
+    (void)printf(ROW_FORMAT, LockOut, FaultOut, DeniedOut, MotionOut, state);
 }
 
 int main(void)
@@ -245,7 +251,7 @@ int main(void)
     result = Csv_Run();
     if (result != CSV_END)
     {
-        Stop("入力が、決まりと違う");
+        Stop(TEXT_BAD_INPUT);
     }
     else
     {

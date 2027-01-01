@@ -16,6 +16,18 @@
 #include "unity.h"
 
 #define CALLS_LENGTH (256U)
+#define CALL_FORMAT ("%s:%s ")
+#define STOPPED (0) /* 途中で止まった子プロセスの、終わりの番号 */
+#define NAME_KEY ("鍵")
+#define NAME_TEMPORARY ("仮")
+#define CALL_OPEN ("open")
+#define CALL_WRITE ("write")
+#define CALL_PWRITE ("pwrite")
+#define CALL_FSYNC ("fsync")
+#define CALL_CLOSE ("close")
+#define CALL_RENAME ("rename")
+#define CALL_UNLINK ("unlink")
+#define FIRST_SLOT_AT (0U)
 
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...);
@@ -134,7 +146,7 @@ static void Record(const char *call, const char *target)
     TEST_ASSERT_NOT_NULL(target);
     used = strlen(Calls);
     room = CALLS_LENGTH - used;
-    written = snprintf(&Calls[used], room, "%s:%s ", call, target);
+    written = snprintf(&Calls[used], room, CALL_FORMAT, call, target);
     TEST_ASSERT_GREATER_THAN_INT(0, written);
     TEST_ASSERT_LESS_THAN_size_t(room, (size_t)written); /* 入りきらなければ、比べる前に落とす */
 }
@@ -147,7 +159,7 @@ static uint8_t FailsNow(void)
     Count_Up(&StepCount);
     if (StepCount == StopBefore)
     {
-        _exit(0);
+        _exit(STOPPED);
     }
     else
     {
@@ -185,7 +197,7 @@ static void StopIfAfter(void)
 {
     if (StepCount == StopAfter)
     {
-        _exit(0);
+        _exit(STOPPED);
     }
     else
     {
@@ -207,7 +219,7 @@ int __wrap_open(const char *path, int flags, ...)
     TEST_ASSERT_NOT_NULL(path);
     creates = (uint32_t)flags & (uint32_t)O_CREAT;
     va_start(arguments, flags);
-    if (creates != 0U)
+    if (creates != NO_BITS)
     {
         mode = va_arg(arguments, unsigned int);
     }
@@ -226,7 +238,7 @@ int __wrap_open(const char *path, int flags, ...)
     {
         file = __real_open(path, flags, mode);
         target = NameOf(file);
-        Record("open", target);
+        Record(CALL_OPEN, target);
         StopIfAfter();
     }
     else
@@ -260,12 +272,12 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
         else if (HalfWrite == TRUE)
         {
             (void)__real_write(file, data, half); /* 書けた長さは、読む側で確かめる */
-            _exit(0);
+            _exit(STOPPED);
         }
         else
         {
             target = NameOf(file);
-            Record("write", target);
+            Record(CALL_WRITE, target);
             result = __real_write(file, data, length);
             StopIfAfter();
         }
@@ -279,7 +291,7 @@ static const char *SlotName(uint64_t offset)
     const char *name;
 
     name = "1";
-    if (offset == 0U)
+    if (offset == FIRST_SLOT_AT)
     {
         name = "0";
     }
@@ -314,12 +326,12 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     else if (HalfWrite == TRUE)
     {
         (void)__real_pwrite(file, data, half, offset); /* 書けた長さは、読む側で確かめる */
-        _exit(0);
+        _exit(STOPPED);
     }
     else
     {
         name = SlotName(position);
-        Record("pwrite", name);
+        Record(CALL_PWRITE, name);
         result = __real_pwrite(file, data, length, offset);
         StopIfAfter();
     }
@@ -377,7 +389,7 @@ int __wrap_fsync(int file)
             isOk = FALSE;
         }
         target = NameOf(file);
-        Record("fsync", target);
+        Record(CALL_FSYNC, target);
         StopIfAfter();
     }
     else
@@ -406,7 +418,7 @@ int __wrap_close(int file)
     {
         fails = FailsNow();
         target = NameOf(file);
-        Record("close", target);
+        Record(CALL_CLOSE, target);
         result = __real_close(file);
         if (fails == TRUE)
         {
@@ -446,7 +458,7 @@ int __wrap_rename(const char *from, const char *to)
         {
             keyPath = Bench_KeyPath();
             TEST_ASSERT_EQUAL_STRING(keyPath, to);
-            Record("rename", "鍵");
+            Record(CALL_RENAME, NAME_KEY);
             result = __real_rename(from, to);
             StopIfAfter();
         }
@@ -473,7 +485,7 @@ int __wrap_unlink(const char *path)
     }
     else if (fails == FALSE)
     {
-        Record("unlink", "仮");
+        Record(CALL_UNLINK, NAME_TEMPORARY);
         result = __real_unlink(path);
         StopIfAfter();
     }

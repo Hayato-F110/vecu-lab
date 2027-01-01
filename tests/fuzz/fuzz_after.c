@@ -29,6 +29,7 @@ static void CheckNonce(uint8_t index, uint64_t counter);
 static void CheckSentCounters(void);
 static void RequireKeyRule(uint8_t ok, const char *text);
 static void CheckKeys(void);
+static uint8_t HasSameText(const Item *a, const Item *b);
 static uint8_t IsSame(const Item *a, const Item *b);
 static void CompareItem(uint32_t at);
 
@@ -52,7 +53,7 @@ static void CheckNonce(uint8_t index, uint64_t counter)
     {
         difference = memcmp(Nonces[i].bytes, key, CSM_KEY_LENGTH);
         if ((Nonces[i].dataId == Bsw_Messages[index].dataId) && (Nonces[i].counter == counter) &&
-            (difference == 0))
+            (difference == SAME))
         {
             Fuzz_Violation(RULE_F3, TEXT_NONCE_REUSED);
         }
@@ -157,7 +158,7 @@ static void CheckKeys(void)
     }
     RequireKeyRule(same, TEXT_FIXED_KEY);
     difference = memcmp(world->unlockKey, model->unlockKey, CSM_KEY_LENGTH);
-    if (difference == 0)
+    if (difference == SAME)
     {
         same = TRUE;
     }
@@ -168,7 +169,8 @@ static void CheckKeys(void)
     RequireKeyRule(same, TEXT_STORED_KEY);
 }
 
-static uint8_t IsSame(const Item *a, const Item *b)
+/* 名前と中身が同じか */
+static uint8_t HasSameText(const Item *a, const Item *b)
 {
     int events;
     int sources;
@@ -188,7 +190,23 @@ static uint8_t IsSame(const Item *a, const Item *b)
     sources = strcmp(a->source, b->source);
     length = sizeof(a->data);
     contents = memcmp(a->data, b->data, length);
-    if ((events == 0) && (sources == 0) && (contents == 0) && (a->kind == b->kind) && (a->ok == b->ok) &&
+    if ((events == SAME) && (sources == SAME) && (contents == SAME))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
+    return result;
+}
+
+static uint8_t IsSame(const Item *a, const Item *b)
+{
+    uint8_t result;
+
+    result = HasSameText(a, b);
+    if ((a != NULL) && (b != NULL) && (result == TRUE) && (a->kind == b->kind) && (a->ok == b->ok) &&
         (a->id == b->id) && (a->value == b->value) && (a->length == b->length))
     {
         result = TRUE;

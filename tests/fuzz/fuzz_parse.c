@@ -1,5 +1,4 @@
 /* C と Rust の解析に、同じでたらめな入力を入れ、結果が1つでも違えば止まる。流し方は tools/fuzz.sh */
-#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,6 +13,10 @@
 #define DIRECT_FROM (0x80U) /* ここからは、下の7ビットをそのまま長さにする */
 #define SHORT_LENGTH (32U)
 #define ENTRIES (3U)
+#define SEEN_FORMAT ("%s parse %s %lu\n")
+#define SUMMARY_FORMAT ("SUMMARY parse 対象外=%lu 長さの誤り=%lu 正しい=%lu\n")
+#define STOP_FORMAT ("VIOLATION C-RUST ID=%x 長さ=%u C=%u/%u/%lu Rust=%u/%u/%lu\n")
+#define LENGTH_AT (1U)
 
 typedef enum
 {
@@ -26,7 +29,6 @@ typedef enum
 
 int LLVMFuzzerInitialize(int *argc, char ***argv);
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
-
 static void Report(void);
 static uint8_t ChooseLength(uint8_t choice);
 static void Count(uint8_t status, uint8_t length);
@@ -36,11 +38,11 @@ static void Compare(SecPdu_Frame frame);
 static const char *const SeenNames[SEEN_COUNT] = {"対象外", "長さの誤り", "正しい（全長32）",
                                                   "正しい（全長48）"};
 static uint64_t Seen[SEEN_COUNT];
-
 static const SecPdu_ParseEntry KnownFrames[ENTRIES] = {
     {.canId = 0x100U, .payloadLength = 8U, .isTx = FALSE},
     {.canId = 0x101U, .payloadLength = 8U, .isTx = TRUE},
     {.canId = 0x102U, .payloadLength = 24U, .isTx = FALSE}};
+static const SecPdu_ParseResult NoResult = {.counter = 0U};
 
 static void Report(void)
 {
@@ -59,12 +61,11 @@ static void Report(void)
         {
             /* 十分に試せた */
         }
-        (void)printf("%s parse %s %" PRIu64 "\n", state, SeenNames[i], Seen[i]); /* fuzz.sh が行を確かめる */
+        (void)printf(SEEN_FORMAT, state, SeenNames[i], Seen[i]); /* fuzz.sh が行を確かめる */
     }
     right = Seen[SEEN_SHORT] + Seen[SEEN_LONG];
     /* 同じく */
-    (void)printf("SUMMARY parse 対象外=%" PRIu64 " 長さの誤り=%" PRIu64 " 正しい=%" PRIu64 "\n",
-                 Seen[SEEN_IGNORED], Seen[SEEN_BAD_LENGTH], right);
+    (void)printf(SUMMARY_FORMAT, Seen[SEEN_IGNORED], Seen[SEEN_BAD_LENGTH], right);
 }
 
 int LLVMFuzzerInitialize(int *argc, char ***argv)
@@ -73,7 +74,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
 
     (void)argc;
     (void)argv;
-    result = atexit(Report);
+    result = atexit(&Report);
     return result;
 }
 
@@ -116,8 +117,7 @@ static void Count(uint8_t status, uint8_t length)
 /* 違いを表示して止まる */
 static void Stop(SecPdu_Frame frame, SecPdu_ParseResult c, SecPdu_ParseResult rust)
 {
-    (void)printf("VIOLATION C-RUST ID=%" PRIx32 " 長さ=%u C=%u/%u/%" PRIu64 " Rust=%u/%u/%" PRIu64 "\n",
-                 frame.canId, frame.length, c.status, c.messageIndex, c.counter, rust.status,
+    (void)printf(STOP_FORMAT, frame.canId, frame.length, c.status, c.messageIndex, c.counter, rust.status,
                  rust.messageIndex, rust.counter); /* 書けなくても、abort で止まる */
     (void)fflush(stdout);                          /* 同じく */
     abort();
@@ -143,6 +143,8 @@ static void Compare(SecPdu_Frame frame)
     {
         Stop(frame, c, rust);
     }
+    c = NoResult;
+    rust = NoResult;
 }
 
 /* 入力の1バイト目で ID を、2バイト目で長さを選び、残りを中身にする */
@@ -156,7 +158,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if ((data != NULL) && (size >= HEAD_LENGTH))
     {
         frame.canId = ids[data[0] & CHOICE_MASK];
-        frame.length = ChooseLength(data[1]);
+        frame.length = ChooseLength(data[LENGTH_AT]);
         given = (uint32_t)size - HEAD_LENGTH;
         if (given > frame.length)
         {

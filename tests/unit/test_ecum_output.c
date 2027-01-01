@@ -68,7 +68,7 @@ static void Keep(const char *data, size_t size)
     TEST_ASSERT_NOT_NULL(data);
     for (i = 0U; i < size; i++)
     {
-        TEST_ASSERT_TRUE(WrittenLength < (WRITTEN_LENGTH - 1U));
+        TEST_ASSERT_LESS_THAN_size_t(WRITTEN_LENGTH - 1U, WrittenLength);
         if (WrittenLength < WRITTEN_LENGTH)
         {
             Written[WrittenLength] = data[i];
@@ -89,7 +89,7 @@ ssize_t __wrap_write(int file, const void *data, size_t length)
 
     TEST_ASSERT_EQUAL_INT(STDOUT_FILENO, file);
     TEST_ASSERT_NOT_NULL(data);
-    TEST_ASSERT_TRUE(Calls < NO_LIMIT);
+    TEST_ASSERT_LESS_THAN_UINT32(NO_LIMIT, Calls);
     result = 0;
     if ((Calls < FailFrom) && (length <= Room))
     {

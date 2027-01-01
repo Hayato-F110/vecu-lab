@@ -19,6 +19,16 @@
 #define MOTION_MASK (3U)
 #define RULE_F7 ("F-7")
 #define TEXT_NOT_STARTED ("起動しない")
+#define FIRST_COUNTER (0U)
+#define DELAYS (31U)
+#define ONLY_ONE (0U)            /* この種類の鍵は、1つだけ */
+#define SAVE_AT_ONCE_BELOW (40U) /* 保存の速さを選ぶ1バイト。小さいほうから順に見る */
+#define SAVE_SOON_BELOW (140U)
+#define SAVE_EDGE_BELOW (180U)
+#define SAVE_FAILS_FROM (230U)
+#define CLOCK_LATE_FROM (192U)
+#define EDGE_FROM (200U)
+#define STOPPED_BELOW (208U)
 
 /* 入力の始めの4バイト */
 typedef struct
@@ -97,7 +107,7 @@ static void ExpectCounter(uint8_t index)
     }
     else if (model->exists[index] == FALSE)
     {
-        (void)Fuzz_ExpectStore(index, 0U); /* 同じく */
+        (void)Fuzz_ExpectStore(index, FIRST_COUNTER); /* 同じく */
     }
     else
     {
@@ -161,24 +171,24 @@ void Fuzz_ChooseSave(uint8_t index, uint8_t choice)
     uint32_t delay;
 
     world = Fuzz_EditWorld();
-    if (choice < 40U)
+    if (choice < SAVE_AT_ONCE_BELOW)
     {
         delay = 0U;
     }
-    else if (choice < 140U)
+    else if (choice < SAVE_SOON_BELOW)
     {
         delay = 1U + (choice & 3U);
     }
-    else if (choice < 180U)
+    else if (choice < SAVE_EDGE_BELOW)
     {
         delay = (HOLD_CYCLES - 2U) + (choice & 3U); /* 期限の境目（18〜21） */
     }
     else
     {
-        delay = Fuzz_Pick(choice, 31U);
+        delay = Fuzz_Pick(choice, DELAYS);
     }
     world->saveDelay[index] = delay;
-    if (choice >= 230U)
+    if (choice >= SAVE_FAILS_FROM)
     {
         world->saveFails[index] = TRUE;
     }
@@ -241,7 +251,7 @@ static void MakeUnlockKey(void)
 
     model = Fuzz_EditModel();
     world = Fuzz_EditWorld();
-    seed = Fuzz_Seed(KIND_UNLOCK_KEY, 0U);
+    seed = Fuzz_Seed(KIND_UNLOCK_KEY, ONLY_ONE);
     Fuzz_Derive(world->unlockKey, CSM_KEY_LENGTH, seed);
     (void)memcpy(model->unlockKey, world->unlockKey, CSM_KEY_LENGTH);
     (void)memcpy(model->previousKey, world->unlockKey, CSM_KEY_LENGTH);
@@ -295,7 +305,7 @@ static uint32_t ChooseClock(uint8_t choice)
     uint32_t tick;
 
     tick = 0U;
-    if (choice >= 192U)
+    if (choice >= CLOCK_LATE_FROM)
     {
         tick = UINT32_MAX - (choice & CLOCK_MASK);
     }
@@ -349,7 +359,7 @@ void Fuzz_Reset(void)
     world->useSwc = UsesSwc(with.motion);
     MakeUnlockKey();
     world->startTick = ChooseClock(with.clock);
-    if (with.edge >= 200U)
+    if (with.edge >= EDGE_FROM)
     {
         PutEdge(with.edge);
     }
@@ -359,7 +369,7 @@ void Fuzz_Reset(void)
     }
     Fuzz_Start();
     CanIf_MainFunction(); /* 前の入力で口が止まったままなら、戻す */
-    if (with.motion < 208U)
+    if (with.motion < STOPPED_BELOW)
     {
         StopCar(); /* 多くの入力では、鍵の更新の奥まで進ませる */
     }

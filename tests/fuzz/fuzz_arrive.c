@@ -4,6 +4,8 @@
 #define TEXT_NEW_KEY_ACCEPTED ("NEW_KEY_ACCEPTED")
 #define TEXT_OLD_KEY_REJECTED ("OLD_KEY_REJECTED")
 #define TEXT_REPLAY_REJECTED ("REPLAY_REJECTED")
+#define TEXT_STASHED_SPEED_REJECTED ("STASHED_SPEED_REJECTED")
+#define TEXT_STASHED_UNLOCK_REJECTED ("STASHED_UNLOCK_REJECTED")
 
 static void NoteArrived(uint8_t index);
 static void ExpectArrival(Judgement judged);
@@ -71,7 +73,7 @@ static void ExpectAccepted(struct canfd_frame frame, Judgement judged)
     slot = model->acceptedCount & mask;
     model->accepted[slot] = frame;
     model->acceptedCount = Fuzz_Next(model->acceptedCount);
-    if ((Bsw_Messages[judged.index].keyId == setup->unlockKeyId) && (model->keyChanges > 0U))
+    if ((Bsw_Messages[judged.index].keyId == setup->unlockKeyId) && (model->keyChanges > NONE))
     {
         Fuzz_Saw(TEXT_NEW_KEY_ACCEPTED);
     }
@@ -90,11 +92,11 @@ static void SawStashedRejected(uint8_t index)
     isSpeed = Fuzz_IsSpeed(index);
     if (isSpeed == TRUE)
     {
-        Fuzz_Saw("STASHED_SPEED_REJECTED");
+        Fuzz_Saw(TEXT_STASHED_SPEED_REJECTED);
     }
     else
     {
-        Fuzz_Saw("STASHED_UNLOCK_REJECTED");
+        Fuzz_Saw(TEXT_STASHED_UNLOCK_REJECTED);
     }
 }
 

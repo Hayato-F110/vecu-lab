@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "Std_Types.h"
 
@@ -11,6 +12,8 @@
 #define FIELDS (3)         /* 1行の値の数 */
 #define SPEED_LIMIT (250U) /* config/system.yaml の車速の範囲の上限 */
 #define CSV_HEADER ("lock,fault,deny,motion,state")
+#define ROW_FORMAT ("%u,%u,%u %c")
+#define TEXT_END ('\0')
 
 static uint8_t IsAllowed(Csv_Row row);
 static Csv_Result SkipHeader(void);
@@ -50,7 +53,7 @@ static uint8_t IsAllowed(Csv_Row row)
     {
         allowed = FALSE;
     }
-    if ((allowed == TRUE) && (row.request <= 1U) && (row.door <= CSV_DOOR_OPEN))
+    if ((allowed == TRUE) && (row.request <= CSV_REQUEST) && (row.door <= CSV_DOOR_OPEN))
     {
         allowed = TRUE;
     }
@@ -78,6 +81,7 @@ static Csv_Result SkipHeader(void)
     {
         /* 中身は、比べる側が作ったもの */
     }
+    explicit_bzero(line, LINE_LENGTH);
     return result;
 }
 
@@ -93,7 +97,7 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
     result = CSV_BAD;
     if ((line != NULL) && (row != NULL))
     {
-        fields = sscanf(line, "%u,%u,%u %c", &found.request, &found.door, &found.speed, &rest);
+        fields = sscanf(line, ROW_FORMAT, &found.request, &found.door, &found.speed, &rest);
         allowed = IsAllowed(found);
         if ((allowed == TRUE) && (fields == FIELDS))
         {
@@ -118,6 +122,7 @@ static Csv_Result Parse(const char *line, Csv_Row *row)
         /* 呼ぶ側の誤り */
     }
     found = NoRow;
+    rest = TEXT_END;
     return result;
 }
 
@@ -140,6 +145,7 @@ static Csv_Result Read(Csv_Row *row)
     {
         result = Parse(line, row);
     }
+    explicit_bzero(line, LINE_LENGTH);
     return result;
 }
 

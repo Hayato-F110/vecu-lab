@@ -2,6 +2,8 @@
 
 #include "fuzz_model.h"
 
+#define TEXT_NVM_BUSY ("NVM_BUSY")
+
 static PendingFrame *AddPending(void);
 static uint8_t WillFail(uint8_t index);
 
@@ -47,7 +49,7 @@ void Fuzz_DropNewer(Judgement judged)
     if (pending->busyReported == FALSE)
     {
         pending->busyReported = TRUE;
-        Fuzz_ExpectEvent("NVM_BUSY", Bsw_Messages[judged.index].name);
+        Fuzz_ExpectEvent(TEXT_NVM_BUSY, Bsw_Messages[judged.index].name);
     }
     else
     {

@@ -66,10 +66,10 @@ static void SWR040_sends_every_period(void)
 {
     uint32_t i;
 
-    for (i = 1U; i <= PERIODS; i++)
+    for (i = 0U; i < PERIODS; i++)
     {
         SpeedSender_Step(); /* 入力が変わらなくても送る */
-        TEST_ASSERT_EQUAL_UINT32(i, SendCount);
+        TEST_ASSERT_EQUAL_UINT32(i + 1U, SendCount);
         TEST_ASSERT_EQUAL_UINT8(0U, Sent);
     }
     Input = 250U;

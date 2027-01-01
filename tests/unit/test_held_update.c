@@ -12,12 +12,18 @@
 #define TO_SWC (2U)  /* SWC へ渡すメッセージの、見本の数 */
 #define MOTIONS (4U) /* 車の状態の組の、見本の数 */
 /* 期限（LIMIT）の少し手前 */
-#define LIMIT_LESS_1 (LIMIT - 1U)
-#define LIMIT_LESS_2 (LIMIT - 2U)
+#define LIMIT_LESS_1 (19U)
+#define LIMIT_LESS_2 (18U)
 /* 期限の周期から、時計が一周する1つ前の周期まで */
-#define REST_OF_LAP (UINT32_MAX - LIMIT)
+#define REST_OF_LAP (4294967275U)
+#define BEFORE (0U)
+#define AFTER (1U)
+#define EVENT_LATE_UPDATE ("NVM_LATE:UPDATE ")
+#define EVENT_LATE_SPEED ("NVM_LATE:SPEED ")
+#define EVENT_KEY_UPDATED ("KEY_UPDATED")
 
 void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length);
+static void constants_agree(void);
 static uint8_t HoldsNewKey(void);
 static void ReceiveToSwc(uint8_t index);
 static void SWR033_replaced_key_drops_held_frames(void);
@@ -94,6 +100,7 @@ static uint8_t HoldsNewKey(void)
             found = FALSE;
         }
     }
+    run = 0U;
     return found;
 }
 
@@ -131,6 +138,7 @@ static void SWR033_replaced_key_drops_held_frames(void)
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD ", Bench_Events());
     TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Bench_UnlockKey());
     AssertStillUnlocks();
+    explicit_bzero(challenge, LENGTH);
 }
 
 /* 鍵が替わった周期に捨てる。保存が終わっていなくても待たない。そのあと、遅れたとは記録しない */
@@ -162,6 +170,7 @@ static void SWR033_replaced_key_drops_frames_still_saving(void)
     TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD KEY_UPDATED:UPDATE KEY_REPLACED:START ",
                              Bench_Events());
     AssertStillUnlocks();
+    explicit_bzero(challenge, LENGTH);
 }
 
 /* 期限切れで捨てたあとに鍵が替わっても、理由は、先に起きた1つだけ */
@@ -216,9 +225,9 @@ static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
     for (i = 0U; i < MOTIONS; i++)
     {
         Bench_ClearEvents();
-        BswM_SetVehicleMotion(motions[i][0]);
+        BswM_SetVehicleMotion(motions[i][BEFORE]);
         ReceiveUpdate();
-        BswM_SetVehicleMotion(motions[i][1]);
+        BswM_SetVehicleMotion(motions[i][AFTER]);
         Complete(UPDATE, TRUE);
         NextTick();
         TEST_ASSERT_EQUAL_STRING(reasons[i], Bench_Events());
@@ -307,9 +316,9 @@ static void SWR036_late_update_ahead_of_late_speed_is_dropped(void)
     Complete(UPDATE, TRUE);
     NextTick();
     events = Bench_Events();
-    TEST_ASSERT_NOT_NULL(strstr(events, "NVM_LATE:UPDATE "));
-    TEST_ASSERT_NOT_NULL(strstr(events, "NVM_LATE:SPEED "));
-    TEST_ASSERT_NULL(strstr(events, "KEY_UPDATED"));
+    TEST_ASSERT_NOT_NULL(strstr(events, EVENT_LATE_UPDATE));
+    TEST_ASSERT_NOT_NULL(strstr(events, EVENT_LATE_SPEED));
+    TEST_ASSERT_NULL(strstr(events, EVENT_KEY_UPDATED));
     TEST_ASSERT_EQUAL_STRING("?", Bench_Delivered());
     TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
     Complete(SPEED, TRUE);
@@ -416,11 +425,20 @@ static void SWR047_late_key_is_wiped(void)
     ExpectNewUpdatePasses();
 }
 
+/* 数で書いた定数が、元の値とずれていないか */
+static void constants_agree(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(LIMIT - 1U, LIMIT_LESS_1);
+    TEST_ASSERT_EQUAL_UINT32(LIMIT - 2U, LIMIT_LESS_2);
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX - LIMIT, REST_OF_LAP);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR033_replaced_key_drops_held_frames);
     RUN_TEST(SWR033_replaced_key_drops_frames_still_saving);
     RUN_TEST(SWR033_already_dropped_frame_is_reported_once);

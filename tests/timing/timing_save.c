@@ -5,12 +5,13 @@
 #include "NvM.h"
 #include "timing.h"
 
-/* 型は、本物のヘッダーの宣言から取る（理由は timing.c） */
-__typeof__(NvM_RequestCounter) __real_NvM_RequestCounter, __wrap_NvM_RequestCounter;
-__typeof__(NvM_GetStatus) __real_NvM_GetStatus, __wrap_NvM_GetStatus;
+#define NOT_STARTED (0U)
 
 static uint64_t *FindSaveStart(uint16_t blockId);
 
+/* 型は、本物のヘッダーの宣言から取る（理由は timing.c） */
+__typeof__(NvM_RequestCounter) __real_NvM_RequestCounter, __wrap_NvM_RequestCounter;
+__typeof__(NvM_GetStatus) __real_NvM_GetStatus, __wrap_NvM_GetStatus;
 /* メッセージごとの、保存を頼んだ時刻。0 は、途中の保存がない */
 static uint64_t SaveStarts[BSW_MAX_MESSAGES];
 
@@ -71,10 +72,10 @@ NvM_Status __wrap_NvM_GetStatus(uint16_t blockId)
     {
         isDone = FALSE;
     }
-    if ((saveStart != NULL) && (status != NVM_BUSY) && (*saveStart != 0U))
+    if ((saveStart != NULL) && (status != NVM_BUSY) && (*saveStart != NOT_STARTED))
     {
         Timing_Finish((uint32_t)PROBE_SAVE_COUNTER, *saveStart, isDone);
-        *saveStart = 0U;
+        *saveStart = NOT_STARTED;
     }
     else
     {

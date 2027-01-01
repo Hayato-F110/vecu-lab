@@ -16,6 +16,8 @@
 #define MAX_SECONDS (3600U) /* 遅さの上限。試験で使う値は、これよりずっと短い */
 #define MAX_TRIES (1000U)   /* 合図で中断されたときに、残りを待ち直す回数の上限 */
 #define TEXT_SLOW_FSYNC_FILE ("SLOW_FSYNC_FILE")
+#define NO_BYTES (0)
+#define SLEPT_ALL (0) /* nanosleep の、最後まで待ったときの値 */
 
 static void Stop(void);
 static uint32_t ReadDelay(void);
@@ -55,7 +57,7 @@ static uint32_t ReadDelay(void)
     {
         /* 下で止まる */
     }
-    if (length <= 0)
+    if (length <= NO_BYTES)
     {
         Stop();
     }
@@ -64,6 +66,7 @@ static uint32_t ReadDelay(void)
         /* 読めた */
     }
     milliseconds = (uint32_t)strtoul(text, NULL, DECIMAL);
+    explicit_bzero(text, TEXT_LENGTH);
     return milliseconds;
 }
 
@@ -106,7 +109,7 @@ int fsync(int file)
     slept = -1;
     for (tries = 0U; tries < MAX_TRIES; tries++)
     {
-        if (slept != 0)
+        if (slept != SLEPT_ALL)
         {
             slept = nanosleep(&rest, &rest); /* 合図で中断されたら、残りを待つ */
         }

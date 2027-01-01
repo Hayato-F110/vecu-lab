@@ -6,7 +6,7 @@
 - **書き直すとき**：イメージを作り直したとき。下のコマンドで読む（CI のイメージは毎回作り直すので、これより新しいことがある）
 
 ```sh
-docker compose run --rm dev dpkg-query -W gcc-14 libc6-dev cmake cppcheck clang-19
+docker compose run --rm dev dpkg-query -W gcc-14 libc6-dev cmake cppcheck clang-19 clang-tidy-19
 ```
 
 | 道具 | 版 | 使う所 |
@@ -21,6 +21,7 @@ docker compose run --rm dev dpkg-query -W gcc-14 libc6-dev cmake cppcheck clang-
 | libtool | 2.5.4-4 | wolfSSL のビルド |
 | cppcheck | 2.17.1-2 | 静的解析・MISRA C |
 | clang-19 | 1:19.1.7-3+b1 | ファジング・書き方の検査 |
+| clang-tidy-19 | 1:19.1.7-3+b1 | 静的解析 |
 | libclang-rt-19-dev | 1:19.1.7-3+b1 | ファジング |
 | rustc | 1.85.1+dfsg1-1+deb13u1 | C との比較だけ |
 | python3 | 3.13.5-1 | 生成器・試験 |

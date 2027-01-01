@@ -10,21 +10,22 @@
 #define FIRST_AND_COUNT (2U) /* 書き始める欄の番号と、欄の数。1バイトずつ */
 #define BLOCK (0x0207U)
 #define VALUE (0x1122334455667788ULL)
-#define REQUEST_SIZE (sizeof(NvM_SaveRequest))
-#define REPLY_SIZE (sizeof(NvM_SaveReply))
 #define ROOM (16U) /* どちらの長さより長い */
 #define BAD_REQUESTS (4U)
 #define FIRST_AT (2U) /* 頼みごとの中の、最初に書く欄の番号の位置 */
-
-static const uint8_t RequestBytes[NVM_REQUEST_LENGTH] = {0x07U, 0x02U, 0x01U, 0x01U, 0x88U, 0x77U,
-                                                         0x66U, 0x55U, 0x44U, 0x33U, 0x22U, 0x11U};
-static const uint8_t ReplyBytes[NVM_REPLY_LENGTH] = {0x07U, 0x02U, 0x02U, 0x88U, 0x77U, 0x66U,
-                                                     0x55U, 0x44U, 0x33U, 0x22U, 0x11U};
+#define LENGTHS (33U) /* 0〜ROOM の、長さの数 */
 
 static uint8_t IsSame(size_t length, size_t expected);
 static void SWR013_request_bytes(void);
 static void SWR013_reply_bytes(void);
 static void SWR013_broken_request_is_refused(void);
+
+static const uint8_t RequestBytes[NVM_REQUEST_LENGTH] = {0x07U, 0x02U, 0x01U, 0x01U, 0x88U, 0x77U,
+                                                         0x66U, 0x55U, 0x44U, 0x33U, 0x22U, 0x11U};
+static const uint8_t ReplyBytes[NVM_REPLY_LENGTH] = {0x07U, 0x02U, 0x02U, 0x88U, 0x77U, 0x66U,
+                                                     0x55U, 0x44U, 0x33U, 0x22U, 0x11U};
+static const NvM_SaveRequest NoRequest = {.blockId = 0U};
+static const NvM_SaveReply NoReply = {.blockId = 0U};
 
 void setUp(void)
 {
@@ -63,9 +64,9 @@ static void SWR013_request_bytes(void)
     request.value = VALUE;
     NvMMessage_PackRequest(bytes, request);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(RequestBytes, bytes, NVM_REQUEST_LENGTH);
-    for (length = 0U; length <= ROOM; length++)
+    for (length = 0U; length < LENGTHS; length++)
     {
-        explicit_bzero(&request, REQUEST_SIZE);
+        request = NoRequest;
         ok = NvMMessage_UnpackRequest(&request, bytes, length);
         expected = IsSame(length, NVM_REQUEST_LENGTH);
         TEST_ASSERT_EQUAL(expected, ok);
@@ -76,6 +77,8 @@ static void SWR013_request_bytes(void)
     TEST_ASSERT_EQUAL_UINT8(1U, request.first);
     TEST_ASSERT_EQUAL_UINT8(1U, request.count);
     TEST_ASSERT_EQUAL_UINT64(VALUE, request.value);
+    request = NoRequest;
+    explicit_bzero(bytes, ROOM);
 }
 
 static void SWR013_reply_bytes(void)
@@ -91,9 +94,9 @@ static void SWR013_reply_bytes(void)
     reply.value = VALUE;
     NvMMessage_PackReply(bytes, reply);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(ReplyBytes, bytes, NVM_REPLY_LENGTH);
-    for (length = 0U; length <= ROOM; length++)
+    for (length = 0U; length < LENGTHS; length++)
     {
-        explicit_bzero(&reply, REPLY_SIZE);
+        reply = NoReply;
         ok = NvMMessage_UnpackReply(&reply, bytes, length);
         expected = IsSame(length, NVM_REPLY_LENGTH);
         TEST_ASSERT_EQUAL(expected, ok);
@@ -103,6 +106,8 @@ static void SWR013_reply_bytes(void)
     TEST_ASSERT_EQUAL_UINT16(BLOCK, reply.blockId);
     TEST_ASSERT_EQUAL_UINT8(BOTH_SLOTS, reply.written);
     TEST_ASSERT_EQUAL_UINT64(VALUE, reply.value);
+    reply = NoReply;
+    explicit_bzero(bytes, ROOM);
 }
 
 /* 欄は2つ。範囲の外の番号・数で書くと、ファイルの形が壊れる */
@@ -123,6 +128,8 @@ static void SWR013_broken_request_is_refused(void)
     }
     ok = NvMMessage_UnpackRequest(&request, RequestBytes, NVM_REQUEST_LENGTH);
     TEST_ASSERT_TRUE(ok);
+    request = NoRequest;
+    explicit_bzero(bytes, NVM_REQUEST_LENGTH);
 }
 
 int main(void)

@@ -14,7 +14,7 @@
 
 /* 標準エラーに書く文。先頭は ECU の名前 */
 #define COUNTER_FORMAT ("%s: カウンターを読めない（%s）\n")
-#define NO_LOCK_FORMAT                                                                                          \
+#define NO_LOCK_FORMAT                                                                                       \
     ("%s: 保存先の錠を取れない（%s の lock_%s）。前の保存が終わらないか、同じ ECU が動いている\n")
 #define KEY_FORMAT ("%s: 鍵を読めない（%s）\n")
 #define SAME_KEY_FORMAT ("%s: 同じ値の鍵がある（鍵の番号 %u と %u）\n")
@@ -30,7 +30,7 @@ static uint8_t PrepareCounters(void);
 static void ReportCounters(void)
 {
     /* 直す場所は、環境変数の示すフォルダ。書けなくても、終了コードで分かる（下の関数も同じ） */
-    (void)fprintf(stderr, COUNTER_FORMAT, Bsw_Ecu.name, NVM_FOLDER);
+    (void)fprintf(stderr, COUNTER_FORMAT, Bsw_Ecu.name, NVM_FOLDER); /* 書けなくても、終了コードで分かる */
 }
 
 /* 保存先の錠（SWR-048）。保存のプロセスより先に取り、同じ錠を分け合う */
@@ -97,7 +97,7 @@ static uint8_t PrepareKeys(void)
     result = Csm_Init();
     if (result != E_OK)
     {
-        /* 直す場所は、環境変数の示すフォルダ */
+        /* 直す場所は、環境変数の示すフォルダ。書けなくても、終了コードで分かる */
         (void)fprintf(stderr, KEY_FORMAT, Bsw_Ecu.name, NVM_KEY_FOLDER);
     }
     else
@@ -112,6 +112,7 @@ static uint8_t PrepareKeys(void)
             /* どのファイルを書き直すかが分かるように、番号を出す。値は出さない */
             firstId = first;
             secondId = second;
+            /* 書けなくても、終了コードで分かる */
             (void)fprintf(stderr, SAME_KEY_FORMAT, Bsw_Ecu.name, firstId, secondId);
         }
     }

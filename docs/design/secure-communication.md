@@ -209,8 +209,11 @@ else if ((DataDelivered == TRUE) && (DeliveredTick == now) &&
 保存を進めるのは、メッセージごとに1つの、別のプロセス（[NvM_Worker.c](../../bsw/platform/NvM_Worker.c)）。ECU とはメモリーを分け合わず、頼みごとと返事だけをやり取りする。返事は、頼んだとおりかを確かめてから信じる。
 
 ```c
-isMine = (reply.blockId == job->request.blockId) && (reply.value == job->request.value) &&
-         (reply.written <= job->request.count);
+if ((job != NULL) && (reply.blockId == job->request.blockId) && (reply.value == job->request.value) &&
+    (reply.written <= job->request.count))
+{
+    isMine = TRUE;
+}
 ```
 
 **採らなかったら**：

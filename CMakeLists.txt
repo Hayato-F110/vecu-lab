@@ -33,7 +33,13 @@ set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
   -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes
-  -Wmissing-prototypes -Wcast-align -Wformat=2 -Wundef -fstack-protector-strong)
+  -Wmissing-prototypes -Wcast-align -Wformat=2 -Wundef -fstack-protector-strong
+  # const を外す変換、書き換えられる文字列、長さが動くときに決まる配列、古い形の関数、C11 にない書き方
+  -Wcast-qual -Wwrite-strings -Wvla -Wold-style-definition -pedantic-errors)
+# gcc だけが知る指定：計算の途中で広がった型を狭い型に戻す所、CPU によらず、境界のずれたポインターへの変換
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(vecu_options INTERFACE -Warith-conversion -Wcast-align=strict)
+endif()
 target_compile_definitions(vecu_options INTERFACE _GNU_SOURCE)
 if(VECU_SANITIZE)
   target_compile_options(vecu_options INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=all -g)
@@ -123,6 +129,13 @@ if(VECU_FUZZ)
   target_compile_options(fuzz_parse PRIVATE -O1 ${FUZZ_COVERAGE})
   target_link_options(fuzz_parse PRIVATE -fsanitize=fuzzer)
   target_link_libraries(fuzz_parse PRIVATE vecu_options ${RUST_PARSE})
+  # 入力の行の処理。読み込みだけを代役に替える
+  set_source_files_properties(bsw/platform/EcuM_Input.c PROPERTIES COMPILE_DEFINITIONS "read=__wrap_read")
+  add_executable(fuzz_line tests/fuzz/fuzz_line.c tests/fuzz/fuzz_expect.c bsw/platform/EcuM_Input.c)
+  target_include_directories(fuzz_line PRIVATE bsw/include bsw/platform)
+  target_compile_options(fuzz_line PRIVATE -O1 ${FUZZ_COVERAGE})
+  target_link_options(fuzz_line PRIVATE -fsanitize=fuzzer)
+  target_link_libraries(fuzz_line PRIVATE vecu_options)
   return()
 endif()
 
@@ -231,7 +244,7 @@ foreach(name test_nvm test_nvm_key)
 endforeach()
 
 # 保存のプロセスとのやり取り：頼む側（テストが保存のプロセスの役）、保存する側（テストが ECU の役）、バイトの並べ方
-add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/save_request.c tests/unit/count.c ${NVM_SOURCES})
+add_executable(test_nvm_reply tests/unit/test_nvm_reply.c tests/unit/reply_bench.c tests/unit/save_request.c tests/unit/count.c ${NVM_SOURCES})
 target_link_options(test_nvm_reply PRIVATE -Wl,--wrap=recv,--wrap=nanosleep)
 add_executable(test_nvm_worker tests/unit/test_nvm_worker.c tests/unit/save_request.c tests/unit/count.c
   bsw/platform/NvM_Worker.c bsw/platform/NvM_Message.c bsw/platform/NvM_Slot.c bsw/platform/NvM_File.c bsw/platform/NvM_Place.c)
@@ -287,7 +300,8 @@ endforeach()
 add_executable(test_parse tests/unit/test_parse.c bsw/secpdu/SecPdu_Parse.c)
 add_executable(test_parse_rust tests/unit/test_parse.c)
 add_dependencies(test_parse_rust rust_parse)
-target_compile_definitions(test_parse_rust PRIVATE PARSE=Rust_Parse)
+target_compile_definitions(test_parse PRIVATE PARSE_UNDER_TEST=SecPdu_Parse)
+target_compile_definitions(test_parse_rust PRIVATE PARSE_UNDER_TEST=Rust_Parse)
 target_link_libraries(test_parse_rust PRIVATE ${RUST_PARSE})
 foreach(name test_parse test_parse_rust)
   target_include_directories(${name} PRIVATE bsw/include bsw/secpdu)
@@ -319,14 +333,14 @@ add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
-# 定数どうしの関係
-add_executable(test_constants tests/unit/test_constants.c)
-target_include_directories(test_constants PRIVATE bsw/include bsw/secpdu)
-
 # 生成した Os_CallTask（ecu_a）
 add_executable(test_call_task tests/unit/test_call_task.c tests/unit/count.c ${GENERATED}/ecu_a/Bsw_Cfg.c)
 add_dependencies(test_call_task generate)
 target_include_directories(test_call_task PRIVATE ${GENERATED}/ecu_a bsw/include)
+
+# 別々に決めた定数どうしの関係
+add_executable(test_constants tests/unit/test_constants.c)
+target_include_directories(test_constants PRIVATE bsw/include bsw/secpdu)
 
 # OS の層。VECU_OS で選んだ版を試す
 foreach(name test_os test_os_limit)
