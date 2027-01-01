@@ -552,6 +552,11 @@ MUTANTS: dict[str, Change] = {
         "        self._refuse_other_keys(new_key)\n        # 送ったあとに",
         "        # 送ったあとに",
     ),
+    "SWR-035 両方の鍵がそろっているかを確かめない": (
+        KEY_TOOL,
+        "        self._refuse_missing_keys()\n",
+        "",
+    ),
     "SWR-035 終わっていないことを書けなくても送る": (
         KEY_TOOL,
         "            self._record(ecu, UNFINISHED)\n",

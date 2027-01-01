@@ -155,6 +155,16 @@ def test_update_both_refuses_other_keys(bench: Bench, tool: KeyTool, ecus: dict[
     finish(bench, tool, ecus)
 
 
+@pytest.mark.parametrize("gone", ECUS)
+def test_update_both_needs_both_keys(bench: Bench, tool: KeyTool, ecus: dict[str, Ecu], gone: str) -> None:
+    """片方の ECU を手放して、鍵を消した道具は、記録も送信もせずに断る。代わりを付ければ、替えられる。"""
+    left = {ecu: key for ecu, key in bench.update_keys.items() if ecu != gone}
+    with pytest.raises(ValueError, match=f"{gone} の更新専用の鍵がない"):
+        KeyTool(tool.folder, left, bench.speed_key).update_both(secrets.token_bytes(16), unused)
+    assert set(records(tool).values()) == {FINISHED}
+    finish(bench, tool, ecus)
+
+
 def test_finished_update_is_quiet(
     bench: Bench, tool: KeyTool, ecus: dict[str, Ecu], capfd: pytest.CaptureFixture[str]
 ) -> None:

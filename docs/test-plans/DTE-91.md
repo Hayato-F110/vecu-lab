@@ -59,6 +59,7 @@ stateDiagram-v2
 | 記録は、1つ目のフレームより前に書かれる | `test_unfinished_is_written_before_sending`（1回目の送信の中で記録を読み、**両方**が未完了） |
 | 記録できなければ、何も送らない | `test_no_send_when_record_fails` |
 | ほかの用途の鍵は、記録も送信もせずに断る | `test_update_both_refuses_other_keys`（記録は「完了」のまま） |
+| 片方の ECU を手放して鍵を消した道具は、記録も送信もせずに断る（レビューの指摘で足した） | `test_update_both_needs_both_keys`（2台それぞれ） |
 | 整備のあと、知らせが止まり、カウンターは続きから数える | `test_replaced_keys_clear_only_the_record`（前の更新専用の鍵で作った、止めておいたフレームは通らない） |
 | 再起動のあとは、前に成功した側もやり直す | `test_restart_retries_both`（成功した側が `ecu_a` の場合と `ecu_b` の場合。片方成功 → 道具を作り直す → 両方にフレームが行き、渡した新しい鍵で解錠できる） |
 | 記録・画面に、鍵の値が出ない | `test_tool_never_shows_keys`：`update_both` を失敗させ、記録と知らせの両方を出してから、道具のフォルダの全部のファイル・標準出力・標準エラー・例外の文を調べる。記録は、**決まった2つの文のどちらかと完全に同じ**ことを見る（鍵から計算した値は、鍵の値を探しても見つからないため） |
@@ -77,6 +78,7 @@ stateDiagram-v2
 | 記録を、送ったあとに書く | `test_unfinished_is_written_before_sending` |
 | 送る直前に、その ECU だけを記録する | `test_unfinished_is_written_before_sending` |
 | 鍵を確かめる前に記録する | `test_update_both_refuses_other_keys` |
+| 鍵がそろっているかを確かめない | `test_update_both_needs_both_keys` |
 | 記録の失敗を無視して送る | `test_no_send_when_record_fails` |
 | 片方の成功で、両方を「完了」にする | `test_unfinished_update_is_remembered` |
 | 完了を書かない | `test_finished_update_is_quiet` |

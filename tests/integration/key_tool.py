@@ -121,12 +121,21 @@ class KeyTool:
             # ECU も断るが、相手の ECU の更新専用の鍵は、道具にしか見分けられない
             raise ValueError("ほかの用途の鍵と同じ値は、解錠用の鍵にできない")
 
+    def _refuse_missing_keys(self) -> None:
+        missing = [ecu for ecu in UPDATE if ecu not in self.update_keys]
+        if missing:
+            # 記録したあとで気づくと、終わらせようのない「終わっていない」が残る
+            raise ValueError(
+                f"{'・'.join(missing)} の更新専用の鍵がない。代わりの ECU を付けてから替えること"
+            )
+
     def update_both(self, new_key: bytes, send: Callable[[str, bytes], bytes | None]) -> bool:
         """両方の ECU を、同じ新しい鍵に替える。両方の証拠が届いたときだけ、真を返す。
 
         send は、ECU の名前とフレームを受け取り、送って、返事を返す。
         やり直すときは、前に替わった ECU も飛ばさない。飛ばすと、2つの ECU の鍵が食い違う。
         """
+        self._refuse_missing_keys()
         self._refuse_other_keys(new_key)
         # 送ったあとに書くと、その間に道具が止まったとき、終わっていないことが残らない
         for ecu in UPDATE:
