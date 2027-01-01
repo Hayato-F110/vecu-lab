@@ -163,7 +163,7 @@ static void MeasurePeriod(bool withLong)
     {
         slot = NextStack();
         /* 置き場を渡しているので、必ず作れる */
-        (void)xTaskCreateStatic(LongTask, "task", STACK_WORDS, NULL, SLOW_PRIORITY, Stacks[slot],
+        (void)xTaskCreateStatic(&LongTask, "task", STACK_WORDS, NULL, SLOW_PRIORITY, Stacks[slot],
                                 &TaskMemory[slot]);
     }
     else
@@ -172,7 +172,7 @@ static void MeasurePeriod(bool withLong)
     }
     slot = NextStack();
     /* 置き場を渡しているので、必ず作れる */
-    (void)xTaskCreateStatic(ShortTask, "task", STACK_WORDS, NULL, FAST_PRIORITY, Stacks[slot],
+    (void)xTaskCreateStatic(&ShortTask, "task", STACK_WORDS, NULL, FAST_PRIORITY, Stacks[slot],
                             &TaskMemory[slot]);
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     UsesLong = false;
@@ -186,11 +186,11 @@ static void MeasureSharing(bool withMutex)
     UsesMutex = withMutex;
     slot = NextStack();
     /* 置き場を渡しているので、必ず作れる */
-    (void)xTaskCreateStatic(SlowAdd, "task", STACK_WORDS, NULL, SLOW_PRIORITY, Stacks[slot],
+    (void)xTaskCreateStatic(&SlowAdd, "task", STACK_WORDS, NULL, SLOW_PRIORITY, Stacks[slot],
                             &TaskMemory[slot]);
     slot = NextStack();
     /* 置き場を渡しているので、必ず作れる */
-    (void)xTaskCreateStatic(FastAdd, "task", STACK_WORDS, NULL, FAST_PRIORITY, Stacks[slot],
+    (void)xTaskCreateStatic(&FastAdd, "task", STACK_WORDS, NULL, FAST_PRIORITY, Stacks[slot],
                             &TaskMemory[slot]);
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
     (void)ulTaskNotifyTake(pdFALSE, portMAX_DELAY); /* 合図が来るまで待つ */
@@ -222,7 +222,7 @@ void Compare_RunAll(void)
 
     Mutex = xSemaphoreCreateMutexStatic(&memory);
     slot = NextStack();
-    Main = xTaskCreateStatic(MainTask, "task", STACK_WORDS, NULL, MAIN_PRIORITY, Stacks[slot],
+    Main = xTaskCreateStatic(&MainTask, "task", STACK_WORDS, NULL, MAIN_PRIORITY, Stacks[slot],
                              &TaskMemory[slot]);
     vTaskStartScheduler();
 }

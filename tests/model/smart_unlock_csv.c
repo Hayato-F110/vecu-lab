@@ -223,7 +223,7 @@ int main(void)
 {
     Csv_Result result;
 
-    result = Csv_Run(Step);
+    result = Csv_Run(&Step);
     if (result != CSV_END)
     {
         Stop("入力が、決まりと違う");

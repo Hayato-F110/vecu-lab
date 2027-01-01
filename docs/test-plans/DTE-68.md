@@ -57,8 +57,8 @@ DTE-79 と DTE-73 を取り込んだ main から始める。
 | ビルドの警告 | `CMakeLists.txt` の `vecu_options` | `-Warith-conversion`・`-Wcast-align=strict`・`-Wcast-qual`・`-Wwrite-strings`・`-Wvla`・`-Wold-style-definition`・`-pedantic-errors`。gcc だけが知る指定は、gcc のときだけ付ける（ファジングは clang で作るため） |
 | 最適化を付けた警告だけのビルド | `tools/check.sh` の `warnings` | `-O2`、ASan・UBSan なしで、ECU の2つを、自作の OS と FreeRTOS の両方で作り、動かさない。最適化しないと出ない警告がある。`-Wstack-usage` もここに付ける。ASan はスタックを膨らませるので、ふだんのビルドでは正しい量にならない |
 | 静的な検査の追加 | `docker/Dockerfile`、`tools/check.sh` | clang-tidy（clang と同じ版。対象は手書きの製品の C。指摘があれば不合格になる指定を付ける）と、`bsw/platform`・`bsw/crypto` への cppcheck の style |
-| 定数どうしの関係 | `tests/unit/test_constants.c`（新しい） | 関係を1つずつ確かめる単体テスト。4章 |
-| 入力の行のファジング | `tests/fuzz/fuzz_line.c`（新しい）、`tools/fuzz.sh` | `EcuM_Input.c` にでたらめな行を入れる。5章 |
+| 定数どうしの関係 | `tests/unit/test_constants.c`（新しい） | 関係を1つずつ確かめる単体テスト。4章。保存の間隔と入力の行の長さは、1つのファイルの中だけの定数なので、動きのテスト（`test_nvm.c`・入力の行のテスト）で確かめる |
+| 入力の行のファジング | `tests/fuzz/fuzz_line.c`・`fuzz_expect.c`（新しい）、`tools/fuzz.sh` | `EcuM_Input.c` にでたらめな行を入れる。5章 |
 
 ### この課題でしないこと
 
@@ -104,7 +104,7 @@ DTE-79 と DTE-73 を取り込んだ main から始める。
 | ポインターの `<`・`>`・`<=`・`>=` を断り、`==`・`!=` と数の比較は通す | `tests/ci/test_c_rules_samples_forms.py` | なし |
 | `&` のない関数の名前を断り、呼び出しと `&` 付きは通す | 同じファイル | なし |
 | 足した警告の1つずつに、それだけに触れる C を渡すと、ビルドが落ちる。指定は `CMakeLists.txt` と `tools/check.sh` から読むので、そこから外しても落ちる | `tests/checks/test_warnings.py`（新しいフォルダ） | なし |
-| 4章の関係6つ。定数を1つずつ変えて関係を破ると、そのテストが落ちる | `tests/unit/test_constants.c` と、`tests/mutation/` に6つ | 受信と送信の動き（ほかの単体テストで見る） |
+| 4章の関係6つ。定数を1つずつ変えて関係を破ると、テストが落ちる。鍵の更新と鍵の長さの関係だけは、破るとビルドが止まる（いつも偽の条件の警告） | `tests/unit/test_constants.c`・`test_nvm.c` と、`tests/mutation/` に5つ | 受信と送信の動き（ほかの単体テストで見る） |
 | clang-tidy と cppcheck に、`tools/check.sh` と同じ指定で、わざと誤りを入れた C を渡すと落ちる | `tests/checks/test_static_tools.py`（新しい） | 使う決まりの全部は見ない（道具の側のテストの範囲） |
 | 入力の行のファジングが、`tick` の回数の上限を外した版と、値0を見ない版で落ちる | `tests/mutation/` のファジングの区分に、入力の行の流し方と2つを足す | なし |
 

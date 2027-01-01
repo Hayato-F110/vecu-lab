@@ -129,6 +129,13 @@ if(VECU_FUZZ)
   target_compile_options(fuzz_parse PRIVATE -O1 ${FUZZ_COVERAGE})
   target_link_options(fuzz_parse PRIVATE -fsanitize=fuzzer)
   target_link_libraries(fuzz_parse PRIVATE vecu_options ${RUST_PARSE})
+  # 入力の行の処理。読み込みだけを代役に替える
+  set_source_files_properties(bsw/platform/EcuM_Input.c PROPERTIES COMPILE_DEFINITIONS "read=__wrap_read")
+  add_executable(fuzz_line tests/fuzz/fuzz_line.c tests/fuzz/fuzz_expect.c bsw/platform/EcuM_Input.c)
+  target_include_directories(fuzz_line PRIVATE bsw/include bsw/platform)
+  target_compile_options(fuzz_line PRIVATE -O1 ${FUZZ_COVERAGE})
+  target_link_options(fuzz_line PRIVATE -fsanitize=fuzzer)
+  target_link_libraries(fuzz_line PRIVATE vecu_options)
   return()
 endif()
 
@@ -326,13 +333,16 @@ add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
 
 # OS の層。VECU_OS で選んだ版を試す
+# 別々に決めた定数どうしの関係
+add_executable(test_constants tests/unit/test_constants.c)
+target_include_directories(test_constants PRIVATE bsw/include bsw/secpdu)
 foreach(name test_os test_os_limit)
   add_executable(${name} tests/unit/${name}.c)
   target_include_directories(${name} PRIVATE bsw/include)
   target_link_libraries(${name} PRIVATE os)
 endforeach()
 
-foreach(name test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_constants test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)

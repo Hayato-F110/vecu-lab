@@ -146,7 +146,7 @@ static void PrintGaps(const char *name, uint64_t worst, uint64_t late)
     {
         /* 正しく呼ばれた */
     }
-    qsort(Gaps, Wanted, GAP_SIZE, IsLater);
+    qsort(Gaps, Wanted, GAP_SIZE, &IsLater);
     middle = Wanted >> 1U;
     last = Wanted - 1U;
     most = (uint32_t)((double)(Wanted * MOST) * HUNDREDTH);

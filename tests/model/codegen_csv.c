@@ -27,7 +27,7 @@ int main(void)
     int status;
 
     smart_unlock_model_initialize();
-    result = Csv_Run(Step);
+    result = Csv_Run(&Step);
     status = EXIT_SUCCESS;
     if (result != CSV_END)
     {

@@ -287,7 +287,7 @@ static void SWR013_stop_at_every_step_leaves_old_or_new(void)
         WriteSlots(NEWER, OLDER);
         TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
         Bench_SetStopAfter(step);
-        Bench_StopInChild(RequestNext);
+        Bench_StopInChild(&RequestNext);
         if (step < WRITE_STEP)
         {
             TEST_ASSERT_EQUAL_UINT64(NEWER, Stored()); /* 開いただけで、まだ書いていない */
@@ -301,7 +301,7 @@ static void SWR013_stop_at_every_step_leaves_old_or_new(void)
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     Bench_SetStopAfter(NO_STEP);
     Bench_SetHalfWrite(true);
-    Bench_StopInChild(RequestNext);
+    Bench_StopInChild(&RequestNext);
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
 }
 

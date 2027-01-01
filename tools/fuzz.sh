@@ -1,12 +1,13 @@
 #!/bin/sh
-# 受信フレームの解析のファジング（でたらめな入力を大量に入れる試験）。コンテナの中で流す。
+# 受信フレームの解析と、入力の行の処理のファジング（でたらめな入力を大量に入れる試験）。コンテナの中で流す。
 #   短い版（CI。種と件数が固定）：docker compose run --rm dev sh tools/fuzz.sh short [ecu_a|ecu_b]
 #   C と Rust の解析の比較     ：docker compose run --rm dev sh tools/fuzz.sh parse（短い版でも流れる）
+#   入力の行の処理           ：docker compose run --rm dev sh tools/fuzz.sh line（短い版でも流れる）
 #   長い版（ECU ごとに30分）    ：docker compose run --rm dev sh tools/fuzz.sh long
 #   止まった入力を流し直す      ：docker compose run --rm dev sh tools/fuzz.sh replay ecu_b ファイル…
 #   Base64 の文字から流し直す   ：docker compose run --rm dev sh tools/fuzz.sh base64 ecu_b 文字
 # 環境変数で変えられるもの：FUZZ_SEED（種）・FUZZ_RUNS（短い版の件数）・FUZZ_SECONDS（長い版の秒数）・
-#   FUZZ_PARSE_RUNS（C と Rust の比較の件数）・FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
+#   FUZZ_PARSE_RUNS（C と Rust の比較の件数）・FUZZ_LINE_RUNS（入力の行の件数）・FUZZ_BUILD（ビルドの置き場所）・FUZZ_TRACE=1（1操作ごとの出来事を出す）・FUZZ_ONLY（見る決まりの番号）
 set -u
 cd "$(dirname "$0")/.." || exit 1
 export PYTHONPATH=tools PYTHONDONTWRITEBYTECODE=1
@@ -124,11 +125,27 @@ parse() {
   echo "OK parse 種=$SEED $(grep '^SUMMARY ' "$BUILD/parse.txt" | cut -d' ' -f3-)"
 }
 
+# 入力の行の処理。起きた出来事が、テストの側で決めた並びと1つでも違えば止まる
+line() {
+  # shellcheck disable=SC2086
+  "$BUILD/fuzz_line" $OPTIONS $SAME -seed="$SEED" -runs="${FUZZ_LINE_RUNS:-300000}" \
+    -artifact_prefix="$BUILD/line-" > "$BUILD/line.txt" 2>&1
+  code=$?
+  if [ $code -ne 0 ] || ! grep -q '^SUMMARY line ' "$BUILD/line.txt" || grep -q '^MISSING ' "$BUILD/line.txt"; then
+    grep -v '^#' "$BUILD/line.txt"
+    echo "NG line：起きた出来事が違うか、奥まで届いていない（種 $SEED）"
+    return 1
+  fi
+  echo "OK line 種=$SEED $(grep '^SUMMARY ' "$BUILD/line.txt" | cut -d' ' -f3-) $(sed -n 's/^Done [0-9]* runs in \([0-9]*\) second.*/秒=\1/p' "$BUILD/line.txt")"
+}
+
 case "$mode" in
   parse)
     parse ;;
+  line)
+    line ;;
   short)
-    if [ $# -gt 0 ]; then short "$1"; else parse && both short; fi ;;
+    if [ $# -gt 0 ]; then short "$1"; else parse && line && both short; fi ;;
   long)
     STAMP=$(date +%Y%m%d-%H%M%S)
     both long ;;

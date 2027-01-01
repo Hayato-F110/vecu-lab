@@ -63,6 +63,10 @@ run c-rules python tools/c_rules.py --generated "$CMAKE_DIR/generated" -I bsw/in
 run c-includes python tools/c_includes.py --generated "$CMAKE_DIR/generated"
 run cppcheck cppcheck --std=c11 -q --check-level=exhaustive --error-exitcode=1 --inline-suppr --enable=warning,performance,portability \
   --suppress=missingIncludeSystem -I bsw/include -D_GNU_SOURCE bsw ecu_a ecu_b
+# 手書きの製品の C に、誤りやすい書き方を見る道具（clang-tidy）と、むだな計算・使わない値を見る種類（cppcheck の style）
+run clang-tidy sh tools/static.sh tidy "$CMAKE_DIR"
+run clang-tidy-freertos sh tools/static.sh tidy "$RTOS_DIR" bsw/os_freertos/OsFreeRtos.c
+run cppcheck-style sh tools/static.sh style
 # MISRA C：手書きの C と生成した C の全部（docs/standard/03-coding.md「適用の範囲」）
 for ecu in ecu_a ecu_b; do
   run "misra-$ecu" sh tools/misra.sh "$ecu" "$CMAKE_DIR/generated"

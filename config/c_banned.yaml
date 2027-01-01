@@ -44,6 +44,8 @@ groups:
     functions: [signal]
     allowed:
       bsw/platform/EcuM.c: SIGPIPE を無視する設定だけに使う。処理する関数は登録しない（DEV-005）
+      tests/unit/test_nvm_reply.c: SIGPIPE の動きを初めの設定に戻し、それでも本体が止まらないことを見るため
+      tests/unit/test_nvm_worker.c: 同上
   - reason: 関数をまたいで飛ぶと、後始末が飛ばされる
     rules: [Rule 21.4, MSC22-C]
     headers: [setjmp.h]

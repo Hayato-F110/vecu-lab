@@ -157,21 +157,21 @@ static void SWR031_stop_at_every_step_leaves_one_valid_key(void)
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(step);
         Bench_SetStopAfter(NO_STEP);
-        Bench_StopInChild(StoreNewKey);
+        Bench_StopInChild(&StoreNewKey);
         isNew = (step > RENAME_STEP);
         ExpectStoredKey(isNew);
 
         WriteKeyFile(OldKey, KEY_FILE_LENGTH);
         Bench_SetStopBefore(NO_STEP);
         Bench_SetStopAfter(step);
-        Bench_StopInChild(StoreNewKey);
+        Bench_StopInChild(&StoreNewKey);
         isNew = (step >= RENAME_STEP);
         ExpectStoredKey(isNew);
     }
     WriteKeyFile(OldKey, KEY_FILE_LENGTH);
     Bench_SetStopAfter(NO_STEP);
     Bench_SetHalfWrite(true);
-    Bench_StopInChild(StoreNewKey);
+    Bench_StopInChild(&StoreNewKey);
     ExpectStoredKey(false);
     /* 途中のファイルが残っていても、次の更新は通る */
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteKey(KEY, NewKey));

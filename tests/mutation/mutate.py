@@ -52,7 +52,7 @@ def fuzz_copy(name: str, work: Path) -> str:
         # 期待した決まりだけを見る。ほかの決まりが先に破れた入力は、そこで捨てる
         env["FUZZ_ONLY"] = rule
     run = subprocess.run(
-        ["sh", "tools/fuzz.sh", *(["parse"] if ecu == "parse" else ["short", ecu])],
+        ["sh", "tools/fuzz.sh", *([ecu] if ecu in ("parse", "line") else ["short", ecu])],
         cwd=work,
         env=env,
         capture_output=True,
