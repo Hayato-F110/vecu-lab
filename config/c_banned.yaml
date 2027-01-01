@@ -62,7 +62,7 @@ groups:
   - reason: 小数は、丸めで比べた結果が変わる。整数で計算する
     rules: [Dir 4.15, FLP02-C]
     words: [float, double, _Complex, _Float16, _Float32, _Float64, _Float128, _Float32x, _Float64x,
-            __float128, __fp16, _Decimal32, _Decimal64, _Decimal128]
+            __float128, __fp16, __bf16, _Decimal32, _Decimal64, _Decimal128]
     headers: [math.h, fenv.h, complex.h, tgmath.h]
   - reason: コンパイラーと CPU しだいで、動きが変わる
     rules: [Dir 1.2, Dir 4.3]

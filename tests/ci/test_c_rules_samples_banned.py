@@ -106,6 +106,8 @@ def test_banned_header(tmp_path: Path, capsys: pytest.CaptureFixture[str], name:
 FRACTIONS = {
     "計算の中": body("static uint32_t x;\nx = (uint32_t)(a * 0.5);"),
     "型を変えるだけ": body("static uint32_t x;\nx = (uint32_t)2.5F;"),
+    "16 ビットの小数": body("static uint32_t x;\nx = (uint32_t)2.5f16;"),
+    "128 ビットの小数": body("static uint32_t x;\nx = (uint32_t)2.5q;"),
     "マクロの中": "#define HALF (0.5)\n" + body("static uint32_t x;\nx = (uint32_t)(a * HALF);"),
     "関数の外": "static const uint8_t X[] = {(uint8_t)2.5};\n" + body("(void)X[a];"),
 }
@@ -136,12 +138,13 @@ def test_fractions_are_refused_everywhere() -> None:
     """小数を使ってよいファイルはない（オーナーの決定）。製品の C も、テストの C も、測る道具の C も同じ。"""
     rows = yaml.safe_load((c_rules.ROOT / "config/c_banned.yaml").read_text(encoding="utf-8"))["groups"]
     (row,) = [row for row in rows if "double" in row.get("words", [])]
-    # コンパイラーが警告なしで受け付ける、ほかの名前の小数の型も断る
+    # -pedantic を付けないと、コンパイラーが警告なしで受け付ける、ほかの名前の小数の型も断る
     sizes = {f"_Float{size}" for size in (16, 32, 64, 128)} | {
         "_Float32x",
         "_Float64x",
         "__float128",
         "__fp16",
+        "__bf16",
     }
     decimals = {f"_Decimal{size}" for size in (32, 64, 128)}
     assert {"float", "double", "_Complex"} | sizes | decimals <= set(row["words"])

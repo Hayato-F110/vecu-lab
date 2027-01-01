@@ -6,6 +6,7 @@
 """
 
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,12 @@ def number(name: str) -> int:
     found = re.search(rf"^#define {name} \((\d+)U\)", SOURCE, re.MULTILINE)
     assert found, name
     return int(found[1])
+
+
+def test_time_keeps_seconds_and_the_rest() -> None:
+    """秒を us にした数と、1秒に満たない分を足している。"""
+    assert number("US_PER_S") == timedelta(seconds=1) // timedelta(microseconds=1)
+    assert "result = ((uint64_t)time.tv_sec * US_PER_S) + part;" in SOURCE
 
 
 def test_source_multiplies_in_64_bits() -> None:

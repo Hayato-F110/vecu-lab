@@ -49,6 +49,15 @@ def test_other_pages_have_right_count() -> None:
         assert found and set(found) == {str(len(RULES))}, name
 
 
+def test_counts_per_tool_add_up() -> None:
+    """確かめる道具ごとの件数の合計が、決まりの件数と同じ。設計の説明の数も、同じ表と同じ。"""
+    table = PAGE.split("## 確かめる道具")[1].split("\n## ")[0]
+    counts = re.findall(r"^\| .+? \| (\d+) \| ", table, re.MULTILINE)
+    assert sum(int(count) for count in counts) == len(RULES)
+    design = (Path(__file__).parents[2] / "docs/design/build-and-test.md").read_text(encoding="utf-8")
+    assert f"{len(RULES)}件のうち{counts[0]}件は" in design
+
+
 def test_table_of_contents_has_right_counts() -> None:
     rows = re.findall(r"^\| \[(C\d\d)\]\(#\S+\) \| .+ \| (\d+) \|$", PAGE, re.MULTILINE)
     assert rows == [(chapter, str(sum(rule.startswith(chapter) for rule in RULES))) for chapter, _ in rows]
