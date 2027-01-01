@@ -567,10 +567,21 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-049 番号を進めず、締め切りだけを直す": (
         ECUM,
-        "        Os_SkipTicks((uint32_t)(missed & UINT32_MAX));",
+        "        Os_SkipTicks(missed);",
         "        (void)missed;",
     ),
-    "SWR-049 進める数を1つ減らす": (ECUM, "missed = (late / period) + 1U; ", "missed = (late / period); "),
+    "SWR-049 進める数を1つ減らす": (ECUM, "Os_SkipTicks(missed);", "Os_SkipTicks(missed - 1U);"),
+    "SWR-049 ちょうど今の締め切りを数えない": (ECUM, "end = late + 1U;", "end = late;"),
+    "SWR-049 1秒で打ち切らず、半分で打ち切る": (
+        ECUM,
+        "#define SKIP_LIMIT_MS (1000U)",
+        "#define SKIP_LIMIT_MS (500U)",
+    ),
+    "SWR-049 番号を、1秒を超えて進める": (
+        ECUM,
+        "#define SKIP_LIMIT_MS (1000U)",
+        "#define SKIP_LIMIT_MS (2000U)",
+    ),
     "SWR-049 入力を読んだあとに、番号を進める": (
         ECUM,
         """    SkipMissedCycles(); /* 読む前に進める。読んだ値に、進めたあとの番号が付く */

@@ -27,6 +27,8 @@
 #define NS_PER_S (1000000000U)
 /* これ以上遅れたら、遅れた周期を動かさない。いちばん短い期限（200 ms）の半分 */
 #define LATE_LIMIT_MS (100U)
+/* 番号を進めるのは、この時間の分まで。どの期限よりも長いので、止まる前の値は全部、期限切れになる */
+#define SKIP_LIMIT_MS (1000U)
 /* argv の中の位置 */
 #define PROGRAM_AT (0U)
 #define OPTION_AT (1U)
@@ -40,6 +42,7 @@
 #define UNSAVED ("保存の処理が終わらない")
 
 static uint64_t ReadClock(void);
+static uint32_t CountDeadlines(uint64_t late);
 static void SkipMissedCycles(void);
 static void WaitForInput(void);
 static void AdvanceDeadline(void);
@@ -75,18 +78,52 @@ static uint64_t ReadClock(void)
     return time;
 }
 
+/* late だけ遅れた間に来ていた締め切りの数。SKIP_LIMIT_MS の分で打ち切る。長く止まっても、数える時間が延びない
+ */
+static uint32_t CountDeadlines(uint64_t late)
+{
+    uint64_t period;
+    uint64_t end;
+    uint64_t at;
+    uint32_t count;
+
+    period = (uint64_t)Bsw_Ecu.tickMs * NS_PER_MS;
+    end = (uint64_t)SKIP_LIMIT_MS * NS_PER_MS;
+    if (late < end)
+    {
+        end = late + 1U; /* ちょうど今の締め切りも数える */
+    }
+    else
+    {
+        /* 打ち切る */
+    }
+    count = 0U;
+    for (at = 0U; at < end; at += period)
+    {
+        if (count < SKIP_LIMIT_MS)
+        {
+            count++;
+        }
+        else
+        {
+            /* 起きない。1周期は 1 ms 以上 */
+        }
+    }
+    return count;
+}
+
 /* ECU が止まっていて大きく遅れたら、遅れた周期を動かさず、番号だけを進める（SWR-049）。
  * 続けて動かすと、届いていた入力まで古いとみなし、先に読んだ古い入力で決めてしまう。
  * 次の締め切りは1周期あと。それまでに、たまった入力を読み切る */
 static void SkipMissedCycles(void)
 {
     uint64_t now;
-    uint64_t period;
     uint64_t late;
-    uint64_t missed;
+    uint64_t limit;
+    uint32_t missed;
 
     now = ReadClock();
-    period = (uint64_t)Bsw_Ecu.tickMs * NS_PER_MS;
+    limit = (uint64_t)LATE_LIMIT_MS * NS_PER_MS;
     late = 0U;
     if (now > Deadline)
     {
@@ -96,10 +133,10 @@ static void SkipMissedCycles(void)
     {
         /* 締め切りの前に、入力で起きた */
     }
-    if (late >= ((uint64_t)LATE_LIMIT_MS * NS_PER_MS))
+    if (late >= limit)
     {
-        missed = (late / period) + 1U;                 /* 来ていた締め切りの数 */
-        Os_SkipTicks((uint32_t)(missed & UINT32_MAX)); /* 番号は一周するので、あまりだけを足せばよい */
+        missed = CountDeadlines(late);
+        Os_SkipTicks(missed);
         Deadline = now;
         AdvanceDeadline();
         Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);

@@ -38,7 +38,7 @@ void Os_SkipTicks(uint32_t count)
     left = UINT32_MAX - Tick;
     if (count <= left)
     {
-        Tick += count;
+        Tick = Tick + count;
     }
     else
     {
