@@ -72,7 +72,7 @@ def test_promised_reviews_are_in_the_steps(path: str, wanted: list[str]) -> None
 
 
 def test_every_change_of_the_plan_has_its_approval() -> None:
-    """計画を変えた日・中身・課題と、オーナーが承認した日（まだなら「まだ」）がある。"""
+    """計画を変えた日・中身・作業項目と、オーナーが承認した日（まだなら「まだ」）がある。"""
     rows = [cells for cells in table(section(PLAN, "## 計画の更新"), r"\d{4}-\d{2}-\d{2}")]
     assert rows
     for day, change, issue, approval in rows:

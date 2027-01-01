@@ -9,7 +9,7 @@
 // 前の会話のレビュー：同じフォルダの、ほかの会話の記録にあるレビューも数える。会話を
 // またぐと記録の行の順では比べられないので、最後のコミットの時刻を git から読み、それより後のレビューがあれば通す。
 // 同じ場所でもブランチが違うレビューは数えない。作業場所（.claude/worktrees/）は、記録のブランチ名が実際とずれるので場所だけで見る。
-// PR の説明の1行目：レビューの確かめの前に、説明の1行目に「Jira の課題：[DTE-数字]」が
+// PR の説明の1行目：レビューの確かめの前に、説明の1行目に「Jira の作業項目：[DTE-数字]」が
 // あるかを見て、なければ止める。コードを変えない PR も対象（jiraKeyDecision）。
 // 差分が取れないとき（origin/main がないなど）は止めずに通し、通したことを Claude に知らせる（Hook の故障で PR を止めない）。
 // 場所の比べ方：レビューもコミットも「PR の場所と同じか、その下のフォルダ」を
@@ -299,24 +299,24 @@ export const reviewDecision = ({
 };
 
 /**
- * PR の説明の1行目に Jira の課題があるか。gh pr create のすべてが対象で、
- * コードを変えない PR も止める。1行目は「Jira の課題：[DTE-数字]」。課題が2つ以上なら「・」「、」「,」で続けてよい。
+ * PR の説明の1行目に Jira の作業項目があるか。gh pr create のすべてが対象で、
+ * コードを変えない PR も止める。1行目は「Jira の作業項目：[DTE-数字]」。作業項目が2つ以上なら「・」「、」「,」で続けてよい。
  * コロンは全角・半角のどちらでもよく、先頭の BOM・行末の空白・CRLF は問わない。説明がない・読めないときも止める。
- * 角かっこ付きにするのは、GitHub for Jira のアプリが Jira の課題へのリンクにするため
+ * 角かっこ付きにするのは、GitHub for Jira のアプリが Jira の作業項目へのリンクにするため
  */
 export const jiraKeyDecision = ({ command, prBody, jiraKey, tool }) => {
   // 引用の中の gh pr create（git grep "x|gh pr create" など）は、命令ではないので見ない
   if (!isPrCreate(command, tool)) return { block: false, reason: "" };
   const first = String(prBody ?? "").replace(/^\uFEFF/, "").split(/\r?\n/)[0].trimEnd();
   const key = String.raw`\[${String(jiraKey).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-\d+\]`;
-  if (new RegExp(String.raw`^Jira の課題[：:]\s*${key}(\s*[・、,]\s*${key})*$`).test(first)) return { block: false, reason: "" };
+  if (new RegExp(String.raw`^Jira の作業項目[：:]\s*${key}(\s*[・、,]\s*${key})*$`).test(first)) return { block: false, reason: "" };
   return {
     block: true,
     reason:
-      `止めました：PR の説明の1行目に「Jira の課題：[${jiraKey}-数字]」がありません（CLAUDE.md「進め方」。` +
-      "角かっこ付きで書くと、GitHub for Jira のアプリが Jira の課題へのリンクにします）。\n" +
-      `説明をファイルに書き、1行目を「Jira の課題：[${jiraKey}-93]」の形にして、--body-file で渡してください。` +
-      `課題が2つ以上なら「Jira の課題：[${jiraKey}-62]・[${jiraKey}-63]」。\n`,
+      `止めました：PR の説明の1行目に「Jira の作業項目：[${jiraKey}-数字]」がありません（CLAUDE.md「進め方」。` +
+      "角かっこ付きで書くと、GitHub for Jira のアプリが Jira の作業項目へのリンクにします）。\n" +
+      `説明をファイルに書き、1行目を「Jira の作業項目：[${jiraKey}-93]」の形にして、--body-file で渡してください。` +
+      `作業項目が2つ以上なら「Jira の作業項目：[${jiraKey}-62]・[${jiraKey}-63]」。\n`,
   };
 };
 
@@ -359,7 +359,7 @@ export const prBodyOf = (command, dir, read = (f) => readFileSync(f, "utf8"), to
   try {
     return read(resolveIn(dir, file));
   } catch {
-    // 説明のファイルが読めなければ、空とみなす（課題キーも表もないので、止める側）
+    // 説明のファイルが読めなければ、空とみなす（作業項目のキーも表もないので、止める側）
     return "";
   }
 };
@@ -401,7 +401,7 @@ const main = async () => {
   }
   // 説明のファイルは、小文字にしていない場所から読む（prPlace の dir は比べるために小文字にしてある）
   const prBody = prBodyOf(command, prFolder(command, cwd, tool), undefined, tool);
-  // 先に、説明の1行目の Jira の課題を見る。課題キーの頭は project.json から読む
+  // 先に、説明の1行目の Jira の作業項目を見る。作業項目のキーの頭は project.json から読む
   const jiraKey = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8")).jiraKey;
   const keyCheck = jiraKeyDecision({ command, prBody, jiraKey, tool });
   if (keyCheck.block) {

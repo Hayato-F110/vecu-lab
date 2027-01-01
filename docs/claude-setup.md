@@ -1,6 +1,6 @@
 # Claude Code の設定（`.claude/`）
 
-Claude Code に決まりを守らせるための、Hook・スキル・サブエージェント・権限の説明。流用するときは、課題キーと欄の ID（`project.json`）、守るフォルダの名前（`protect-secrets.mjs`・`review-before-pr.mjs`）、長い処理の一覧（`guard-long-foreground.mjs`）、検査の命令の一覧（`guard-commit.mjs`。コミットとのつなぎ方を見るので、すぐ終わる検査も入り、長い処理の一覧とは中身が違う）、ブランチの名前の形（`review-before-pr.mjs`）、`CLAUDE.md` の見本の PR の URL を、自分のプロジェクトに合わせる。
+Claude Code に決まりを守らせるための、Hook・スキル・サブエージェント・権限の説明。流用するときは、作業項目のキーと欄の ID（`project.json`）、守るフォルダの名前（`protect-secrets.mjs`・`review-before-pr.mjs`）、長い処理の一覧（`guard-long-foreground.mjs`）、検査の命令の一覧（`guard-commit.mjs`。コミットとのつなぎ方を見るので、すぐ終わる検査も入り、長い処理の一覧とは中身が違う）、ブランチの名前の形（`review-before-pr.mjs`）、`CLAUDE.md` の見本の PR の URL を、自分のプロジェクトに合わせる。
 
 ## Hook（決まりを機械で守らせる仕組み）
 
@@ -33,7 +33,7 @@ flowchart LR
 
 `guard-long-foreground` が見つけられない、終わらない待ち：スクリプトのファイルの中のくり返し、`sleep` を使わない待ち、終わらないコマンドそのもの、二重引用の中の `$(…)` に書いたくり返し、`echo '…' | bash` でシェルに渡す文、`1`・`true` 以外のいつも真の条件の `for`。`while`・`until` は、中で回数を数えていても、`while read` でファイルを最後まで読むだけでも止める（`timeout` で包むか、`for` に書き直す）。表で流す `sh -c '…'` の中の待ちは、長い命令として裏へ回すときだけ見る。
 
-課題キー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取りと、返答を止める Hook に共通の「直す行だけを書き、返答を終える」の文）。`state-file.mjs`（前に見たことの記録）は `leftover-changes` と `main-checkout-stale` が使う。`pr-command.mjs` は `review-before-pr`、`background-reviews.mjs`（裏の担当に任せたレビューの読み取り。理由とテストの一覧は、部品の先頭の説明にある文書）は `review-before-pr` と `guard-long-foreground`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
+作業項目のキー・Jira の欄の ID は `.claude/hooks/project.json`。全部の Hook が使う部品は `hook-io.mjs`（入力と会話の記録の読み取りと、返答を止める Hook に共通の「直す行だけを書き、返答を終える」の文）。`state-file.mjs`（前に見たことの記録）は `leftover-changes` と `main-checkout-stale` が使う。`pr-command.mjs` は `review-before-pr`、`background-reviews.mjs`（裏の担当に任せたレビューの読み取り。理由とテストの一覧は、部品の先頭の説明にある文書）は `review-before-pr` と `guard-long-foreground`、`inert-text.mjs` は `protect-secrets` が使う。`answer-in-final`・`answer-first`・`japanese-reply`・`no-idle-stop` の関数は、ほかの Hook も使うので、変えるときは使う側も確かめる。
 
 コマンドを読む Hook の部品：
 
@@ -52,7 +52,7 @@ flowchart LR
 | スキル | 使うとき |
 | --- | --- |
 | `start-day`・`end-day` | 1日の始めと終わり。引き継ぎ・Jira・作業の記録をそろえる |
-| `story` | 課題を1つ進める。設計案、承認、テスト、実装、確かめの順 |
+| `story` | 作業項目を1つ進める。設計案、承認、テスト、実装、確かめの順 |
 | `design-decisions`・`retro` | スプリントの最終日。設計判断の説明と、ふりかえり |
 | `sec-check` | 秘密情報・入力の検証・権限・依存関係を確かめる |
 | `whats-new` | Claude Code の新機能を、公式の変更履歴で調べる |

@@ -4,7 +4,7 @@ flowchart LR
     plan --> act["何をするか<br/>活動の計画"]:::main
     act --> gate{"次の段階へ<br/>進んでよいか"}:::warn
     gate -- 満たす --> conf["証拠が足りるかの確かめ"]:::warn
-    gate -- 満たさない --> wait["足りないものを<br/>課題に書く"]:::ng -- 決めた課題だけ、<br/>満たさないまま進める --> act
+    gate -- 満たさない --> wait["足りないものを<br/>作業項目に書く"]:::ng -- 決めた作業項目だけ、<br/>満たさないまま進める --> act
     conf --> upd["計画の更新<br/>スプリントの終わりなど"]:::ok --> plan
     ano["安全の異常"]:::ng --> act
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a

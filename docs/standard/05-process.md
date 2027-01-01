@@ -4,7 +4,7 @@
 
 | ID | もの | 正本 |
 | --- | --- | --- |
-| `DTE-123` | 課題（ストーリー・タスク・バグ） | Jira |
+| `DTE-123` | 作業項目（ストーリー・タスク・バグ） | Jira |
 | `SYS-001` | システムの要求 | [02](02-requirements.md) |
 | `SWR-001` | ソフトウェアの要求（001〜 は SWC、010〜 は通信の守り、030〜 は鍵の更新、040〜 は車速） | [02](02-requirements.md) |
 | `DD-001` | 設計の判断 | [01](01-architecture.md) |
@@ -32,7 +32,7 @@ flowchart LR
     swr2 --> code
     dd["DD-004<br/>設計の判断"]:::base --> code
     code --> test["テスト<br/>名前か説明に ID"]:::ok
-    dte["DTE-12<br/>課題"]:::base --> pr["ブランチ<br/>コミット・PR"]:::base --> code
+    dte["DTE-12<br/>作業項目"]:::base --> pr["ブランチ<br/>コミット・PR"]:::base --> code
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
@@ -42,12 +42,12 @@ flowchart LR
 
 
 - 要求 → テスト：テストの名前か説明に ID を書く（例：`SWR003_relocks_exactly_at_10s`）
-- 変更 → 課題：ブランチ `feature/DTE-12-短い説明`、コミットの先頭 `DTE-12`、PR の説明の1行目 `Jira の課題：[DTE-12]`
-- 課題 → 要求：課題の説明に、変える要求の ID を書く
+- 変更 → 作業項目：ブランチ `feature/DTE-12-短い説明`、コミットの先頭 `DTE-12`、PR の説明の1行目 `Jira の作業項目：[DTE-12]`
+- 作業項目 → 要求：作業項目の説明に、変える要求の ID を書く
 
 ブランチ・コミット・PR の書き方の正本と、Jira が使えないときの書き方は [CLAUDE.md](../../CLAUDE.md) の「進め方」。
 
-## 1つの課題の流れ
+## 1つの作業項目の流れ
 
 ```mermaid
 flowchart LR

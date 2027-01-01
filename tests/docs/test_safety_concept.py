@@ -98,7 +98,7 @@ def car_problems(fsr: Rows, tsr: Rows) -> set[str]:
         if inside and cells[3].startswith("なし"):
             found.add(f"{number}：守りがあるのに、気づき方がない")
         if UNGUARDED in cells[9] and not re.search(r"M-\d{2}|DTE-\d+", cells[9]):
-            found.add(f"{number}：守りを足す手か課題がない")
+            found.add(f"{number}：守りを足す手か作業項目がない")
     return found
 
 
@@ -255,7 +255,7 @@ def test_times_match_goals_and_configuration() -> None:
 
 
 def test_nothing_is_left_for_this_issue() -> None:
-    """構想を作る課題で決める、と書いたままの所がない。"""
+    """構想を作る作業項目で決める、と書いたままの所がない。"""
     for path in STANDARD.glob("*.md"):
         text = path.read_text(encoding="utf-8")
         assert re.findall(r"DTE-81 で(?:決め|見直す|作る|行う)[^。|]*", text) == [], path.name

@@ -40,7 +40,7 @@ const CASES = [
   { hook: "link-paths.mjs", bad: "`docs/standard/README.md` を直しました。", fix: "[README.md](docs/standard/README.md)" },
   { hook: "link-paths.mjs", name: "開けないリンク", bad: "[x](no-such-file.md) を見てください。", fix: "[README.md](README.md)" },
   { hook: "plain-terms.mjs", bad: null, fix: null },
-  { hook: "wait-needs-next.mjs", bad: "CI を裏で待ちます。", fix: "待つ間に進める課題：DTE-67（テスト）", more: running },
+  { hook: "wait-needs-next.mjs", bad: "CI を裏で待ちます。", fix: "待つ間に進める作業項目：DTE-67（テスト）", more: running },
   { hook: "no-idle-stop.mjs", bad: "終わりました。", fix: "進められる作業：なし（DTE-67：オーナーの答え待ち）", more: idle },
   {
     hook: "answer-in-final.mjs",
@@ -97,7 +97,7 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
         assert.match(order.stderr, /すぐ進めてください/);
         const other = run(hook, input);
         assert.equal(other.status, 2, hook);
-        assert.match(other.stderr, /「すぐ進めてください」とも止められたときは、課題を進めてから、この返答に書いた答えとリンクを全部、最後の返答に書き直します/);
+        assert.match(other.stderr, /「すぐ進めてください」とも止められたときは、作業項目を進めてから、この返答に書いた答えとリンクを全部、最後の返答に書き直します/);
       }
     });
   }
@@ -115,11 +115,11 @@ describe("返答を止める Hook は、直す行だけを書かせる", () => {
     assert.equal(after(second), 2);
     assert.equal(after(`${first}\n${second}`), 0);
   });
-  test("wait-needs-next は、課題があれば進めさせ、「なし」と書くときだけ返答を終えさせる", () => {
+  test("wait-needs-next は、作業項目があれば進めさせ、「なし」と書くときだけ返答を終えさせる", () => {
     const bad = "CI を裏で待ちます。";
     const result = run("wait-needs-next.mjs", { hook_event_name: "Stop", last_assistant_message: bad, ...running });
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /その課題をすぐ進めてください/);
+    assert.match(result.stderr, /その作業項目をすぐ進めてください/);
     assert.match(result.stderr, /「なし」と書くときは、直す行だけを書いてください/);
   });
   describe("answer-in-final：答えの見出しと、合間に書いたリンクの両方が抜けた返答", () => {
