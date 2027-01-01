@@ -11,10 +11,7 @@ void BswM_Init(void)
 
 void BswM_SetVehicleMotion(uint8_t motion)
 {
-    bool known;
-
-    known = (motion == BSWM_MOTION_MOVING) || (motion == BSWM_MOTION_STOPPED);
-    if (known == true)
+    if ((motion == BSWM_MOTION_MOVING) || (motion == BSWM_MOTION_STOPPED))
     {
         CurrentMotion = motion;
     }

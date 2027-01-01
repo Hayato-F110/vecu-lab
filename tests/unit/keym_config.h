@@ -2,16 +2,12 @@
 #ifndef KEYM_CONFIG_H
 #define KEYM_CONFIG_H
 
-#include "exchange.h"
-
-#define UNLOCK_KEY (EXCHANGE_KEY)
 #define UPDATE_KEY (2U)
 #define CMD_ID (0x120U)
 #define START_ID (0x121U)
 #define CHALLENGE_ID (0x122U)
 #define UPDATE_ID (0x130U)
 #define STATUS_ID (0x132U)
-#define LENGTH (EXCHANGE_LENGTH)
 #define SMALL_FRAME (32U)
 #define UPDATE_FRAME (48U)
 #define TIMEOUT (20U)

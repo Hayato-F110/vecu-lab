@@ -5,31 +5,39 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#define NUMBER_COUNT (STDERR_FILENO + 1) /* 0・1・2 */
+#include "Posix.h"
+
+#define NUMBER_COUNT (3) /* 0・1・2 */
+#define EMPTY_DEVICE ("/dev/null")
 
 /* 空いているいちばん小さい番号で開くので、小さい番号から順に見る */
-bool EcuMStandard_Fill(void)
+uint8_t EcuMStandard_Fill(void)
 {
     int number;
     int state;
     int opened;
-    bool ok;
+    uint8_t ok;
 
-    ok = true;
+    ok = TRUE;
     for (number = STDIN_FILENO; number < NUMBER_COUNT; number++)
     {
-        bool isClosed;
-
+        opened = number;
         state = fcntl(number, F_GETFD);
-        isClosed = ok && (state < 0);
-        if (isClosed == true)
+        if ((ok == TRUE) && (state == POSIX_FAILED))
         {
-            opened = open("/dev/null", O_RDWR);
-            ok = (opened == number);
+            opened = open(EMPTY_DEVICE, O_RDWR);
         }
         else
         {
             /* 開いているので、変えない。または、前の番号を埋められず、失敗を返す */
+        }
+        if (opened != number)
+        {
+            ok = FALSE;
+        }
+        else
+        {
+            /* 開いていたか、埋めた */
         }
     }
     return ok;

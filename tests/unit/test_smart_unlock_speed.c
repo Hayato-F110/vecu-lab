@@ -13,6 +13,13 @@
 #define EDGES (3U)
 #define SPEEDS (6U)
 #define STATES (4U)
+#define STEP_ONE (1U) /* 1周期（10 ms） */
+#define STEPS_980_MS (98U)
+#define STEPS_1_S (100U)
+#define STEPS_5_S (500U)
+#define STEPS_9_S (900U)
+#define SPEED_ZERO (0U)
+#define SPEED_FAST (100U) /* 走行中の車速 */
 
 static void SWR043_threshold(void);
 static void SWR036_reports_motion_every_step(void);
@@ -49,7 +56,7 @@ static void SWR043_threshold(void)
     for (i = 0U; i < EDGES; i++)
     {
         setUp();
-        Steps(1U);
+        Steps(STEP_ONE);
         Fake_SetSpeed(slow[i]);
         RequestUnlock();
         TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
@@ -58,7 +65,7 @@ static void SWR043_threshold(void)
     for (i = 0U; i < EDGES; i++)
     {
         setUp();
-        Steps(1U);
+        Steps(STEP_ONE);
         Fake_SetSpeed(fast[i]);
         RequestUnlock();
         TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
@@ -79,26 +86,26 @@ static void SWR036_reports_motion_every_step(void)
     for (i = 0U; i < SPEEDS; i++)
     {
         Fake_SetSpeed(speeds[i]);
-        Steps(1U);
+        Steps(STEP_ONE);
         TEST_ASSERT_EQUAL_UINT8(motions[i], Fake_Motion());
         RequestUnlock();
         TEST_ASSERT_EQUAL_UINT8(motions[i], Fake_Motion());
         TEST_ASSERT_EQUAL_UINT32((i + 1U) * 2U, Fake_MotionWrites());
     }
     Fake_SetSpeedResult(E_NOT_OK); /* 読めないときは、置かれた値を信じない */
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(VEHICLEMOTION_UNKNOWN, Fake_Motion());
 }
 
 static void SWR043_unknown_speed_is_denied(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     Fake_SetSpeed(VEHICLESPEED_UNKNOWN);
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Fake_Denied());
-    Fake_SetSpeed(0U);
+    Fake_SetSpeed(SPEED_ZERO);
     Fake_SetSpeedResult(E_NOT_OK); /* 読めないときは、置かれた値を信じない */
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
@@ -108,10 +115,10 @@ static void SWR043_unknown_speed_is_denied(void)
 
 static void SWR043_each_denial_is_reported(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     Fake_SetSpeed(MOVING_SPEED_KMH);
     RequestUnlock();
-    Steps(100U); /* 要求がない間は出さない */
+    Steps(STEPS_1_S); /* 要求がない間は出さない */
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT32(2U, Fake_DeniedCount());
@@ -145,23 +152,23 @@ static void SWR043_denied_request_changes_nothing(void)
 
 static void SWR043_denied_request_keeps_timer(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
-    Steps(900U);
+    Steps(STEPS_9_S);
     Fake_SetSpeed(MOVING_SPEED_KMH);
     RequestUnlock();
-    Steps(98U); /* 9.99 秒 */
+    Steps(STEPS_980_MS); /* 9.99 秒 */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
 static void SWR043_denied_request_is_dropped(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     Fake_SetSpeed(MOVING_SPEED_KMH);
     RequestUnlock();
-    Fake_SetSpeed(0U);
+    Fake_SetSpeed(SPEED_ZERO);
     Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     RequestUnlock();
@@ -171,7 +178,7 @@ static void SWR043_denied_request_is_dropped(void)
 /* 断った要求は「要求がない」のと同じ。同じ周期の、ほかの処理を飛ばさない */
 static void SWR043_denied_request_does_not_skip_relock(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Steps(JUST_BEFORE_10S);
     Fake_SetSpeed(MOVING_SPEED_KMH);
@@ -181,9 +188,9 @@ static void SWR043_denied_request_does_not_skip_relock(void)
 
 static void SWR043_denied_request_does_not_skip_door_open(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
-    Steps(500U);
+    Steps(STEPS_5_S);
     Fake_SetSpeed(MOVING_SPEED_KMH);
     Fake_SetDoor(DOORSTATE_OPEN);
     RequestUnlock();
@@ -201,16 +208,16 @@ static void SWR043_denied_request_does_not_skip_first_lock(void)
 
 static void SWR043_moving_does_not_affect_relock(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
-    Fake_SetSpeed(100U);
+    Fake_SetSpeed(SPEED_FAST);
     Steps(JUST_BEFORE_10S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
-    Fake_SetSpeed(0U);
+    Fake_SetSpeed(SPEED_ZERO);
     RequestUnlock();
-    Fake_SetSpeed(100U);
+    Fake_SetSpeed(SPEED_FAST);
     Fake_SetDoor(DOORSTATE_OPEN);
     Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
@@ -220,7 +227,7 @@ static void SWR043_moving_does_not_affect_relock(void)
 /* RTE は、読まれたときに古い値を書き換える。要求がない周期も読まないと、時計が一周したときに生き返る */
 static void SWR042_speed_is_read_every_step(void)
 {
-    Steps(100U);
+    Steps(STEPS_1_S);
     TEST_ASSERT_EQUAL_UINT32(100U, Fake_SpeedReads());
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT32(101U, Fake_SpeedReads());

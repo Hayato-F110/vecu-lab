@@ -17,8 +17,10 @@ flowchart LR
 **判断**：周期の処理（`Os_RunTick`）は、本当の時刻を知らない。いつ1周期進めるかは、起動の部品 [EcuM.c](../../bsw/platform/EcuM.c) が決める。`--manual` を付けると、試験の側が `tick 1000` のように進める。その命令を読むのは [EcuM_Input.c](../../bsw/platform/EcuM_Input.c)。
 
 ```c
-notTick = strncmp(line, TICK_COMMAND, TICK_LENGTH);
-isTick = ReadsTicks && (notTick == 0);
+if ((ReadsTicks == TRUE) && (notTick == SAME_TEXT))
+{
+    HandleTick(&text[TICK_LENGTH]);
+}
 ```
 
 ```c
@@ -78,12 +80,15 @@ build/
 照らし合わせのコードは [fuzz_check.c](../../tests/fuzz/fuzz_check.c)（模型は [fuzz_model.c](../../tests/fuzz/fuzz_model.c)）。
 
 ```c
-ok = Fuzz_IsIssued(index);
+issued = Fuzz_IsIssued(index);
 pending = Fuzz_FindPending(index);
-ok = ok || (pending != NULL);
-if (ok == false)
+if ((issued == TRUE) || (pending != NULL))
 {
-    Fuzz_Violation("F-4", "使える問いがないのに、要求が SWC に届いた");
+    /* 決まりどおり */
+}
+else
+{
+    Fuzz_Violation(RULE_F4, TEXT_NO_CHALLENGE);
 }
 ```
 

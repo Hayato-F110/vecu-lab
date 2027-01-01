@@ -19,7 +19,7 @@ void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge); /* �
 void Challenge_OnLost(uint8_t commandIndex);
 /* 受け手 */
 Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
-bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
+uint8_t Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
 void Challenge_Use(uint8_t commandIndex);
 
 #endif

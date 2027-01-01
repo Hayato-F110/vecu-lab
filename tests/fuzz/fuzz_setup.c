@@ -4,21 +4,27 @@
 #include "fuzz.h"
 
 #define SPEED_DATA_ID (0x0140U) /* VehicleSpeed。docs/standard/02-requirements.md から書く */
-
-static FuzzSetup Setup;
+#define TEXT_FUZZ_ONLY ("FUZZ_ONLY")
+#define TEXT_FUZZ_TRACE ("FUZZ_TRACE")
+#define ONLY_ONE (0U) /* この種類の鍵は、1つだけ */
 
 static void NoteMessage(uint8_t index);
 static void MakeKeys(void);
 
+static FuzzSetup Setup;
+
 const FuzzSetup *Fuzz_GetSetup(void)
 {
-    return &Setup;
+    const FuzzSetup *place;
+
+    place = &Setup;
+    return place;
 }
 
 static void NoteMessage(uint8_t index)
 {
     const Bsw_MessageConfig *message;
-    bool isSpeed;
+    uint8_t isSpeed;
 
     message = &Bsw_Messages[index];
     if (message->role == BSW_ROLE_COMMAND)
@@ -38,7 +44,7 @@ static void NoteMessage(uint8_t index)
         /* 覚えることはない */
     }
     isSpeed = Fuzz_IsSpeed(index);
-    if (isSpeed == true)
+    if (isSpeed == TRUE)
     {
         Setup.speedKeyId = message->keyId;
         Setup.speedIndex = index;
@@ -53,11 +59,11 @@ static void MakeKeys(void)
 {
     uint64_t seed;
 
-    seed = Fuzz_Seed(KIND_UPDATE_KEY, 0U);
+    seed = Fuzz_Seed(KIND_UPDATE_KEY, ONLY_ONE);
     Fuzz_Derive(Setup.updateKey, CSM_KEY_LENGTH, seed);
-    seed = Fuzz_Seed(KIND_SPEED_KEY, 0U);
+    seed = Fuzz_Seed(KIND_SPEED_KEY, ONLY_ONE);
     Fuzz_Derive(Setup.speedKey, CSM_KEY_LENGTH, seed);
-    seed = Fuzz_Seed(KIND_PEER_KEY, 0U);
+    seed = Fuzz_Seed(KIND_PEER_KEY, ONLY_ONE);
     Fuzz_Derive(Setup.peerKey, CSM_KEY_LENGTH, seed);
 }
 
@@ -71,9 +77,16 @@ void Fuzz_Prepare(void)
         NoteMessage(i);
     }
     MakeKeys();
-    Setup.onlyRule = getenv("FUZZ_ONLY");
-    trace = getenv("FUZZ_TRACE");
-    Setup.isTracing = (trace != NULL);
+    Setup.onlyRule = getenv(TEXT_FUZZ_ONLY);
+    trace = getenv(TEXT_FUZZ_TRACE);
+    if (trace != NULL)
+    {
+        Setup.isTracing = TRUE;
+    }
+    else
+    {
+        Setup.isTracing = FALSE;
+    }
 }
 
 uint8_t Fuzz_IndexOfDataId(uint32_t dataId)
@@ -96,17 +109,15 @@ uint8_t Fuzz_IndexOfDataId(uint32_t dataId)
     return found;
 }
 
-uint8_t Fuzz_IndexOfCanId(uint32_t canId, bool isTx)
+uint8_t Fuzz_IndexOfCanId(uint32_t canId, uint8_t isTx)
 {
     uint8_t i;
     uint8_t found;
-    bool same;
 
     found = BSW_MAX_MESSAGES;
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        same = (Bsw_Messages[i].canId == canId) && (Bsw_Messages[i].isTx == isTx);
-        if (same == true)
+        if ((Bsw_Messages[i].canId == canId) && (Bsw_Messages[i].isTx == isTx))
         {
             found = i;
         }
@@ -123,15 +134,13 @@ uint8_t Fuzz_CommandOf(uint8_t index)
     uint8_t i;
     uint8_t found;
     uint8_t command;
-    bool same;
 
     found = BSW_MAX_MESSAGES;
     for (i = 0U; i < Setup.commandCount; i++)
     {
         command = Setup.commands[i];
-        same = (index == command) || (index == Bsw_Messages[command].startIndex) ||
-               (index == Bsw_Messages[command].challengeIndex);
-        if (same == true)
+        if ((index == command) || (index == Bsw_Messages[command].startIndex) ||
+            (index == Bsw_Messages[command].challengeIndex))
         {
             found = command;
         }
@@ -143,11 +152,18 @@ uint8_t Fuzz_CommandOf(uint8_t index)
     return found;
 }
 
-bool Fuzz_IsSpeed(uint8_t index)
+uint8_t Fuzz_IsSpeed(uint8_t index)
 {
-    bool result;
+    uint8_t result;
 
-    result = (Bsw_Messages[index].dataId == SPEED_DATA_ID);
+    if (Bsw_Messages[index].dataId == SPEED_DATA_ID)
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 

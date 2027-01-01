@@ -15,16 +15,29 @@
 #define STACK_WORDS (16384U)
 #define BODY_PRIORITY (1U)
 #define RUNNABLE_PRIORITY (2U)
+#define RUNNABLE_NAME ("runnable")
+#define BODY_NAME ("body")
+#define NO_ERROR (0) /* sigaction の、成功の値 */
+
+static void RunnableLoop(void *parameter);
+static uint8_t ContinueInterruptedCalls(void);
+static uint8_t CreateTasks(void);
+static void RunBody(void *parameter);
 
 static TaskHandle_t BodyTask;
 static TaskHandle_t Tasks[OS_MAX_TASKS];
-static void (*RegisteredBody)(void);
-static bool BodyDone;
-
-static void RunnableLoop(void *parameter);
-static bool ContinueInterruptedCalls(void);
-static bool CreateTasks(void);
-static void RunBody(void *parameter);
+static uint8_t BodyDone;
+/* タスクが、動いている間ずっと使うメモリー */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static StaticTask_t TaskMemory[OS_MAX_TASKS];
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static StackType_t Stacks[OS_MAX_TASKS][STACK_WORDS];
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static uint8_t Numbers[OS_MAX_TASKS];
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static StaticTask_t BodyMemory;
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static StackType_t BodyStack[STACK_WORDS];
 
 /* 終わらない（DEV-008） */
 /* cppcheck-suppress constParameterCallback ; DEV-007：引数の型は FreeRTOS が決めている */
@@ -36,7 +49,7 @@ static void RunnableLoop(void *parameter)
         if (parameter != NULL)
         {
             /* cppcheck-suppress misra-c2012-11.5 ; DEV-004 */
-            Os_Tasks[*(const uint8_t *)parameter].entry();
+            Os_CallTask(*(const uint8_t *)parameter);
         }
         else
         {
@@ -54,16 +67,17 @@ void Os_RunTask(uint8_t index)
 
 /* FreeRTOS の Linux 版は、時計の合図（1 ms ごとのシグナル）で読み書きを中断する。そのままだと、
  * 出来事の書き出しやカウンターの保存が、途中で失敗しうる。中断した読み書きを続ける設定を足す */
-static bool ContinueInterruptedCalls(void)
+static uint8_t ContinueInterruptedCalls(void)
 {
+    static const struct sigaction noAction = {0};
     static struct sigaction action;
     uint32_t flags;
     int error;
-    bool done;
+    uint8_t done;
 
     flags = (uint32_t)SA_RESTART;
     error = sigaction(SIGALRM, NULL, &action);
-    if (error == 0)
+    if (error == NO_ERROR)
     {
         flags |= (uint32_t)action.sa_flags;
         action.sa_flags = (int)flags;
@@ -73,45 +87,51 @@ static bool ContinueInterruptedCalls(void)
     {
         /* 今の設定を読めない。呼ぶ側が、本体を動かさずに終える */
     }
-    done = (error == 0);
+    if (error == NO_ERROR)
+    {
+        done = TRUE;
+    }
+    else
+    {
+        done = FALSE;
+    }
+    action = noAction;
     return done;
 }
 
 static void RunBody(void *parameter)
 {
-    bool ready;
+    uint8_t ready;
 
     (void)parameter;
     ready = ContinueInterruptedCalls();
-    if (ready == true)
+    if (ready == TRUE)
     {
-        RegisteredBody();
-        BodyDone = true;
+        Os_MainBody();
+        BodyDone = TRUE;
     }
     else
     {
-        /* 本体を動かさない。BodyDone が false のままなので、Os_Start が失敗を返す */
+        /* 本体を動かさない。BodyDone が FALSE のままなので、Os_Start が失敗を返す */
     }
     vTaskEndScheduler();
 }
 
-Std_ReturnType Os_Start(void (*body)(void))
+Std_ReturnType Os_Start(void)
 {
     Std_ReturnType result;
-    bool ready;
+    uint8_t ready;
 
     result = E_NOT_OK;
-    ready = (body != NULL) && (Bsw_Ecu.taskCount <= OS_MAX_TASKS);
-    RegisteredBody = body;
-    if (ready == true)
+    if (Bsw_Ecu.taskCount <= OS_MAX_TASKS)
     {
         ready = CreateTasks();
     }
     else
     {
-        /* 動かすものがないか、タスクが多すぎる */
+        ready = FALSE; /* タスクが多すぎる */
     }
-    if (ready == true)
+    if (ready == TRUE)
     {
         vTaskStartScheduler(); /* 本体が終わるまで戻らない */
     }
@@ -119,7 +139,7 @@ Std_ReturnType Os_Start(void (*body)(void))
     {
         /* タスクが多すぎるか、作れない。OS を始めずに失敗を返す */
     }
-    if (BodyDone == true)
+    if (BodyDone == TRUE)
     {
         result = E_OK;
     }
@@ -130,26 +150,36 @@ Std_ReturnType Os_Start(void (*body)(void))
     return result;
 }
 
-/* Runnable ごとに1つと、本体のタスクを作る。1つでも作れなければ false */
-static bool CreateTasks(void)
+/* Runnable ごとに1つと、本体のタスクを作る。1つでも作れなければ FALSE */
+static uint8_t CreateTasks(void)
 {
-    static StaticTask_t memory[OS_MAX_TASKS];
-    static StackType_t stack[OS_MAX_TASKS][STACK_WORDS];
-    static uint8_t numbers[OS_MAX_TASKS];
-    static StaticTask_t bodyMemory;
-    static StackType_t bodyStack[STACK_WORDS];
     uint8_t i;
-    bool ready;
+    uint8_t ready;
 
-    ready = true;
+    ready = TRUE;
     for (i = 0U; i < Bsw_Ecu.taskCount; i++)
     {
-        numbers[i] = i;
-        Tasks[i] = xTaskCreateStatic(&RunnableLoop, "runnable", STACK_WORDS, &numbers[i], RUNNABLE_PRIORITY,
-                                     stack[i], &memory[i]);
-        ready = ready && (Tasks[i] != NULL);
+        Numbers[i] = i;
+        Tasks[i] = xTaskCreateStatic(&RunnableLoop, RUNNABLE_NAME, STACK_WORDS, &Numbers[i],
+                                     RUNNABLE_PRIORITY, Stacks[i], &TaskMemory[i]);
+        if ((ready == TRUE) && (Tasks[i] != NULL))
+        {
+            ready = TRUE;
+        }
+        else
+        {
+            ready = FALSE;
+        }
     }
-    BodyTask = xTaskCreateStatic(&RunBody, "body", STACK_WORDS, NULL, BODY_PRIORITY, bodyStack, &bodyMemory);
-    ready = ready && (BodyTask != NULL);
+    BodyTask =
+        xTaskCreateStatic(&RunBody, BODY_NAME, STACK_WORDS, NULL, BODY_PRIORITY, BodyStack, &BodyMemory);
+    if ((ready == TRUE) && (BodyTask != NULL))
+    {
+        ready = TRUE;
+    }
+    else
+    {
+        ready = FALSE;
+    }
     return ready;
 }

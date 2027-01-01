@@ -11,12 +11,18 @@
 #include "Bsw_Cfg.h"
 #include "NvM_Port.h"
 #include "NvM_Worker.h"
+#include "Posix.h"
 
-#define ENDS (2U) /* 口は2つで1組：0 が頼む側（ECU）、1 が保存する側 */
+/* 口は2つで1組 */
+#define ENDS (2U)
+#define ASK_END (0U)  /* 頼む側（ECU） */
+#define SAVE_END (1U) /* 保存する側 */
 #define NO_PROCESS (-1)
+#define NEW_PROCESS (0)   /* fork の結果：分けた、新しいほう */
+#define STILL_RUNNING (0) /* waitpid の結果：まだ終わっていない */
+#define NORMAL_END (0)
+#define ANY_PROTOCOL (0)
 #define NOTHING ("/dev/null")
-#define OPEN_NOTHING (O_RDWR | O_CLOEXEC)
-#define PORT_KIND (SOCK_SEQPACKET | SOCK_CLOEXEC) /* 1回送った分が、1回で届く */
 
 typedef struct
 {
@@ -24,28 +30,35 @@ typedef struct
     pid_t process;
 } Worker;
 
-static Worker Workers[BSW_MAX_MESSAGES];
-static uint32_t WorkerCount;
-static int Nothing; /* 分ける前に開いた /dev/null。分けている間だけ使う */
-
-static bool CloseStandard(void);
+static uint8_t CloseStandard(void);
 static void CloseOthers(void);
 static void RunWorker(NvM_Port port, uint16_t blockId);
 static void Forget(const int *ends);
 static void Remember(Worker saver);
-static bool Split(const int *ends, uint16_t blockId);
-static bool SplitWithPort(uint16_t blockId, NvM_Port *port);
+static uint8_t Split(const int *ends, uint16_t blockId);
+static uint8_t SplitWithPort(uint16_t blockId, NvM_Port *port);
+
+static Worker Workers[BSW_MAX_MESSAGES];
+static uint32_t WorkerCount;
+static int Nothing; /* 分ける前に開いた /dev/null。分けている間だけ使う */
 
 /* ECU の入力を横取りせず、出力の読み手を待たせない。標準エラーは、試験の道具が誤りを書くために残す */
-static bool CloseStandard(void)
+static uint8_t CloseStandard(void)
 {
     int input;
     int output;
-    bool ok;
+    uint8_t ok;
 
     input = dup2(Nothing, STDIN_FILENO);
     output = dup2(Nothing, STDOUT_FILENO);
-    ok = (input == STDIN_FILENO) && (output == STDOUT_FILENO);
+    if ((input == STDIN_FILENO) && (output == STDOUT_FILENO))
+    {
+        ok = TRUE;
+    }
+    else
+    {
+        ok = FALSE;
+    }
     (void)close(Nothing); /* 読み書きしない */
     return ok;
 }
@@ -64,11 +77,11 @@ static void CloseOthers(void)
 /* 新しいプロセスの側。戻らない。exit だと、写ってきた ECU の出力の残りを、もう一度書いてしまう */
 static void RunWorker(NvM_Port port, uint16_t blockId)
 {
-    bool ready;
+    uint8_t ready;
 
     CloseOthers();
     ready = CloseStandard();
-    if (ready == true)
+    if (ready == TRUE)
     {
         NvMWorker_Serve(port, blockId);
     }
@@ -76,15 +89,15 @@ static void RunWorker(NvM_Port port, uint16_t blockId)
     {
         /* 頼まれる前に終わる。ECU は、口が閉じたことで気づく */
     }
-    _exit(0);
+    _exit(NORMAL_END);
 }
 
 static void Forget(const int *ends)
 {
     if (ends != NULL)
     {
-        (void)close(ends[0]); /* まだ何も書いていない */
-        (void)close(ends[1]);
+        (void)close(ends[ASK_END]); /* まだ何も書いていない */
+        (void)close(ends[SAVE_END]);
     }
     else
     {
@@ -107,10 +120,10 @@ static void Remember(Worker saver)
 }
 
 /* プロセスを分ける。新しいほうは、ここから戻らない */
-static bool Split(const int *ends, uint16_t blockId)
+static uint8_t Split(const int *ends, uint16_t blockId)
 {
     Worker saver;
-    bool ok;
+    uint8_t ok;
 
     saver.process = NO_PROCESS;
     if (ends != NULL)
@@ -121,17 +134,18 @@ static bool Split(const int *ends, uint16_t blockId)
     {
         /* 起きない。口は、いつもある */
     }
-    ok = (saver.process >= 0);
-    if (saver.process == 0)
+    ok = FALSE;
+    if (saver.process == NEW_PROCESS)
     {
-        (void)close(ends[0]); /* 頼む側の口。持ったままだと、ECU が止まっても終わりが届かない */
-        saver.port.file = ends[1];
+        (void)close(ends[ASK_END]); /* 頼む側の口。持ったままだと、ECU が止まっても終わりが届かない */
+        saver.port.file = ends[SAVE_END];
         RunWorker(saver.port, blockId);
     }
-    else if (ok == true)
+    else if (saver.process > NEW_PROCESS)
     {
-        (void)close(ends[1]); /* 保存する側の口。持ったままだと、相手が終わっても気づけない */
-        saver.port.file = ends[0];
+        ok = TRUE;
+        (void)close(ends[SAVE_END]); /* 保存する側の口。持ったままだと、相手が終わっても気づけない */
+        saver.port.file = ends[ASK_END];
         Remember(saver);
     }
     else
@@ -142,58 +156,65 @@ static bool Split(const int *ends, uint16_t blockId)
 }
 
 /* 口を作ってから、プロセスを分ける */
-static bool SplitWithPort(uint16_t blockId, NvM_Port *port)
+static uint8_t SplitWithPort(uint16_t blockId, NvM_Port *port)
 {
     static int ends[ENDS];
+    uint32_t kind;
+    uint32_t i;
     int made;
-    bool ok;
+    uint8_t ok;
 
-    made = -1;
-    ok = (port != NULL) && (WorkerCount < BSW_MAX_MESSAGES);
-    if (ok == true)
+    made = POSIX_FAILED;
+    if ((port != NULL) && (WorkerCount < BSW_MAX_MESSAGES))
     {
-        made = socketpair(AF_UNIX, PORT_KIND, 0, ends);
+        kind = (uint32_t)SOCK_SEQPACKET | (uint32_t)SOCK_CLOEXEC; /* 1回送った分が、1回で届く */
+        made = socketpair(AF_UNIX, (int)kind, ANY_PROTOCOL, ends);
     }
     else
     {
         /* 口を渡す所か、覚える所がない */
     }
-    ok = (made == 0);
-    if (ok == true)
+    if (made == POSIX_OK)
     {
         ok = Split(ends, blockId);
     }
     else
     {
-        /* 口を作れない */
+        ok = FALSE; /* 口を作れない */
     }
-    if (ok == true)
+    if (ok == TRUE)
     {
-        port->file = ends[0];
+        port->file = ends[ASK_END];
     }
     else
     {
         /* 作れない。呼ぶ側が、起動をやめる */
     }
+    for (i = 0U; i < ENDS; i++)
+    {
+        ends[i] = 0;
+    }
     return ok;
 }
 
 /* /dev/null は、分ける前に開く。分けたあとで開けないと、ECU は気づかずに起動してしまう */
-bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
+uint8_t NvMProcess_Start(uint16_t blockId, NvM_Port *port)
 {
-    bool ok;
+    uint32_t flags;
+    uint8_t ok;
 
-    ok = false;
-    Nothing = -1;
+    ok = FALSE;
+    Nothing = POSIX_FAILED;
     if (port != NULL)
     {
-        Nothing = open(NOTHING, OPEN_NOTHING);
+        flags = (uint32_t)O_RDWR | (uint32_t)O_CLOEXEC;
+        Nothing = open(NOTHING, (int)flags);
     }
     else
     {
         /* 口を渡す所がない */
     }
-    if (Nothing >= 0)
+    if (Nothing >= FIRST_FILE)
     {
         ok = SplitWithPort(blockId, port);
         (void)close(Nothing); /* 新しいプロセスには、写しがある */
@@ -205,28 +226,27 @@ bool NvMProcess_Start(uint16_t blockId, NvM_Port *port)
     return ok;
 }
 
-bool NvMProcess_HaveEnded(void)
+uint8_t NvMProcess_HaveEnded(void)
 {
     uint32_t i;
-    bool allEnded;
+    pid_t ended;
+    uint8_t allEnded;
 
-    allEnded = true;
+    allEnded = TRUE;
     for (i = 0U; i < WorkerCount; i++)
     {
-        pid_t ended;
-
         ended = NO_PROCESS;
         if (Workers[i].process != NO_PROCESS)
         {
-            ended = waitpid(Workers[i].process, NULL, WNOHANG); /* 0 なら、まだ動いている */
+            ended = waitpid(Workers[i].process, NULL, WNOHANG);
         }
         else
         {
             /* 前に、終わったことを確かめた */
         }
-        if (ended == 0)
+        if (ended == STILL_RUNNING)
         {
-            allEnded = false;
+            allEnded = FALSE;
         }
         else
         {

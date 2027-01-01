@@ -18,9 +18,9 @@ Dir 4.12,メモリを動的に確保しない,満たす,docs/standard/03-coding.
 Dir 4.13,資源を扱う関数は、正しい順番で呼ぶ,一部,docs/standard/03-coding.md#検査,ファイル・CAN の口・保存のプロセスとの口を扱うのは bsw/platform だけ。cppcheck の一般の検査が、閉じ忘れなどを見る。正しい順番かは、読んで確かめた
 Dir 4.14,外から受け取った値が正しいことを確かめる,満たす,docs/standard/03-coding.md#cc11,外から来た長さ・値・認証を確かめてから使う。攻撃のテストとファジングで見る
 Dir 4.15,浮動小数点の計算で、無限大や NaN（数でない値）が気づかれずに生まれないようにする,対象外,,手書きの C と生成した C で、浮動小数点を使っていない（tools/c_rules.py が、毎回断る。一覧は config/c_banned.yaml）
-Dir 5.1,スレッドの間で、データの取り合いを起こさない,満たす,docs/standard/03-coding.md#同時に動く処理,スレッドを使わない（決まり42。tools/c_rules.py が毎回探す）。保存は、メモリーを分けた別のプロセスが行う。FreeRTOS の版のタスクは、1つずつ終わりを待って動かす
+Dir 5.1,スレッドの間で、データの取り合いを起こさない,満たす,docs/standard/03-coding.md#同時に動く処理,スレッドを使わない（C08-03。tools/c_rules.py が毎回探す）。保存は、メモリーを分けた別のプロセスが行う。FreeRTOS の版のタスクは、1つずつ終わりを待って動かす
 Dir 5.2,スレッドの間で、互いに待ち続ける状態を起こさない,一部,docs/standard/03-coding.md#同時に動く処理,自分の C にスレッドはない。FreeRTOS の版は、本体がタスクの終わりを待ち、タスクは起こされるのを待つだけで、互いに待ち合う形がない。保存のプロセスの返事は、周期の中では待たず、終了のときも約2秒で諦める。待ち合いだけを見る検査はない
-Dir 5.3,スレッドを動的に作らない,満たす,docs/standard/03-coding.md#同時に動く処理,自分の C はスレッドを作らない（決まり42。tools/c_rules.py が毎回探す）。FreeRTOS の版のタスクは、起動のときだけ作る
+Dir 5.3,スレッドを動的に作らない,満たす,docs/standard/03-coding.md#同時に動く処理,自分の C はスレッドを作らない（C08-03。tools/c_rules.py が毎回探す）。FreeRTOS の版のタスクは、起動のときだけ作る
 Rule 1.1,標準 C の文法と制約に違反せず、処理系の上限を超えない,一部,docs/standard/03-coding.md#検査,C11 と決めてビルドし、標準の制約を破ると止める設定（-pedantic-errors）を付ける。処理系の上限（入れ子の深さなど）は、確かめていない
 Rule 1.3,未定義の動作と、結果に響く未規定の動作を起こさない,一部,docs/standard/03-coding.md#misra-c-の扱い,ASan・UBSan（実行中に誤りを見つける仕組み）・cppcheck の一般の検査・ファジングで見る。すべての未定義の動作は見つけられない
 Rule 1.4,新しく入ったばかりの言語の機能を使わない,満たす,docs/standard/03-coding.md#逸脱の一覧,cppcheck の MISRA の検査で見る。逸脱は DEV-013 に理由を書く
@@ -81,7 +81,7 @@ Rule 9.3,配列の初期値を、一部だけ書くことをしない,満たす,
 Rule 9.4,同じ要素を、2回以上初期化しない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 9.5,要素を指定して配列を初期化するときは、配列の大きさを書く,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 9.6,入れ子の要素を指定した初期化に、指定のない初期値を混ぜない,一部,docs/standard/03-coding.md#検査,メンバーを名前で追う初期化（.a.b =）は0件。書き方の混ざりを見る検査はない
-Rule 9.7,アトミックな変数は、使う前に正しく初期化する,対象外,,手書きの C と生成した C で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py と、決まり42の検査が毎回探す）
+Rule 9.7,アトミックな変数は、使う前に正しく初期化する,対象外,,手書きの C と生成した C で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py と、C08-03の検査が毎回探す）
 Rule 10.1,演算の相手に、合わない種類の型を使わない（例：真偽の値を足し算する、符号付きの値をビット演算する）,一部,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の指摘は0件。道具は |= を見ないので、範囲の C を読んで、符号つきの値のビット演算がないことを確かめた
 Rule 10.2,文字の型を、足し算・引き算で不適切に使わない（例：文字どうしを足す）,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 10.3,値を、より狭い型や、種類の違う型の変数に入れない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -98,14 +98,14 @@ Rule 11.5,void へのポインタを、ほかの型へのポインタに変換�
 Rule 11.6,void へのポインタと数の型の間で、キャストしない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 11.8,変換で、指す先の const・volatile・_Atomic を外さない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 11.9,空のポインタを表すときは、NULL だけを使う,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
-Rule 11.10,void に _Atomic を付けない,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,_Atomic を使わないと決め（決まり42）、tools/c_rules.py が毎回探す
+Rule 11.10,void に _Atomic を付けない,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,_Atomic を使わないと決め（C08-03）、tools/c_rules.py が毎回探す
 Rule 11.11,ポインタが空かを、NULL と書かずに比べることをしない,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,決まり38で、if と for の条件は NULL と比べて書く。道具が確かめる。変数に受ける式は、読んで確かめた
 Rule 12.1,演算の順番を、かっこではっきりさせる,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.2,シフトする数は、0 以上で、型のビット数より小さくする,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.3,コンマ演算子を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.4,定数の計算で、符号なしの桁あふれを起こさない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 12.5,配列の形で書いた引数に、sizeof を使わない,満たす,docs/standard/03-coding.md#検査,gcc の警告（配列の形の引数への sizeof）を誤りとして扱う
-Rule 12.6,アトミックな構造体・共用体のメンバを、直接読み書きしない,対象外,,手書きの C と生成した C で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py と、決まり42の検査が毎回探す）
+Rule 12.6,アトミックな構造体・共用体のメンバを、直接読み書きしない,対象外,,手書きの C と生成した C で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py と、C08-03の検査が毎回探す）
 Rule 13.1,初期値の並びに、値を変える処理を書かない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
 Rule 13.2,計算の順番が変わっても、結果が同じになるように書く,満たす,docs/standard/03-coding.md#書き方の決まりの一覧,決まり39・40で、1つの式に、値を変えるものを2つ入れず、関数の呼び出しを混ぜない。道具が確かめ、gcc の警告（-Wsequence-point）も見る
 Rule 13.3,++ や -- を含む式に、ほかの値を変える処理を混ぜない,満たす,docs/standard/03-coding.md#misra-c-の扱い,cppcheck の MISRA の検査を、毎回通る
@@ -192,7 +192,7 @@ Rule 21.21,ほかのプログラムを動かす標準関数（system）を使わ
 Rule 21.22,tgmath.h のマクロには、合う種類の型の値を渡す,対象外,,手書きの C と生成した C で、tgmath.h のマクロを使っていない（tools/c_rules.py が、毎回断る。一覧は config/c_banned.yaml）
 Rule 21.23,tgmath.h の複数の引数を取るマクロには、同じ型の値を渡す,対象外,,手書きの C と生成した C で、tgmath.h のマクロを使っていない（tools/c_rules.py が、毎回断る。一覧は config/c_banned.yaml）
 Rule 21.24,標準の乱数の関数（rand・srand）を使わない,満たす,docs/standard/03-coding.md#misra-c-の扱い,標準の乱数（rand・srand）を、tools/c_rules.py が毎回断る。一覧は config/c_banned.yaml
-Rule 21.25,メモリの同期は、いちばん厳しい順番の指定で行う,対象外,,手書きの C と生成した C で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py と、決まり42の検査が毎回探す）
+Rule 21.25,メモリの同期は、いちばん厳しい順番の指定で行う,対象外,,手書きの C と生成した C で、アトミックな型を使っていない（tests/docs/test_standard_mapping.py と、C08-03の検査が毎回探す）
 Rule 21.26,時間切れつきのロックは、それに対応した種類のミューテックスだけに使う,対象外,,手書きの C と生成した C で、C の標準のスレッド（threads.h）を使っていない（tools/c_rules.py が、毎回断る。一覧は config/c_banned.yaml）
 Rule 22.1,標準関数で得た資源は、必ず自分で解放する,対象外,,手書きの C と生成した C で、ファイルの関数（fopen など）と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）
 Rule 22.2,標準関数で確保したメモリだけを解放する,対象外,,手書きの C と生成した C で、ファイルの関数（fopen など）と malloc・freeを使っていない（tests/docs/test_standard_mapping.py が、毎回探して確かめる）

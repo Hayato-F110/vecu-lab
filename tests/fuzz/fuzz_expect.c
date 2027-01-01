@@ -9,36 +9,45 @@
 
 #define TEXT_LENGTH (127U) /* これより長い行は、最後の文字を ? に替えて、値として読めなくする */
 #define MAX_DIGITS (32U)
-#define NOT_NUMBER (UINT32_MAX)
+#define NOT_NUMBER (0xFFFFFFFFU)
 #define HUGE_NUMBER (1000000U) /* ここから先は、どこでも断る大きさなので、計算しない */
 #define TEN (10U)
-#define NO_IO (UINT32_MAX)
+#define NO_IO (0xFFFFFFFFU)
 #define SET_LENGTH (3U)
 #define TICK_LENGTH (5U)
 #define QUIT_LENGTH (4U)
 #define ALL_SAME (0)
-
-static uint8_t Text[TEXT_LENGTH + 1U];
-static size_t TextEnd; /* Text に写した文字の数 */
-static bool TakesTicks;
+#define DIFFERENT (1)
+#define WORD_SET ("set")
+#define WORD_TICK ("tick ")
+#define WORD_QUIT ("quit")
+#define NO_LETTER (0U)
+#define UNREADABLE ((uint8_t)'?')
+#define BLANK ((uint8_t)' ')
+#define FIRST_BLANK ((uint8_t)'\t') /* ここから LAST_BLANK までは、どれも空白と数える */
+#define LAST_BLANK ((uint8_t)'\r')
+#define DIGIT_0 ((uint8_t)'0')
+#define DIGIT_9 ((uint8_t)'9')
+#define HIGHEST_ACCEPTED (1U)
 
 static uint8_t ReadableLetter(uint8_t letter);
 static void Keep(const uint8_t *line, size_t length);
-static bool IsBlank(uint8_t letter);
-static size_t FindFrom(size_t from, bool blank);
-static bool StartsWith(const char *word, size_t length);
+static uint8_t IsBlank(uint8_t letter);
+static size_t FindFrom(size_t from, uint8_t blank);
+static uint8_t StartsWith(const char *word, size_t length);
 static uint32_t ReadNumber(size_t from, size_t to);
 static uint32_t FindIo(size_t from, size_t to);
 static uint32_t ReadValue(size_t from);
 static void ExpectSet(size_t from, FuzzLine_Log *log);
 static uint32_t ExpectCommand(void);
 
+static uint8_t Text[TEXT_LENGTH + 1U];
+static size_t TextEnd; /* Text に写した文字の数 */
+static uint8_t TakesTicks;
+
 void FuzzLine_Add(FuzzLine_Log *log, uint32_t event)
 {
-    bool usable;
-
-    usable = (log != NULL) && (log->count < LINE_MAX_EVENTS);
-    if (usable == true)
+    if ((log != NULL) && (log->count < LINE_MAX_EVENTS))
     {
         log->events[log->count] = event;
         log->count = log->count + 1U; /* 上で、上限を確かめた */
@@ -49,16 +58,24 @@ void FuzzLine_Add(FuzzLine_Log *log, uint32_t event)
     }
 }
 
-void FuzzLine_TakeTicks(bool takes)
+void FuzzLine_TakeTicks(uint8_t takes)
 {
     TakesTicks = takes;
 }
 
-bool FuzzLine_IsAccepted(uint32_t value)
+uint8_t FuzzLine_IsAccepted(uint32_t value)
 {
-    bool accepted;
+    uint8_t accepted;
 
-    accepted = (value <= 1U);
+    accepted = FALSE;
+    if (value <= HIGHEST_ACCEPTED)
+    {
+        accepted = TRUE;
+    }
+    else
+    {
+        /* 範囲の外 */
+    }
     return accepted;
 }
 
@@ -68,9 +85,9 @@ static uint8_t ReadableLetter(uint8_t letter)
     uint8_t readable;
 
     readable = letter;
-    if (letter == 0U)
+    if (letter == NO_LETTER)
     {
-        readable = (uint8_t)'?';
+        readable = UNREADABLE;
     }
     else
     {
@@ -107,7 +124,7 @@ static void Keep(const uint8_t *line, size_t length)
     }
     if (length > TEXT_LENGTH)
     {
-        Text[TEXT_LENGTH - 1U] = (uint8_t)'?';
+        Text[TEXT_LENGTH - 1U] = UNREADABLE;
     }
     else
     {
@@ -115,28 +132,34 @@ static void Keep(const uint8_t *line, size_t length)
     }
 }
 
-static bool IsBlank(uint8_t letter)
+static uint8_t IsBlank(uint8_t letter)
 {
-    bool blank;
+    uint8_t blank;
 
-    blank = (letter == (uint8_t)' ') || ((letter >= (uint8_t)'\t') && (letter <= (uint8_t)'\r'));
+    blank = FALSE;
+    if ((letter == BLANK) || ((letter >= FIRST_BLANK) && (letter <= LAST_BLANK)))
+    {
+        blank = TRUE;
+    }
+    else
+    {
+        /* ふつうの文字 */
+    }
     return blank;
 }
 
-/* from から、空白（blank が false なら、空白でない文字）を探す。なければ、行の終わり */
-static size_t FindFrom(size_t from, bool blank)
+/* from から、空白（blank が FALSE なら、空白でない文字）を探す。なければ、行の終わり */
+static size_t FindFrom(size_t from, uint8_t blank)
 {
     size_t i;
     size_t found;
+    uint8_t same;
 
     found = TextEnd;
     for (i = from; i < TextEnd; i++)
     {
-        bool same;
-
         same = IsBlank(Text[i]);
-        same = (same == blank) && (found == TextEnd);
-        if (same == true)
+        if ((same == blank) && (found == TextEnd))
         {
             found = i;
         }
@@ -148,10 +171,10 @@ static size_t FindFrom(size_t from, bool blank)
     return found;
 }
 
-static bool StartsWith(const char *word, size_t length)
+static uint8_t StartsWith(const char *word, size_t length)
 {
     int difference;
-    bool starts;
+    uint8_t starts;
 
     if (word == NULL)
     {
@@ -162,7 +185,15 @@ static bool StartsWith(const char *word, size_t length)
         /* 言葉がある */
     }
     difference = memcmp(Text, word, length);
-    starts = (difference == ALL_SAME) && (TextEnd >= length);
+    starts = FALSE;
+    if ((difference == ALL_SAME) && (TextEnd >= length))
+    {
+        starts = TRUE;
+    }
+    else
+    {
+        /* 違う言葉か、途中までの行 */
+    }
     return starts;
 }
 
@@ -183,16 +214,13 @@ static uint32_t ReadNumber(size_t from, size_t to)
     }
     for (i = from; i < to; i++)
     {
-        bool digit;
-
-        digit = (Text[i] >= (uint8_t)'0') && (Text[i] <= (uint8_t)'9') && (number != NOT_NUMBER);
-        if (digit == false)
+        if ((Text[i] < DIGIT_0) || (Text[i] > DIGIT_9) || (number == NOT_NUMBER))
         {
             number = NOT_NUMBER;
         }
         else if (number < HUGE_NUMBER)
         {
-            number = (number * TEN) + ((uint32_t)Text[i] - (uint32_t)'0');
+            number = (number * TEN) + ((uint32_t)Text[i] - DIGIT_0);
         }
         else
         {
@@ -206,18 +234,16 @@ static uint32_t FindIo(size_t from, size_t to)
 {
     uint8_t i;
     uint32_t found;
+    size_t length;
+    size_t end;
+    int difference;
 
     found = NO_IO;
     for (i = 0U; i < Bsw_Ecu.ioCount; i++)
     {
-        size_t length;
-        size_t end;
-        int difference;
-        bool same;
-
         length = strlen(Bsw_IoNames[i]);
         end = from + length;
-        difference = 1;
+        difference = DIFFERENT;
         if (end == to)
         {
             difference = memcmp(&Text[from], Bsw_IoNames[i], length);
@@ -226,8 +252,7 @@ static uint32_t FindIo(size_t from, size_t to)
         {
             /* 長さが違う。比べると、行の終わりより先を読む */
         }
-        same = (difference == ALL_SAME);
-        if (same == true)
+        if (difference == ALL_SAME)
         {
             found = i;
         }
@@ -246,14 +271,14 @@ static uint32_t ReadValue(size_t from)
     size_t end;
     size_t rest;
     uint32_t value;
-    bool usable;
+    size_t length;
 
-    start = FindFrom(from, false);
-    end = FindFrom(start, true);
-    rest = FindFrom(end, false);
+    start = FindFrom(from, FALSE);
+    end = FindFrom(start, TRUE);
+    rest = FindFrom(end, FALSE);
     value = ReadNumber(start, end);
-    usable = (rest == TextEnd) && ((end - start) <= MAX_DIGITS) && (value < LINE_BAD_VALUE);
-    if (usable == false)
+    length = end - start; /* start は end を超えない */
+    if ((rest < TextEnd) || (length > MAX_DIGITS) || (value > LINE_BAD_VALUE))
     {
         value = LINE_BAD_VALUE;
     }
@@ -270,7 +295,7 @@ static void ExpectSet(size_t from, FuzzLine_Log *log)
     size_t end;
     uint32_t io;
     uint32_t value;
-    bool accepted;
+    uint8_t accepted;
 
     if (log == NULL)
     {
@@ -280,9 +305,9 @@ static void ExpectSet(size_t from, FuzzLine_Log *log)
     {
         /* 書く所がある */
     }
-    end = FindFrom(from, true);
+    end = FindFrom(from, TRUE);
     io = FindIo(from, end);
-    accepted = false;
+    accepted = FALSE;
     if (io != NO_IO)
     {
         value = ReadValue(end);
@@ -294,7 +319,7 @@ static void ExpectSet(size_t from, FuzzLine_Log *log)
     {
         /* 知らない io */
     }
-    if (accepted == false)
+    if (accepted == FALSE)
     {
         FuzzLine_Add(log, LINE_REFUSED);
     }
@@ -307,22 +332,20 @@ static void ExpectSet(size_t from, FuzzLine_Log *log)
 /* set でない行 */
 static uint32_t ExpectCommand(void)
 {
-    bool ticks;
-    bool quits;
+    uint8_t ticks;
+    uint8_t quits;
     uint32_t count;
     uint32_t event;
 
     event = LINE_REFUSED;
-    ticks = StartsWith("tick ", TICK_LENGTH);
+    ticks = StartsWith(WORD_TICK, TICK_LENGTH);
     count = ReadNumber(TICK_LENGTH, TextEnd);
-    ticks = ticks && TakesTicks && (count <= LINE_MAX_TICKS);
-    quits = StartsWith("quit", QUIT_LENGTH);
-    quits = quits && (TextEnd == QUIT_LENGTH);
-    if (ticks == true)
+    quits = StartsWith(WORD_QUIT, QUIT_LENGTH);
+    if ((ticks == TRUE) && (TakesTicks == TRUE) && (count <= LINE_MAX_TICKS))
     {
         event = LINE_TICKS + count;
     }
-    else if (quits == true)
+    else if ((quits == TRUE) && (TextEnd == QUIT_LENGTH))
     {
         event = LINE_STOPPED;
     }
@@ -335,19 +358,16 @@ static uint32_t ExpectCommand(void)
 
 void FuzzLine_Expect(const uint8_t *line, size_t length, FuzzLine_Log *log)
 {
-    bool usable;
-    bool sets;
+    uint8_t sets;
     size_t name;
     uint32_t event;
 
-    usable = (line != NULL) && (log != NULL);
-    if (usable == true)
+    if ((line != NULL) && (log != NULL))
     {
         Keep(line, length);
-        sets = StartsWith("set", SET_LENGTH);
-        name = FindFrom(SET_LENGTH, false);
-        sets = sets && (name < TextEnd);
-        if (sets == true)
+        sets = StartsWith(WORD_SET, SET_LENGTH);
+        name = FindFrom(SET_LENGTH, FALSE);
+        if ((sets == TRUE) && (name < TextEnd))
         {
             ExpectSet(name, log);
         }

@@ -9,17 +9,17 @@
 #define PERIODS (5U)
 #define SPEEDS (6U)
 
+static void SWR040_sends_every_period(void);
+static void SWR040_invalid_input_is_sent_as_unknown(void);
+static void SWR036_reports_motion_every_period(void);
+static void SWR036_unreadable_speed_is_unknown_motion(void);
+
 static VehicleSpeed_t Input;
 static Std_ReturnType InputResult;
 static VehicleSpeed_t Sent;
 static uint32_t SendCount;
 static VehicleMotion_t Motion;
 static uint32_t MotionWrites;
-
-static void SWR040_sends_every_period(void);
-static void SWR040_invalid_input_is_sent_as_unknown(void);
-static void SWR036_reports_motion_every_period(void);
-static void SWR036_unreadable_speed_is_unknown_motion(void);
 
 Std_ReturnType Rte_Read_SpeedSender_SpeedInput(VehicleSpeed_t *value)
 {
@@ -30,16 +30,22 @@ Std_ReturnType Rte_Read_SpeedSender_SpeedInput(VehicleSpeed_t *value)
 
 Std_ReturnType Rte_Write_SpeedSender_SpeedOutput(VehicleSpeed_t value)
 {
+    Std_ReturnType result;
+
     Sent = value;
     Count_Up(&SendCount);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Write_SpeedSender_VehicleMotion(VehicleMotion_t value)
 {
+    Std_ReturnType result;
+
     Motion = value;
     Count_Up(&MotionWrites);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void setUp(void)
@@ -60,10 +66,10 @@ static void SWR040_sends_every_period(void)
 {
     uint32_t i;
 
-    for (i = 1U; i <= PERIODS; i++)
+    for (i = 0U; i < PERIODS; i++)
     {
         SpeedSender_Step(); /* 入力が変わらなくても送る */
-        TEST_ASSERT_EQUAL_UINT32(i, SendCount);
+        TEST_ASSERT_EQUAL_UINT32(i + 1U, SendCount);
         TEST_ASSERT_EQUAL_UINT8(0U, Sent);
     }
     Input = 250U;

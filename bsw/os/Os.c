@@ -8,6 +8,9 @@
 #include "Os_Port.h"
 
 static uint32_t Tick;
+/* 前に動かしてからの周期の数 */
+/* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
+static uint32_t Elapsed[OS_MAX_TASKS];
 
 uint32_t Os_GetTick(void)
 {
@@ -30,21 +33,19 @@ void Os_AdvanceTick(void)
 
 void Os_RunTick(void)
 {
-    static uint32_t elapsed[OS_MAX_TASKS]; /* 前に動かしてからの周期の数 */
     uint8_t i;
+    uint32_t next;
 
     for (i = 0U; i < Bsw_Ecu.taskCount; i++)
     {
-        uint32_t next;
-
-        next = elapsed[i] + 1U;
+        next = Elapsed[i] + 1U;
         if (next < Os_Tasks[i].periodTicks)
         {
-            elapsed[i] = next; /* この Runnable の周期ではない */
+            Elapsed[i] = next; /* この Runnable の周期ではない */
         }
         else
         {
-            elapsed[i] = 0U;
+            Elapsed[i] = 0U;
             Os_RunTask(i);
         }
     }

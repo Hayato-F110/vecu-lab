@@ -10,9 +10,6 @@
 #include "fuzz_check.h"
 #include "fuzz_swc.h"
 
-#define MODEL_SIZE (sizeof(Model))
-#define WORLD_SIZE (sizeof(World))
-#define LAST_COUNTER (UINT64_MAX - COUNTER_RESERVE) /* これより大きければ、使い切った */
 #define EDGE_COUNT (5U)
 /* 始めの保存の遅さを、メッセージごとに散らすための掛け算 */
 #define SLOW_MASK (127U)
@@ -20,6 +17,18 @@
 #define SLOW_SPREAD (83U)
 #define CLOCK_MASK (31U)
 #define MOTION_MASK (3U)
+#define RULE_F7 ("F-7")
+#define TEXT_NOT_STARTED ("起動しない")
+#define FIRST_COUNTER (0U)
+#define DELAYS (31U)
+#define ONLY_ONE (0U)            /* この種類の鍵は、1つだけ */
+#define SAVE_AT_ONCE_BELOW (40U) /* 保存の速さを選ぶ1バイト。小さいほうから順に見る */
+#define SAVE_SOON_BELOW (140U)
+#define SAVE_EDGE_BELOW (180U)
+#define SAVE_FAILS_FROM (230U)
+#define CLOCK_LATE_FROM (192U)
+#define EDGE_FROM (200U)
+#define STOPPED_BELOW (208U)
 
 /* 入力の始めの4バイト */
 typedef struct
@@ -39,6 +48,7 @@ static void PutEdge(uint8_t edge);
 static void StopCar(void);
 static uint32_t ChooseClock(uint8_t choice);
 static Opening TakeOpening(void);
+static uint8_t UsesSwc(uint8_t choice);
 
 /* 本物の起動。起動しなければ F-7 */
 static void StartBsw(void)
@@ -49,7 +59,7 @@ static void StartBsw(void)
     Std_ReturnType keym;
     Std_ReturnType secpdu;
     Std_ReturnType canif;
-    bool started;
+    uint8_t started;
 
     BswM_Init();
     Rte_Start();
@@ -58,15 +68,24 @@ static void StartBsw(void)
     keym = KeyM_Init(&first, &second);
     secpdu = SecPdu_Init();
     canif = CanIf_Init(INTERFACE);
-    started = (csm == E_OK) && (keym == E_OK) && (secpdu == E_OK) && (canif == E_OK);
-    if (started == false)
+    if ((csm == E_OK) && (keym == E_OK) && (secpdu == E_OK) && (canif == E_OK))
     {
-        Fuzz_Violation("F-7", "起動しない");
+        started = TRUE;
+    }
+    else
+    {
+        started = FALSE;
+    }
+    if (started == FALSE)
+    {
+        Fuzz_Violation(RULE_F7, TEXT_NOT_STARTED);
     }
     else
     {
         /* 起動した */
     }
+    first = 0U;
+    second = 0U;
 }
 
 /* 模型：起動のときの、カウンターの読み出しと予約。失敗は起こさない（起動しないので、F-7 で止まる） */
@@ -74,21 +93,21 @@ static void ExpectCounter(uint8_t index)
 {
     Model *model;
     uint64_t next;
-    bool reserves;
+    uint64_t last;
 
     model = Fuzz_EditModel();
+    last = UINT64_MAX - COUNTER_RESERVE; /* これより大きければ、使い切った */
     model->counter[index] = model->stored[index];
     model->reserved[index] = model->stored[index];
-    reserves = Bsw_Messages[index].isTx && (model->stored[index] <= LAST_COUNTER);
-    if (reserves == true)
+    if ((Bsw_Messages[index].isTx == TRUE) && (model->stored[index] <= last))
     {
         next = model->counter[index] + COUNTER_RESERVE;
         model->reserved[index] = next;
         (void)Fuzz_ExpectStore(index, next); /* 失敗を起こさないので、見ない */
     }
-    else if (model->exists[index] == false)
+    else if (model->exists[index] == FALSE)
     {
-        (void)Fuzz_ExpectStore(index, 0U); /* 同じく */
+        (void)Fuzz_ExpectStore(index, FIRST_COUNTER); /* 同じく */
     }
     else
     {
@@ -107,7 +126,7 @@ void Fuzz_Start(void)
     model = Fuzz_EditModel();
     world = Fuzz_EditWorld();
     model->motion = BSWM_MOTION_UNKNOWN;
-    model->hasWaited = false;
+    model->hasWaited = FALSE;
     model->queueCount = 0U;
     Fuzz_ClearFacts();
     world->lastUnlock = 0U;
@@ -119,7 +138,7 @@ void Fuzz_Start(void)
     StartBsw();
     world->tick = world->startTick;
     Fuzz_ForgetExchanges();
-    model->open = true;
+    model->open = TRUE;
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
         ExpectCounter(i);
@@ -152,24 +171,31 @@ void Fuzz_ChooseSave(uint8_t index, uint8_t choice)
     uint32_t delay;
 
     world = Fuzz_EditWorld();
-    if (choice < 40U)
+    if (choice < SAVE_AT_ONCE_BELOW)
     {
         delay = 0U;
     }
-    else if (choice < 140U)
+    else if (choice < SAVE_SOON_BELOW)
     {
         delay = 1U + (choice & 3U);
     }
-    else if (choice < 180U)
+    else if (choice < SAVE_EDGE_BELOW)
     {
         delay = (HOLD_CYCLES - 2U) + (choice & 3U); /* 期限の境目（18〜21） */
     }
     else
     {
-        delay = Fuzz_Pick(choice, 31U);
+        delay = Fuzz_Pick(choice, DELAYS);
     }
     world->saveDelay[index] = delay;
-    world->saveFails[index] = (choice >= 230U);
+    if (choice >= SAVE_FAILS_FROM)
+    {
+        world->saveFails[index] = TRUE;
+    }
+    else
+    {
+        world->saveFails[index] = FALSE;
+    }
 }
 
 /* 前の入力の影響を残さない */
@@ -178,15 +204,18 @@ static void ClearState(void)
     Model *model;
     World *world;
     Flow *flow;
+    size_t length;
 
     model = Fuzz_EditModel();
     world = Fuzz_EditWorld();
     flow = Fuzz_EditFlow();
-    (void)memset(model, 0, MODEL_SIZE);
-    (void)memset(world, 0, WORLD_SIZE);
-    flow->hasFirst = false;
-    flow->hasNext = false;
-    flow->opsLeft = MAX_OPS;
+    length = sizeof(*model);
+    explicit_bzero(model, length);
+    length = sizeof(*world);
+    explicit_bzero(world, length);
+    flow->hasFirst = FALSE;
+    flow->hasNext = FALSE;
+    flow->opsUsed = 0U;
     Fuzz_ClearItems();
     Fuzz_ForgetNonces();
     Fuzz_ForgetStash();
@@ -222,7 +251,7 @@ static void MakeUnlockKey(void)
 
     model = Fuzz_EditModel();
     world = Fuzz_EditWorld();
-    seed = Fuzz_Seed(KIND_UNLOCK_KEY, 0U);
+    seed = Fuzz_Seed(KIND_UNLOCK_KEY, ONLY_ONE);
     Fuzz_Derive(world->unlockKey, CSM_KEY_LENGTH, seed);
     (void)memcpy(model->unlockKey, world->unlockKey, CSM_KEY_LENGTH);
     (void)memcpy(model->previousKey, world->unlockKey, CSM_KEY_LENGTH);
@@ -231,8 +260,9 @@ static void MakeUnlockKey(void)
 /* 1つのメッセージのカウンターを、使い切る境目に置く */
 static void PutEdge(uint8_t edge)
 {
-    static const uint64_t edges[EDGE_COUNT] = {LAST_COUNTER - 1U, LAST_COUNTER, LAST_COUNTER + 1U,
-                                               UINT64_MAX - 1U, UINT64_MAX};
+    static const uint64_t edges[EDGE_COUNT] = {
+        UINT64_MAX - COUNTER_RESERVE - 1U, UINT64_MAX - COUNTER_RESERVE, UINT64_MAX - COUNTER_RESERVE + 1U,
+        UINT64_MAX - 1U, UINT64_MAX};
     Model *model;
     World *world;
     uint8_t index;
@@ -243,9 +273,9 @@ static void PutEdge(uint8_t edge)
     index = Fuzz_Pick(edge, Bsw_Ecu.messageCount);
     at = Fuzz_TakePick(EDGE_COUNT);
     world->stored[index] = edges[at];
-    world->hasStored[index] = true;
+    world->hasStored[index] = TRUE;
     model->stored[index] = edges[at];
-    model->exists[index] = true;
+    model->exists[index] = TRUE;
 }
 
 /* 停車中から始める。代役の SWC が動くなら、車速 0 が届いたことにする */
@@ -258,7 +288,7 @@ static void StopCar(void)
     setup = Fuzz_GetSetup();
     world = Fuzz_GetWorld();
     Fuzz_ReportMotion(BSWM_MOTION_STOPPED);
-    if (world->useSwc == true)
+    if (world->useSwc == TRUE)
     {
         (void)Real_Rte_OnMessage(setup->speedIndex, speed); /* 0 は範囲の中なので、断られない */
         Fuzz_AssumeStopped();
@@ -275,7 +305,7 @@ static uint32_t ChooseClock(uint8_t choice)
     uint32_t tick;
 
     tick = 0U;
-    if (choice >= 192U)
+    if (choice >= CLOCK_LATE_FROM)
     {
         tick = UINT32_MAX - (choice & CLOCK_MASK);
     }
@@ -297,22 +327,39 @@ static Opening TakeOpening(void)
     return with;
 }
 
-void Fuzz_Reset(void)
+/* 4つに1つは、SWC を動かさず、車の状態をでたらめに決める */
+static uint8_t UsesSwc(uint8_t choice)
 {
     const FuzzSetup *setup;
+    uint8_t motion;
+    uint8_t uses;
+
+    setup = Fuzz_GetSetup();
+    motion = choice & MOTION_MASK;
+    if ((setup->isSender == FALSE) && (motion != MOTION_MASK))
+    {
+        uses = TRUE;
+    }
+    else
+    {
+        uses = FALSE;
+    }
+    return uses;
+}
+
+void Fuzz_Reset(void)
+{
     World *world;
     Opening with;
 
-    setup = Fuzz_GetSetup();
     world = Fuzz_EditWorld();
     with = TakeOpening();
     ClearState();
     SlowDown(with.slow);
-    /* 4つに1つは、車の状態をでたらめに決める */
-    world->useSwc = (setup->isSender == false) && ((with.motion & MOTION_MASK) != MOTION_MASK);
+    world->useSwc = UsesSwc(with.motion);
     MakeUnlockKey();
     world->startTick = ChooseClock(with.clock);
-    if (with.edge >= 200U)
+    if (with.edge >= EDGE_FROM)
     {
         PutEdge(with.edge);
     }
@@ -322,7 +369,7 @@ void Fuzz_Reset(void)
     }
     Fuzz_Start();
     CanIf_MainFunction(); /* 前の入力で口が止まったままなら、戻す */
-    if (with.motion < 208U)
+    if (with.motion < STOPPED_BELOW)
     {
         StopCar(); /* 多くの入力では、鍵の更新の奥まで進ませる */
     }

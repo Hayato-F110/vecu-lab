@@ -1,20 +1,25 @@
 /* 模型：フレームが届いたときに起きるはずのこと。通れば列に並べ、断れば理由を記録する */
 #include "fuzz_model.h"
 
-#define SLOT_MASK (SLOTS - 1U) /* SLOTS は2の累乗 */
+#define TEXT_NEW_KEY_ACCEPTED ("NEW_KEY_ACCEPTED")
+#define TEXT_OLD_KEY_REJECTED ("OLD_KEY_REJECTED")
+#define TEXT_REPLAY_REJECTED ("REPLAY_REJECTED")
+#define TEXT_STASHED_SPEED_REJECTED ("STASHED_SPEED_REJECTED")
+#define TEXT_STASHED_UNLOCK_REJECTED ("STASHED_UNLOCK_REJECTED")
 
 static void NoteArrived(uint8_t index);
 static void ExpectArrival(Judgement judged);
 static void ExpectAccepted(struct canfd_frame frame, Judgement judged);
-static void SawAttackRejected(Judgement judged, FrameOrigin origin, bool wasValid);
+static void SawAttackRejected(Judgement judged, FrameOrigin origin, uint8_t wasValid);
 static void ExpectRejected(const IncomingFrame *incoming, Judgement judged);
+static void SawStashedRejected(uint8_t index);
 
 /* 問いが届いた。時間は、届いた時点で見る（SWR-022） */
 static void NoteArrived(uint8_t index)
 {
     Model *model;
     uint8_t command;
-    bool waiting;
+    uint8_t waiting;
 
     if (Bsw_Messages[index].role == BSW_ROLE_CHALLENGE)
     {
@@ -38,7 +43,7 @@ static void ExpectArrival(Judgement judged)
     if (pending == NULL)
     {
         NoteArrived(judged.index);
-        Fuzz_ExpectHold(judged, false);
+        Fuzz_ExpectHold(judged, FALSE);
         Fuzz_ExpectDrain();
     }
     else
@@ -51,26 +56,26 @@ static void ExpectAccepted(struct canfd_frame frame, Judgement judged)
 {
     const FuzzSetup *setup;
     Model *model;
+    uint32_t mask;
     uint32_t slot;
-    bool isNewKey;
 
     setup = Fuzz_GetSetup();
     model = Fuzz_EditModel();
     if (Bsw_Messages[judged.index].role == BSW_ROLE_COMMAND)
     {
-        model->exchange[judged.index].issued = false; /* 認証に通った要求1回で使い終わる */
+        model->exchange[judged.index].issued = FALSE; /* 認証に通った要求1回で使い終わる */
     }
     else
     {
         /* 問いを使わない */
     }
-    slot = model->acceptedCount & SLOT_MASK;
+    mask = SLOTS - 1U; /* SLOTS は2の累乗 */
+    slot = model->acceptedCount & mask;
     model->accepted[slot] = frame;
     model->acceptedCount = Fuzz_Next(model->acceptedCount);
-    isNewKey = (Bsw_Messages[judged.index].keyId == setup->unlockKeyId) && (model->keyChanges > 0U);
-    if (isNewKey == true)
+    if ((Bsw_Messages[judged.index].keyId == setup->unlockKeyId) && (model->keyChanges > NONE))
     {
-        Fuzz_Saw("NEW_KEY_ACCEPTED");
+        Fuzz_Saw(TEXT_NEW_KEY_ACCEPTED);
     }
     else
     {
@@ -79,39 +84,38 @@ static void ExpectAccepted(struct canfd_frame frame, Judgement judged)
     ExpectArrival(judged);
 }
 
-/* 攻撃の形のフレームを断った場面まで届いたか */
-static void SawAttackRejected(Judgement judged, FrameOrigin origin, bool wasValid)
+/* 止めておいたフレームを、問いで断った場面 */
+static void SawStashedRejected(uint8_t index)
 {
-    const char *sight;
-    bool isReplay;
-    bool isStashed;
-    bool isSpeed;
+    uint8_t isSpeed;
 
-    isReplay = (judged.verdict != ACCEPT) && (origin == FROM_REPLAY);
-    if (isReplay == true)
+    isSpeed = Fuzz_IsSpeed(index);
+    if (isSpeed == TRUE)
     {
-        Fuzz_Saw("REPLAY_REJECTED");
+        Fuzz_Saw(TEXT_STASHED_SPEED_REJECTED);
+    }
+    else
+    {
+        Fuzz_Saw(TEXT_STASHED_UNLOCK_REJECTED);
+    }
+}
+
+/* 攻撃の形のフレームを断った場面まで届いたか */
+static void SawAttackRejected(Judgement judged, FrameOrigin origin, uint8_t wasValid)
+{
+    if ((judged.verdict != ACCEPT) && (origin == FROM_REPLAY))
+    {
+        Fuzz_Saw(TEXT_REPLAY_REJECTED);
     }
     else
     {
         /* 再送ではない */
     }
     /* カウンターは新しいのに、問いで断られたものだけを数える（止めておく攻撃。TS-006） */
-    isStashed = (judged.verdict == REJECT_CHALLENGE) || (judged.verdict == REJECT_AUTH);
-    isStashed = isStashed && wasValid && (Bsw_Messages[judged.index].role == BSW_ROLE_COMMAND);
-    isSpeed = Fuzz_IsSpeed(judged.index);
-    sight = "STASHED_UNLOCK_REJECTED";
-    if (isSpeed == true)
+    if ((wasValid == TRUE) && ((judged.verdict == REJECT_CHALLENGE) || (judged.verdict == REJECT_AUTH)) &&
+        (Bsw_Messages[judged.index].role == BSW_ROLE_COMMAND))
     {
-        sight = "STASHED_SPEED_REJECTED";
-    }
-    else
-    {
-        /* 解錠の要求 */
-    }
-    if (isStashed == true)
-    {
-        Fuzz_Saw(sight);
+        SawStashedRejected(judged.index);
     }
     else
     {
@@ -124,14 +128,26 @@ static void ExpectRejected(const IncomingFrame *incoming, Judgement judged)
 {
     static const char *const reasons[] = {"", "LENGTH_INVALID", "FRESHNESS_FAILED", "CHALLENGE_MISSING",
                                           "AUTH_FAILED"}; /* FuzzVerdict の順 */
-    bool isOld;
-    bool given;
+    uint8_t isOld;
 
-    given = (incoming != NULL) && (judged.verdict < ACCEPT);
-    Fuzz_Require(given);
+    if ((incoming != NULL) && (judged.verdict < ACCEPT))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     Fuzz_ExpectEvent(reasons[judged.verdict], Bsw_Messages[judged.index].name);
-    isOld = (judged.verdict == REJECT_AUTH) && incoming->choseOldKey;
-    if (isOld == true)
+    if ((judged.verdict == REJECT_AUTH) && (incoming->choseOldKey == TRUE))
+    {
+        isOld = TRUE;
+    }
+    else
+    {
+        isOld = FALSE;
+    }
+    if (isOld == TRUE)
     {
         isOld = Fuzz_IsOnlyKeyOld(judged.index, incoming->frame.data);
     }
@@ -139,9 +155,9 @@ static void ExpectRejected(const IncomingFrame *incoming, Judgement judged)
     {
         /* 前の鍵で作ったフレームではない */
     }
-    if (isOld == true)
+    if (isOld == TRUE)
     {
-        Fuzz_Saw("OLD_KEY_REJECTED");
+        Fuzz_Saw(TEXT_OLD_KEY_REJECTED);
     }
     else
     {
@@ -151,10 +167,15 @@ static void ExpectRejected(const IncomingFrame *incoming, Judgement judged)
 
 void Fuzz_ExpectFrame(const IncomingFrame *incoming, Judgement judged)
 {
-    bool given;
 
-    given = (incoming != NULL);
-    Fuzz_Require(given);
+    if (incoming != NULL)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     if (judged.index >= BSW_MAX_MESSAGES)
     {
         /* 受け取るメッセージではない。何も起きない */

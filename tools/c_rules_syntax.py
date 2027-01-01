@@ -11,7 +11,7 @@ POINTER = "ポインターの足し算"
 BRACES = "波括弧がない"
 LOOP = "while・do・goto を使っている"
 DIVIDE = "割り算を使っている"
-DECREMENT = "デクリメントを使っている"
+DECREMENT = "変数を減らしている（--・-=・x = x - …）"
 ADDRESS = "ローカル変数のアドレスを渡している"
 TABLE = "表に const がない"
 SWITCH = "switch に default か break がない"
@@ -134,6 +134,29 @@ def gives_local_address(node: Node, local: set[str]) -> bool:
     return node["kind"] in WRAPPERS and gives_local_address(parts[0], local)
 
 
+def takes_from_itself(node: Node) -> bool:
+    """x = x - …。x と同じ名前の変数・欄から引いて、自分に入れる形。"""
+    if node["kind"] != "BinaryOperator" or node.get("opcode") != "=":
+        return False
+    left, right = (inside(part) for part in children(node))
+    return right.get("opcode") == "-" and shape(left) == shape(inside(children(right)[0]))
+
+
+def inside(node: Node) -> Node:
+    """かっこと型の変換を外した式。"""
+    while node["kind"] in WRAPPERS and children(node):
+        node = children(node)[0]
+    return node
+
+
+def shape(node: Node) -> tuple[str, ...]:
+    """式の形。場所を除いて、使う変数・欄・数が同じなら、同じになる。"""
+    parts = [part for part in descendants(node) if part["kind"] not in WRAPPERS]
+    fields = ("kind", "referencedMemberDecl", "value")
+    used = [str(part.get("referencedDecl", {}).get("id", "")) for part in parts]
+    return (*used, *(str(part.get(field, "")) for part in parts for field in fields))
+
+
 # 1か所を見て、破っている決まりを返す
 def broken_rules(node: Node, local: set[str], in_function: bool) -> Iterator[str]:
     kind, opcode = node["kind"], node.get("opcode")
@@ -151,7 +174,7 @@ def broken_rules(node: Node, local: set[str], in_function: bool) -> Iterator[str
             kind in ("WhileStmt", "DoStmt", "GotoStmt", "IndirectGotoStmt") or is_hidden_while(node)
         ),
         DIVIDE: lambda: opcode in ("/", "%", "/=", "%="),
-        DECREMENT: lambda: kind == "UnaryOperator" and opcode == "--",
+        DECREMENT: lambda: opcode in ("--", "-=") or takes_from_itself(node),
         TABLE: lambda: kind == "VarDecl" and "init" in node and is_writable_table(node, in_function),
         SWITCH: lambda: kind == "SwitchStmt" and is_incomplete_switch(node),
         HEAP: lambda: kind == "CallExpr" and called_name(node) in HEAP_FUNCTIONS,

@@ -17,6 +17,14 @@
 #define MOTION_COUNT (3U)
 #define FEW_CYCLES_MASK (3U)
 #define MANY_CYCLES (31U)
+#define TEXT_SAVE_SURVIVED_RESTART ("SAVE_SURVIVED_RESTART")
+#define TEXT_SAVE_VANISHED_AT_RESTART ("SAVE_VANISHED_AT_RESTART")
+#define TEXT_RESTART ("RESTART")
+#define ZERO_FILL (0)
+#define RULE_R1 ("R-1")
+#define TEXT_NOT_REPEATABLE ("同じ入力を2回流したら、結果が違った")
+#define MANY_FROM (128U)          /* 選ぶ1バイトが、ここからなら、多くの周期を動かす */
+#define KNOWN_MOTION_BELOW (224U) /* 1バイトが、これより小さければ、決まりにある車の状態 */
 
 /* libFuzzer が呼ぶ入口 */
 int LLVMFuzzerInitialize(int *argc, char ***argv);
@@ -24,8 +32,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 static void ExpectStart(uint8_t command, const uint8_t *payload);
 static void Transmit(void);
-static void ExpectStopped(PendingFrame pending, bool written);
-static void StopSave(uint8_t index, bool written);
+static void ExpectStopped(PendingFrame pending, uint8_t written);
+static void StopSave(uint8_t index, uint8_t written);
 static void StopWhileSaving(uint8_t keep);
 static void RunCycles(void);
 static void ChangeSave(void);
@@ -36,6 +44,7 @@ static void PressOrReceive(void);
 static void ReceiveFrame(uint8_t op);
 static void RunOperation(uint8_t op);
 static void RunInput(const uint8_t *data, size_t size);
+static void RunAgain(const uint8_t *data, size_t size);
 
 /* 模型：開始の合図を送り、問いを待つ */
 static void ExpectStart(uint8_t command, const uint8_t *payload)
@@ -45,10 +54,15 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     Model *model;
     ExchangeState *exchange;
     Sending start;
-    bool given;
 
-    given = (payload != NULL);
-    Fuzz_Require(given);
+    if (payload != NULL)
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     world = Fuzz_GetWorld();
     model = Fuzz_EditModel();
     exchange = &model->exchange[command];
@@ -56,10 +70,10 @@ static void ExpectStart(uint8_t command, const uint8_t *payload)
     start.challenge = NULL;
     start.index = Bsw_Messages[command].startIndex;
     exchange->waiting = Fuzz_ExpectSend(start);
-    exchange->arrived = false; /* 前の操作への問いには答えない */
+    exchange->arrived = FALSE; /* 前の操作への問いには答えない */
     exchange->waitingTick = world->tick;
     (void)memcpy(exchange->waitingPayload, payload, BSW_MAX_PAYLOAD);
-    Fuzz_SawBoth(&Fuzz_IsWaiting, "BOTH_WAITING");
+    Fuzz_SawBothWaiting();
 }
 
 /* SWC が送る：キーの操作か、車速 */
@@ -69,16 +83,16 @@ static void Transmit(void)
     const FuzzSetup *setup;
     uint8_t choice;
     uint8_t command;
-    bool isSpeed;
+    uint8_t isSpeed;
 
     setup = Fuzz_GetSetup();
     choice = Fuzz_TakeByte();
     command = Fuzz_Pick(choice, setup->commandCount);
     command = setup->commands[command];
-    (void)memset(payload, 0, BSW_MAX_PAYLOAD);
+    (void)memset(payload, ZERO_FILL, BSW_MAX_PAYLOAD);
     payload[0] = 1U; /* 解錠 */
     isSpeed = Fuzz_IsSpeed(command);
-    if (isSpeed == true)
+    if (isSpeed == TRUE)
     {
         payload[0] = choice;
     }
@@ -91,36 +105,35 @@ static void Transmit(void)
     Fuzz_CheckBefore(Fuzz_NoFrame);
     ExpectStart(command, payload);
     Fuzz_CheckAfter();
+    explicit_bzero(payload, BSW_MAX_PAYLOAD);
 }
 
 /* 模型：途中の保存が、書けていたか、消えたか */
-static void ExpectStopped(PendingFrame pending, bool written)
+static void ExpectStopped(PendingFrame pending, uint8_t written)
 {
-    if (written == true)
+    if (written == TRUE)
     {
         Fuzz_SettlePending(pending);
-        Fuzz_Saw("SAVE_SURVIVED_RESTART");
+        Fuzz_Saw(TEXT_SAVE_SURVIVED_RESTART);
     }
     else
     {
-        Fuzz_Saw("SAVE_VANISHED_AT_RESTART");
+        Fuzz_Saw(TEXT_SAVE_VANISHED_AT_RESTART);
     }
 }
 
 /* 1つのメッセージの保存の途中で、電源が切れた。written なら、値は書けていた */
-static void StopSave(uint8_t index, bool written)
+static void StopSave(uint8_t index, uint8_t written)
 {
     World *world;
     const PendingFrame *pending;
-    bool keeps;
 
     world = Fuzz_EditWorld();
     pending = Fuzz_FindPending(index);
-    keeps = written && (world->saves[index].status == NVM_BUSY) && (world->saves[index].fails == false);
-    if (keeps == true)
+    if ((written == TRUE) && (world->saves[index].status == NVM_BUSY) && (world->saves[index].fails == FALSE))
     {
         world->stored[index] = world->saves[index].value;
-        world->hasStored[index] = true;
+        world->hasStored[index] = TRUE;
     }
     else
     {
@@ -130,7 +143,7 @@ static void StopSave(uint8_t index, bool written)
     {
         /* 待っているものはない */
     }
-    else if (pending->left > 0U)
+    else if (pending->waited < pending->delay)
     {
         ExpectStopped(*pending, written);
     }
@@ -143,12 +156,21 @@ static void StopSave(uint8_t index, bool written)
 /* 保存の途中で電源が切れた。keep のビットが立っていれば、値は書けていた */
 static void StopWhileSaving(uint8_t keep)
 {
+    uint32_t bit;
     uint8_t i;
-    bool written;
+    uint8_t written;
 
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        written = ((keep >> i) & 1U) != 0U;
+        bit = ((uint32_t)keep >> i) & 1U;
+        if (bit != NO_BITS)
+        {
+            written = TRUE;
+        }
+        else
+        {
+            written = FALSE;
+        }
         StopSave(i, written);
     }
 }
@@ -160,11 +182,11 @@ static void RunCycles(void)
     uint32_t i;
     uint32_t cycles;
     uint8_t choice;
-    bool abandoned;
+    uint8_t abandoned;
 
     choice = Fuzz_TakeByte();
     cycles = choice & FEW_CYCLES_MASK;
-    if (choice >= 128U)
+    if (choice >= MANY_FROM)
     {
         cycles = Fuzz_Pick(choice, MANY_CYCLES);
     }
@@ -175,7 +197,7 @@ static void RunCycles(void)
     for (i = 0U; i < cycles; i++)
     {
         abandoned = Fuzz_IsAbandoned();
-        if (abandoned == false)
+        if (abandoned == FALSE)
         {
             Fuzz_RunCycle();
         }
@@ -206,7 +228,7 @@ static void Restart(void)
     keep = Fuzz_TakeByte();
     StopWhileSaving(keep);
     Fuzz_Start();
-    Fuzz_Saw("RESTART");
+    Fuzz_Saw(TEXT_RESTART);
 }
 
 static void FailRead(void)
@@ -228,7 +250,7 @@ static void ChangeMotion(void)
 
     world = Fuzz_GetWorld();
     motion = Fuzz_TakeByte();
-    if (motion < 224U)
+    if (motion < KNOWN_MOTION_BELOW)
     {
         motion = Fuzz_Pick(motion, MOTION_COUNT);
     }
@@ -236,7 +258,7 @@ static void ChangeMotion(void)
     {
         /* 決まりにない値 */
     }
-    if (world->useSwc == false)
+    if (world->useSwc == FALSE)
     {
         Fuzz_ReportMotion(motion);
     }
@@ -261,7 +283,7 @@ static void PressOrReceive(void)
     const FuzzSetup *setup;
 
     setup = Fuzz_GetSetup();
-    if (setup->isSender == true)
+    if (setup->isSender == TRUE)
     {
         Transmit();
     }
@@ -307,17 +329,22 @@ static void RunInput(const uint8_t *data, size_t size)
 {
     uint32_t i;
     uint8_t op;
-    bool running;
-    bool given;
+    uint8_t running;
 
-    given = (data != NULL) || (size == 0U);
-    Fuzz_Require(given);
+    if ((data != NULL) || (size == NONE))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     Fuzz_StartInput(data, size);
     Fuzz_Reset();
     for (i = 0U; i < MAX_OPS; i++)
     {
         running = Fuzz_IsRunning();
-        if (running == true)
+        if (running == TRUE)
         {
             op = Fuzz_TakePick(OP_COUNT);
             Fuzz_UseOperation();
@@ -342,40 +369,59 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     return result;
 }
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+/* 前の入力の影響が残っていれば、同じ入力でも結果が変わる */
+static void RunAgain(const uint8_t *data, size_t size)
 {
     uint64_t first;
     uint64_t second;
-    uint32_t number;
-    int result;
-    bool given;
-    bool reruns;
 
-    given = (data != NULL) || (size == 0U);
-    Fuzz_Require(given);
-    RunInput(data, size);
-    Fuzz_AddDigest();
-    number = Fuzz_CountInput();
-    reruns = Fuzz_IsAbandoned();
-    reruns = (reruns == false) && ((number & RERUN_MASK) == 0U);
-    first = Fuzz_GetDigest();
-    if (reruns == true)
+    if ((data != NULL) || (size == NONE))
     {
-        /* 前の入力の影響が残っていれば、同じ入力でも結果が変わる */
-        RunInput(data, size);
+        /* 正しく呼ばれた */
     }
     else
     {
-        /* 1回だけ */
+        Fuzz_Require(FALSE);
     }
+    first = Fuzz_GetDigest();
+    RunInput(data, size);
     second = Fuzz_GetDigest();
     if (second != first)
     {
-        Fuzz_Violation("R-1", "同じ入力を2回流したら、結果が違った");
+        Fuzz_Violation(RULE_R1, TEXT_NOT_REPEATABLE);
     }
     else
     {
         /* 同じ結果 */
+    }
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    uint32_t turn;
+    int result;
+    uint8_t abandoned;
+
+    if ((data != NULL) || (size == NONE))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    RunInput(data, size);
+    Fuzz_AddDigest();
+    turn = Fuzz_CountInput();
+    turn = turn & RERUN_MASK;
+    abandoned = Fuzz_IsAbandoned();
+    if ((abandoned == FALSE) && (turn == NO_BITS))
+    {
+        RunAgain(data, size);
+    }
+    else
+    {
+        /* 1回だけ */
     }
     result = 0; /* 0 のほかは、libFuzzer が使い道を決めている */
     return result;

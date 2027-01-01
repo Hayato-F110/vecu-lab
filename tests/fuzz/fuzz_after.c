@@ -5,9 +5,17 @@
 #include "fuzz_check.h"
 
 #define MAX_NONCES (128U)
-#define ID_SIZE (sizeof(uint32_t))
-#define VALUE_SIZE (sizeof(uint64_t))
-#define ITEM_DATA_SIZE (CANFD_MAX_DLEN)
+#define RULE_F3 ("F-3")
+#define RULE_F6 ("F-6")
+#define RULE_F7 ("F-7")
+#define TEXT_NONCE_REUSED ("同じ鍵と nonce の組を2度使った")
+#define TEXT_UNKNOWN_ID ("送るはずのない CAN ID")
+#define TEXT_COUNTER_NOT_SAVED ("保存していないカウンターで送った")
+#define TEXT_KEY_IN_USE ("使っている鍵が、替わるはずのないときに替わった（か、替わっていない）")
+#define TEXT_FIXED_KEY ("替えられないはずの鍵が替わった")
+#define TEXT_STORED_KEY ("保存した鍵が、使うはずの鍵と違う")
+#define TEXT_ITEM ("起きたことが違う")
+#define TEXT_ITEM_COUNT ("起きたことの数が違う")
 
 typedef struct
 {
@@ -17,15 +25,16 @@ typedef struct
     uint64_t counter;
 } Nonce;
 
-static Nonce Nonces[MAX_NONCES];
-static uint32_t NonceCount;
-
 static void CheckNonce(uint8_t index, uint64_t counter);
 static void CheckSentCounters(void);
-static void RequireKeyRule(bool ok, const char *text);
+static void RequireKeyRule(uint8_t ok, const char *text);
 static void CheckKeys(void);
-static bool IsSame(const Item *a, const Item *b);
+static uint8_t HasSameText(const Item *a, const Item *b);
+static uint8_t IsSame(const Item *a, const Item *b);
 static void CompareItem(uint32_t at);
+
+static Nonce Nonces[MAX_NONCES];
+static uint32_t NonceCount;
 
 void Fuzz_ForgetNonces(void)
 {
@@ -38,17 +47,15 @@ static void CheckNonce(uint8_t index, uint64_t counter)
     const uint8_t *key;
     uint32_t i;
     int difference;
-    bool same;
 
     key = Fuzz_ModelKey(Bsw_Messages[index].keyId);
     for (i = 0U; i < NonceCount; i++)
     {
         difference = memcmp(Nonces[i].bytes, key, CSM_KEY_LENGTH);
-        same = (Nonces[i].dataId == Bsw_Messages[index].dataId) && (Nonces[i].counter == counter) &&
-               (difference == 0);
-        if (same == true)
+        if ((Nonces[i].dataId == Bsw_Messages[index].dataId) && (Nonces[i].counter == counter) &&
+            (difference == SAME))
         {
-            Fuzz_Violation("F-3", "同じ鍵と nonce の組を2度使った");
+            Fuzz_Violation(RULE_F3, TEXT_NONCE_REUSED);
         }
         else
         {
@@ -83,7 +90,7 @@ static void CheckSentCounters(void)
     for (i = 0U; i < count; i++)
     {
         item = &actual->items[i];
-        index = Fuzz_IndexOfCanId(item->id, true);
+        index = Fuzz_IndexOfCanId(item->id, TRUE);
         counter = Fuzz_GetNumber(item->data, COUNTER_BYTES);
         if (item->kind != ITEM_TX)
         {
@@ -91,11 +98,11 @@ static void CheckSentCounters(void)
         }
         else if (index >= BSW_MAX_MESSAGES)
         {
-            Fuzz_Violation("F-7", "送るはずのない CAN ID");
+            Fuzz_Violation(RULE_F7, TEXT_UNKNOWN_ID);
         }
         else if (counter > item->stored)
         {
-            Fuzz_Violation("F-3", "保存していないカウンターで送った");
+            Fuzz_Violation(RULE_F3, TEXT_COUNTER_NOT_SAVED);
         }
         else
         {
@@ -104,15 +111,20 @@ static void CheckSentCounters(void)
     }
 }
 
-static void RequireKeyRule(bool ok, const char *text)
+static void RequireKeyRule(uint8_t ok, const char *text)
 {
-    bool given;
 
-    given = (text != NULL);
-    Fuzz_Require(given);
-    if (ok == false)
+    if (text != NULL)
     {
-        Fuzz_Violation("F-6", text);
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
+    if (ok == FALSE)
+    {
+        Fuzz_Violation(RULE_F6, text);
     }
     else
     {
@@ -126,39 +138,83 @@ static void CheckKeys(void)
     const World *world;
     const Model *model;
     int difference;
-    bool same;
-    bool speedSame;
+    uint8_t same;
+    uint8_t speedSame;
 
     setup = Fuzz_GetSetup();
     world = Fuzz_GetWorld();
     model = Fuzz_GetModel();
     same = Csm_IsKeyEqual(setup->unlockKeyId, model->unlockKey);
-    RequireKeyRule(same, "使っている鍵が、替わるはずのないときに替わった（か、替わっていない）");
+    RequireKeyRule(same, TEXT_KEY_IN_USE);
     same = Csm_IsKeyEqual(setup->updateKeyId, setup->updateKey);
     speedSame = Csm_IsKeyEqual(setup->speedKeyId, setup->speedKey);
-    same = same && speedSame;
-    RequireKeyRule(same, "替えられないはずの鍵が替わった");
+    if ((same == TRUE) && (speedSame == TRUE))
+    {
+        same = TRUE;
+    }
+    else
+    {
+        same = FALSE;
+    }
+    RequireKeyRule(same, TEXT_FIXED_KEY);
     difference = memcmp(world->unlockKey, model->unlockKey, CSM_KEY_LENGTH);
-    same = (difference == 0);
-    RequireKeyRule(same, "保存した鍵が、使うはずの鍵と違う");
+    if (difference == SAME)
+    {
+        same = TRUE;
+    }
+    else
+    {
+        same = FALSE;
+    }
+    RequireKeyRule(same, TEXT_STORED_KEY);
 }
 
-static bool IsSame(const Item *a, const Item *b)
+/* 名前と中身が同じか */
+static uint8_t HasSameText(const Item *a, const Item *b)
 {
     int events;
     int sources;
     int contents;
-    bool result;
-    bool given;
+    size_t length;
+    uint8_t result;
 
-    given = (a != NULL) && (b != NULL);
-    Fuzz_Require(given);
+    if ((a != NULL) && (b != NULL))
+    {
+        /* 正しく呼ばれた */
+    }
+    else
+    {
+        Fuzz_Require(FALSE);
+    }
     events = strcmp(a->event, b->event);
     sources = strcmp(a->source, b->source);
-    contents = memcmp(a->data, b->data, ITEM_DATA_SIZE);
-    result = (events == 0) && (sources == 0) && (contents == 0);
-    result = result && (a->kind == b->kind) && (a->ok == b->ok) && (a->id == b->id);
-    result = result && (a->value == b->value) && (a->length == b->length);
+    length = sizeof(a->data);
+    contents = memcmp(a->data, b->data, length);
+    if ((events == SAME) && (sources == SAME) && (contents == SAME))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
+    return result;
+}
+
+static uint8_t IsSame(const Item *a, const Item *b)
+{
+    uint8_t result;
+
+    result = HasSameText(a, b);
+    if ((a != NULL) && (b != NULL) && (result == TRUE) && (a->kind == b->kind) && (a->ok == b->ok) &&
+        (a->id == b->id) && (a->value == b->value) && (a->length == b->length))
+    {
+        result = TRUE;
+    }
+    else
+    {
+        result = FALSE;
+    }
     return result;
 }
 
@@ -169,12 +225,12 @@ static void CompareItem(uint32_t at)
     const ItemList *expected;
     const Item *item;
     size_t length;
-    bool same;
+    uint8_t same;
 
     actual = Fuzz_Actual();
     expected = Fuzz_Expected();
     item = &actual->items[at];
-    same = true;
+    same = TRUE;
     if (at < expected->count)
     {
         same = IsSame(item, &expected->items[at]);
@@ -183,9 +239,9 @@ static void CompareItem(uint32_t at)
     {
         /* 数の違いは、別に見つける。使っていない置き場は、文字列が NULL なので読まない */
     }
-    if (same == false)
+    if (same == FALSE)
     {
-        Fuzz_Violation("F-7", "起きたことが違う");
+        Fuzz_Violation(RULE_F7, TEXT_ITEM);
     }
     else
     {
@@ -193,29 +249,39 @@ static void CompareItem(uint32_t at)
     }
     length = strlen(item->event);
     Fuzz_MixBytes((const uint8_t *)item->event, length);
-    Fuzz_MixBytes((const uint8_t *)&item->id, ID_SIZE);
-    Fuzz_MixBytes((const uint8_t *)&item->value, VALUE_SIZE);
-    Fuzz_MixBytes(item->data, ITEM_DATA_SIZE);
+    length = sizeof(item->id);
+    Fuzz_MixBytes((const uint8_t *)&item->id, length);
+    length = sizeof(item->value);
+    Fuzz_MixBytes((const uint8_t *)&item->value, length);
+    length = sizeof(item->data);
+    Fuzz_MixBytes(item->data, length);
 }
 
 void Fuzz_CheckAfter(void)
 {
-    static const Failures none = {.counter = false};
+    static const Failures none = {.counter = FALSE};
     const ItemList *actual;
     const ItemList *expected;
     World *world;
     uint32_t i;
     uint32_t count;
-    bool same;
+    uint8_t same;
 
     CheckSentCounters();
     CheckKeys();
     actual = Fuzz_Actual();
     expected = Fuzz_Expected();
-    same = (actual->count == expected->count) && (actual->count <= MAX_ITEMS);
-    if (same == false)
+    if ((actual->count == expected->count) && (actual->count <= MAX_ITEMS))
     {
-        Fuzz_Violation("F-7", "起きたことの数が違う");
+        same = TRUE;
+    }
+    else
+    {
+        same = FALSE;
+    }
+    if (same == FALSE)
+    {
+        Fuzz_Violation(RULE_F7, TEXT_ITEM_COUNT);
     }
     else
     {

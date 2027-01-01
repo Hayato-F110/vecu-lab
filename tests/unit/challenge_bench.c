@@ -15,24 +15,87 @@
 #include "Rte_Cbk.h"
 #include "SecPdu.h"
 #include "count.h"
+#include "exchange.h"
 #include "frame.h"
 #include "unity.h"
 
 #define SENT_KINDS (3U)
-#define SENT_SIZE (sizeof(Sent))
-#define SENT_COUNT_SIZE (sizeof(SentCount))
 #define MESSAGES (6U)
-#define FIRST_TICK (UINT32_MAX - 5U) /* 時計の値が一周するところも、いつも通る */
+#define ONE_TICK (1U)
+
+/* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
+Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
+Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);
 
 const Bsw_EcuConfig Bsw_Ecu = {
     .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
-    EXCHANGE_MESSAGE("A_CMD", CMD_ID, true, BSW_ROLE_COMMAND, 0U, TIMEOUT),
-    EXCHANGE_MESSAGE("A_START", START_ID, true, BSW_ROLE_START, 0U, TIMEOUT),
-    EXCHANGE_MESSAGE("A_CHALLENGE", CHALLENGE_ID, false, BSW_ROLE_CHALLENGE, 0U, TIMEOUT),
-    EXCHANGE_MESSAGE("B_CMD", CMD_ID, false, BSW_ROLE_COMMAND, 3U, TIMEOUT),
-    EXCHANGE_MESSAGE("B_START", START_ID, false, BSW_ROLE_START, 3U, TIMEOUT),
-    EXCHANGE_MESSAGE("B_CHALLENGE", CHALLENGE_ID, true, BSW_ROLE_CHALLENGE, 3U, TIMEOUT),
+    {.name = "A_CMD",
+     .canId = CMD_ID,
+     .dataId = CMD_ID,
+     .keyId = EXCHANGE_KEY,
+     .payloadLength = EXCHANGE_LENGTH,
+     .isTx = TRUE,
+     .role = BSW_ROLE_COMMAND,
+     .commandIndex = 0U,
+     .startIndex = 1U,
+     .challengeIndex = 2U,
+     .timeoutTicks = TIMEOUT},
+    {.name = "A_START",
+     .canId = START_ID,
+     .dataId = START_ID,
+     .keyId = EXCHANGE_KEY,
+     .payloadLength = EXCHANGE_LENGTH,
+     .isTx = TRUE,
+     .role = BSW_ROLE_START,
+     .commandIndex = 0U,
+     .startIndex = 1U,
+     .challengeIndex = 2U,
+     .timeoutTicks = TIMEOUT},
+    {.name = "A_CHALLENGE",
+     .canId = CHALLENGE_ID,
+     .dataId = CHALLENGE_ID,
+     .keyId = EXCHANGE_KEY,
+     .payloadLength = EXCHANGE_LENGTH,
+     .isTx = FALSE,
+     .role = BSW_ROLE_CHALLENGE,
+     .commandIndex = 0U,
+     .startIndex = 1U,
+     .challengeIndex = 2U,
+     .timeoutTicks = TIMEOUT},
+    {.name = "B_CMD",
+     .canId = CMD_ID,
+     .dataId = CMD_ID,
+     .keyId = EXCHANGE_KEY,
+     .payloadLength = EXCHANGE_LENGTH,
+     .isTx = FALSE,
+     .role = BSW_ROLE_COMMAND,
+     .commandIndex = 3U,
+     .startIndex = 4U,
+     .challengeIndex = 5U,
+     .timeoutTicks = TIMEOUT},
+    {.name = "B_START",
+     .canId = START_ID,
+     .dataId = START_ID,
+     .keyId = EXCHANGE_KEY,
+     .payloadLength = EXCHANGE_LENGTH,
+     .isTx = FALSE,
+     .role = BSW_ROLE_START,
+     .commandIndex = 3U,
+     .startIndex = 4U,
+     .challengeIndex = 5U,
+     .timeoutTicks = TIMEOUT},
+    {.name = "B_CHALLENGE",
+     .canId = CHALLENGE_ID,
+     .dataId = CHALLENGE_ID,
+     .keyId = EXCHANGE_KEY,
+     .payloadLength = EXCHANGE_LENGTH,
+     .isTx = TRUE,
+     .role = BSW_ROLE_CHALLENGE,
+     .commandIndex = 3U,
+     .startIndex = 4U,
+     .challengeIndex = 5U,
+     .timeoutTicks = TIMEOUT},
 };
 
 const uint8_t Bench_Unlock[LENGTH] = {1U};
@@ -45,25 +108,25 @@ static uint32_t SentCount[SENT_KINDS];
 static Std_ReturnType TransmitResult;
 static Std_ReturnType WriteResult;
 static Std_ReturnType RteResult;
-static bool RandomFails;
+static uint8_t RandomFails;
 static uint32_t Deliveries;
 static uint32_t Events;
 static const char *LastEvent;
 static uint64_t NextCounter; /* 試験が作るフレームのカウンター */
 
-/* 乱数だけを失敗させる（リンカーの --wrap で差し替える） */
-Std_ReturnType __real_Crypto_Random(uint8_t *output, uint32_t length);
-Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length);
-
 void Bench_Start(void)
 {
-    Tick = FIRST_TICK;
-    (void)memset(Sent, 0, SENT_SIZE);
-    (void)memset(SentCount, 0, SENT_COUNT_SIZE);
+    size_t length;
+
+    Tick = UINT32_MAX - 5U; /* 時計の値が一周するところも、いつも通る */
+    length = sizeof(Sent);
+    explicit_bzero(Sent, length);
+    length = sizeof(SentCount);
+    explicit_bzero(SentCount, length);
     TransmitResult = E_OK;
     WriteResult = E_OK;
     RteResult = E_OK;
-    RandomFails = false;
+    RandomFails = FALSE;
     Deliveries = 0U;
     Events = 0U;
     LastEvent = "";
@@ -87,7 +150,7 @@ void Bench_SetRteResult(Std_ReturnType result)
     RteResult = result;
 }
 
-void Bench_SetRandomFails(bool fails)
+void Bench_SetRandomFails(uint8_t fails)
 {
     RandomFails = fails;
 }
@@ -125,11 +188,6 @@ const uint8_t *Bench_Sent(uint8_t kind)
 void Bench_MoveClock(uint32_t ticks)
 {
     Count_Advance(&Tick, ticks);
-}
-
-void Bench_ReturnClock(uint32_t ticks)
-{
-    Tick -= ticks;
 }
 
 /* ---- 差し替えた部品 ---- */
@@ -190,10 +248,13 @@ void Dem_Report(const char *event, const char *source)
 
 Std_ReturnType NvM_ReadCounter(uint16_t blockId, uint64_t *value)
 {
+    Std_ReturnType result;
+
     (void)blockId;
     TEST_ASSERT_NOT_NULL(value);
     *value = 0U;
-    return E_NO_DATA;
+    result = E_NO_DATA;
+    return result;
 }
 
 Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
@@ -205,18 +266,24 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
 
 Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     TEST_ASSERT_NOT_NULL(key);
     (void)memcpy(key, SharedKey, CSM_KEY_LENGTH);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 /* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length)
@@ -225,7 +292,7 @@ Std_ReturnType __wrap_Crypto_Random(uint8_t *output, uint32_t length)
 
     TEST_ASSERT_NOT_NULL(output);
     result = E_NOT_OK;
-    if (RandomFails == false)
+    if (RandomFails == FALSE)
     {
         result = __real_Crypto_Random(output, length);
     }
@@ -290,6 +357,7 @@ void RequestChallenge(uint8_t *challenge)
     reading.length = LENGTH;
     result = Frame_Read(Sent[CHALLENGE], SharedKey, reading);
     TEST_ASSERT_EQUAL_UINT8(E_OK, result);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void Command(const uint8_t *challenge)
@@ -301,6 +369,7 @@ void Command(const uint8_t *challenge)
     counter = Count_Take(&NextCounter);
     CraftCommand(frame, counter, challenge);
     Receive(CMD_ID, frame);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void CommandWithoutChallenge(void)
@@ -309,6 +378,7 @@ void CommandWithoutChallenge(void)
 
     Craft(frame, CMD_ID, Bench_Unlock);
     Receive(CMD_ID, frame);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void AssertRejected(const char *event)
@@ -327,6 +397,7 @@ void AssertStillUnlocks(void)
     RequestChallenge(challenge);
     Command(challenge);
     TEST_ASSERT_EQUAL_UINT32(before + 1U, Deliveries);
+    explicit_bzero(challenge, LENGTH);
 }
 
 void Press(void)
@@ -341,6 +412,7 @@ void Answer(void)
 
     Craft(frame, CHALLENGE_ID, value);
     Receive(CHALLENGE_ID, frame);
+    explicit_bzero(frame, FRAME_LENGTH);
 }
 
 void Advance(uint32_t ticks)
@@ -349,7 +421,7 @@ void Advance(uint32_t ticks)
 
     for (i = 0U; i < ticks; i++)
     {
-        Bench_MoveClock(1U);
+        Bench_MoveClock(ONE_TICK);
         Challenge_MainFunction();
     }
 }

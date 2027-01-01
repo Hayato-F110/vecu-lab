@@ -4,7 +4,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -14,23 +13,31 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#define TRUE ((uint8_t)1U)
+#define FALSE ((uint8_t)0U)
 #define DECIMAL (10)
-#define POINTER_LENGTH (sizeof(void *))
+#define SAME (0) /* strcmp の、同じときの値 */
+#define NO_BITS (0U)
+#define TOOL_NAME ("fail_start")
+#define ENV_CALL ("FAIL_CALL")
+#define ENV_AT ("FAIL_AT")
+#define CALL_FORK ("fork")
+#define CALL_SOCKETPAIR ("socketpair")
+#define CALL_OPEN ("open")
+#define NULL_DEVICE ("/dev/null")
 
-typedef pid_t (*ForkFunction)(void);
+static void Stop(void);
+static uint32_t FindFailure(const char *name);
+static uint8_t FailsNull(const char *path);
 
 static uint32_t ForkCount;
 static uint32_t PairCount;
 static uint32_t OpenCount;
 
-static void Stop(void);
-static uint32_t FindFailure(const char *name);
-static bool FailsNull(const char *path);
-
 /* 失敗させないまま、試験が合格になることを防ぐ */
 static void Stop(void)
 {
-    perror("fail_start");
+    perror(TOOL_NAME);
     abort();
 }
 
@@ -41,14 +48,12 @@ static uint32_t FindFailure(const char *name)
     const char *at;
     uint32_t number;
     int difference;
-    bool isGiven;
 
-    call = getenv("FAIL_CALL");
-    at = getenv("FAIL_AT");
+    call = getenv(ENV_CALL);
+    at = getenv(ENV_AT);
     number = 0U;
     difference = 0;
-    isGiven = (call != NULL) && (at != NULL) && (name != NULL);
-    if (isGiven == true)
+    if ((call != NULL) && (at != NULL) && (name != NULL))
     {
         number = (uint32_t)strtoul(at, NULL, DECIMAL);
         difference = strcmp(call, name);
@@ -57,7 +62,7 @@ static uint32_t FindFailure(const char *name)
     {
         Stop();
     }
-    if (difference != 0)
+    if (difference != SAME)
     {
         number = 0U;
     }
@@ -70,13 +75,14 @@ static uint32_t FindFailure(const char *name)
 
 pid_t fork(void)
 {
-    static ForkFunction real;
+    static pid_t (*real)(void);
     static void *found;
     uint32_t failAt;
+    size_t size;
     pid_t result;
 
-    failAt = FindFailure("fork");
-    found = dlsym(RTLD_NEXT, "fork");
+    failAt = FindFailure(CALL_FORK);
+    found = dlsym(RTLD_NEXT, CALL_FORK);
     result = -1;
     if (ForkCount < UINT32_MAX)
     {
@@ -96,9 +102,12 @@ pid_t fork(void)
     }
     else
     {
-        (void)memcpy(&real, &found, POINTER_LENGTH); /* 関数のポインターへは、直接は変えられない */
+        size = sizeof(found);
+        (void)memcpy(&real, &found, size); /* 関数のポインターへは、直接は変えられない */
         result = real();
     }
+    real = NULL;
+    found = NULL;
     return result;
 }
 
@@ -109,7 +118,7 @@ int socketpair(int family, int type, int protocol, int *ends)
     uint32_t failAt;
     int result;
 
-    failAt = FindFailure("socketpair");
+    failAt = FindFailure(CALL_SOCKETPAIR);
     result = -1;
     if (PairCount < UINT32_MAX)
     {
@@ -135,25 +144,23 @@ int socketpair(int family, int type, int protocol, int *ends)
 }
 
 /* 今の呼び出しを失敗させるか。/dev/null を開く分だけを数える */
-static bool FailsNull(const char *path)
+static uint8_t FailsNull(const char *path)
 {
     uint32_t failAt;
     int difference;
-    bool isNull;
-    bool fails;
+    uint8_t fails;
 
-    failAt = FindFailure("open");
+    failAt = FindFailure(CALL_OPEN);
     difference = 1;
     if (path != NULL)
     {
-        difference = strcmp(path, "/dev/null");
+        difference = strcmp(path, NULL_DEVICE);
     }
     else
     {
         Stop();
     }
-    isNull = (difference == 0);
-    if (isNull == false)
+    if (difference != SAME)
     {
         /* ほかのファイル。数えない */
     }
@@ -165,7 +172,14 @@ static bool FailsNull(const char *path)
     {
         Stop();
     }
-    fails = (isNull == true) && (OpenCount == failAt);
+    if ((difference == SAME) && (OpenCount == failAt))
+    {
+        fails = TRUE;
+    }
+    else
+    {
+        fails = FALSE;
+    }
     return fails;
 }
 
@@ -176,11 +190,11 @@ int open(const char *path, int flags, ...)
     unsigned int mode;
     uint32_t creates;
     int result;
-    bool fails;
+    uint8_t fails;
 
     creates = (uint32_t)flags & (uint32_t)O_CREAT;
     va_start(arguments, flags);
-    if (creates != 0U)
+    if (creates != NO_BITS)
     {
         mode = va_arg(arguments, unsigned int);
     }
@@ -195,7 +209,7 @@ int open(const char *path, int flags, ...)
     {
         Stop();
     }
-    else if (fails == true)
+    else if (fails == TRUE)
     {
         errno = ENFILE;
     }

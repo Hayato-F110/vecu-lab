@@ -5,6 +5,9 @@
 
 #include "Std_Types.h"
 
+#define BSW_MAX_MESSAGES (8U)
+#define BSW_MAX_PAYLOAD (40U)
+
 /* BSW の中での役割。問い（チャレンジ・レスポンス）は、START → CHALLENGE → COMMAND の順に流れる */
 typedef enum
 {
@@ -22,7 +25,7 @@ typedef struct
     uint16_t dataId;
     uint8_t keyId;
     uint8_t payloadLength;
-    bool isTx;
+    uint8_t isTx;
     Bsw_MessageRole role;
     uint8_t commandIndex; /* 以下の4つは、問いの役割だけが使う。組になる3つのメッセージの番号 */
     uint8_t startIndex;
@@ -43,9 +46,6 @@ typedef struct
     uint8_t ioCount;      /* Bsw_IoNames の数 */
     uint8_t taskCount;    /* Os_Tasks の数 */
 } Bsw_EcuConfig;
-
-#define BSW_MAX_MESSAGES (8U)
-#define BSW_MAX_PAYLOAD (40U)
 
 extern const Bsw_EcuConfig Bsw_Ecu;
 extern const Bsw_MessageConfig Bsw_Messages[];

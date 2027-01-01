@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import c_rules
+import c_rules_files
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -318,10 +319,14 @@ def test_labels_with_the_same_body_are_one_branch(run: Run) -> None:
 
 
 def test_limits_match_the_standard() -> None:
-    """標準（03-coding.md）に書いた上限と、検査の上限が同じ。片方だけ変えると落ちる。"""
-    text = (ROOT / "docs/standard/03-coding.md").read_text(encoding="utf-8")
+    """標準（03）に書いた上限と、検査の上限が同じ。片方だけ変えると落ちる。"""
+    pages = ("03-coding.md", "03-c-rules.md")
+    text = "".join((ROOT / "docs/standard" / page).read_text(encoding="utf-8") for page in pages)
     assert f"引数は{c_rules.MAX_PARAMS}つまで" in text
-    assert f"`if` の中の `if` は{c_rules.MAX_IF_DEPTH}段まで" in text
+    assert f"いちばん外の `if` も数えて{c_rules.MAX_IF_DEPTH}段まで" in text
+    assert (
+        f"関数は{c_rules_files.MAX_FUNCTION_LINES}行、ファイルは{c_rules_files.MAX_FILE_LINES}行まで" in text
+    )
     assert f"複雑さ（分かれ道の数＋1）は{c_rules.MAX_COMPLEXITY}まで" in text
     # Python の側（ruff の C901）も、同じ上限にする
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")

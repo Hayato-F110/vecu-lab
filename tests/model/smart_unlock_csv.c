@@ -13,6 +13,12 @@
 
 #define CSV_DOOR_CLOSED (1U) /* CSV のドアの値。0 は、開閉が分からない */
 #define MAX_NAMES (4U)
+#define STOP_FORMAT ("smart_unlock_csv: %s\n")
+#define TEXT_BAD_OUTPUT ("C が、決まりにない値を出した")
+#define TEXT_TWO_REASONS ("1周期に2回、断った理由が出た")
+#define ROW_FORMAT ("%u,%u,%u,%u,%u\n")
+#define TEXT_BAD_INPUT ("入力が、決まりと違う")
+#define NOT_DENIED (0U)
 
 /* C の値を CSV の値に置き換える表。CSV の値は、names の何番目か ＋ first */
 typedef struct
@@ -22,6 +28,10 @@ typedef struct
     uint32_t first;
 } NameList;
 
+static void Stop(const char *reason);
+static uint32_t ToCsv(uint32_t value, NameList list);
+static DoorState_t ToDoor(uint32_t value);
+
 static const NameList Locks = {{LOCKCOMMAND_LOCK, LOCKCOMMAND_UNLOCK}, 2U, 1U};
 static const NameList Faults = {{FAULTSTATE_NONE, FAULTSTATE_ACTIVE}, 2U, 0U};
 static const NameList Denials = {{UNLOCKDENIED_MOVING, UNLOCKDENIED_SPEED_UNKNOWN}, 2U, 1U};
@@ -29,7 +39,7 @@ static const NameList Motions = {
     {VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING}, 3U, 0U};
 static const NameList States = {{STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD}, 4U, 0U};
 
-static bool RequestPending;
+static uint8_t RequestPending;
 static DoorState_t CurrentDoor;
 static VehicleSpeed_t Speed;
 /* 0 は「まだ出していない」。C の名前の値は CSV の値と違うので、書かれたときに置き換える */
@@ -38,17 +48,12 @@ static uint32_t FaultOut;
 static uint32_t DeniedOut;
 static uint32_t MotionOut;
 
-static void Stop(const char *reason);
-static uint32_t ToCsv(uint32_t value, NameList list);
-static DoorState_t ToDoor(uint32_t value);
-static void Step(Csv_Row row);
-
 /* 決まりにない値は、比べる前に止める */
 static void Stop(const char *reason)
 {
     if (reason != NULL)
     {
-        (void)fprintf(stderr, "smart_unlock_csv: %s\n", reason); /* 終わりの番号でも分かる */
+        (void)fprintf(stderr, STOP_FORMAT, reason); /* 終わりの番号でも分かる */
     }
     else
     {
@@ -78,7 +83,7 @@ static uint32_t ToCsv(uint32_t value, NameList list)
     }
     if (found >= list.count)
     {
-        Stop("C が、決まりにない値を出した");
+        Stop(TEXT_BAD_OUTPUT);
     }
     else
     {
@@ -97,10 +102,10 @@ Std_ReturnType Rte_Receive_SmartUnlock_UnlockRequest(KeyRequest_t *value)
     {
         result = E_NOT_OK;
     }
-    else if (RequestPending == true)
+    else if (RequestPending == TRUE)
     {
         *value = KEYREQUEST_UNLOCK;
-        RequestPending = false;
+        RequestPending = FALSE;
         result = E_OK;
     }
     else
@@ -146,34 +151,46 @@ Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
 
 Std_ReturnType Rte_Write_SmartUnlock_LockOutput(LockCommand_t value)
 {
+    Std_ReturnType result;
+
     LockOut = ToCsv(value, Locks);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
 {
+    Std_ReturnType result;
+
     FaultOut = ToCsv(value, Faults);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
 {
-    if (DeniedOut != 0U)
+    Std_ReturnType result;
+
+    if (DeniedOut != NOT_DENIED)
     {
-        Stop("1周期に2回、断った理由が出た");
+        Stop(TEXT_TWO_REASONS);
     }
     else
     {
         /* この周期で初めて */
     }
     DeniedOut = ToCsv(value, Denials);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 Std_ReturnType Rte_Write_SmartUnlock_VehicleMotion(VehicleMotion_t value)
 {
+    Std_ReturnType result;
+
     MotionOut = ToCsv(value, Motions);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 static DoorState_t ToDoor(uint32_t value)
@@ -197,11 +214,18 @@ static DoorState_t ToDoor(uint32_t value)
 }
 
 /* 1周期動かし、出力を1行書く */
-static void Step(Csv_Row row)
+void Csv_Step(Csv_Row row)
 {
     uint32_t state;
 
-    RequestPending = (row.request == 1U);
+    if (row.request == CSV_REQUEST)
+    {
+        RequestPending = TRUE;
+    }
+    else
+    {
+        RequestPending = FALSE;
+    }
     CurrentDoor = ToDoor(row.door);
     Speed = VEHICLESPEED_UNKNOWN;
     if (row.speed != CSV_SPEED_UNKNOWN)
@@ -212,25 +236,27 @@ static void Step(Csv_Row row)
     {
         /* 分からない */
     }
-    DeniedOut = 0U;
+    DeniedOut = NOT_DENIED;
     SmartUnlock_Step();
     state = ToCsv((uint32_t)Current, States);
     /* 出なければ、比べる側で落ちる */
-    (void)printf("%u,%u,%u,%u,%u\n", LockOut, FaultOut, DeniedOut, MotionOut, state);
+    (void)printf(ROW_FORMAT, LockOut, FaultOut, DeniedOut, MotionOut, state);
 }
 
 int main(void)
 {
+    int answer;
     Csv_Result result;
 
-    result = Csv_Run(&Step);
+    result = Csv_Run();
     if (result != CSV_END)
     {
-        Stop("入力が、決まりと違う");
+        Stop(TEXT_BAD_INPUT);
     }
     else
     {
         /* 最後まで読めた */
     }
-    return EXIT_SUCCESS;
+    answer = EXIT_SUCCESS;
+    return answer;
 }

@@ -11,10 +11,19 @@
 #define PLAIN_BYTE (0x33U)
 #define FILLED (0xAAU) /* 復号の前に、出力を埋めておく値 */
 #define LENGTHS (2U)
-#define KEY_SIZE (sizeof(Key))
-#define NONCE_SIZE (sizeof(Nonce))
-#define PLAIN_SIZE (sizeof(Plain))
-#define OUTPUT_SIZE (sizeof(Output))
+#define KEY_SIZE (16U)
+#define NONCE_SIZE (12U)
+#define PLAIN_SIZE (24U)
+#define OUTPUT_SIZE (25U)
+
+static void constants_agree(void);
+static void Seal(uint32_t length);
+static void CheckCleared(uint32_t length);
+static void SWR010_failed_decrypt_clears_output(void);
+static void SWR010_refused_decrypt_clears_output(void);
+static void SWR010_missing_key_clears_output(void);
+static void SWR010_nothing_to_clear(void);
+static void SWR010_valid_decrypt_keeps_plaintext(void);
 
 static uint8_t Key[CSM_KEY_LENGTH];
 static uint8_t Nonce[CSM_NONCE_LENGTH];
@@ -23,14 +32,6 @@ static uint8_t Cipher[LONG_LENGTH];
 static uint8_t Tag[CSM_TAG_LENGTH];
 static uint8_t Output[LONG_LENGTH + 1U];
 static Csm_AeadInput Input; /* 復号の入力。Seal が作る */
-
-static void Seal(uint32_t length);
-static void CheckCleared(uint32_t length);
-static void SWR010_failed_decrypt_clears_output(void);
-static void SWR010_refused_decrypt_clears_output(void);
-static void SWR010_missing_key_clears_output(void);
-static void SWR010_nothing_to_clear(void);
-static void SWR010_valid_decrypt_keeps_plaintext(void);
 
 void setUp(void)
 {
@@ -117,11 +118,27 @@ static void SWR010_valid_decrypt_keeps_plaintext(void)
     TEST_ASSERT_EQUAL_UINT8(FILLED, Output[LONG_LENGTH]);
 }
 
+/* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
+static void constants_agree(void)
+{
+    uint64_t expected;
+
+    expected = (uint64_t)(sizeof(Key));
+    TEST_ASSERT_EQUAL_UINT64(expected, KEY_SIZE);
+    expected = (uint64_t)(sizeof(Nonce));
+    TEST_ASSERT_EQUAL_UINT64(expected, NONCE_SIZE);
+    expected = (uint64_t)(sizeof(Plain));
+    TEST_ASSERT_EQUAL_UINT64(expected, PLAIN_SIZE);
+    expected = (uint64_t)(sizeof(Output));
+    TEST_ASSERT_EQUAL_UINT64(expected, OUTPUT_SIZE);
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
+    RUN_TEST(constants_agree);
     RUN_TEST(SWR010_failed_decrypt_clears_output);
     RUN_TEST(SWR010_refused_decrypt_clears_output);
     RUN_TEST(SWR010_missing_key_clears_output);

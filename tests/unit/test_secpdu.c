@@ -29,42 +29,8 @@
 #define HALF_RESERVE (512U) /* 予約の半分 */
 #define WRONG_INDEXES (3U)  /* 送れない番号の、見本の数 */
 #define LAST_COUNTERS (3U)  /* 使い切る手前のカウンターの、見本の数 */
-#define HIGHEST_BIT (0x80U)
 #define CAN_FD_LENGTH (64U)
-#define OTHER_CAN_ID (CAN_ID + 1U)
-
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = 2U};
-const Bsw_MessageConfig Bsw_Messages[2] = {
-    {.name = "Tx",
-     .canId = CAN_ID,
-     .dataId = DATA_ID,
-     .keyId = 1U,
-     .payloadLength = PAYLOAD_LENGTH,
-     .isTx = true},
-    {.name = "Rx",
-     .canId = CAN_ID,
-     .dataId = DATA_ID,
-     .keyId = 1U,
-     .payloadLength = PAYLOAD_LENGTH,
-     .isTx = false},
-};
-
-static uint8_t Sent[SECPDU_MAX_FRAME];
-static uint8_t SentLength;
-static uint32_t Transmits;
-static uint32_t Deliveries;
-static uint8_t Delivered[PAYLOAD_LENGTH];
-static const char *LastEvent;
-static uint32_t ReadCalls;
-static Std_ReturnType ReadResult[2];
-static uint64_t ReadValue[2];
-static Std_ReturnType WriteResult;
-static uint64_t LastWritten;
-static uint64_t Reserved; /* 送り手の予約（保存した値のうち、いちばん大きいもの） */
-static uint32_t Writes;
-static Std_ReturnType KeyResult;
-
-static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
+#define LENGTHS (65U) /* 0〜CAN_FD_LENGTH の、長さの数 */
 
 static void Restart(void);
 static void Receive(void);
@@ -87,15 +53,51 @@ static void SWR014_does_not_send_when_counter_is_exhausted(void);
 static void SWR015_wrong_lengths_are_rejected(void);
 static void SWR015_other_can_id_is_ignored(void);
 
+const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = 2U};
+const Bsw_MessageConfig Bsw_Messages[2] = {
+    {.name = "Tx",
+     .canId = CAN_ID,
+     .dataId = DATA_ID,
+     .keyId = 1U,
+     .payloadLength = PAYLOAD_LENGTH,
+     .isTx = TRUE},
+    {.name = "Rx",
+     .canId = CAN_ID,
+     .dataId = DATA_ID,
+     .keyId = 1U,
+     .payloadLength = PAYLOAD_LENGTH,
+     .isTx = FALSE},
+};
+
+static uint8_t Sent[SECPDU_MAX_FRAME];
+static uint8_t SentLength;
+static uint32_t Transmits;
+static uint32_t Deliveries;
+static uint8_t Delivered[PAYLOAD_LENGTH];
+static const char *LastEvent;
+static uint32_t ReadCalls;
+static Std_ReturnType ReadResult[2];
+static uint64_t ReadValue[2];
+static Std_ReturnType WriteResult;
+static uint64_t LastWritten;
+static uint64_t Reserved; /* 送り手の予約（保存した値のうち、いちばん大きいもの） */
+static uint32_t Writes;
+static Std_ReturnType KeyResult;
+
+static const uint8_t UnlockPayload[PAYLOAD_LENGTH] = {1U};
+
 Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t length)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_NOT_NULL(data);
     TEST_ASSERT_EQUAL_HEX32(CAN_ID, canId);
     TEST_ASSERT_LESS_OR_EQUAL_UINT8(SECPDU_MAX_FRAME, length);
     (void)memcpy(Sent, data, length);
     SentLength = length;
     Count_Up(&Transmits);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void Rte_OnMessageLost(uint8_t messageIndex)
@@ -105,11 +107,14 @@ void Rte_OnMessageLost(uint8_t messageIndex)
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)
 {
+    Std_ReturnType result;
+
     TEST_ASSERT_EQUAL_UINT8(1U, messageIndex);
     TEST_ASSERT_NOT_NULL(payload);
     (void)memcpy(Delivered, payload, PAYLOAD_LENGTH);
     Count_Up(&Deliveries);
-    return E_OK;
+    result = E_OK;
+    return result;
 }
 
 void Dem_Report(const char *event, const char *source)
@@ -175,9 +180,12 @@ Std_ReturnType NvM_ReadKey(uint8_t keyId, uint8_t *key)
 /* 鍵の更新は test_keym.c で見る。ここでは呼ばれない */
 Std_ReturnType NvM_WriteKey(uint8_t keyId, const uint8_t *key)
 {
+    Std_ReturnType result;
+
     (void)keyId;
     (void)key;
-    return E_NOT_OK;
+    result = E_NOT_OK;
+    return result;
 }
 
 static void Restart(void)
@@ -200,7 +208,7 @@ static void Send(void)
 
 void setUp(void)
 {
-    (void)memset(Sent, 0, SECPDU_MAX_FRAME);
+    explicit_bzero(Sent, SECPDU_MAX_FRAME);
     SentLength = 0U;
     Transmits = 0U;
     Deliveries = 0U;
@@ -242,18 +250,21 @@ static void SWR010_payload_is_encrypted_and_differs_each_time(void)
     Send();
     difference = memcmp(&first[PAYLOAD_AT], &Sent[PAYLOAD_AT], PAYLOAD_LENGTH);
     TEST_ASSERT_NOT_EQUAL_INT(0, difference);
+    explicit_bzero(first, FRAME_LENGTH);
 }
 
 static void SWR011_every_flipped_bit_is_rejected(void)
 {
     uint32_t i;
+    uint32_t place;
     uint32_t bit;
 
     Send();
     for (i = 0U; i < FRAME_LENGTH; i++)
     {
-        for (bit = 1U; bit <= HIGHEST_BIT; bit <<= 1U)
+        for (place = 0U; place < BITS_PER_BYTE; place++)
         {
+            bit = 1U << place;
             Sent[i] ^= (uint8_t)bit;
             Receive();
             TEST_ASSERT_EQUAL_UINT32_MESSAGE(0U, Deliveries, "flipped bit was accepted");
@@ -285,6 +296,7 @@ static void SWR012_older_frame_is_rejected_after_newer_one(void)
     (void)memcpy(Sent, older, FRAME_LENGTH);
     Receive();
     TEST_ASSERT_EQUAL_UINT32(1U, Deliveries);
+    explicit_bzero(older, FRAME_LENGTH);
 }
 
 static void SWR013_replay_is_rejected_after_receiver_restart(void)
@@ -414,11 +426,10 @@ static void SWR014_does_not_send_when_counter_is_exhausted(void)
 {
     uint32_t i;
     static const uint64_t values[LAST_COUNTERS] = {UINT64_MAX - (RESERVE - 1U), UINT64_MAX - 10U, UINT64_MAX};
+    uint32_t before;
 
     for (i = 0U; i < LAST_COUNTERS; i++)
     {
-        uint32_t before;
-
         ReadResult[0] = E_OK;
         ReadValue[0] = values[i];
         Restart();
@@ -436,7 +447,7 @@ static void SWR015_wrong_lengths_are_rejected(void)
     uint8_t length;
 
     Send();
-    for (length = 0U; length <= CAN_FD_LENGTH; length++)
+    for (length = 0U; length < LENGTHS; length++)
     {
         if (length != FRAME_LENGTH)
         {
@@ -453,8 +464,11 @@ static void SWR015_wrong_lengths_are_rejected(void)
 
 static void SWR015_other_can_id_is_ignored(void)
 {
+    uint32_t other;
+
+    other = CAN_ID + 1U;
     Send();
-    SecPdu_RxIndication(OTHER_CAN_ID, Sent, SentLength);
+    SecPdu_RxIndication(other, Sent, SentLength);
     TEST_ASSERT_EQUAL_UINT32(0U, Deliveries);
 }
 

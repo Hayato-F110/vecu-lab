@@ -2,28 +2,19 @@
  * 名前の SWR-xxx は docs/standard/02-requirements.md の要求。車速は test_smart_unlock_speed.c */
 #include "Rte.h"
 #include "unity.h"
+#include "unlock_period.h" /* SmartUnlock.c より先。後だと、10秒の回数が替わらない */
 #include "unlock_rte.h"
-
-/* 周期を変えても10秒が変わらないことを見るため、CMake が 20 ms の版も作る。
- * BEFORE_10S_AT_PERIOD は、10秒の1回前。SWC の側の回数とは別に、ここに書く */
-#ifndef TEST_STEP_PERIOD_MS
-#define TEST_STEP_PERIOD_MS (10U)
-#endif
-#if TEST_STEP_PERIOD_MS == 10U
-#define BEFORE_10S_AT_PERIOD (999U) /* SWC は、生成器が計算した回数のまま確かめる */
-#elif TEST_STEP_PERIOD_MS == 20U
-#define BEFORE_10S_AT_PERIOD (499U)
-#undef SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT
-#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT (500U)
-#else
-#error "この周期の、10秒の回数を足す"
-#endif
 
 /* 中の状態をテストごとに戻すため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
 
 #define LONG_WHILE (5000U)     /* 50 秒。再施錠の10秒を、大きく超える */
 #define JUST_BEFORE_10S (999U) /* 9.99 秒 */
+#define STEP_ONE (1U)          /* 1周期（10 ms） */
+#define STEPS_5_S (500U)
+#define STEPS_9_S (900U)
+#define STEPS_10_S (1000U)
+#define WRITTEN_PERIOD_MS (10U)
 
 static void SWR002_starts_locked(void);
 static void SWR002_does_not_lock_open_or_unknown_door_at_start(void);
@@ -55,7 +46,7 @@ void tearDown(void)
 
 static void SWR002_starts_locked(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockWrites());
@@ -69,7 +60,7 @@ static void SWR002_does_not_lock_open_or_unknown_door_at_start(void)
     Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
     Fake_SetDoor(DOORSTATE_CLOSED);
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockWrites());
 }
@@ -77,7 +68,7 @@ static void SWR002_does_not_lock_open_or_unknown_door_at_start(void)
 static void SWR002_accepts_request_before_first_lock(void)
 {
     Fake_SetDoor(DOORSTATE_OPEN);
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Fake_SetDoor(DOORSTATE_CLOSED);
     Steps(LONG_WHILE);
@@ -86,45 +77,45 @@ static void SWR002_accepts_request_before_first_lock(void)
 
 static void SWR002_unlocks_on_request(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
 }
 
 static void SWR002_ignores_request_none(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     SendRequest(KEYREQUEST_NONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
 static void SWR003_relocks_exactly_at_10s(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Steps(JUST_BEFORE_10S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    Steps(1U); /* 10.00 秒 */
+    Steps(STEP_ONE); /* 10.00 秒 */
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
 static void SWR003_10s_does_not_depend_on_period(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Steps(BEFORE_10S_AT_PERIOD);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
 static void SWR004_door_open_stops_timer_and_close_does_not_relock(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
-    Steps(500U);
+    Steps(STEPS_5_S);
     Fake_SetDoor(DOORSTATE_OPEN);
-    Steps(1U);
+    Steps(STEP_ONE);
     Fake_SetDoor(DOORSTATE_CLOSED);
     Steps(LONG_WHILE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
@@ -132,7 +123,7 @@ static void SWR004_door_open_stops_timer_and_close_does_not_relock(void)
 
 static void SWR004_door_open_wins_at_exactly_10s(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Steps(JUST_BEFORE_10S);
     Fake_SetDoor(DOORSTATE_OPEN);
@@ -142,7 +133,7 @@ static void SWR004_door_open_wins_at_exactly_10s(void)
 
 static void SWR004_unlock_with_door_already_open_never_relocks(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     Fake_SetDoor(DOORSTATE_OPEN);
     RequestUnlock();
     Fake_SetDoor(DOORSTATE_CLOSED);
@@ -152,30 +143,30 @@ static void SWR004_unlock_with_door_already_open_never_relocks(void)
 
 static void SWR005_second_request_restarts_10s(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
-    Steps(900U);
+    Steps(STEPS_9_S);
     RequestUnlock();
     Steps(JUST_BEFORE_10S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
-    Steps(1U);
+    Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
 static void SWR005_request_after_hold_starts_timer_again(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     Fake_SetDoor(DOORSTATE_OPEN);
     RequestUnlock();
     Fake_SetDoor(DOORSTATE_CLOSED);
     RequestUnlock();
-    Steps(1000U);
+    Steps(STEPS_10_S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
 }
 
 static void SWR006_unknown_door_is_not_relocked_and_is_reported(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Fake_SetDoor(DOORSTATE_UNKNOWN);
     Steps(LONG_WHILE);
@@ -186,7 +177,7 @@ static void SWR006_unknown_door_is_not_relocked_and_is_reported(void)
 
 static void SWR006_read_failure_is_treated_as_unknown(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Fake_SetDoorResult(E_NOT_OK);
     Steps(LONG_WHILE);
@@ -196,12 +187,12 @@ static void SWR006_read_failure_is_treated_as_unknown(void)
 
 static void SWR006_fault_clears_and_timer_still_relocks_when_door_known_again(void)
 {
-    Steps(1U);
+    Steps(STEP_ONE);
     RequestUnlock();
     Fake_SetDoor(DOORSTATE_UNKNOWN);
-    Steps(500U);
+    Steps(STEPS_5_S);
     Fake_SetDoor(DOORSTATE_CLOSED);
-    Steps(500U);
+    Steps(STEPS_5_S);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_Fault());
 }
@@ -209,11 +200,13 @@ static void SWR006_fault_clears_and_timer_still_relocks_when_door_known_again(vo
 int main(void)
 {
     int failed;
+    uint32_t period;
 
     UNITY_BEGIN();
     RUN_TEST(SWR003_10s_does_not_depend_on_period);
     /* ほかのテストは、1回の Step を 10 ms とみなして書いてある */
-    if (TEST_STEP_PERIOD_MS == 10U)
+    period = TEST_STEP_PERIOD_MS;
+    if (period == WRITTEN_PERIOD_MS)
     {
         RUN_TEST(SWR002_starts_locked);
         RUN_TEST(SWR002_does_not_lock_open_or_unknown_door_at_start);

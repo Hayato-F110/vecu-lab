@@ -20,14 +20,17 @@ flowchart LR
 コードは [SmartUnlock.c](../../ecu_b/swc/SmartUnlock.c)。
 
 ```c
-isFirstClosed = (Current == STATE_INIT) && (door == DOORSTATE_CLOSED);
+if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
+{
+    isFirstClosed = TRUE;
+}
 ```
 
 ```c
-else if (isFirstClosed == true)
+else if (isFirstClosed == TRUE)
 {
     /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
-    (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK);
+    (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK); /* 決まった値だけを書くので、断られない */
 ```
 
 **採らなかったら**：
@@ -50,13 +53,12 @@ else if (isFirstClosed == true)
 コードは [SecPdu.c](../../bsw/secpdu/SecPdu.c)・[NvM.c](../../bsw/platform/NvM.c)・[NvM_File.c](../../bsw/platform/NvM_File.c)。
 
 ```c
-result = E_NOT_OK;
 read = NvM_ReadCounter(message->dataId, &stored);
 SecPduHeld_SetCounter(messageIndex, stored);
 if (read == E_NOT_OK)
 {
     /* 壊れた値で動くと、再送を受け入れたり nonce を使い回したりする。動かさない */
-    Dem_Report("NVM_COUNTER_INVALID", message->name);
+    Dem_Report(DEM_NVM_COUNTER_INVALID, message->name);
 }
 else
 {
@@ -116,10 +118,10 @@ if (age >= {{ p.max_age_macro }})
 ```c
 advanced = WriteOnce(sent, end);
 sent += advanced;
-if (advanced == 0U)
+if (advanced == NO_LETTERS)
 {
     end = 0U; /* 書けない残りは捨てる。待つと、施錠と CAN の処理が止まる */
-    ok = false;
+    ok = FALSE;
 }
 ```
 

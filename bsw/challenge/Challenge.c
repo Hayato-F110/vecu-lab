@@ -20,7 +20,7 @@ typedef struct
 {
     uint8_t value[CHALLENGE_LENGTH];
     uint32_t startTick;
-    bool valid;
+    uint8_t valid;
 } IssuedChallenge;
 
 /* 送り手：問いを待っている要求 */
@@ -28,50 +28,64 @@ typedef struct
 {
     uint8_t payload[BSW_MAX_PAYLOAD];
     uint32_t startTick;
-    bool pending;
-    bool arrived; /* 問いは時間内に届いた。カウンターの保存を待っている */
+    uint8_t pending;
+    uint8_t arrived; /* 問いは時間内に届いた。カウンターの保存を待っている */
 } WaitingRequest;
 
-static IssuedChallenge IssuedChallenges[BSW_MAX_MESSAGES];
-static WaitingRequest Waiting[BSW_MAX_MESSAGES];
-#define ISSUED_LENGTH (sizeof(IssuedChallenges))
-#define WAITING_LENGTH (sizeof(Waiting))
-
-static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick);
+static uint8_t IsWithinTime(uint8_t commandIndex, uint32_t startTick);
 static void ExpireIssued(uint8_t commandIndex);
 static void ExpireWaiting(uint8_t commandIndex);
 static void Issue(uint8_t commandIndex);
 
+/* 何も待っていない、初めの値 */
+
+static IssuedChallenge IssuedChallenges[BSW_MAX_MESSAGES];
+static WaitingRequest Waiting[BSW_MAX_MESSAGES];
+
 /* 時計の値が 0 に戻っても、符号なしの引き算なので正しい経過になる。ただし、経過が時計の一周より
  * 短い間だけ。それより長く残る値は、Challenge_MainFunction が片付ける。
  * 問いが届いて保存を待つ時間は、SecPdu_Held.c が打ち切る */
-static bool IsWithinTime(uint8_t commandIndex, uint32_t startTick)
+static uint8_t IsWithinTime(uint8_t commandIndex, uint32_t startTick)
 {
     uint32_t now;
     uint32_t elapsed;
-    bool within;
+    uint8_t within;
 
     now = Os_GetTick();
     elapsed = now - startTick;
-    within = (elapsed < Bsw_Messages[commandIndex].timeoutTicks);
+    if (elapsed < Bsw_Messages[commandIndex].timeoutTicks)
+    {
+        within = TRUE;
+    }
+    else
+    {
+        within = FALSE;
+    }
     return within;
 }
 
 void Challenge_Init(void)
 {
-    (void)memset(IssuedChallenges, 0, ISSUED_LENGTH);
-    (void)memset(Waiting, 0, WAITING_LENGTH);
+    static const WaitingRequest noWaiting = {.pending = FALSE};
+    static const IssuedChallenge noIssued = {.valid = FALSE};
+    uint8_t i;
+
+    for (i = 0U; i < BSW_MAX_MESSAGES; i++)
+    {
+        IssuedChallenges[i] = noIssued;
+        Waiting[i] = noWaiting;
+    }
 }
 
 static void ExpireIssued(uint8_t commandIndex)
 {
-    bool within;
+    uint8_t within;
 
     within = IsWithinTime(commandIndex, IssuedChallenges[commandIndex].startTick);
-    if (within == false)
+    if (within == FALSE)
     {
         /* 片付けないと、時計が一周したときに、また時間内に見える。止めておいた要求が通ってしまう */
-        IssuedChallenges[commandIndex].valid = false;
+        IssuedChallenges[commandIndex].valid = FALSE;
     }
     else
     {
@@ -81,15 +95,14 @@ static void ExpireIssued(uint8_t commandIndex)
 
 static void ExpireWaiting(uint8_t commandIndex)
 {
-    bool within;
-    bool expired;
+    uint8_t within;
 
     within = IsWithinTime(commandIndex, Waiting[commandIndex].startTick);
-    expired = Waiting[commandIndex].pending && (!Waiting[commandIndex].arrived) && (!within);
-    if (expired == true)
+    if ((Waiting[commandIndex].pending == TRUE) && (Waiting[commandIndex].arrived == FALSE) &&
+        (within == FALSE))
     {
-        Waiting[commandIndex].pending = false;
-        Dem_Report("CHALLENGE_TIMEOUT", Bsw_Messages[commandIndex].name);
+        Waiting[commandIndex].pending = FALSE;
+        Dem_Report(DEM_CHALLENGE_TIMEOUT, Bsw_Messages[commandIndex].name);
     }
     else
     {
@@ -122,8 +135,15 @@ Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload)
     {
         result = SecPdu_Send(command->startIndex, start, NULL);
         /* 送れなかったときは待たない。前の操作の待ちも、この操作で置き換える */
-        request->pending = (result == E_OK);
-        request->arrived = false; /* 前の操作への問いには答えない */
+        if (result == E_OK)
+        {
+            request->pending = TRUE;
+        }
+        else
+        {
+            request->pending = FALSE;
+        }
+        request->arrived = FALSE; /* 前の操作への問いには答えない */
         request->startTick = Os_GetTick();
         (void)memcpy(request->payload, payload, command->payloadLength);
     }
@@ -137,39 +157,44 @@ Std_ReturnType Challenge_Request(uint8_t commandIndex, const uint8_t *payload)
 void Challenge_OnArrival(uint8_t commandIndex)
 {
     WaitingRequest *request;
-    bool within;
+    uint8_t within;
 
     request = &Waiting[commandIndex];
     /* 時間切れは MainFunction でも見るが、同じ周期ではフレームの処理が先なので、ここでも見る */
     within = IsWithinTime(commandIndex, request->startTick);
-    request->arrived = request->pending && within;
+    if ((request->pending == TRUE) && (within == TRUE))
+    {
+        request->arrived = TRUE;
+    }
+    else
+    {
+        request->arrived = FALSE;
+    }
 }
 
 void Challenge_OnLost(uint8_t commandIndex)
 {
-    Waiting[commandIndex].arrived = false;
+    Waiting[commandIndex].arrived = FALSE;
 }
 
 void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
 {
     WaitingRequest *request;
     uint8_t challengeIndex;
-    bool expected;
 
     request = &Waiting[commandIndex];
     challengeIndex = Bsw_Messages[commandIndex].challengeIndex;
-    expected = (challenge != NULL) && request->pending && request->arrived;
-    if (expected == true)
+    if ((challenge != NULL) && (request->pending == TRUE) && (request->arrived == TRUE))
     {
         /* 1回の操作に、答えは1回だけ */
-        request->pending = false;
-        request->arrived = false;
+        request->pending = FALSE;
+        request->arrived = FALSE;
         (void)SecPdu_Send(commandIndex, request->payload, challenge); /* 失敗は SecPdu が記録する */
     }
     else
     {
         /* 自分が頼んでいない問い。答えると、止めておいた開始の合図で解錠されてしまう */
-        Dem_Report("CHALLENGE_UNEXPECTED", Bsw_Messages[challengeIndex].name);
+        Dem_Report(DEM_CHALLENGE_UNEXPECTED, Bsw_Messages[challengeIndex].name);
     }
 }
 
@@ -184,12 +209,12 @@ static void Issue(uint8_t commandIndex)
     issued = &IssuedChallenges[commandIndex];
     challengeIndex = Bsw_Messages[commandIndex].challengeIndex;
     sent = E_NOT_OK;
-    issued->valid = false;
+    issued->valid = FALSE;
     made = Csm_RandomGenerate(issued->value, CHALLENGE_LENGTH);
     if (made != E_OK)
     {
         /* 予測できる値で代わりにしない。問いを出さないので、解錠しない側に倒れる */
-        Dem_Report("RANDOM_FAILED", Bsw_Messages[challengeIndex].name);
+        Dem_Report(DEM_RANDOM_FAILED, Bsw_Messages[challengeIndex].name);
     }
     else
     {
@@ -198,7 +223,7 @@ static void Issue(uint8_t commandIndex)
     if (sent == E_OK)
     {
         issued->startTick = Os_GetTick();
-        issued->valid = true;
+        issued->valid = TRUE;
     }
     else
     {
@@ -210,13 +235,12 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
 {
     uint8_t bits;
     Std_ReturnType result;
+    uint32_t i;
 
     bits = 0U;
     result = E_NOT_OK;
     if (payload != NULL)
     {
-        uint32_t i;
-
         for (i = 0U; i < CHALLENGE_LENGTH; i++)
         {
             bits |= payload[i];
@@ -226,7 +250,7 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
     {
         bits = BYTE_MASK; /* 中身がない。断る */
     }
-    if (bits == 0U)
+    if (bits == NO_BITS)
     {
         Issue(commandIndex);
         result = E_OK;
@@ -238,21 +262,22 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
     return result;
 }
 
-bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
+uint8_t Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
 {
     const IssuedChallenge *issued;
-    bool within;
-    bool valid;
+    uint8_t within;
+    uint8_t valid;
 
     issued = &IssuedChallenges[commandIndex];
     within = IsWithinTime(commandIndex, issued->startTick);
-    valid = (challenge != NULL) && issued->valid && within;
-    if (valid == true)
+    if ((challenge != NULL) && (issued->valid == TRUE) && (within == TRUE))
     {
+        valid = TRUE;
         (void)memcpy(challenge, issued->value, CHALLENGE_LENGTH);
     }
     else
     {
+        valid = FALSE;
         /* 有効な問いがない。challenge には書かない */
     }
     return valid;
@@ -260,5 +285,5 @@ bool Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge)
 
 void Challenge_Use(uint8_t commandIndex)
 {
-    IssuedChallenges[commandIndex].valid = false;
+    IssuedChallenges[commandIndex].valid = FALSE;
 }

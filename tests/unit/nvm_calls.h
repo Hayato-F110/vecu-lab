@@ -13,7 +13,7 @@ void Files_Reset(void);
 void Serve_Reset(void); /* 保存の口も作り直す。環境変数を決めたあとに呼ぶ */
 /* 開いているものの名前：鍵のフォルダ・カウンターのフォルダ・ふつうのファイル */
 const char *Files_Name(struct stat status);
-bool Files_IsFolder(struct stat status);
+uint8_t Files_IsFolder(struct stat status);
 void Files_PutLink(const char *path);
 
 #endif
