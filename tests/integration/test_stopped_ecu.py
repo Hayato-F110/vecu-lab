@@ -89,7 +89,7 @@ def test_stop_does_not_make_fresh_door_unknown(closed: Ecu) -> None:
 
 def test_door_is_unknown_after_stop_without_input(closed: Ecu) -> None:
     """止まっている間に入力も止まれば、再開してすぐ「分からない」になる。番号は、本当の時間だけ進む。"""
-    closed.stop_sensor()
+    closed.stop_sensor("door_state")
     closed.send("bogus")  # 止める直前の、周期の番号を知るため
     start = tick_of(closed.wait_for("event COMMAND_INVALID stdin"))
     with stopped(closed, 0.3):
