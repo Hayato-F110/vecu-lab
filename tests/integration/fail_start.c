@@ -2,6 +2,8 @@
  * FAIL_AT 回目の呼び出しだけを失敗させる。open は /dev/null を開く分だけを数える。ECU のコードは変えない */
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -9,14 +11,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define DECIMAL (10)
 #define POINTER_LENGTH (sizeof(void *))
 
 typedef pid_t (*ForkFunction)(void);
-typedef int (*PairFunction)(int family, int type, int protocol, int *ends);
-typedef int (*OpenFunction)(const char *path, int flags, mode_t mode);
 
 static uint32_t ForkCount;
 static uint32_t PairCount;
@@ -24,7 +25,7 @@ static uint32_t OpenCount;
 
 static void Stop(void);
 static uint32_t FindFailure(const char *name);
-static bool CountNull(const char *path);
+static bool FailsNull(const char *path);
 
 /* 失敗させないまま、試験が合格になることを防ぐ */
 static void Stop(void)
@@ -101,16 +102,14 @@ pid_t fork(void)
     return result;
 }
 
+/* 失敗させないときは、OS の「つながった口を2つ作る」を直接呼ぶ。C の部品の socketpair
+ * も、中で同じものを呼んでいる */
 int socketpair(int family, int type, int protocol, int *ends)
 {
-    static PairFunction real;
-    static void *found;
     uint32_t failAt;
     int result;
-    bool isBroken;
 
     failAt = FindFailure("socketpair");
-    found = dlsym(RTLD_NEXT, "socketpair");
     result = -1;
     if (PairCount < UINT32_MAX)
     {
@@ -120,8 +119,7 @@ int socketpair(int family, int type, int protocol, int *ends)
     {
         Stop();
     }
-    isBroken = (found == NULL) || (ends == NULL);
-    if (isBroken == true)
+    if (ends == NULL)
     {
         Stop();
     }
@@ -131,18 +129,20 @@ int socketpair(int family, int type, int protocol, int *ends)
     }
     else
     {
-        (void)memcpy(&real, &found, POINTER_LENGTH); /* 同上 */
-        result = real(family, type, protocol, ends);
+        result = (int)syscall(SYS_socketpair, family, type, protocol, ends);
     }
     return result;
 }
 
-/* /dev/null を開く分だけを数える。数えたら true */
-static bool CountNull(const char *path)
+/* 今の呼び出しを失敗させるか。/dev/null を開く分だけを数える */
+static bool FailsNull(const char *path)
 {
+    uint32_t failAt;
     int difference;
     bool isNull;
+    bool fails;
 
+    failAt = FindFailure("open");
     difference = 1;
     if (path != NULL)
     {
@@ -152,43 +152,56 @@ static bool CountNull(const char *path)
     {
         Stop();
     }
-    isNull = (difference == 0) && (OpenCount < UINT32_MAX);
-    if (isNull == true)
+    isNull = (difference == 0);
+    if (isNull == false)
+    {
+        /* ほかのファイル。数えない */
+    }
+    else if (OpenCount < UINT32_MAX)
     {
         OpenCount++;
     }
     else
     {
-        /* ほかのファイル。数えない */
+        Stop();
     }
-    return isNull;
+    fails = (isNull == true) && (OpenCount == failAt);
+    return fails;
 }
 
-/* fcntl.h の宣言は引数の数が決まっていないので、取り込まない。mode を渡されないときの値は、使われない */
-int open(const char *path, int flags, mode_t mode)
+/* 失敗させないときは、OS の「ファイルを開く」を直接呼ぶ。C の部品の open も、中で同じものを呼んでいる */
+int open(const char *path, int flags, ...)
 {
-    static OpenFunction real;
-    static void *found;
-    uint32_t failAt;
+    va_list arguments;
+    unsigned int mode;
+    uint32_t creates;
     int result;
-    bool isNull;
+    bool fails;
 
-    failAt = FindFailure("open");
-    found = dlsym(RTLD_NEXT, "open");
+    creates = (uint32_t)flags & (uint32_t)O_CREAT;
+    va_start(arguments, flags);
+    if (creates != 0U)
+    {
+        mode = va_arg(arguments, unsigned int);
+    }
+    else
+    {
+        mode = 0U; /* 作らないときは、権限が渡されない */
+    }
+    va_end(arguments);
     result = -1;
-    isNull = CountNull(path);
-    if (found == NULL)
+    fails = FailsNull(path);
+    if (path == NULL)
     {
         Stop();
     }
-    else if ((isNull == true) && (OpenCount == failAt))
+    else if (fails == true)
     {
         errno = ENFILE;
     }
     else
     {
-        (void)memcpy(&real, &found, POINTER_LENGTH); /* 同上 */
-        result = real(path, flags, mode);
+        result = (int)syscall(SYS_openat, AT_FDCWD, path, flags, mode);
     }
     return result;
 }
