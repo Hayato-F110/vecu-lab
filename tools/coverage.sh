@@ -22,7 +22,9 @@ gcovr --root . \
   --txt-metric line --txt-metric branch --txt - --markdown "$CMAKE_DIR/coverage.md" --json "$CMAKE_DIR/coverage.json" \
   --print-summary "$CMAKE_DIR"
 
-# 通っていない行と分岐の一覧を、CI の画面に出す表に足す。仕分け（docs/coverage-gaps.md）にない所は「未仕分け」と出て、最後に落とす
+# 通っていない行と分岐の一覧を画面に出し、CI の「Summary」に出す表に足す。
+# 仕分け（docs/coverage-gaps.md）にない所は「未仕分け」と出て、最後に落とす。
+# 落ちたとき、CI は Summary に書く前に止まる。一覧は、そのステップのログで見る
 result=0
 python tools/coverage_gaps.py "$CMAKE_DIR/coverage.json" docs/coverage-gaps.md > "$CMAKE_DIR/gaps.md" || result=$?
 cat "$CMAKE_DIR/gaps.md"

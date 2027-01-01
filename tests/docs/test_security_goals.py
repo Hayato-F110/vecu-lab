@@ -71,6 +71,24 @@ def test_remaining_risk_follows_the_path() -> None:
         assert re.fullmatch(wanted, accepted), path
 
 
+def test_numbers_in_other_documents_follow_the_tables() -> None:
+    """計画と対応表に書いた数が、06 の表と同じ。"""
+    worst = [name for name, cells in risks().items() if int(cells[-1]) == max(RISK[IMPACT[-1]].values())]
+    plan = (STANDARD / "08-security-plan.md").read_text(encoding="utf-8")
+    short = "・".join([worst[0], *(name.removeprefix("TS-") for name in worst[1:])])
+    assert f"{len(worst)}つある（{short}）" in plan
+    reasons = {
+        row["番号"]: row["満たし方・理由"]
+        for row in test_standard_mapping.read(test_standard_mapping.FOLDER / "iso-sae-21434.csv")
+    }
+    assert f"いちばん高い脅威が{len(worst)}つある" in reasons["RQ-06-24"]
+    over = [row[-1] for row in remaining() if int(row[4]) > ACCEPTABLE]
+    refused = [who for who in over if who.startswith("受け入れない")]
+    taken = len(over) - len(refused)
+    counts = f"線を超える{len(over)}件のうち、{taken}件は受け入れ、{len(refused)}件は受け入れない"
+    assert counts in reasons["RQ-08-07"]
+
+
 def test_basis_shows_how_each_value_was_calculated() -> None:
     """計算の根拠の表が、点数・損害・値の表と同じ。"""
     basis = tara("値の計算の根拠", r"AP-\d{3}")

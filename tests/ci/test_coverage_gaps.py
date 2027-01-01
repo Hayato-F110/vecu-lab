@@ -98,7 +98,7 @@ def test_one_row_covers_one_place(tmp_path: Path) -> None:
 
 
 def test_list_is_shown_even_when_check_fails() -> None:
-    """落ちるときも、一覧を画面と CI の表に出してから落ちる。"""
+    """落ちるときも、一覧を画面に出してから落ちる。CI では、そのステップのログで見る。"""
     script = (ROOT / "tools/coverage.sh").read_text(encoding="utf-8")
     order = ["|| result=$?", 'cat "$CMAKE_DIR/gaps.md"\n', '>> "$CMAKE_DIR/coverage.md"', 'exit "$result"']
     places = [script.find(words) for words in order]
