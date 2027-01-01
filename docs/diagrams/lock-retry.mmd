@@ -1,0 +1,10 @@
+flowchart TB
+    tick["10 ms ごとに<br/>ドアと車速を読む"]:::base --> judge{"今も、施錠・解錠を<br/>してよいか"}:::warn
+    judge -- いいえ --> drop["指示を出さない<br/>開いた：解錠のまま<br/>走行中：要求を捨てる"]:::ok
+    judge -- はい --> write["BSW に指示を渡す"]:::main --> sent{"書けたか"}:::warn
+    sent -- はい --> change["状態を変える"]:::ok
+    sent -- "いいえ（詰まっている）" --> keep["状態を変えない<br/>BSW も覚えない"]:::main --> tick
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
