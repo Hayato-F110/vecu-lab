@@ -58,12 +58,11 @@ groups:
   - reason: 効き目がコンパイラーしだいで、廃止の予定がある
     rules: [Rule 1.5]
     words: [register]
+  # オーナーの決定：どのファイルでも使わない。許可（allowed・tests_may_use）を足さない
   - reason: 小数は、丸めで比べた結果が変わる。整数で計算する
     rules: [Dir 4.15, FLP02-C]
     words: [float, double, _Complex]
     headers: [math.h, fenv.h, complex.h, tgmath.h]
-    allowed:
-      tests/os_compare/compare.c: 測った時刻の単位の換算と、割合の計算。割り算を使わない決まりなので、小数を掛ける。ECU には入らない
   - reason: コンパイラーと CPU しだいで、動きが変わる
     rules: [Dir 1.2, Dir 4.3]
     words: [asm, __asm, __asm__]

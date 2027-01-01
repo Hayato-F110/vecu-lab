@@ -12,8 +12,12 @@
 #define MAX_RUNS (10000U)
 #define DEFAULT_RUNS (1000U)
 #define US_PER_S (1000000U)
-#define US_PER_NS (0.001) /* 掛けて、ns を us にする */
-#define HUNDREDTH (0.01)
+/* 割り算と小数を使わずに割る。掛けてから、右へずらす（2^38 / 1000 と 2^37 / 100 を切り上げた数）。
+ * 正しい範囲は tests/ci/test_os_compare_numbers.py が確かめる */
+#define THOUSANDTH_MULTIPLIER (274877907U)
+#define THOUSANDTH_SHIFT (38U)
+#define HUNDREDTH_MULTIPLIER (1374389535U)
+#define HUNDREDTH_SHIFT (37U)
 #define MOST (99U) /* 「間隔の99%がこれ以下」 */
 #define DECIMAL (10)
 #define RUNS_ARGUMENT (1) /* 回数を書く、引数の番号 */
@@ -39,9 +43,11 @@ static uint32_t Wanted;
 
 static uint64_t ToUs(struct timespec time)
 {
+    uint64_t part; /* 1秒に満たない分 */
     uint64_t result;
 
-    result = ((uint64_t)time.tv_sec * US_PER_S) + (uint64_t)((double)time.tv_nsec * US_PER_NS);
+    part = ((uint64_t)time.tv_nsec * THOUSANDTH_MULTIPLIER) >> THOUSANDTH_SHIFT;
+    result = ((uint64_t)time.tv_sec * US_PER_S) + part;
     return result;
 }
 
@@ -177,7 +183,7 @@ static void PrintGaps(const char *name, uint64_t worst, uint64_t late)
     qsort(Gaps, Wanted, size, &IsLater);
     middle = Wanted >> 1U;
     last = Wanted - 1U;
-    most = (uint32_t)((double)(Wanted * MOST) * HUNDREDTH);
+    most = (uint32_t)(((uint64_t)Wanted * MOST * HUNDREDTH_MULTIPLIER) >> HUNDREDTH_SHIFT);
     (void)printf(GAPS_FORMAT, name, Wanted, Gaps[SHORTEST], Gaps[middle], Gaps[most], Gaps[last], worst,
                  late);
     (void)fflush(stdout); /* 出なければ、結果の行がないので分かる */
