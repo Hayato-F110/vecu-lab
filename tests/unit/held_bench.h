@@ -42,6 +42,7 @@ const char *Bench_Delivered(void); /* 渡した順の、メッセージの頭文
 const char *Bench_Events(void);
 void Bench_ClearEvents(void);
 void Bench_ClearDelivered(void);
+uint32_t Bench_Arrivals(uint8_t index); /* 「相手は動いている」と RTE に知らせた回数 */
 uint32_t Bench_SentCount(uint8_t index);
 const uint8_t *Bench_Sent(uint8_t index); /* 最後に送ったフレーム */
 uint8_t Bench_SentByte(uint8_t index, uint32_t at);
@@ -57,6 +58,7 @@ uint64_t Bench_LastCounter(void); /* 最後に作ったフレームのカウン�
 
 /* 差し替えた部品の動き */
 void Bench_SetWriteFails(uint8_t fails);
+void Bench_SetSendFails(uint8_t fails);
 void Bench_LoseSave(uint8_t index); /* 途中の保存が、電源と一緒に消えた */
 void Bench_MoveClock(uint32_t ticks);
 /* 保存を終わらせる。渡すのは、次の周期の SecPdu_MainFunction */

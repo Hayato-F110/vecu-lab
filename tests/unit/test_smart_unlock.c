@@ -37,6 +37,8 @@ void setUp(void)
     Current = STATE_INIT;
     ElapsedTicks = 0U;
     Fault = FAULTSTATE_NONE;
+    SpeedLost = FAULTSTATE_NONE;
+    SpeedWaitedCount = 0U;
     Fake_Reset();
 }
 

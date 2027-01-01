@@ -42,6 +42,8 @@ typedef struct
     uint32_t tickMs;
     /* 保存がこれより長くかかったフレームは渡さない。古い車速を、新しい値と信じないため（SWR-024） */
     uint32_t holdLimitTicks;
+    /* 開始の合図の保存にこれ以上かかると、返した問いは、相手の期限に間に合わないことがある（SWR-051） */
+    uint32_t answerLimitTicks;
     uint8_t messageCount; /* Bsw_Messages の数 */
     uint8_t ioCount;      /* Bsw_IoNames の数 */
     uint8_t taskCount;    /* Os_Tasks の数 */

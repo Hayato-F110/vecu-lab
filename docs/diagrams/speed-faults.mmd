@@ -1,0 +1,10 @@
+flowchart LR
+    sensor["車速センサー<br/>50 ms ごと"]:::base -->|"200 ms 届かない"| a["ecu_a"]:::main
+    a -->|"CAN、200 ms ごと<br/>500 ms 届かない"| b["ecu_b"]:::main
+    a --> fa["speed_input_fault<br/>疑う：センサーと配線"]:::warn
+    b --> fb["speed_lost_fault<br/>疑う：ecu_a か CAN の線"]:::warn
+    a -->|"「分からない」を送り続ける"| ok["ecu_b は解錠を断る<br/>「届かない」とは<br/>知らせない"]:::ok
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

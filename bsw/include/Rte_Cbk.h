@@ -9,6 +9,9 @@ void Rte_Start(void);
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload);
 /* 認証に通った新しい値が届いたのに、渡せない。前の値を信じ続けないよう「分からない」にさせる */
 void Rte_OnMessageLost(uint8_t messageIndex);
+/* 相手は動いている：認証に通った新しいフレームが届いたか、届かないのがこの ECU の都合だと分かった。
+ * 「届かない」の知らせだけを止める。値の古さは変えない */
+void Rte_OnMessageArrived(uint8_t messageIndex);
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
 
 #endif

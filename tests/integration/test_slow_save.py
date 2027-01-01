@@ -27,9 +27,10 @@ def tick_of(line: str) -> int:
 
 
 def assert_relocks_on_time(door: Ecu, unlocked: int, first: int, start: float) -> None:
+    skips = door.events.count("CYCLES_SKIPPED")
     relocked = tick_of(door.wait_for("io lock_command 0"))
     elapsed = time.monotonic() - start
-    assert (relocked - unlocked) * TICK == pytest.approx(10.0)
+    door.assert_relocked_on_time(unlocked, relocked, skips)
     assert -0.2 <= elapsed - (relocked - first) * TICK <= 0.2
 
 

@@ -12,6 +12,7 @@
 
 static void constants_agree(void);
 static void SWR022_answers_only_within_timeout(void);
+static void SWR049_jump_before_timeout_is_answered(void);
 static void SWR022_answers_once(void);
 static void SWR022_does_not_answer_without_press(void);
 static void SWR022_command_without_challenge_is_not_sent(void);
@@ -37,6 +38,15 @@ static void SWR022_answers_only_within_timeout(void)
     TEST_ASSERT_EQUAL_UINT32(0U, Bench_SentCount(CMD));
     Press();
     Advance(TIMEOUT_LAST);
+    Answer();
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(CMD));
+}
+
+/* ECU が止まって番号が一度に進んでも、期限の前なら答える */
+static void SWR049_jump_before_timeout_is_answered(void)
+{
+    Press();
+    Bench_MoveClock(TIMEOUT_LAST);
     Answer();
     TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(CMD));
 }
@@ -121,6 +131,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(constants_agree);
     RUN_TEST(SWR022_answers_only_within_timeout);
+    RUN_TEST(SWR049_jump_before_timeout_is_answered);
     RUN_TEST(SWR022_answers_once);
     RUN_TEST(SWR022_does_not_answer_without_press);
     RUN_TEST(SWR022_command_without_challenge_is_not_sent);

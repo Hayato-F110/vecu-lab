@@ -93,12 +93,16 @@ def test_collect_stops_when_the_model_got_other_inputs(ran: Path, tmp_path: Path
     assert not (tmp_path / "recorded").exists()  # 途中まで書いた記録を残さない
 
 
+# ドアの故障を出す所だけ。車速の故障も、同じ形の行で出す
+DOOR_FAULT = "(door == DOORSTATE_UNKNOWN)\n    {\n        now = FAULTSTATE_ACTIVE;"
+
+
 @pytest.mark.parametrize(
     ("old", "new"),
     [
         pytest.param("", "", id="変えない"),
         pytest.param("LockOutput(LOCKCOMMAND_UNLOCK)", "LockOutput((LockCommand_t)9)", id="錠"),
-        pytest.param("now = FAULTSTATE_ACTIVE;", "now = (FaultState_t)9;", id="故障"),
+        pytest.param(DOOR_FAULT, DOOR_FAULT.replace("FAULTSTATE_ACTIVE", "(FaultState_t)9"), id="故障"),
         pytest.param("(UNLOCKDENIED_MOVING)", "((UnlockDenied_t)9)", id="断った理由"),
         pytest.param("VehicleMotion(motion)", "VehicleMotion((VehicleMotion_t)9)", id="車の状態"),
         pytest.param("{\n        Current = STATE_HOLD;", "{\n        Current = (State)9;", id="中の状態"),

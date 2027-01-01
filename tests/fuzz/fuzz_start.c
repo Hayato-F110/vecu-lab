@@ -137,6 +137,7 @@ void Fuzz_Start(void)
     }
     StartBsw();
     world->tick = world->startTick;
+    world->motionTick = world->startTick;
     Fuzz_ForgetExchanges();
     model->open = TRUE;
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)

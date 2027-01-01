@@ -15,6 +15,8 @@ static LockCommand_t Lock;
 static uint32_t LockWrites;
 static FaultState_t Fault;
 static uint32_t FaultWrites;
+static FaultState_t SpeedLostFault;
+static uint32_t SpeedLostWrites;
 static UnlockDenied_t Denied;
 static uint32_t DeniedCount;
 static VehicleMotion_t Motion;
@@ -33,6 +35,8 @@ void Fake_Reset(void)
     LockWrites = 0U;
     Fault = FAULTSTATE_NONE;
     FaultWrites = 0U;
+    SpeedLostFault = FAULTSTATE_NONE;
+    SpeedLostWrites = 0U;
     Denied = 0U;
     DeniedCount = 0U;
     Motion = NOT_WRITTEN;
@@ -77,6 +81,16 @@ FaultState_t Fake_Fault(void)
 uint32_t Fake_FaultWrites(void)
 {
     return FaultWrites;
+}
+
+FaultState_t Fake_SpeedLost(void)
+{
+    return SpeedLostFault;
+}
+
+uint32_t Fake_SpeedLostWrites(void)
+{
+    return SpeedLostWrites;
 }
 
 UnlockDenied_t Fake_Denied(void)
@@ -156,6 +170,16 @@ Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
 
     Fault = value;
     Count_Up(&FaultWrites);
+    result = E_OK;
+    return result;
+}
+
+Std_ReturnType Rte_Write_SmartUnlock_SpeedLostFault(FaultState_t value)
+{
+    Std_ReturnType result;
+
+    SpeedLostFault = value;
+    Count_Up(&SpeedLostWrites);
     result = E_OK;
     return result;
 }

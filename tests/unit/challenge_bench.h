@@ -34,6 +34,7 @@ void Bench_SetRandomFails(uint8_t fails);
 /* 起きたこと */
 uint32_t Bench_Deliveries(void);
 void Bench_ClearDeliveries(void);
+uint32_t Bench_Arrivals(void); /* 「相手は動いている」と RTE に知らせた回数 */
 uint32_t Bench_Events(void);
 const char *Bench_LastEvent(void);
 uint32_t Bench_SentCount(uint8_t kind);

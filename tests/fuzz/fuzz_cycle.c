@@ -53,12 +53,13 @@ static void CheckUnlock(SwcResult result)
 /* 代役の SWC。車速は RTE から読むので、値の間違いは F-8 で見つける */
 static void StepSwc(void)
 {
-    const World *world;
+    World *world;
     Model *model;
     SwcResult result;
 
-    world = Fuzz_GetWorld();
+    world = Fuzz_EditWorld();
     model = Fuzz_EditModel();
+    world->motionTick = world->tick;
     if (world->useSwc == TRUE)
     {
         result = Swc_Step();

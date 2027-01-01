@@ -35,7 +35,7 @@ typedef struct
 static uint8_t IsWithinTime(uint8_t commandIndex, uint32_t startTick);
 static void ExpireIssued(uint8_t commandIndex);
 static void ExpireWaiting(uint8_t commandIndex);
-static void Issue(uint8_t commandIndex);
+static uint8_t Issue(uint8_t commandIndex);
 
 /* 何も待っていない、初めの値 */
 
@@ -198,8 +198,8 @@ void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge)
     }
 }
 
-/* 問いを1つ作って送る。前の問いは、新しい問いを出せなくても使わせない */
-static void Issue(uint8_t commandIndex)
+/* 問いを1つ作って送れたら TRUE。前の問いは、新しい問いを出せなくても使わせない */
+static uint8_t Issue(uint8_t commandIndex)
 {
     IssuedChallenge *issued;
     uint8_t challengeIndex;
@@ -229,11 +229,13 @@ static void Issue(uint8_t commandIndex)
     {
         /* 作れないか、送れなかった。どちらも記録ずみ */
     }
+    return issued->valid;
 }
 
 Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
 {
     uint8_t bits;
+    uint8_t issued;
     Std_ReturnType result;
     uint32_t i;
 
@@ -252,8 +254,15 @@ Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload)
     }
     if (bits == NO_BITS)
     {
-        Issue(commandIndex);
-        result = E_OK;
+        issued = Issue(commandIndex);
+        if (issued == TRUE)
+        {
+            result = E_OK;
+        }
+        else
+        {
+            result = E_NO_DATA;
+        }
     }
     else
     {
