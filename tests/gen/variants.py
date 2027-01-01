@@ -69,9 +69,13 @@ def _most_inputs(c: Config) -> None:
     ]
 
 
+# BSW の C の中だけで使う名前。test_generated_code.py が、今もあることを確かめる
+INSIDE_BSW = ("RunRealTime", "Running", "SaveJob", "Finish")
+
+
 def _names_inside_bsw(c: Config) -> None:
     """BSW の C の中だけで使う名前（static の関数・変数と型）と、同じ名前の Runnable。"""
-    names = iter(("Run", "Running", "Job", "Finish"))
+    names = iter(INSIDE_BSW)
     for ecu in c["ecus"].values():
         for swc in ecu["swcs"]:
             for runnable in swc["runnables"]:

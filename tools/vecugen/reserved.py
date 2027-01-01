@@ -43,8 +43,8 @@ BSW_NAMES = frozenset(
     EcuM_Run
     IoHwAb_Write
     KEYM_STATUS_LENGTH KEYM_UPDATE_LENGTH KeyM_Init KeyM_OnArrival KeyM_OnUpdate
-    NVM_BUSY NVM_DONE NVM_FAILED NvM_GetStatus NvM_ReadCounter NvM_ReadKey
-    NvM_RequestCounter NvM_Start NvM_Status NvM_Stop NvM_WriteCounter NvM_WriteKey
+    NVM_BUSY NVM_DONE NVM_FAILED NvM_GetStatus NvM_Lock NvM_ReadCounter NvM_ReadKey
+    NvM_RequestCounter NvM_Start NvM_Status NvM_Stop NvM_Unlock NvM_WriteCounter NvM_WriteKey
     OS_MAX_TASKS Os_AdvanceTick Os_CallTask Os_GetTick Os_MainBody Os_RunTick Os_Start Os_TaskConfig Os_Tasks
     Rte_OnIo Rte_OnMessage Rte_OnMessageLost Rte_Start
     SECPDU_COUNTER_LENGTH SECPDU_MAX_FRAME SECPDU_OVERHEAD SECPDU_TAG_LENGTH SecPdu_DeInit SecPdu_DropHeld

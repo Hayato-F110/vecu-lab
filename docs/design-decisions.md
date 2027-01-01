@@ -26,6 +26,6 @@
 | DD-006 | 生成したコードをリポジトリに入れない | [作り方と試し方](design/build-and-test.md) |
 | DD-012 | FreeRTOS の版でも、処理を1つずつ動かす | [作り方と試し方](design/build-and-test.md) |
 | DD-014 | 層の境界を、検査で守る | [作り方と試し方](design/build-and-test.md) |
-| DD-013 | カウンターは裏で保存し、周期を止めない | [通信の守り](design/secure-communication.md) |
+| DD-013 | カウンターは別のプロセスに保存させ、周期を止めない | [通信の守り](design/secure-communication.md) |
 | ファジング | 異常終了だけでなく、守りの決まりも毎回照らし合わせる | [作り方と試し方](design/build-and-test.md) |
 | 守りを外す確かめ | 数を減らさず、分けて同時に流す | [作り方と試し方](design/build-and-test.md) |

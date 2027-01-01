@@ -4,13 +4,12 @@
  *   VECU_TIMING_FILE  記録を書くファイル（形は tools/timing_table.py）
  *   VECU_TIMING_SLOW  この名前の処理を、わざと 3 ms 遅くする（正しい処理を測れていることの確かめ） */
 #include <inttypes.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 
+#include "Bsw_Cfg.h"
 #include "CanIf.h"
 #include "Challenge.h"
 #include "Crypto.h"
@@ -54,6 +53,7 @@ static const char *NameOf(uint32_t probe);
 static uint8_t IsSlowRunnable(uint32_t probe);
 static void SlowDown(void);
 static void Finish(uint32_t probe, uint64_t start, uint8_t worked);
+static uint64_t *FindSaveStart(uint16_t blockId);
 static void WriteCalls(FILE *file, uint32_t count);
 static void MeasureEmpty(void) __attribute__((constructor));
 static void WriteRecord(void) __attribute__((destructor));
@@ -72,25 +72,25 @@ __typeof__(Challenge_MainFunction) __real_Challenge_MainFunction, __wrap_Challen
 __typeof__(Crypto_Decrypt) __real_Crypto_Decrypt, __wrap_Crypto_Decrypt;
 __typeof__(Crypto_Encrypt) __real_Crypto_Encrypt, __wrap_Crypto_Encrypt;
 __typeof__(NvM_WriteKey) __real_NvM_WriteKey, __wrap_NvM_WriteKey;
-__typeof__(pwrite) __real_pwrite, __wrap_pwrite;
-__typeof__(fsync) __real_fsync, __wrap_fsync;
+__typeof__(NvM_RequestCounter) __real_NvM_RequestCounter, __wrap_NvM_RequestCounter;
+__typeof__(NvM_GetStatus) __real_NvM_GetStatus, __wrap_NvM_GetStatus;
 
 static const char *const Names[] = {"empty",     "cycle",   "receive", "frame",     "deliver",
                                     "challenge", "decrypt", "encrypt", "write_key", "save_counter"};
 
-/* 本体と、保存を進める裏の処理が、同時に足す。番号を1つずつ取るので、同じ場所に書かない */
 static Call Calls[MAX_CALLS];
-static atomic_uint CallCount;
+static uint32_t CallCount;
+static uint32_t LostCount; /* Calls に入らなかった数 */
 /* この呼び出しの中で、フレームが届いたか・行き先へ渡したか。本体の側だけが使う */
 static uint8_t HasFrame;
 static uint8_t HasDelivery;
 static uint64_t CycleStart;
-/* 保存は番号ごとに別のスレッドなので、始まりの時刻もスレッドごとに持つ。0 は、始まっていない */
-static _Thread_local uint64_t SaveStart;
+/* メッセージごとの、保存を頼んだ時刻。0 は、途中の保存がない */
+static uint64_t SaveStarts[BSW_MAX_MESSAGES];
 
 static uint64_t ReadNow(void)
 {
-    static _Thread_local struct timespec now;
+    static struct timespec now;
     uint64_t time;
 
     (void)clock_gettime(CLOCK_MONOTONIC, &now); /* この時計は Linux に必ずある。失敗しない */
@@ -100,7 +100,7 @@ static uint64_t ReadNow(void)
 
 static const char *NameOf(uint32_t probe)
 {
-    static _Thread_local char name[NAME_LENGTH];
+    static char name[NAME_LENGTH];
     uint32_t index;
 
     if (probe < (uint32_t)PROBE_RUNNABLE)
@@ -173,7 +173,6 @@ static void SlowDown(void)
 static void Finish(uint32_t probe, uint64_t start, uint8_t worked)
 {
     uint64_t end;
-    uint32_t index;
     uint8_t isSlow;
 
     isSlow = IsSlowRunnable(probe);
@@ -186,16 +185,20 @@ static void Finish(uint32_t probe, uint64_t start, uint8_t worked)
         /* 遅くする処理ではない */
     }
     end = ReadNow();
-    index = atomic_fetch_add(&CallCount, 1U);
-    if (index < MAX_CALLS)
+    if (CallCount < MAX_CALLS)
     {
-        Calls[index].ns = end - start;
-        Calls[index].probe = probe;
-        Calls[index].worked = worked;
+        Calls[CallCount].ns = end - start;
+        Calls[CallCount].probe = probe;
+        Calls[CallCount].worked = worked;
+        CallCount++;
+    }
+    else if (LostCount < UINT32_MAX)
+    {
+        LostCount++; /* WriteRecord が知らせる */
     }
     else
     {
-        /* あふれた。件数だけを数え、WriteRecord が知らせる */
+        /* 数えきれない。あふれたことは、もう分かる */
     }
 }
 
@@ -381,40 +384,69 @@ Std_ReturnType __wrap_NvM_WriteKey(uint8_t keyId, const uint8_t *key)
     return result;
 }
 
-/* pwrite を使うのは、カウンターの保存だけ。鍵とフォルダの fsync は、前に pwrite がないので数えない */
-ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
+/* 番号のメッセージの、始まりの時刻の置き場。なければ NULL */
+static uint64_t *FindSaveStart(uint16_t blockId)
 {
-    uint64_t start;
-    ssize_t result;
+    uint64_t *found;
+    uint32_t i;
 
-    start = ReadNow();
-    result = __real_pwrite(file, data, length, offset);
-    if (data != NULL)
+    found = NULL;
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        SaveStart = start;
+        if (Bsw_Messages[i].dataId == blockId)
+        {
+            found = &SaveStarts[i];
+        }
+        else
+        {
+            /* 別の番号 */
+        }
     }
-    else
-    {
-        /* 書けない */
-    }
-    return result;
+    return found;
 }
 
-int __wrap_fsync(int file)
+/* カウンターの保存は、頼んでから、周期の処理が終わりに気づくまで。
+ * 書くのは別のプロセスなので、直には測れない */
+void __wrap_NvM_RequestCounter(uint16_t blockId, uint64_t value, uint8_t both)
 {
-    int result;
+    uint64_t start;
+    uint64_t *saveStart;
 
-    result = __real_fsync(file);
-    if (SaveStart != 0U)
+    start = ReadNow();
+    __real_NvM_RequestCounter(blockId, value, both);
+    saveStart = FindSaveStart(blockId);
+    if (saveStart != NULL)
     {
-        Finish((uint32_t)PROBE_SAVE_COUNTER, SaveStart, TRUE);
-        SaveStart = 0U;
+        *saveStart = start;
     }
     else
     {
-        /* 鍵か、フォルダの確定 */
+        /* 設定にない番号 */
     }
-    return result;
+}
+
+NvM_Status __wrap_NvM_GetStatus(uint16_t blockId)
+{
+    NvM_Status status;
+    uint64_t *saveStart;
+    uint8_t isEnd;
+    uint8_t isDone;
+
+    status = __real_NvM_GetStatus(blockId);
+    saveStart = FindSaveStart(blockId);
+    isEnd = (saveStart != NULL) && (status != NVM_BUSY);
+    isEnd = isEnd && (*saveStart != 0U);
+    isDone = (status == NVM_DONE);
+    if (isEnd == TRUE)
+    {
+        Finish((uint32_t)PROBE_SAVE_COUNTER, *saveStart, isDone);
+        *saveStart = 0U;
+    }
+    else
+    {
+        /* 途中か、もう数えた */
+    }
+    return status;
 }
 
 /* ---- 始まりと終わり ---- */
@@ -451,25 +483,12 @@ static void WriteCalls(FILE *file, uint32_t count)
     }
 }
 
-/* 裏の処理は EcuM_Run の終わりで止まっているので、配列はもう変わらない */
+/* 保存のプロセスは _exit で終わるので、ここには来ない */
 static void WriteRecord(void)
 {
     const char *path;
     FILE *file;
-    uint32_t count;
-    uint32_t lost;
 
-    count = atomic_load(&CallCount);
-    lost = 0U;
-    if (count > MAX_CALLS)
-    {
-        lost = count - MAX_CALLS;
-        count = MAX_CALLS;
-    }
-    else
-    {
-        /* 全部を記録できている */
-    }
     file = NULL;
     path = getenv("VECU_TIMING_FILE");
     if (path != NULL)
@@ -482,8 +501,8 @@ static void WriteRecord(void)
     }
     if (file != NULL)
     {
-        (void)fprintf(file, "timing 1 %u\n", (unsigned int)lost); /* 書けなければ、読む側が気づく */
-        WriteCalls(file, count);
+        (void)fprintf(file, "timing 1 %u\n", (unsigned int)LostCount); /* 書けなければ、読む側が気づく */
+        WriteCalls(file, CallCount);
         (void)fclose(file); /* 同上 */
     }
     else

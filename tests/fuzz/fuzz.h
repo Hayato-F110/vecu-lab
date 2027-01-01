@@ -246,7 +246,7 @@ uint8_t Fuzz_TakeByte(void);
 uint8_t Fuzz_TakePick(uint8_t count); /* 1バイト読み、count で割った余り */
 uint64_t Fuzz_TakeNumber(uint32_t bytes);
 void Fuzz_ChooseFailure(uint8_t choice);
-/* 操作を1つ使う。もう進められないなら false */
+/* 操作を1つ使う。もう進められないなら FALSE */
 uint8_t Fuzz_IsRunning(void);
 void Fuzz_UseOperation(void);
 
@@ -255,7 +255,7 @@ void Fuzz_BuildFrame(IncomingFrame *incoming);
 void Fuzz_BreakFrame(IncomingFrame *incoming);
 void Fuzz_ForgetStash(void); /* 前の入力で取っておいたフレームは、忘れる */
 void Fuzz_StashFrame(void);
-/* フレームの操作なら、Flow の current に作って true */
+/* フレームの操作なら、Flow の current に作って TRUE */
 uint8_t Fuzz_MakeFrame(uint8_t op);
 void Fuzz_FinishFrame(void);
 

@@ -11,17 +11,29 @@
 
 #define TO_SWC (2U)  /* SWC へ渡すメッセージの、見本の数 */
 #define MOTIONS (4U) /* 車の状態の組の、見本の数 */
+/* 期限（LIMIT）の少し手前 */
+#define LIMIT_LESS_1 (LIMIT - 1U)
+#define LIMIT_LESS_2 (LIMIT - 2U)
+/* 期限の周期から、時計が一周する1つ前の周期まで */
+#define REST_OF_LAP (UINT32_MAX - LIMIT)
 
 void __wrap_SecPdu_Wipe(uint8_t *data, uint32_t length);
 static uint8_t HoldsNewKey(void);
 static void ReceiveToSwc(uint8_t index);
 static void SWR033_replaced_key_drops_held_frames(void);
+static void SWR033_replaced_key_drops_frames_still_saving(void);
+static void SWR033_already_dropped_frame_is_reported_once(void);
+static void SWR033_replaced_frame_is_refused_even_if_not_saved(void);
 static void SWR036_must_be_stopped_at_arrival_and_after_save(void);
 static void SWR036_update_waits_for_speed_delivered_before_it(void);
 static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void);
+static void SWR036_update_after_late_speed_waits(void);
+static void SWR036_late_update_ahead_of_late_speed_is_dropped(void);
+static void SWR036_expired_update_never_revives(void);
 static void SWR012_update_dropped_while_saving_cannot_be_replayed(void);
 static void SWR012_dropped_update_is_refused_even_if_not_saved(void);
 static void SWR047_held_key_is_wiped_at_end(void);
+static void SWR047_late_key_is_wiped(void);
 
 /* 本物の設定の車速は、問い付きの要求（COMMAND）。ここの CMD と同じ役割なので、両方で確かめる */
 static const uint8_t ToSwc[TO_SWC] = {SPEED, B_CMD};
@@ -121,6 +133,74 @@ static void SWR033_replaced_key_drops_held_frames(void)
     AssertStillUnlocks();
 }
 
+/* 鍵が替わった周期に捨てる。保存が終わっていなくても待たない。そのあと、遅れたとは記録しない */
+static void SWR033_replaced_key_drops_frames_still_saving(void)
+{
+    static uint8_t challenge[LENGTH];
+
+    IssueChallenge(challenge);
+    ReceiveUpdate();
+    ReceiveAnswer(challenge);
+    ReceiveNew(SPEED, One);
+    Complete(UPDATE, TRUE);
+    Complete(SPEED, TRUE);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD ", Bench_Events());
+    TEST_ASSERT_EQUAL_STRING("", Bench_Delivered()); /* 車速は、先に届いた要求の番号の保存を待つ */
+    Complete(B_CMD, TRUE);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("S", Bench_Delivered());
+    TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD ", Bench_Events());
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    ReceiveUpdate();
+    ReceiveNew(B_START, Zero);
+    Complete(UPDATE, TRUE);
+    NextTick();
+    Bench_MoveClock(LIMIT);
+    Complete(B_START, TRUE);
+    NextTick(); /* 替わったときに捨てた分が、期限を過ぎても、理由は1つ */
+    TEST_ASSERT_EQUAL_STRING("KEY_UPDATED:UPDATE KEY_REPLACED:CMD KEY_UPDATED:UPDATE KEY_REPLACED:START ",
+                             Bench_Events());
+    AssertStillUnlocks();
+}
+
+/* 期限切れで捨てたあとに鍵が替わっても、理由は、先に起きた1つだけ */
+static void SWR033_already_dropped_frame_is_reported_once(void)
+{
+    ReceiveNew(B_START, Zero);
+    Bench_MoveClock(LIMIT_LESS_1);
+    ReceiveUpdate();
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("NVM_LATE:START ", Bench_Events());
+    Complete(B_START, TRUE);
+    Complete(UPDATE, TRUE);
+    ReceiveNew(B_START, Zero); /* 番号だけの枠を、列の後ろに作る */
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(NEW_FILL, Bench_UnlockKey());
+    TEST_ASSERT_EQUAL_STRING("NVM_LATE:START NVM_BUSY:START KEY_UPDATED:UPDATE ", Bench_Events());
+    Complete(B_START, TRUE);
+    NextTick();
+    AssertStillUnlocks();
+}
+
+/* 鍵が替わって捨てた番号の保存に失敗しても、動いている間は忘れない */
+static void SWR033_replaced_frame_is_refused_even_if_not_saved(void)
+{
+    TestFrame start;
+
+    ReceiveUpdate();
+    start = Craft(B_START, Zero);
+    Receive(start);
+    Complete(UPDATE, TRUE);
+    Complete(B_START, FALSE);
+    NextTick();
+    Receive(start); /* 番号を忘れていれば、断る理由は AUTH_FAILED（鍵が違う）になる */
+    TEST_ASSERT_EQUAL_STRING(
+        "KEY_UPDATED:UPDATE KEY_REPLACED:START NVM_WRITE_FAILED:START FRESHNESS_FAILED:START ",
+        Bench_Events());
+    AssertStillUnlocks();
+}
+
 /* 届いた時点と、保存が終わった時点の、両方とも停車中のときだけ替える */
 static void SWR036_must_be_stopped_at_arrival_and_after_save(void)
 {
@@ -198,6 +278,60 @@ static void SWR036_update_arriving_in_same_tick_as_delivery_waits(void)
     }
 }
 
+/* 遅れた車速を捨てた周期にも、鍵の更新を渡さない。SWC が「分からない」と知らせてから決める */
+static void SWR036_update_after_late_speed_waits(void)
+{
+    ReceiveNew(SPEED, One);
+    ReceiveUpdate();
+    Complete(UPDATE, TRUE);
+    Bench_MoveClock(LIMIT_LESS_1);
+    Complete(SPEED, TRUE);
+    NextTick();
+    TEST_ASSERT_EQUAL_STRING("?", Bench_Delivered());
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
+    BswM_SetVehicleMotion(BSWM_MOTION_UNKNOWN); /* その周期の SWC */
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    ExpectNewUpdatePasses();
+}
+
+/* 更新が車速より前に並び、同じ周期に両方の期限が来たら、更新の保存が終わっていても、両方捨てる */
+static void SWR036_late_update_ahead_of_late_speed_is_dropped(void)
+{
+    const char *events;
+
+    ReceiveUpdate();
+    ReceiveNew(SPEED, One);
+    Bench_MoveClock(LIMIT_LESS_1);
+    Complete(UPDATE, TRUE);
+    NextTick();
+    events = Bench_Events();
+    TEST_ASSERT_NOT_NULL(strstr(events, "NVM_LATE:UPDATE "));
+    TEST_ASSERT_NOT_NULL(strstr(events, "NVM_LATE:SPEED "));
+    TEST_ASSERT_NULL(strstr(events, "KEY_UPDATED"));
+    TEST_ASSERT_EQUAL_STRING("?", Bench_Delivered());
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
+    Complete(SPEED, TRUE);
+    NextTick();
+    BswM_SetVehicleMotion(BSWM_MOTION_STOPPED);
+    ExpectNewUpdatePasses();
+}
+
+/* 保存を待つ間に時計が一周しても、古い更新で鍵を替えない */
+static void SWR036_expired_update_never_revives(void)
+{
+    ReceiveUpdate();
+    Bench_MoveClock(LIMIT_LESS_1);
+    NextTick(); /* 200 ms。本物の時計は、期限の周期を飛ばさない */
+    Bench_MoveClock(REST_OF_LAP);
+    Complete(UPDATE, TRUE);
+    NextTick(); /* 届いてから、ちょうど一周 */
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
+    TEST_ASSERT_EQUAL_STRING("NVM_LATE:UPDATE ", Bench_Events());
+    ExpectNewUpdatePasses();
+}
+
 /* 走行中に送り直された鍵の更新を録っておき、停車してから流しても、起動し直しても通らない */
 static void SWR012_update_dropped_while_saving_cannot_be_replayed(void)
 {
@@ -266,18 +400,41 @@ static void SWR047_held_key_is_wiped_at_end(void)
     AssertStillUnlocks();
 }
 
+/* 期限が来たら、保存が終わらなくても、新しい鍵をメモリーに残さない */
+static void SWR047_late_key_is_wiped(void)
+{
+    ReceiveUpdate();
+    Bench_MoveClock(LIMIT_LESS_2);
+    NextTick();
+    TEST_ASSERT_TRUE(HoldsNewKey());
+    NextTick();
+    TEST_ASSERT_FALSE(HoldsNewKey());
+    TEST_ASSERT_EQUAL_STRING("NVM_LATE:UPDATE ", Bench_Events());
+    Complete(UPDATE, TRUE);
+    NextTick();
+    TEST_ASSERT_EQUAL_HEX8(OLD_FILL, Bench_UnlockKey());
+    ExpectNewUpdatePasses();
+}
+
 int main(void)
 {
     int failed;
 
     UNITY_BEGIN();
     RUN_TEST(SWR033_replaced_key_drops_held_frames);
+    RUN_TEST(SWR033_replaced_key_drops_frames_still_saving);
+    RUN_TEST(SWR033_already_dropped_frame_is_reported_once);
+    RUN_TEST(SWR033_replaced_frame_is_refused_even_if_not_saved);
     RUN_TEST(SWR036_must_be_stopped_at_arrival_and_after_save);
     RUN_TEST(SWR036_update_waits_for_speed_delivered_before_it);
     RUN_TEST(SWR036_update_arriving_in_same_tick_as_delivery_waits);
+    RUN_TEST(SWR036_update_after_late_speed_waits);
+    RUN_TEST(SWR036_late_update_ahead_of_late_speed_is_dropped);
+    RUN_TEST(SWR036_expired_update_never_revives);
     RUN_TEST(SWR012_update_dropped_while_saving_cannot_be_replayed);
     RUN_TEST(SWR012_dropped_update_is_refused_even_if_not_saved);
     RUN_TEST(SWR047_held_key_is_wiped_at_end);
+    RUN_TEST(SWR047_late_key_is_wiped);
     failed = UNITY_END();
     return failed;
 }

@@ -45,7 +45,7 @@ static char Written[WRITTEN_LENGTH]; /* 書けた文字 */
 static size_t WrittenLength;
 static uint32_t Calls;
 static uint32_t FailFrom; /* この回数まで書けて、次から失敗する */
-static uint8_t Breaks;    /* 失敗のしかた：true なら -1、false なら 0 を返す */
+static uint8_t Breaks;    /* 失敗のしかた：TRUE なら -1、FALSE なら 0 を返す */
 static size_t PartLength; /* 1回に書ける長さ */
 static size_t Room;       /* これより長い行は、1文字も書けない */
 static uint32_t CurrentTick;

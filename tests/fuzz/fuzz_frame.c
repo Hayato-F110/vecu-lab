@@ -177,7 +177,7 @@ static void Unstash(IncomingFrame *incoming)
     incoming->origin = FROM_STASH;
 }
 
-/* 操作のとおりに作る。フレームの操作でないか、使えるフレームがなければ false */
+/* 操作のとおりに作る。フレームの操作でないか、使えるフレームがなければ FALSE */
 static uint8_t FillFrame(uint8_t op, IncomingFrame *incoming)
 {
     const Model *model;

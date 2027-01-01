@@ -26,6 +26,7 @@ static void SWR015_value_goes_to_its_own_message(void);
 static void SWR015_send_failure_is_returned(void);
 static void SWR015_input_goes_to_its_own_port(void);
 static void SWR015_undefined_key_operation_is_not_delivered(void);
+static void SWR015_key_operation_is_delivered_once(void);
 static void SWR015_ecu_a_takes_nothing_from_can(void);
 static void SWR042_state_without_max_age_does_not_expire(void);
 static void SWR036_motion_reaches_bsw(void);
@@ -130,6 +131,18 @@ static void SWR015_undefined_key_operation_is_not_delivered(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_KeyReceiver_KeyInput(&value));
 }
 
+/* 1回の操作は、1回だけ渡す。次の周期に、もう一度は渡さない */
+static void SWR015_key_operation_is_delivered_once(void)
+{
+    static KeyRequest_t value;
+
+    value = KEYREQUEST_NONE;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(KEY_INPUT, KEYREQUEST_UNLOCK));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Receive_KeyReceiver_KeyInput(&value));
+    TEST_ASSERT_EQUAL_UINT8(KEYREQUEST_UNLOCK, value);
+    TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&value));
+}
+
 /* ecu_a の SWC は、CAN から何も受け取らない。どの番号で届いても断る */
 static void SWR015_ecu_a_takes_nothing_from_can(void)
 {
@@ -182,6 +195,7 @@ int main(void)
     RUN_TEST(SWR015_send_failure_is_returned);
     RUN_TEST(SWR015_input_goes_to_its_own_port);
     RUN_TEST(SWR015_undefined_key_operation_is_not_delivered);
+    RUN_TEST(SWR015_key_operation_is_delivered_once);
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
     RUN_TEST(SWR042_state_without_max_age_does_not_expire);
     RUN_TEST(SWR036_motion_reaches_bsw);

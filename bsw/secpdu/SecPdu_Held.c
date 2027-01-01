@@ -23,14 +23,15 @@ typedef struct
     uint32_t tick;    /* 届いた時刻 */
     uint8_t payload[BSW_MAX_PAYLOAD];
     uint8_t active;
-    uint8_t dropped;     /* 捨てたフレーム。番号を覚えるだけで、中身は渡さない */
-    uint8_t keyReplaced; /* 待っている間に、守っていた鍵が替わった */
+    uint8_t dropped; /* 捨てたフレーム。番号を覚えるだけで、中身は渡さない */
     uint8_t busyReported;
 } HeldFrame;
 
-static void Discard(uint8_t messageIndex, const char *reason);
+static void Discard(uint8_t messageIndex);
 static void Enqueue(uint8_t messageIndex, uint64_t counter, uint8_t dropped);
-static uint8_t Release(uint8_t messageIndex);
+static void Drop(uint8_t messageIndex);
+static void DropLate(void);
+static void Release(uint8_t messageIndex);
 static void Reject(uint8_t messageIndex);
 static void TellLost(uint8_t messageIndex);
 static uint8_t IsNewerDropped(uint8_t messageIndex);
@@ -79,20 +80,12 @@ uint64_t SecPduHeld_GetLast(uint8_t messageIndex)
     return last;
 }
 
-/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える */
-static void Discard(uint8_t messageIndex, const char *reason)
+/* 渡さずに捨てる。問いを待っている操作には、届かなかったことを伝える。理由は、呼ぶ側が先に記録する */
+static void Discard(uint8_t messageIndex)
 {
     const Bsw_MessageConfig *message;
 
     message = &Bsw_Messages[messageIndex];
-    if (reason != NULL)
-    {
-        Dem_Report(reason, message->name);
-    }
-    else
-    {
-        Dem_Report(DEM_UNKNOWN, message->name); /* 起きない。呼ぶ側は、いつも理由を渡す */
-    }
     if (message->role == BSW_ROLE_CHALLENGE)
     {
         Challenge_OnLost(message->commandIndex);
@@ -115,7 +108,6 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, uint8_t dropped)
     held->tick = Os_GetTick();
     held->active = TRUE;
     held->dropped = dropped;
-    held->keyReplaced = FALSE;
     held->busyReported = FALSE;
     SecPduQueue_Add(messageIndex);
     /* 鍵の更新は問いで守られていない。前の値に戻ると再送が通るので、両方の欄に書く */
@@ -130,34 +122,54 @@ static void Enqueue(uint8_t messageIndex, uint64_t counter, uint8_t dropped)
     NvM_RequestCounter(Bsw_Messages[messageIndex].dataId, counter, both);
 }
 
-/* カウンターを保存できたフレームを渡す。遅すぎて渡さなかったら FALSE。
- * 時計が一周しても、待った時間は正しい（符号なしの引き算の折り返しを、わざと使う）。
- * 例外は、保存が一周の時間より長く止まったとき（docs/standard/06-safety-and-security.md の「残るリスク」） */
-static uint8_t Release(uint8_t messageIndex)
+/* 待っているフレームを、その場で捨てる。番号の保存は続ける（流されても断れるように） */
+static void Drop(uint8_t messageIndex)
 {
-    const HeldFrame *held;
-    uint32_t now;
-    uint32_t waited;
-    Std_ReturnType result;
-    uint8_t inTime;
+    HeldFrame *held;
 
     held = &HeldFrames[messageIndex];
+    Discard(messageIndex);
+    SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);
+    held->dropped = TRUE;
+}
+
+/* 保存が間に合わなかったフレームを、期限の周期に捨てる。渡すときには、時刻を見ない。
+ * 毎周期見るので、待った時間が時計の一周に届く前に、必ず捨てる */
+static void DropLate(void)
+{
+    uint32_t now;
+    uint32_t waited;
+    uint8_t i;
+
     now = Os_GetTick();
-    waited = now - held->tick;
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
+    {
+        waited = now - HeldFrames[i].tick;
+        if ((HeldFrames[i].active == TRUE) && (HeldFrames[i].dropped == FALSE) &&
+            (waited >= Bsw_Ecu.holdLimitTicks))
+        {
+            Dem_Report(DEM_NVM_LATE, Bsw_Messages[i].name);
+            Drop(i);
+            TellLost(i);
+        }
+        else
+        {
+            /* 待っていないか、もう捨てたか、まだ時間内 */
+        }
+    }
+}
+
+/* カウンターを保存できたフレームを渡す */
+static void Release(uint8_t messageIndex)
+{
+    const HeldFrame *held;
+    Std_ReturnType result;
+
+    held = &HeldFrames[messageIndex];
     result = E_OK;
-    inTime = TRUE;
     if (held->dropped == TRUE)
     {
-        /* 捨てたことは、届いたときに記録した */
-    }
-    else if (held->keyReplaced == TRUE)
-    {
-        Discard(messageIndex, DEM_KEY_REPLACED);
-    }
-    else if (waited >= Bsw_Ecu.holdLimitTicks)
-    {
-        Discard(messageIndex, DEM_NVM_LATE);
-        inTime = FALSE;
+        /* 捨てたことは、捨てたときに記録した */
     }
     else
     {
@@ -169,9 +181,8 @@ static uint8_t Release(uint8_t messageIndex)
     }
     else
     {
-        /* 渡したか、理由を記録して捨てた */
+        /* 渡したか、もう捨てた */
     }
-    return inTime;
 }
 
 /* カウンターを保存できなかったフレームを断る。
@@ -181,7 +192,8 @@ static void Reject(uint8_t messageIndex)
     const HeldFrame *held;
 
     held = &HeldFrames[messageIndex];
-    Discard(messageIndex, DEM_NVM_WRITE_FAILED);
+    Dem_Report(DEM_NVM_WRITE_FAILED, Bsw_Messages[messageIndex].name);
+    Discard(messageIndex);
     if (held->dropped == TRUE)
     {
         AcceptedCounters[messageIndex] = held->counter; /* 捨てたフレームは、少なくとも動いている間は断る */
@@ -230,11 +242,9 @@ static void Finish(uint8_t messageIndex, uint8_t stored)
 {
     HeldFrame *held;
     uint8_t newerDropped;
-    uint8_t inTime;
 
     held = &HeldFrames[messageIndex];
     newerDropped = IsNewerDropped(messageIndex);
-    inTime = TRUE;
     held->active = FALSE;
     if (stored == FALSE)
     {
@@ -244,19 +254,12 @@ static void Finish(uint8_t messageIndex, uint8_t stored)
     {
         /* カウンターを進めるのは、認証に通ったあとだけ（偽の大きな値で正規の要求を締め出させない） */
         AcceptedCounters[messageIndex] = held->counter;
-        inTime = Release(messageIndex);
+        Release(messageIndex);
     }
     SecPdu_Wipe(held->payload, BSW_MAX_PAYLOAD);
-    if ((newerDropped == TRUE) || (inTime == FALSE))
-    {
-        TellLost(messageIndex);
-    }
-    else
-    {
-        /* 新しい値を捨てていない */
-    }
     if (newerDropped == TRUE)
     {
+        TellLost(messageIndex);
         /* 待つ間に捨てたフレームの番号も覚える。録っておいて、あとで流しても通らない */
         Enqueue(messageIndex, held->highest, TRUE);
     }
@@ -371,6 +374,7 @@ void SecPdu_MainFunction(void)
     uint8_t done;
     uint8_t more;
 
+    DropLate(); /* 渡すより先に見る。同じ周期に保存が終わった古いフレームを、渡さない */
     more = TRUE;
     /* 持つのはメッセージごとに1つまでなので、この回数で足りる。残っても、次の周期に続ける */
     for (done = 0U; done < BSW_MAX_MESSAGES; done++)
@@ -386,19 +390,22 @@ void SecPdu_MainFunction(void)
     }
 }
 
+/* 捨てたことを SWC に伝えない。車速の鍵は替えられないため。替えられるようにするなら、TellLost で伝える */
 void SecPdu_DropHeld(uint8_t keyId)
 {
     uint8_t i;
 
     for (i = 0U; i < Bsw_Ecu.messageCount; i++)
     {
-        if ((HeldFrames[i].active == TRUE) && (Bsw_Messages[i].keyId == keyId))
+        if ((HeldFrames[i].active == TRUE) && (HeldFrames[i].dropped == FALSE) &&
+            (Bsw_Messages[i].keyId == keyId))
         {
-            HeldFrames[i].keyReplaced = TRUE;
+            Dem_Report(DEM_KEY_REPLACED, Bsw_Messages[i].name);
+            Drop(i);
         }
         else
         {
-            /* 待っていないか、別の鍵で守られたフレーム */
+            /* 待っていないか、もう捨てたか、別の鍵で守られたフレーム */
         }
     }
 }

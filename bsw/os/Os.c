@@ -19,8 +19,7 @@ uint32_t Os_GetTick(void)
 
 void Os_AdvanceTick(void)
 {
-    /* 一周して 0 に戻る（10 ms の周期で約497日）。経過を見る側は、差で見て、一周より長く残る値を片付ける
-     * （例外は、保存を待つフレーム。docs/standard/06-safety-and-security.md の「残るリスク」）。
+    /* 一周して 0 に戻る（10 ms の周期で約497日）。経過を見る側は、差で見て、一周より長く残る値を片付ける。
      * Runnable の間隔は、別に数えるので変わらない */
     if (Tick < UINT32_MAX)
     {

@@ -93,11 +93,22 @@ def test_each_row_has_edition_and_source(book, sheet):
     for i, row in enumerate(book[sheet][0][1:], 2):
         origin = dict(zip(book[sheet][0][0], row, strict=True)).get("出どころ", "")
         mine = [s for s in sources if s["規格と版"].startswith(origin)]
-        starts = {start: s for s in mine for start in s["番号の始まり"].split() or [""]}
-        best = starts[max((start for start in starts if row[0].startswith(start)), key=len)]
+        starts = [(start, s) for s in mine for start in s["番号の始まり"].split() or [""]]
+        matched = [(len(start), s) for start, s in starts if row[0].startswith(start)]
+        longest = max(length for length, _ in matched)
+        (best,) = [s for length, s in matched if length == longest]  # 同じ長さで2つあれば、決められない
         assert row[-3:-1] == [best["出典"], best["規格と版"]]
         assert links[f"{column}{i}"] == best["URL"]
         assert best["URL"].startswith("https://")
+
+
+def test_source_fits_how_sure_the_text_is(book):
+    """学習ノートから推し量った番号だけが、学習ノートを出典にする。番号を確かめただけの資料は、出典にしない。"""
+    header, *found = book["ISO_26262"][0]
+    sure, source = header.index("確かさ"), header.index("出典")
+    for row in found:
+        assert (row[sure] == "学習ノートから推定") == ("学習ノート" in row[source]), row[0]
+        assert "番号が実在することの確かめ" not in row[source], row[0]
 
 
 def test_first_sheet_equals_the_sources(book):

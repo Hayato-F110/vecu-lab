@@ -31,6 +31,8 @@ flowchart LR
 | [05-process.md](05-process.md) | 課題の進め方、ID、チェックリスト、不具合と変更の扱い |
 | [06-safety-and-security.md](06-safety-and-security.md) | 危険と脅威の分析、安全とセキュリティがぶつかるときの決め方 |
 | [07-code-origin.md](07-code-origin.md) | 自分で書いたコード・生成したコード・外の部品の見分け方。版の管理と、リファクタリングの対象 |
+| [08-security-plan.md](08-security-plan.md) | サイバーセキュリティの活動の計画（だれが・いつ・何を残すか）、部品が関わるかの判断、省いた活動とその理由 |
+| [09-safety-plan.md](09-safety-plan.md) | 機能安全の活動の計画（順番・だれが・いつ・何を残すか）、次の段階へ進む条件、独立した人がいないために足りないこと |
 
 ## 最初の1時間でやること
 
@@ -55,7 +57,7 @@ flowchart LR
 | 規格 | ここで体験すること | 置き場所 |
 | --- | --- | --- |
 | Automotive SPICE | 要求 → 設計 → 実装 → テストの対応づけ | [02](02-requirements.md)・[05](05-process.md) |
-| ISO 26262（第2版） | 危険の分析、安全側の状態、独立した確かめ | [06](06-safety-and-security.md) |
+| ISO 26262（第2版） | 活動の計画、危険の分析、安全側の状態 | [09](09-safety-plan.md)・[06](06-safety-and-security.md) |
 | ISO/SAE 21434:2021 | TARA（脅威の分析）、セキュリティの要求、攻撃のテスト | [06](06-safety-and-security.md) |
 | IATF 16949 | 変更の影響の分析、不具合の是正処置、記録 | [05](05-process.md) |
 | MISRA C・CERT C | 静的解析と逸脱の管理 | [03](03-coding.md) |

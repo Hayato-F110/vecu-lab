@@ -28,16 +28,14 @@ static uint8_t MakePaths(NvM_FileName name);
 
 static const struct stat NoStatus = {0};
 
-/* 開いたファイルの番号。保存のスレッドからも使うので、スレッドごとに持つ */
-static _Thread_local int Opened; /* cppcheck-suppress misra-c2012-1.4 ; DEV-013 */
-/* NvMFile_Replace が使う名前。呼ぶのは、保存のスレッドではなく本体だけ */
+static int Opened; /* 開いたファイルの番号 */
+/* NvMFile_Replace が使う名前 */
 static char StoredPath[NVM_PATH_LENGTH];
 static char NewPath[NVM_PATH_LENGTH];
 
 static uint8_t IsRegular(int file)
 {
-    /* 保存のスレッドからも呼ばれるので、スレッドごとに持つ */
-    static _Thread_local struct stat status; /* cppcheck-suppress misra-c2012-1.4 ; DEV-013 */
+    static struct stat status;
     uint32_t kind;
     int error;
     uint8_t regular;

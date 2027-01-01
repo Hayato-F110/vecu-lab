@@ -33,6 +33,7 @@
 #define NO_EVENT (0)  /* poll の、何も起きていないときの値 */
 #define ONE_INPUT (1U)
 #define NO_OS ("OS を始められない")
+#define UNSAVED ("保存の処理が終わらない")
 
 static uint64_t ReadClock(void);
 static void WaitForInput(void);
@@ -40,7 +41,7 @@ static void AdvanceDeadline(void);
 static void RunRealTime(void);
 static uint8_t IsManual(char *const argv[]);
 static Std_ReturnType StartOs(void);
-static void Stop(void);
+static Std_ReturnType Stop(Std_ReturnType result);
 
 static const struct timespec NoTime = {0};
 static const struct pollfd NoInput = {0};
@@ -147,7 +148,7 @@ void Os_MainBody(void)
 {
     EcuMOutput_Ready();
     Deadline = ReadClock();
-    for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のスレッドだけ */
+    for (;;) /* ECU の主ループ。わざと無限にするのは、ここと、OS のタスク、保存のプロセスだけ */
     {
         if (Running == FALSE)
         {
@@ -223,12 +224,28 @@ static Std_ReturnType StartOs(void)
 
 /* 後始末。保存が終わってから鍵を消す。鍵を持たなくなったら、のぞける設定に戻す。
  * 戻さないと、終わりに動くメモリーの検査（試験のときだけ）が失敗する */
-static void Stop(void)
+static Std_ReturnType Stop(Std_ReturnType result)
 {
-    NvM_Stop();
+    Std_ReturnType saved;
+    Std_ReturnType last;
+
+    last = result;
+    saved = NvM_Stop();
+    if (saved != E_OK)
+    {
+        /* 記憶装置が答えないなど。待ち続けず、異常を示す終了コードで終わる。書けなくても、それで分かる */
+        EcuMPrepare_Complain(UNSAVED);
+        last = E_NOT_OK;
+    }
+    else
+    {
+        /* 頼まれた保存は、全部終わった */
+    }
+    NvM_Unlock();
     SecPdu_DeInit();
     Csm_DeInit();
     EcuMMemory_Show();
+    return last;
 }
 
 Std_ReturnType EcuM_Run(char *const argv[])
@@ -259,6 +276,6 @@ Std_ReturnType EcuM_Run(char *const argv[])
     {
         /* 理由は、失敗した所で出した。OS を始めずに終わる */
     }
-    Stop();
+    result = Stop(result);
     return result;
 }

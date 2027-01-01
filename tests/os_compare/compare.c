@@ -21,6 +21,7 @@
 
 _Static_assert(GAP_SIZE == (sizeof(uint64_t)), "GAP_SIZE の値");
 
+static uint64_t ToUs(struct timespec time);
 static int IsLater(const void *a, const void *b);
 static uint64_t Lateness(uint32_t run);
 static void PrintGaps(const char *name, uint64_t worst, uint64_t late);
@@ -30,13 +31,21 @@ static uint64_t Gaps[MAX_RUNS];
 static uint32_t Runs;
 static uint32_t Wanted;
 
+static uint64_t ToUs(struct timespec time)
+{
+    uint64_t result;
+
+    result = ((uint64_t)time.tv_sec * US_PER_S) + (uint64_t)((double)time.tv_nsec * US_PER_NS);
+    return result;
+}
+
 uint64_t Compare_NowUs(void)
 {
-    static _Thread_local struct timespec now;
+    static struct timespec now;
     uint64_t result;
 
     (void)clock_gettime(CLOCK_MONOTONIC, &now); /* 失敗しない（時計の種類は固定） */
-    result = ((uint64_t)now.tv_sec * US_PER_S) + (uint64_t)((double)now.tv_nsec * US_PER_NS);
+    result = ToUs(now);
     return result;
 }
 
@@ -60,9 +69,13 @@ void Compare_StartShort(void)
 
 void Compare_Short(void)
 {
+    /* Compare_NowUs は使わない。読んでいる途中の遅い処理に割り込むので、作業用の値を分ける */
+    static struct timespec now;
+
     if (Runs <= Wanted)
     {
-        Start[Runs] = Compare_NowUs();
+        (void)clock_gettime(CLOCK_MONOTONIC, &now); /* 同上 */
+        Start[Runs] = ToUs(now);
         Runs++;
     }
     else

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant C as 呼ぶ側（ECU）
+    participant T as timing.c（測る関数）
+    participant F as 本物の処理
+    C->>T: 処理を呼ぶ（つなぎ先だけ替えてある）
+    Note over T: 時刻 1 を取る
+    T->>F: 本物を呼ぶ
+    F-->>T: 戻り値
+    Note over T: 時刻 2 を取り、差を記録する
+    T-->>C: 同じ戻り値

@@ -63,6 +63,26 @@ def test_too_long_nvm_path_stops_start(bench: Bench) -> None:
     bench.start("ecu_b").tick()
 
 
+PATH_LIMIT = 512  # bsw/platform/NvM_File.h の NVM_PATH_LENGTH（文字の終わりの印を含む）
+
+
+@pytest.mark.parametrize("is_set", [False, True])
+def test_unusable_nvm_variable_stops_start(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, is_set: bool
+) -> None:
+    """保存先の環境変数がない・カウンターの名前だけが入らない長さのとき、場所を推測せず、起動しない。"""
+    whole = bench.env("ecu_b")
+    broken = {name: value for name, value in whole.items() if name != "VECU_NVM_DIR"}
+    if is_set:
+        # 短いほうの錠の名前は、ちょうど入る。後ろに重なった「/」は、1つと同じ場所を指す
+        broken["VECU_NVM_DIR"] = whole["VECU_NVM_DIR"].ljust(PATH_LIMIT - 1 - len("/lock_ecu_b"), "/")
+    with monkeypatch.context() as patch:
+        patch.setattr(bench, "env", lambda _: broken)
+        with pytest.raises(RuntimeError, match="カウンターを読めない"):
+            bench.start("ecu_b")
+    bench.start("ecu_b").tick()
+
+
 @pytest.mark.parametrize("manual", [True, pytest.param(False, marks=pytest.mark.realtime)])
 def test_closed_input_stops_ecu(bench: Bench, manual: bool) -> None:
     """入力が閉じたら（つないでいた相手が終わったら）、回り続けずに正常に終わる。"""

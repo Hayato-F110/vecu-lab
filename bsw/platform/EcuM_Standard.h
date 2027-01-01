@@ -4,7 +4,7 @@
 
 #include "Std_Types.h"
 
-/* 0〜2番のうち、閉じている番号を /dev/null で埋める。できなければ false。
+/* 0〜2番のうち、閉じている番号を /dev/null で埋める。できなければ FALSE。
  * ほかのファイルや CAN の口を開く前に呼ぶ */
 uint8_t EcuMStandard_Fill(void);
 

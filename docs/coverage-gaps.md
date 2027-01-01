@@ -57,9 +57,6 @@
 | bsw/platform/EcuM_Standard.c | EcuMStandard_Fill | `isClosed = ok && (state < 0);` | 分岐 1/4 | 通らなくてよい | `/dev/null` を開けないとき。起こすには差し替えの仕組みが要る。起きたら、CAN の口が標準入力になりうる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareStandard | `if (ready == FALSE)` | 分岐 1/2 | 通らなくてよい | `/dev/null` を開けないとき。起こすには差し替えの仕組みが要る。起きたら、CAN の口が標準入力になりうる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareStandard | `(void)fprintf(stderr, "%s: 閉じた標準入出力を埋められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 同上 |
-| bsw/platform/EcuM.c | PrepareHiding | `if (ready == FALSE)` | 分岐 1/2 | 通らなくてよい | 異常終了の記録を止める設定（`prctl`）が失敗したとき。決まった値を渡すので、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、鍵を読まず、起動しない |
-| bsw/platform/EcuM.c | PrepareHiding | `(void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 同上 |
-| bsw/platform/EcuM.c | PrepareStored | `if (ready == TRUE)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareHiding` が失敗したときだけ通る。後ろの `if` は、鍵の失敗で通っている |
 | bsw/platform/EcuM.c | PrepareConsole | `if (ready == TRUE)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareStandard` が失敗したときだけ通る |
 | bsw/platform/EcuM.c | PrepareOutput | `if (ready == FALSE)` | 分岐 1/2 | 通らなくてよい | `EcuMOutput_Init` が失敗したとき。開いているパイプの設定の読み書きは、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、待たされて施錠が遅れる状態で動かさず、起動しない |
 | bsw/platform/EcuM.c | PrepareOutput | `(void)fprintf(stderr, "%s: 標準出力を、待たされない設定にできない\n", Bsw_Ecu.name);` | 行 | 通らなくてよい | 同上 |
@@ -72,8 +69,6 @@
 | bsw/platform/EcuM.c | AdvanceDeadline | `if (Deadline <= latest)` | 分岐 1/2 | 通らなくてよい | PC を起動してから約584年たったときだけ通る。足し算の上限の確かめ（C の決まり31） |
 | bsw/platform/EcuM.c | PrepareCan | `if (interfaceName == NULL)` | 分岐 1/2 | 通らなくてよい | 環境変数がないときの名前（`vcan0`）を選ぶだけ。人が手で動かすときに使う。試験は、テストごとに別の口を作るので使わない |
 | bsw/platform/EcuM.c | PrepareCan | `interfaceName = "vcan0";` | 行 | 通らなくてよい | 同上 |
-| bsw/platform/EcuM.c | PrepareSaving | `if (ready == FALSE)` | 分岐 1/2 | 通らなくてよい | 裏の保存を始められないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/EcuM.c | PrepareSaving | `(void)fprintf(stderr, "%s: 保存の処理を始められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | IsManual | `manual = (argv != NULL) && (argv[0] != NULL) && (argv[OPTION_AT] != NULL);` | 分岐 2/6 | 通らなくてよい | `argv` や、プログラムの名前がないとき。Linux では、どちらも必ずある。二重の守り |
 | bsw/platform/EcuM.c | IsManual | `manual = (difference == 0) && (argv[OPTION_AT + 1U] == NULL);` | 分岐 2/4 | 通らなくてよい | 知らない引数・余分な引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | EcuM_Run | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -89,29 +84,10 @@
 | bsw/platform/EcuM_Input.c | HandleCommand | `if (line != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | HandleLine | `if (line != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/EcuM_Input.c | EcuMInput_Read | `KeepRunning = (size < 0) && (errno == EINTR); /* cppcheck-suppress misra-c2012-22.10 ; DEV-012 */` | 分岐 3/4 | 通らなくてよい | 標準入力の読み取りの失敗と、割り込み。入力が閉じたとき（通っている）と同じく終わるか、読み直すだけ |
-| bsw/platform/NvM.c | FindJob | `canAdd = (found == NULL) && (!Background);` | 分岐 1/4 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
-| bsw/platform/NvM.c | FindJob | `else if (JobCount < BSW_MAX_MESSAGES)` | 分岐 1/2 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
 | bsw/platform/NvM.c | NvM_ReadCounter | `usable = (job != NULL) && (value != NULL);` | 分岐 2/4 | 通らなくてよい | 頼みごとを作れないとき。番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り。ほかに、NULL の確かめの分も通っていない（呼ぶ側は、いつも値を渡す） |
 | bsw/platform/NvM.c | NvM_ReadCounter | `if (usable == TRUE)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
-| bsw/platform/NvM.c | SetStatus | `if (job == NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/NvM.c | Save | `both = ok && job->both;` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/NvM.c | Work | `isAsked = (woke == 0) && (status == NVM_BUSY);` | 分岐 1/4 | 通らなくてよい | 待つ関数の失敗。裏の処理は合図（シグナル）を受けないので、割り込まれて戻ることはない。戻っても、待ち直すだけ |
-| bsw/platform/NvM.c | Work | `stop = stopping && (status != NVM_BUSY);` | 分岐 1/4 | 通らなくてよい | 保存が終わった直後の短い間に、次の頼みごとと、止める合図が重なったとき。狙って起こせない。起きても、もう1回保存してから止まる |
-| bsw/platform/NvM.c | StartSave | `if (job == NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/NvM.c | StartSave | `if (posted != 0)` | 分岐 1/2 | 通らなくてよい | 起こす合図の失敗。合図がたまりすぎたときだけで、保存中は次を頼まないので、たまらない。起きたら「失敗」とし、フレームを渡さない |
-| bsw/platform/NvM.c | StartSave | `atomic_store(&job->status, NVM_FAILED);` | 行 | 通らなくてよい | 同上 |
-| bsw/platform/NvM.c | NvM_RequestCounter | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
 | bsw/platform/NvM.c | NvM_GetStatus | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | 番号の頼みごとは、起動のときの読み取りで全部作る。数はメッセージの上限と同じで、足りなくならない。二重の守り |
-| bsw/platform/NvM.c | StartWorker | `if (result == 0)` | 分岐 1/2 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/NvM.c | StartWorkers | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/NvM.c | StartWorkers | `if (ok == FALSE)` | 分岐 1/2 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/NvM.c | StartWorkers | `else if (WorkerCount < BSW_MAX_MESSAGES)` | 分岐 1/2 | 通らなくてよい | スレッドの数の上限は、メッセージの上限と同じ。二重の守り |
-| bsw/platform/NvM.c | NvM_Start | `ok = (filled == 0) && (masked == 0);` | 分岐 2/4 | 通らなくてよい | 決まった値だけを渡すので、失敗しない。起きたら、起動しない |
-| bsw/platform/NvM.c | NvM_Start | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/NvM.c | NvM_Start | `ok = ok && (masked == 0);` | 分岐 2/4 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
-| bsw/platform/NvM.c | NvM_Start | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 合図かスレッドを作れないとき。Linux の資源の不足だけで起き、起こすには差し替えの仕組みが要る。起きたら `NvM_Start` が失敗を返し、起動しない |
 | bsw/platform/NvM_File.c | NvMFile_MakePath | `ok = (path != NULL) && (suffix != NULL) && (directory != NULL);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/platform/NvM_File.c | NvMFile_MakePath | `ok = (written > 0) && ((size_t)written < NVM_PATH_LENGTH);` | 分岐 1/4 | 通らなくてよい | `snprintf` が負の数を返すのは、書式の誤りのときだけ。名前が長すぎるとき（通っている）と同じく失敗にする |
 | bsw/platform/NvM_File.c | NvMFile_CheckFolder | `if (variable != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_CheckFolder | `if (directory != NULL)` | 分岐 1/2 | 通らなくてよい | 先に `NvMFile_MakePath` が同じ環境変数を見て断るので、ここでは起きない。二重の守り |
 | bsw/platform/NvM_File.c | ReadAll | `if (data != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -123,6 +99,7 @@
 | bsw/platform/NvM_File.c | NvMFile_Overwrite | `ok = (path != NULL) && (part.data != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | NvMFile_Overwrite | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | RemoveLeftover | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_File.c | WriteAndClose | `if (record != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側の `WriteAll` が先に確かめるので、ここでは起きない。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `ok = (path != NULL) && (record != NULL);` | 分岐 2/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_File.c | WriteAll | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_File.c | Rename | `ok = (from != NULL) && (to != NULL) && (variable != NULL);` | 分岐 3/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -139,6 +116,67 @@
 | bsw/platform/NvM_Slot.c | NvMSlot_Read | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
 | bsw/platform/NvM_Slot.c | NvMSlot_Write | `if (slot != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/platform/NvM_Slot.c | NvMSlot_Write | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 保存する前に、同じ名前で読んでいる。名前を作れなければ、起動のときに止まる。二重の守り |
+| bsw/platform/EcuM_Stored.c | PrepareHiding | `if (ready == FALSE)` | 分岐 1/2 | 通らなくてよい | 異常終了の記録を止める設定（`prctl`）が失敗したとき。決まった値を渡すので、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、鍵を読まず、起動しない |
+| bsw/platform/EcuM_Stored.c | PrepareHiding | `(void)fprintf(stderr, "%s: 異常終了の記録を止められない\n", Bsw_Ecu.name); /* 直せるのは PC の側 */` | 行 | 通らなくてよい | 異常終了の記録を止める設定（`prctl`）が失敗したとき。決まった値を渡すので、Linux では失敗しない。起こすには差し替えの仕組みが要る。起きたら、鍵を読まず、起動しない |
+| bsw/platform/EcuM_Stored.c | EcuMStored_Read | `if (ready == TRUE)` | 分岐 1/2 | 通らなくてよい | 上の `PrepareHiding` が失敗したときだけ通る。後ろの `if` は、鍵の失敗で通っている |
+| bsw/platform/NvM.c | Lose | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | CheckReply | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | Look | `isWaiting = (job != NULL) && (job->status == NVM_BUSY);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | WaitInPlace | `isEnd = (!WaitsInPlace) \|\| (job == NULL) \|\| (job->status != NVM_BUSY);` | 分岐 1/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | CheckQuiet | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | Ask | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | Ask | `if (size == (ssize_t)NVM_REQUEST_LENGTH)` | 分岐 1/2 | 通らなくてよい | 頼みごとを送れないとき。頼む前に口が空で開いていることを確かめ、送る量も少ないので、間の短い時間に相手が終わったときだけ起きる。狙って起こせない。起きたら「失敗」とし、フレームを渡さない |
+| bsw/platform/NvM.c | Ask | `job->status = NVM_FAILED; /* 1回で全部送る口なので、途中まで届くことはない */` | 行 | 通らなくてよい | 頼みごとを送れないとき。頼む前に口が空で開いていることを確かめ、送る量も少ないので、間の短い時間に相手が終わったときだけ起きる。狙って起こせない。起きたら「失敗」とし、フレームを渡さない |
+| bsw/platform/NvM.c | NvM_RequestCounter | `canAsk = (job != NULL) && (job->status != NVM_BUSY) && (!job->isLost);` | 分岐 1/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | StartJob | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM.c | EndJob | `if (job != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_File.c | NvMFile_MakePath | `ok = (written > 0) && ((size_t)written < NVM_PATH_LENGTH);` | 分岐 1/4 | 通らなくてよい | `snprintf` が負の数を返すのは、書式の誤りのときだけ。名前が長すぎるとき（通っている）と同じく失敗にする |
+| bsw/platform/NvM_Lock.c | MakePath | `ok = (path != NULL) && (folder != NULL);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Lock.c | MakePath | `ok = (written > 0) && ((size_t)written < NVM_PATH_LENGTH);` | 分岐 1/4 | 通らなくてよい | `snprintf` が負の数を返すのは、書式の誤りのときだけ。名前が長すぎるときと同じく失敗にする |
+| bsw/platform/NvM_Lock.c | OpenLock | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | `TakeLock` が先に名前を確かめるので、いつも成り立つ。二重の守り |
+| bsw/platform/NvM_Lock.c | OpenLock | `ok = (error == 0) && S_ISREG(status.st_mode);` | 分岐 1/4 | 通らなくてよい | 開いたファイルの種類を調べられないとき。開いている番号では失敗しない。失敗したら、ふつうのファイルでないときと同じく、起動しない |
+| bsw/platform/NvM_Lock.c | TryLock | `if (mustWait != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Lock.c | TryLock | `*mustWait = (!ok) && ((error == EWOULDBLOCK) \|\| (error == EINTR));` | 分岐 3/6 | 通らなくてよい | ほかが使っているとき（通っている）のほかの失敗と、合図での中断。狙って起こせない。中断なら試し直し、ほかの失敗なら起動しない |
+| bsw/platform/NvM_Lock.c | TakeLock | `if (path != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Message.c | PutNumber | `if (bytes != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Message.c | GetNumber | `if (bytes != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Message.c | NvMMessage_PackRequest | `if (bytes != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Message.c | NvMMessage_PackReply | `if (bytes != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Message.c | NvMMessage_UnpackRequest | `ok = (request != NULL) && (bytes != NULL) && (length == NVM_REQUEST_LENGTH);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Message.c | NvMMessage_UnpackReply | `ok = (reply != NULL) && (bytes != NULL) && (length == NVM_REPLY_LENGTH);` | 分岐 2/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Process.c | CloseStandard | `static uint8_t CloseStandard(void)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `nothing = open(NOTHING, OPEN_NOTHING);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `ok = (nothing >= 0);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `if (ok == TRUE)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `input = dup2(nothing, STDIN_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `output = dup2(nothing, STDOUT_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `ok = (input == STDIN_FILENO) && (output == STDOUT_FILENO);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `(void)close(nothing); /* 読み書きしない */` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseStandard | `return ok;` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseOthers | `static void CloseOthers(void)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseOthers | `for (i = 0U; i < WorkerCount; i++)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseOthers | `(void)close(Workers[i].port.file); /* 写しを手放すだけ。失敗しても、続けられることはない */` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | CloseOthers | `}` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | RunWorker | `static void RunWorker(NvM_Port port, uint16_t blockId)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | RunWorker | `CloseOthers();` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | RunWorker | `ready = CloseStandard();` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | RunWorker | `if (ready == TRUE)` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | RunWorker | `NvMWorker_Serve(port, blockId);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | RunWorker | `_exit(0);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | Forget | `if (ends != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Process.c | Remember | `if (WorkerCount < BSW_MAX_MESSAGES)` | 分岐 1/2 | 通らなくてよい | 保存のプロセスの数の上限は、メッセージの上限と同じ。二重の守り |
+| bsw/platform/NvM_Process.c | Split | `if (ends != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Process.c | Split | `if (saver.process == 0)` | 分岐 1/2 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | Split | `(void)close(ends[0]); /* 頼む側の口。持ったままだと、ECU が止まっても終わりが届かない */` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | Split | `saver.port.file = ends[1];` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | Split | `RunWorker(saver.port, blockId);` | 行 | 通らなくてよい | 保存のプロセスの中だけで動く。終わるときに `_exit` を使うので、通った数が書き出されず、通っていても数えられない。`test_save_process.py` と、守りを外す確かめ（`tests/mutation/`）で見ている |
+| bsw/platform/NvM_Process.c | NvMProcess_Start | `ok = (port != NULL) && (WorkerCount < BSW_MAX_MESSAGES);` | 分岐 2/4 | 通らなくてよい | 保存のプロセスの数の上限は、メッセージの上限と同じ。二重の守り |
+| bsw/platform/NvM_Process.c | NvMProcess_Start | `if (ok == TRUE)` | 分岐 1/2 | 通らなくてよい | 1つ上の確かめが、いつも成り立つため。結果を変数に受けてから分ける書き方（C の決まり38）で、分かれ道が2つに分かれて数えられる |
+| bsw/platform/NvM_Reply.c | NvMReply_Read | `hasReply = (reply != NULL) && (size > 0);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Worker.c | TakeRequest | `hasRequest = (request != NULL) && (size > 0);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| bsw/platform/NvM_Worker.c | TakeRequest | `isInterrupted = (size < 0) && (error == EINTR);` | 分岐 3/4 | 通らなくてよい | 保存のプロセスが、待つ間に合図（シグナル）で中断されたとき。狙った瞬間に起こす仕組みがない。起きたら、待ち直すだけ |
+| bsw/platform/NvM_Worker.c | TakeRequest | `else if (isInterrupted == TRUE)` | 分岐 1/2 | 通らなくてよい | 保存のプロセスが、待つ間に合図（シグナル）で中断されたとき。狙った瞬間に起こす仕組みがない。起きたら、待ち直すだけ |
+| bsw/platform/NvM_Worker.c | TakeRequest | `step = SERVE_AGAIN;` | 行 | 通らなくてよい | 保存のプロセスが、待つ間に合図（シグナル）で中断されたとき。狙った瞬間に起こす仕組みがない。起きたら、待ち直すだけ |
 | bsw/secpdu/SecPdu.c | SecPdu_Transmit | `usable = (payload != NULL) && (messageIndex < Bsw_Ecu.messageCount);` | 分岐 1/4 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/secpdu/SecPdu.c | SecPdu_Send | `usable = Initialized && (payload != NULL) && (messageIndex < Bsw_Ecu.messageCount);` | 分岐 1/6 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/secpdu/SecPdu.c | Authenticate | `if (data != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
@@ -151,8 +189,6 @@
 | bsw/secpdu/SecPdu_Held.c | Deliver | `if (payload == NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/secpdu/SecPdu_Held.c | SecPduHeld_Add | `if (payload == NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/secpdu/SecPdu_Held.c | Deliver | `result = E_NOT_OK;` | 行 | 通らなくてよい | 同上 |
-| bsw/secpdu/SecPdu_Held.c | Discard | `if (reason != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
-| bsw/secpdu/SecPdu_Held.c | Discard | `Dem_Report("UNKNOWN", message->name); /* 起きない。呼ぶ側は、いつも理由を渡す */` | 行 | 通らなくてよい | 同上 |
 | bsw/secpdu/SecPdu_Held.c | Enqueue | `if (HeldCount < BSW_MAX_MESSAGES)` | 分岐 1/2 | 通らなくてよい | 待つフレームはメッセージごとに1つまでで、列の大きさはメッセージの上限と同じ。二重の守り |
 | bsw/secpdu/SecPdu_Parse.c | GetCounter | `if (data != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | bsw/secpdu/SecPdu_Parse.c | SecPdu_Parse | `if (result == NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |

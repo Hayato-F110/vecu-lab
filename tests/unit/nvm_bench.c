@@ -19,7 +19,8 @@
 
 static Std_ReturnType MakeFolder(char *path, const char *pattern);
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x"};
+const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .messageCount = 1U};
+const Bsw_MessageConfig Bsw_Messages[] = {{.name = "ONE", .dataId = BLOCK}};
 
 static char Folder[PATH_LENGTH];
 static char KeyFolder[PATH_LENGTH];
@@ -88,6 +89,7 @@ void Bench_Reset(void)
     Calls_Reset();
     TEST_ASSERT_EQUAL_INT(0, setenv("VECU_NVM_DIR", Folder, 1));
     TEST_ASSERT_EQUAL_INT(0, setenv("VECU_KEY_DIR", KeyFolder, 1));
+    Serve_Reset();
 }
 
 const char *Bench_Folder(void)

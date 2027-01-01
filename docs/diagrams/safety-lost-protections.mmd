@@ -1,0 +1,17 @@
+flowchart TB
+    f["攻撃者のフレーム"]:::base --> g0["読む数の上限<br/>問いと車速の期限"]:::main
+    g0 --> g1["番号<br/>（再送の検知）"]:::main --> g2["問い"]:::main --> g3["認証・長さ・<br/>用途ごとの鍵"]:::main --> g4["値の範囲"]:::main
+    g4 --> lock["錠を動かす"]:::ok
+    g4 --> g5["鍵の更新の条件<br/>停車中・昔の更新でない"]:::main --> key["鍵を替える"]:::ok
+    c0["周期の遅れ<br/>SA-008・SA-027<br/>SA-035・SA-044<br/>SA-047・SA-051<br/>DF-002・DF-014"]:::warn -. "TS-006・008・013" .-> g0
+    c1["番号が残らない・戻る<br/>SA-020・SA-037<br/>SA-038・SA-040<br/>DF-003"]:::warn -. "TS-001・003・005<br/>007・008" .-> g1
+    c2["問いの誤り<br/>SA-022・SA-023<br/>SA-024・DF-015"]:::warn -. "TS-006・008" .-> g2
+    c3["認証と鍵の誤り<br/>SA-018・SA-034<br/>SA-036・SA-026<br/>DF-007"]:::warn -. "TS-002・003・006<br/>007・008" .-> g3
+    c4["渡す値の誤り<br/>SA-014・DF-008"]:::warn -. "TS-003" .-> g4
+    c5["車の状態の誤り<br/>SA-028・SA-029<br/>SA-030・SA-031<br/>SA-059"]:::warn -. "TS-007" .-> g5
+    all["全部に効く故障<br/>SA-010・SA-046<br/>SA-049・DF-001<br/>DF-009・DF-011<br/>DF-012"]:::ng -. どれも外れうる .-> f
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

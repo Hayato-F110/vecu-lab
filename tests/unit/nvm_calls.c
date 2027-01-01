@@ -1,6 +1,5 @@
 /* ファイルを書く関数の差し替え（リンカーの --wrap）。nvm_bench.h の Arm から Bench_FolderSyncs までの中身。
- * 開いているものの名前とリンクは nvm_files.c、待たせる側は
- * nvm_waits.c。保存のスレッドから呼ばれるものの作業用の変数は、スレッドごとに持つ（_Thread_local） */
+ * 開いているものの名前とリンクは nvm_files.c、保存のプロセスの代役は nvm_serve.c */
 #include "nvm_calls.h"
 
 #include <errno.h>
@@ -61,7 +60,6 @@ void Calls_Reset(void)
     FolderSyncs = 0U;
     FolderSyncFails = FALSE;
     Files_Reset();
-    Waits_Reset();
 }
 
 void Arm(void)
@@ -115,7 +113,7 @@ uint32_t Bench_FolderSyncs(void)
 
 static const char *NameOf(int file)
 {
-    static _Thread_local struct stat status;
+    static struct stat status;
     const char *name;
 
     TEST_ASSERT_EQUAL_INT(0, fstat(file, &status));
@@ -138,7 +136,7 @@ static void Record(const char *call, const char *target)
     TEST_ASSERT_LESS_THAN_size_t(room, (size_t)written); /* 入りきらなければ、比べる前に落とす */
 }
 
-/* 呼び出しの前に呼ぶ。失敗させるなら true */
+/* 呼び出しの前に呼ぶ。失敗させるなら TRUE */
 static uint8_t FailsNow(void)
 {
     uint8_t result;
@@ -163,7 +161,7 @@ static uint8_t FailsNow(void)
     return result;
 }
 
-/* 数える間だけ数える。失敗させるなら true */
+/* 数える間だけ数える。失敗させるなら TRUE */
 static uint8_t FailsIfArmed(void)
 {
     uint8_t result;
@@ -318,7 +316,6 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
     fails = FailsIfArmed();
     if (Armed == FALSE)
     {
-        Waits_HoldValue(data, length);
         result = __real_pwrite(file, data, length, offset);
     }
     else if (fails == TRUE)
@@ -345,7 +342,7 @@ ssize_t __wrap_pwrite(int file, const void *data, size_t length, off_t offset)
 /* フォルダの書き出しなら数える。戻り値は、成功したことにするか */
 static uint8_t FolderSyncResult(int file)
 {
-    static _Thread_local struct stat status;
+    static struct stat status;
     uint8_t isFolder;
     uint8_t isOk;
 

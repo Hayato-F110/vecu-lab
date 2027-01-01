@@ -144,7 +144,7 @@ def run_tests(work: Path, *tests: str) -> str:
 def audit_copy(name: str, work: Path) -> str:
     """部品の脆弱性の検査を弱め、tests/ci の結果を返す。
 
-    C の決まりと観点の判定のテストは、写しにない docs/ を読むので除く。
+    C の決まり・観点の判定・MISRA C の範囲のテストは、写しにない docs/ や build/ を読むので除く。
     元の文があるかのテストは、壊しただけで落ちるので除く。
     """
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
@@ -153,6 +153,7 @@ def audit_copy(name: str, work: Path) -> str:
         "tests/ci",
         "--ignore=tests/ci/test_c_rules.py",
         "--ignore=tests/ci/test_judge.py",
+        "--ignore=tests/ci/test_misra_scope.py",
         "--ignore=tests/ci/test_mutation_texts.py",
     )
 
@@ -179,7 +180,7 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
 }
 
 # CI で同時に流す分の名前 → 一緒に流す、守りの確かめのほかの区分。かかる時間がそろうように分ける
-PARTS = {"1/3": ["gen"], "2/3": ["os", "audit"], "3/3": ["fuzz"]}
+PARTS: dict[str, list[str]] = {"1/4": ["gen"], "2/4": ["os", "audit"], "3/4": ["fuzz"], "4/4": []}
 
 
 def selected(argument: str) -> dict[str, list[str]]:

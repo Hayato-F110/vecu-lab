@@ -1,0 +1,13 @@
+flowchart TB
+    task["課題を始める<br/>2つの構想は、まだない"]:::base --> q1{"目標か守り方を<br/>変えるか"}:::warn
+    q1 -- はい --> wait["待つ<br/>構想ができるまで"]:::ng
+    q1 -- いいえ --> q2{"ECU の外からの入力か、<br/>新しい機能を足すか"}:::warn
+    q2 -- はい --> wait
+    q2 -- いいえ --> go["進めてよい<br/>中の作り・検査・文書"]:::ok
+    go --> show["テストと、守りを外す確かめで<br/>今の守りが残ることを示す"]:::main
+    show --> later["構想ができたら、<br/>合うかを見直す"]:::main
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

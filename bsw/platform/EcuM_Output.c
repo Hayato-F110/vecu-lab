@@ -87,9 +87,9 @@ static size_t FitLength(size_t length)
     return end;
 }
 
-/* Line を書く。途中で書けなくなったら false。printf はためてから書くので、書けなかった分があとの行に混ざる。
+/* Line を書く。途中で書けなくなったら FALSE。printf はためてから書くので、書けなかった分があとの行に混ざる。
  * パイプは1回で全部書ける。端末は、途中で合図が来ると書けた分だけで戻るので、残りを書く。
- * 収まらない行は書かない。何回試しても書けないので、出し直させない（true を返す） */
+ * 収まらない行は書かない。何回試しても書けないので、出し直させない（TRUE を返す） */
 static uint8_t WriteLine(size_t length)
 {
     size_t sent;
@@ -147,7 +147,7 @@ static uint8_t SendValue(uint8_t ioIndex)
     return ok;
 }
 
-/* 待っている値を、番号の順に書く。1つ書けなければ、残りは次の機会にする。全部書けたら true。
+/* 待っている値を、番号の順に書く。1つ書けなければ、残りは次の機会にする。全部書けたら TRUE。
  * Line を使うので、行を作る前に呼ぶ */
 static uint8_t SendUnsent(void)
 {

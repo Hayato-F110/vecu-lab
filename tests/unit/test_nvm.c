@@ -1,4 +1,4 @@
-/* カウンターの保存の単体テスト（SWR-013・SWR-014・SWR-024・SWR-046）。差し替えは nvm_bench.h */
+/* カウンターの保存の単体テスト（SWR-013・SWR-014・SWR-046）。差し替えは nvm_bench.h */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,14 +10,11 @@
 #include "nvm_bench.h"
 #include "unity.h"
 
-#define WRITE_STEP (2U) /* 欄を書く呼び出しの番号。1番は、開くだけ */
-#define OTHER (8U)
+#define WRITE_STEP (2U)     /* 欄を書く呼び出しの番号。1番は、開くだけ */
 #define FIRST_AT (0)        /* 1つ目の欄が始まる位置 */
 #define RECORD_LENGTH (16U) /* 1つの欄：番号と、その全ビットを反転した値 */
 #define RECORD_BITS (128U)
 #define RECORD_WORDS (2U)
-#define LAST_WAIT (5000U) /* 5秒 */
-#define WAIT_US (1000U)
 #define OWNER_ONLY (0600)
 #define CREATE (577)
 /* 2つの欄に入れておく値と、そのあとに書く値 */
@@ -28,12 +25,6 @@
 #define SLOT_STEPS (4U)      /* 欄を1つ書くときに OS を呼ぶ回数：開く・書く・確定する・閉じる */
 #define BOTH_SLOT_STEPS (8U) /* 欄を2つ書くとき */
 #define WRONG_LENGTHS (5U)
-/* 裏で進む保存に使う値 */
-#define HELD (77U)
-#define IGNORED (78U)
-#define FIRST_OF_MANY (80U)
-#define AFTER_MANY (280U)
-#define LAST (300U)
 #define PATH_LENGTH (128U)
 
 _Static_assert(CREATE == (O_WRONLY | O_CREAT | O_TRUNC), "CREATE の値");
@@ -44,7 +35,6 @@ static uint64_t Stored(void);
 static void SaveArmed(uint64_t value, uint8_t both, NvM_Status expected);
 static void FailAndSaveAgain(uint32_t step, uint8_t both);
 static void RequestNext(void);
-static void ExpectDone(uint16_t blockId);
 static void SWR013_missing_block_is_factory_state(void);
 static void SWR013_missing_folder_is_an_error(void);
 static void SWR013_unreadable_file_is_not_factory_state(void);
@@ -57,7 +47,6 @@ static void SWR013_overwrites_older_slot_in_order(void);
 static void SWR014_both_slots_survive_one_broken_slot(void);
 static void SWR013_failure_at_every_step_keeps_a_valid_slot(void);
 static void SWR013_stop_at_every_step_leaves_old_or_new(void);
-static void SWR024_saves_in_background_independently(void);
 static void SWR046_does_not_write_through_link(void);
 static void SWR046_pipe_is_not_factory_state(void);
 static void RunAll(void);
@@ -217,7 +206,7 @@ static void SaveArmed(uint64_t value, uint8_t both, NvM_Status expected)
     NvM_Status status;
 
     Arm();
-    NvM_RequestCounter(BLOCK, value, both);
+    Bench_Save(value, both);
     Disarm();
     status = NvM_GetStatus(BLOCK);
     TEST_ASSERT_EQUAL_INT(expected, status);
@@ -230,7 +219,7 @@ static void SWR013_overwrites_older_slot_in_order(void)
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
     SaveArmed(NEXT, FALSE, NVM_DONE);
     TEST_ASSERT_EQUAL_STRING("open:ファイル pwrite:0 fsync:ファイル close:ファイル ", Bench_Calls());
-    NvM_RequestCounter(BLOCK, AFTER_NEXT, FALSE);
+    Bench_Save(AFTER_NEXT, FALSE);
     TEST_ASSERT_EQUAL_UINT64(NEXT, SlotValue(FIRST_AT));
     TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, SlotValue(SECOND_AT));
 }
@@ -267,7 +256,7 @@ static void FailAndSaveAgain(uint32_t step, uint8_t both)
     {
         /* 1つ目の欄は、もう新しい値になっている */
     }
-    NvM_RequestCounter(BLOCK, AFTER_NEXT, both);
+    Bench_Save(AFTER_NEXT, both);
     TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
     TEST_ASSERT_EQUAL_UINT64(AFTER_NEXT, Stored());
 }
@@ -288,7 +277,7 @@ static void SWR013_failure_at_every_step_keeps_a_valid_slot(void)
 
 static void RequestNext(void)
 {
-    NvM_RequestCounter(BLOCK, NEXT, FALSE);
+    Bench_Save(NEXT, FALSE);
 }
 
 void Bench_ActInChild(void)
@@ -321,65 +310,6 @@ static void SWR013_stop_at_every_step_leaves_old_or_new(void)
     Bench_SetHalfWrite(TRUE);
     Bench_StopInChild();
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
-}
-
-/* ---- 裏で進む保存（SWR-024） ---- */
-
-static void ExpectDone(uint16_t blockId)
-{
-    uint32_t i;
-    NvM_Status status;
-
-    status = NVM_BUSY;
-    for (i = 0U; i < LAST_WAIT; i++)
-    {
-        status = NvM_GetStatus(blockId);
-        if (status == NVM_BUSY)
-        {
-            (void)usleep(WAIT_US); /* 早く起きても、待つ条件を見直す */
-        }
-        else
-        {
-            /* もう待たない */
-        }
-    }
-    TEST_ASSERT_EQUAL_INT(NVM_DONE, status);
-}
-
-static void SWR024_saves_in_background_independently(void)
-{
-    static uint64_t value;
-    uint32_t i;
-
-    value = 0U;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(BLOCK, 1U));
-    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(OTHER, 1U));
-    TEST_ASSERT_EQUAL_UINT64(1U, Stored());
-    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_ReadCounter(OTHER, &value));
-    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_Start());
-    Bench_Hold(HELD);
-    NvM_RequestCounter(BLOCK, HELD, TRUE); /* 待たずに戻る */
-    TEST_ASSERT_EQUAL_INT(NVM_BUSY, NvM_GetStatus(BLOCK));
-    NvM_RequestCounter(BLOCK, IGNORED, TRUE); /* 途中の保存の値を変えない */
-    NvM_RequestCounter(OTHER, 2U, FALSE);     /* 別のメッセージの保存は、待たされない */
-    ExpectDone(OTHER);
-    TEST_ASSERT_EQUAL_INT(NVM_BUSY, NvM_GetStatus(BLOCK));
-    Bench_Release();
-    ExpectDone(BLOCK);
-    TEST_ASSERT_EQUAL_UINT64(HELD, SlotValue(FIRST_AT));
-    TEST_ASSERT_EQUAL_UINT64(HELD, SlotValue(SECOND_AT));
-    for (i = FIRST_OF_MANY; i < AFTER_MANY; i++)
-    {
-        NvM_RequestCounter(BLOCK, i, FALSE);
-        ExpectDone(BLOCK);
-    }
-    /* 頼まれた保存を終えてから止まる。
-     * 裏の処理が合図より先に終えると、残して止まる誤りが見えないので、待たせる */
-    Bench_WakeLate();
-    NvM_RequestCounter(BLOCK, LAST, FALSE);
-    NvM_Stop();
-    TEST_ASSERT_EQUAL_INT(NVM_DONE, NvM_GetStatus(BLOCK));
-    TEST_ASSERT_EQUAL_UINT64(LAST, Stored());
 }
 
 /* 工場出荷の状態とみなすと、カウンターが 0 に戻り、再送を受け入れる */
@@ -445,7 +375,6 @@ static void RunAll(void)
     RUN_TEST(SWR014_both_slots_survive_one_broken_slot);
     RUN_TEST(SWR013_failure_at_every_step_keeps_a_valid_slot);
     RUN_TEST(SWR013_stop_at_every_step_leaves_old_or_new);
-    RUN_TEST(SWR024_saves_in_background_independently);
     RUN_TEST(SWR046_does_not_write_through_link);
     RUN_TEST(SWR046_pipe_is_not_factory_state);
 }

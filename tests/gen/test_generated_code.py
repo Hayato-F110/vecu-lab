@@ -17,7 +17,7 @@ import jinja2
 import pytest
 import yaml
 from broken import CONFIG, ROOT, SCHEMA, first_swc, reload
-from variants import VARIANTS
+from variants import INSIDE_BSW, VARIANTS
 from vecugen import generate
 from vecugen.generate import render, write_all
 from vecugen.model import MAX_INPUTS, ConfigError, load
@@ -279,3 +279,10 @@ def test_time_is_counted_by_the_period(tmp_path: Path) -> None:
 
     header = render(load_changed(slow, tmp_path), "ecu_b")["Rte.h"]
     assert "#define SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT ((uint32_t)500U)" in header
+
+
+def test_names_said_to_be_inside_bsw_are_there() -> None:
+    """名前が変わると、「BSW の中の名前と同じ Runnable」の設定が、何もぶつけないまま合格する。"""
+    code = "".join(path.read_text(encoding="utf-8") for path in sorted((ROOT / "bsw").rglob("*.c")))
+    made = set(re.findall(r"^(?:static .*?|\} )(\w+)(?:\(.*\))?;", code, re.MULTILINE))
+    assert set(INSIDE_BSW) - made == set()

@@ -18,7 +18,9 @@ static void ExpectDiscard(uint8_t index, const char *reason);
 static void ExpectLost(uint8_t index);
 static void HoldNewer(PendingFrame pending);
 static void SawWait(uint32_t waited);
-static uint8_t ExpectSaved(const PendingFrame *pending);
+static void ExpectDrop(PendingFrame *pending, const char *reason);
+static void ExpectLate(void);
+static void ExpectSaved(const PendingFrame *pending);
 static void ExpectFinish(const PendingFrame *pending);
 static uint8_t TakeFirst(PendingFrame *first);
 static void NoteWaited(uint8_t waited);
@@ -298,14 +300,73 @@ static void SawWait(uint32_t waited)
     }
 }
 
-/* 保存できた。渡すか、捨てる。新しい値があったのに渡せなければ true */
-static uint8_t ExpectSaved(const PendingFrame *pending)
+/* 待っているフレームを、その場で捨てる。番号の保存は続ける */
+static void ExpectDrop(PendingFrame *pending, const char *reason)
+{
+    uint8_t given;
+
+    given = (pending != NULL) && (reason != NULL);
+    Fuzz_Require(given);
+    pending->dropped = TRUE;
+    ExpectDiscard(pending->judged.index, reason);
+}
+
+/* 鍵が替わった周期に、その鍵で守ったフレームを捨てる（SWR-033） */
+void Fuzz_ExpectReplaced(uint8_t keyId)
+{
+    PendingFrame *pending;
+    uint8_t i;
+    uint8_t affected;
+
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
+    {
+        pending = Find(i);
+        affected = (pending != NULL) && (Bsw_Messages[i].keyId == keyId);
+        affected = affected && (pending->dropped == FALSE);
+        if (affected == TRUE)
+        {
+            ExpectDrop(pending, "KEY_REPLACED");
+        }
+        else
+        {
+            /* 待っていないか、もう捨てたか、別の鍵 */
+        }
+    }
+}
+
+/* 期限の周期に、保存が間に合わなかったフレームを捨てる（SWR-024） */
+static void ExpectLate(void)
+{
+    const World *world;
+    PendingFrame *pending;
+    uint8_t i;
+    uint8_t late;
+
+    world = Fuzz_GetWorld();
+    for (i = 0U; i < Bsw_Ecu.messageCount; i++)
+    {
+        pending = Find(i);
+        late = (pending != NULL);
+        late = late && (pending->dropped == FALSE) && ((world->tick - pending->tick) >= HOLD_CYCLES);
+        if (late == TRUE)
+        {
+            ExpectDrop(pending, "NVM_LATE");
+            ExpectLost(i);
+        }
+        else
+        {
+            /* 待っていないか、もう捨てたか、まだ時間内 */
+        }
+    }
+}
+
+/* 保存できた。まだ捨てていなければ、渡す */
+static void ExpectSaved(const PendingFrame *pending)
 {
     Model *model;
     const World *world;
     uint8_t index;
     uint32_t waited;
-    uint8_t lost;
     uint8_t given;
 
     if (pending != NULL)
@@ -321,27 +382,16 @@ static uint8_t ExpectSaved(const PendingFrame *pending)
     world = Fuzz_GetWorld();
     index = pending->judged.index;
     waited = world->tick - pending->tick;
-    lost = FALSE;
     model->counter[index] = pending->judged.counter;
     if (pending->dropped == TRUE)
     {
         Fuzz_Saw("DROPPED_COUNTER_SAVED");
-    }
-    else if (pending->keyReplaced == TRUE)
-    {
-        ExpectDiscard(index, "KEY_REPLACED");
-    }
-    else if (waited >= HOLD_CYCLES)
-    {
-        ExpectDiscard(index, "NVM_LATE");
-        lost = TRUE;
     }
     else
     {
         SawWait(waited);
         Fuzz_ExpectDelivery(pending);
     }
-    return lost;
 }
 
 /* 待つ間に捨てたフレームの番号も、保存する */
@@ -382,10 +432,9 @@ static void ExpectFinish(const PendingFrame *pending)
     Fuzz_Require(given);
     model = Fuzz_EditModel();
     index = pending->judged.index;
-    lost = FALSE;
     if (pending->fails == FALSE)
     {
-        lost = ExpectSaved(pending);
+        ExpectSaved(pending);
     }
     else
     {
@@ -399,14 +448,7 @@ static void ExpectFinish(const PendingFrame *pending)
             /* 番号は進めない */
         }
     }
-    if ((lost == TRUE) || (pending->highest > pending->judged.counter))
-    {
-        lost = TRUE;
-    }
-    else
-    {
-        lost = FALSE;
-    }
+    lost = (pending->highest > pending->judged.counter);
     if (lost == TRUE)
     {
         ExpectLost(index);
@@ -507,6 +549,7 @@ void Fuzz_ExpectDrain(void)
     model = Fuzz_EditModel();
     world = Fuzz_GetWorld();
     ready = TRUE;
+    ExpectLate();
     for (i = 0U; i < MAX_DRAIN; i++)
     {
         if ((ready == TRUE) && (model->queueCount > 0U))

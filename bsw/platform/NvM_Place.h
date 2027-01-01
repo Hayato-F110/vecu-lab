@@ -15,7 +15,7 @@ typedef struct
     unsigned int id;
 } NvM_FileName;
 
-/* path（NVM_PATH_LENGTH バイト）に、「フォルダ/種類_ECU の名前_番号＋suffix」を書く。作れなければ false */
+/* path（NVM_PATH_LENGTH バイト）に、「フォルダ/種類_ECU の名前_番号＋suffix」を書く。作れなければ FALSE */
 uint8_t NvMPlace_MakePath(char *path, NvM_FileName name, const char *suffix);
 /* フォルダを開けるか。sync なら、名前の変更を記憶装置まで書き込む */
 uint8_t NvMPlace_CheckFolder(const char *variable, uint8_t sync);

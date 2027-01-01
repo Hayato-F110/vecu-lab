@@ -115,7 +115,7 @@ static void RunBody(void *parameter)
     }
     else
     {
-        /* 本体を動かさない。BodyDone が false のままなので、Os_Start が失敗を返す */
+        /* 本体を動かさない。BodyDone が FALSE のままなので、Os_Start が失敗を返す */
     }
     vTaskEndScheduler();
 }
@@ -153,7 +153,7 @@ Std_ReturnType Os_Start(void)
     return result;
 }
 
-/* Runnable ごとに1つと、本体のタスクを作る。1つでも作れなければ false */
+/* Runnable ごとに1つと、本体のタスクを作る。1つでも作れなければ FALSE */
 static uint8_t CreateTasks(void)
 {
     uint8_t i;

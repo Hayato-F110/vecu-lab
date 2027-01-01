@@ -45,7 +45,7 @@ void Files_PutLink(const char *path)
 
 static uint8_t IsSameFile(struct stat status, const char *path)
 {
-    static _Thread_local struct stat other;
+    static struct stat other;
     uint8_t result;
     int found;
 
