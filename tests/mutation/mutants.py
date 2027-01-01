@@ -953,28 +953,29 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-051 期限の間際に返した問いの遅れを、相手のせいにする": (
         HELD,
-        "        TellAnsweredLate(messageIndex);\n",
-        "        (void)TellAnsweredLate;\n",
+        "(waited >= Bsw_Ecu.answerLimitTicks))\n",
+        "((waited >= Bsw_Ecu.answerLimitTicks) && (waited == 0U)))\n",
     ),
     "SWR-051 間に合う問いでも、この ECU の都合とする": (
         HELD,
-        "    if (waited >= Bsw_Ecu.answerLimitTicks)\n",
-        "    if ((waited + 1U) >= Bsw_Ecu.answerLimitTicks)\n",
+        "(waited >= Bsw_Ecu.answerLimitTicks))\n",
+        "((waited + 1U) >= Bsw_Ecu.answerLimitTicks))\n",
     ),
     "SWR-051 問いを出せないことを、相手のせいにする": (
-        ROUTE,
-        "            SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);\n",
-        "            (void)firstSeen;\n",
+        HELD,
+        "(delivered == E_NO_DATA) || ",
+        "(delivered > E_NO_DATA) || ",
     ),
     "SWR-051 問いを返せない間の再送で、届かない故障を消す": (
-        ROUTE,
-        "            SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);\n",
-        "            (void)firstSeen;\n            SecPduRoute_NotifyUnanswered(messageIndex, TRUE);\n",
+        HELD,
+        "        SecPduRoute_NotifyUnanswered(messageIndex, HeldFrames[messageIndex].firstSeen);\n",
+        "        SecPduRoute_NotifyUnanswered(messageIndex, TRUE);\n",
     ),
     "SWR-051 問いを返せた開始の合図でも「届いた」とする": (
         ROUTE,
-        "            /* 問いを返したか、中身が決まりにない */\n",
-        "            Rte_OnMessageArrived(message->commandIndex);\n",
+        "        result = Challenge_OnStart(message->commandIndex, payload);\n",
+        "        result = Challenge_OnStart(message->commandIndex, payload);\n"
+        "        Rte_OnMessageArrived(message->commandIndex);\n",
     ),
     "SWR-051 認証に失敗しても「届いた」とする": (
         SEC,
@@ -1725,7 +1726,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_a",
         "F-5",
         # 届いた時点と答える時点の両方で確かめるので、組の番号を全部取り違えさせる
-        (ROUTE, "(message->commandIndex", "(0U", 5),
+        (ROUTE, "(message->commandIndex", "(0U", 4),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),

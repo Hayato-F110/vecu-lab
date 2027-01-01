@@ -35,7 +35,7 @@ static void DropLate(void);
 static void Release(uint8_t messageIndex);
 static void Reject(uint8_t messageIndex);
 static void TellLost(uint8_t messageIndex);
-static void TellAnsweredLate(uint8_t messageIndex);
+static void TellUnanswered(uint8_t messageIndex, Std_ReturnType delivered);
 static uint8_t IsNewerDropped(uint8_t messageIndex);
 static void FinishFrame(uint8_t messageIndex, uint8_t stored);
 static void ReportBusy(uint8_t messageIndex);
@@ -177,16 +177,16 @@ static void Release(uint8_t messageIndex)
     }
     else
     {
-        result = SecPduRoute_Deliver(messageIndex, held->counter, held->payload, held->firstSeen);
-        TellAnsweredLate(messageIndex);
+        result = SecPduRoute_Deliver(messageIndex, held->counter, held->payload);
+        TellUnanswered(messageIndex, result);
     }
-    if (result != E_OK)
+    if ((result != E_OK) && (result != E_NO_DATA))
     {
         Dem_Report(DEM_PAYLOAD_INVALID, Bsw_Messages[messageIndex].name);
     }
     else
     {
-        /* 渡したか、もう捨てた */
+        /* 渡したか、問いを返せなかったか、もう捨てた */
     }
 }
 
@@ -210,15 +210,16 @@ static void Reject(uint8_t messageIndex)
     }
 }
 
-/* 保存が期限の間際に終わると、問いを返しても間に合わない。答えが来ないのは、この ECU の都合（SWR-051） */
-static void TellAnsweredLate(uint8_t messageIndex)
+/* 問いを返せなかったか、保存が期限の間際に終わって間に合わない。
+ * 答えが来ないのは、この ECU の都合（SWR-051） */
+static void TellUnanswered(uint8_t messageIndex, Std_ReturnType delivered)
 {
     uint32_t now;
     uint32_t waited;
 
     now = Os_GetTick();
     waited = now - HeldFrames[messageIndex].tick;
-    if (waited >= Bsw_Ecu.answerLimitTicks)
+    if ((delivered == E_NO_DATA) || (waited >= Bsw_Ecu.answerLimitTicks))
     {
         SecPduRoute_NotifyUnanswered(messageIndex, HeldFrames[messageIndex].firstSeen);
     }

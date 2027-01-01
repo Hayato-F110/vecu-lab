@@ -13,8 +13,7 @@
 static uint64_t SeenCounters[BSW_MAX_MESSAGES];
 
 /* 認証に通った中身を、役割ごとの行き先に渡す。SWC に届くのは、問いのやり取りと鍵の更新でないものだけ */
-Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload,
-                                   uint8_t firstSeen)
+Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
 {
     const Bsw_MessageConfig *message;
     Std_ReturnType result;
@@ -28,15 +27,6 @@ Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const
     else if (message->role == BSW_ROLE_START)
     {
         result = Challenge_OnStart(message->commandIndex, payload);
-        if (result == E_NO_DATA)
-        {
-            SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);
-            result = E_OK; /* 中身は正しい。理由は記録ずみ */
-        }
-        else
-        {
-            /* 問いを返したか、中身が決まりにない */
-        }
     }
     else if (message->role == BSW_ROLE_CHALLENGE)
     {

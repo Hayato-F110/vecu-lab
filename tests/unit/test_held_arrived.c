@@ -9,6 +9,7 @@
 #define ONE_BIT (1U)
 #define LIMIT_LESS_1 (19U) /* 保存を待つ期限の、1周期前 */
 #define IN_TIME (16U)      /* これまでに保存が終われば、問いは相手の期限に間に合う */
+#define TOO_LATE (17U)     /* 上の、1周期あと */
 
 static void Ticks(uint32_t count);
 static void SWR051_authentic_frame_is_arrival(void);
@@ -21,7 +22,7 @@ static void SWR051_replayed_start_is_not_arrival(void);
 static void SWR051_replayed_start_without_answer(void);
 static void SWR051_replayed_plain_is_not_arrival(void);
 static void SWR051_answer_just_before_limit(void);
-static uint32_t ArrivalsAfterSave(uint32_t ticks);
+static uint32_t ArrivalsAfterSave(uint32_t duration);
 
 void setUp(void)
 {
@@ -187,22 +188,21 @@ static void SWR051_replayed_plain_is_not_arrival(void)
     TEST_ASSERT_EQUAL_UINT32(2U, Bench_Arrivals(SPEED));
 }
 
-/* 開始の合図の保存が、ticks 周期目に終わったときに、知らせた回数。問いは、どちらも返せている */
-static uint32_t ArrivalsAfterSave(uint32_t ticks)
+/* 開始の合図の保存が、duration 周期目に終わったときに、知らせた回数。問いは、どちらも返せている */
+static uint32_t ArrivalsAfterSave(uint32_t duration)
 {
-    uint32_t before;
-    uint32_t sent;
     uint32_t arrivals;
+    uint32_t unfinished;
 
-    before = Bench_Arrivals(B_CMD);
-    sent = Bench_SentCount(B_CHALLENGE);
+    Bench_Start(); /* 前に数えた分を、0 に戻す */
+    unfinished = duration - 1U;
     ReceiveNew(B_START, Zero);
-    Ticks(ticks - 1U);
+    Ticks(unfinished);
     Complete(B_START, TRUE);
     NextTick();
-    TEST_ASSERT_EQUAL_UINT32(sent + 1U, Bench_SentCount(B_CHALLENGE));
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_SentCount(B_CHALLENGE));
     arrivals = Bench_Arrivals(B_CMD);
-    return arrivals - before;
+    return arrivals;
 }
 
 /* 期限の間際に返した問いは、相手の期限に間に合わない。答えが来ないのは、この ECU の都合 */
@@ -212,7 +212,7 @@ static void SWR051_answer_just_before_limit(void)
 
     arrivals = ArrivalsAfterSave(IN_TIME);
     TEST_ASSERT_EQUAL_UINT32(0U, arrivals);
-    arrivals = ArrivalsAfterSave(IN_TIME + 1U);
+    arrivals = ArrivalsAfterSave(TOO_LATE);
     TEST_ASSERT_EQUAL_UINT32(1U, arrivals);
     arrivals = ArrivalsAfterSave(LIMIT_LESS_1);
     TEST_ASSERT_EQUAL_UINT32(1U, arrivals);
