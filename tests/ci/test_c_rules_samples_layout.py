@@ -85,6 +85,28 @@ BROKEN = {
         body("static uint8_t t[4];\nuint8_t i;\nUse(t);\nfor (i = 0U; i < 2U; i++)\n{\nt[i] = 0U;\n}"),
     ),
     "消す関数で、一部だけ戻す": (RESET, WIPE + body("static uint8_t t[8];\nUse(t);\nCrypto_Wipe(t, LIMIT);")),
+    "くり返しの変数でない番号だけを戻す": (
+        RESET,
+        body(
+            "static uint8_t t[4];\nuint8_t i;\nuint8_t j;\nUse(t);\nj = a;\n"
+            "for (i = 0U; i < 4U; i++)\n{\nt[j] = 0U;\n}"
+        ),
+    ),
+    "くり返しで、1つおきに戻す": (
+        RESET,
+        body("static uint8_t t[4];\nuint8_t i;\nUse(t);\nfor (i = 0U; i < 4U; i += 2U)\n{\nt[i] = 0U;\n}"),
+    ),
+    "くり返しの条件が、別の変数": (
+        RESET,
+        body(
+            "static uint8_t t[4];\nuint8_t i;\nuint8_t j;\nUse(t);\nj = a;\n"
+            "for (i = 0U; j < 4U; i++)\n{\nt[i] = 0U;\n}"
+        ),
+    ),
+    "消す関数に、バイトの数でなく要素の数を渡す": (
+        RESET,
+        WIPE + body("static uint32_t t[LIMIT];\n(void)t[a];\nCrypto_Wipe((uint8_t *)t, LIMIT);"),
+    ),
     "構造体を、関数の中の、0 でない値の表で戻す": (
         RESET,
         body("static const Item used = {5U};\nstatic Item f;\nUseItem(&f);\nf = used;"),

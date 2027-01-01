@@ -12,6 +12,7 @@ from vecugen.reserved import BSW_NAMES, C_WORDS
 Config = dict[str, Any]
 C_WORD = "C の言葉"
 BSW_NAME = "BSW の名前"
+GENERATED = "生成する関数の引数"
 CASE_ONLY = "大文字と小文字だけが違う"
 NEW_LINE = "does not match"  # スキーマの形の誤り。どの欄かも一緒に出る
 
@@ -85,6 +86,9 @@ UNUSABLE: dict[str, tuple[Callable[[Config], Any], str, str]] = {
     "型の値が、大文字にすると BSW の列挙の値": (_type("Nvm", "BUSY"), "定数 NVM_BUSY", BSW_NAME),
     "SWC の値が BSW の定数": (_param("Bsw", "MAX_MESSAGES"), "定数 BSW_MAX_MESSAGES", BSW_NAME),
     # 生成した C は手で直せないので、C の決まり49で落ちる名前は、設定の段階で断る
+    # Os_CallTask の引数 index が、同じ名前の関数を隠し、呼べなくなる
+    "Runnable が、呼ぶ関数の引数": (_runnable("index"), "Runnable index", GENERATED),
+    "Runnable と、呼ぶ関数の引数 index": (_runnable("Index"), "Index と index は", CASE_ONLY),
     "2つの Runnable": (_second_runnable("step"), "Step と step", CASE_ONLY),
     "Runnable と、生成した関数の引数 value": (_runnable("Value"), "Value と value は", CASE_ONLY),
     "Runnable と、型に _t を付けた名前": (_runnable("doorstate_t"), "DoorState_t と doorstate_t", CASE_ONLY),
@@ -133,6 +137,7 @@ def test_unusable_name_is_rejected_with_reason(name: str, config: Config, tmp_pa
     "change",
     [
         _runnable("Integer"),
+        _runnable("Indexes"),
         _runnable("Os_StartUp"),
         _type("Unit"),
         _type("E", "OKAY"),

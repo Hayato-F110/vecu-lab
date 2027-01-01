@@ -21,6 +21,7 @@ from broken import (
     value_type,
     without_speed,
 )
+from variants import min_in_type_name
 from vecugen import cli
 from vecugen.generate import render, write_all
 from vecugen.model import (
@@ -313,6 +314,7 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
     ("low", "high", "expected"),
     [
         (0, 250, ["if (value <= RANGE_MAX_VEHICLESPEED)", "#define RANGE_MAX_VEHICLESPEED (250U)"]),
+        (0, 0, ["if (value <= RANGE_MAX_VEHICLESPEED)", "#define RANGE_MAX_VEHICLESPEED (0U)"]),
         (
             3,
             9,
@@ -328,6 +330,17 @@ def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expec
     value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
     code = render(config, "ecu_b")["Rte.c"]
     assert [text for text in expected if text not in code] == []
+
+
+@pytest.mark.parametrize(
+    ("low", "expected"), [(0, "(value <= {0})"), (3, "((value >= {1}) && (value <= {0}))")]
+)
+def test_type_name_does_not_turn_the_range_around(config: dict[str, Any], low: int, expected: str) -> None:
+    """型の名前に Min_ が入っても、上限は <= のまま。逆になると、範囲の外の値を SWC に渡す。"""
+    min_in_type_name(config)
+    value_type(config, "Min_Speed")["range"]["min"] = low
+    code = render(config, "ecu_b")["Rte.c"]
+    assert "if " + expected.format("RANGE_MAX_MIN_SPEED", "RANGE_MIN_MIN_SPEED") in code
 
 
 def test_ecu_a_does_not_know_door_or_lock(config: dict[str, Any]) -> None:

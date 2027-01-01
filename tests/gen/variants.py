@@ -28,6 +28,16 @@ def _range(low: int, high: int) -> Callable[[Config], None]:
     return lambda c: value_type(c, "VehicleSpeed").update(range={"min": low, "max": high})
 
 
+def min_in_type_name(c: Config) -> None:
+    """車速の型の名前に Min_ を入れる。上限の定数の名前に「_MIN_」が入る。"""
+    value_type(c, "VehicleSpeed").update(name="Min_Speed")
+    signals = [s for m in c["messages"] for s in m.get("signals", [])]
+    ports = [p for ecu in c["ecus"].values() for swc in ecu["swcs"] for p in swc["ports"]]
+    for user in signals + ports:
+        if user.get("type") == "VehicleSpeed":
+            user.update(type="Min_Speed")
+
+
 def _long_names(c: Config) -> None:
     """名前の長さの上限。"""
     message, signal, io = "M" + "essage" * 5, "s" + "ignal0" * 5, "i" + "o_name" * 5
@@ -100,6 +110,8 @@ VARIANTS: dict[str, Callable[[Config], Any]] = {
     ),
     "範囲が 0 から": _range(0, 100),
     "範囲が 0 以外から": _range(3, 9),
+    "範囲が 0 だけ": _range(0, 0),
+    "型の名前に Min_ が入る": min_in_type_name,
     "範囲がない": lambda c: value_type(c, "VehicleSpeed").pop("range"),
     "UNKNOWN も NONE もある出来事": lambda c: value_type(c, "KeyRequest")["values"].update(UNKNOWN=9),
     "SWC の値がない": lambda c: first_swc(c, "ecu_b").pop("params"),

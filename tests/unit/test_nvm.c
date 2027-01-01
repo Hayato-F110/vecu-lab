@@ -26,6 +26,9 @@
 #define SLOT_STEPS (4U)      /* 欄を1つ書くときに OS を呼ぶ回数：開く・書く・確定する・閉じる */
 #define BOTH_SLOT_STEPS (8U) /* 欄を2つ書くとき */
 #define WRONG_LENGTHS (5U)
+#define GAP_AT (2048) /* 2つの欄の間。だれも使わない所 */
+#define GARBAGE (165U)
+#define ONE_BYTE (1)
 #define PATH_LENGTH (128U)
 #define ENV_FOLDER ("VECU_NVM_DIR")
 #define NO_SUCH_FOLDER ("/tmp/nvm_no_such_folder")
@@ -50,6 +53,7 @@ static void SWR013_folder_sync_failure_is_reported(void);
 static void SWR013_reads_larger_valid_slot(void);
 static void SWR013_wrong_file_length_is_an_error(void);
 static void SWR013_start_value_is_in_both_slots(void);
+static void SWR013_start_file_forgets_what_was_read(void);
 static void SWR013_overwrites_older_slot_in_order(void);
 static void SWR014_both_slots_survive_one_broken_slot(void);
 static void SWR013_failure_at_every_step_keeps_a_valid_slot(void);
@@ -223,6 +227,32 @@ static void SWR013_start_value_is_in_both_slots(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(BLOCK, NEXT));
     TEST_ASSERT_EQUAL_UINT64(NEXT, SlotValue(FIRST_AT));
     TEST_ASSERT_EQUAL_UINT64(NEXT, SlotValue(SECOND_AT));
+}
+
+/* 前に読んだファイルの、欄の間に残っていた中身を、新しいファイルに写さない */
+static void SWR013_start_file_forgets_what_was_read(void)
+{
+    static const uint8_t garbage = GARBAGE;
+    static uint8_t left;
+    const char *path;
+    ssize_t length;
+    int file;
+
+    left = GARBAGE;
+    path = Bench_CounterPath();
+    WriteSlots(OLDER, NEWER);
+    file = open(path, O_RDWR);
+    length = pwrite(file, &garbage, ONE_BYTE, GAP_AT);
+    (void)close(file); /* 書けたかは、長さで見る */
+    TEST_ASSERT_EQUAL_INT64(ONE_BYTE, length);
+    TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
+    TEST_ASSERT_EQUAL_UINT8(E_OK, NvM_WriteCounter(BLOCK, NEXT));
+    file = open(path, O_RDONLY);
+    length = pread(file, &left, ONE_BYTE, GAP_AT);
+    (void)close(file); /* 読むだけなので、失う内容はない */
+    TEST_ASSERT_EQUAL_INT64(ONE_BYTE, length);
+    TEST_ASSERT_EQUAL_UINT8(0U, left);
+    left = 0U;
 }
 
 /* 数えながら保存を頼み、終わりの結果を確かめる */
@@ -404,6 +434,7 @@ static void RunAll(void)
     RUN_TEST(SWR013_reads_larger_valid_slot);
     RUN_TEST(SWR013_wrong_file_length_is_an_error);
     RUN_TEST(SWR013_start_value_is_in_both_slots);
+    RUN_TEST(SWR013_start_file_forgets_what_was_read);
     RUN_TEST(SWR013_overwrites_older_slot_in_order);
     RUN_TEST(SWR014_both_slots_survive_one_broken_slot);
     RUN_TEST(SWR013_failure_at_every_step_keeps_a_valid_slot);
