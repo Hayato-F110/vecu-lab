@@ -28,7 +28,7 @@ NOT_CHECKED = 2  # 終わりの番号：調べられなかった
 TAGS = {
     WOLFSSL: ["v5.9.4-stable", "v5.9.6-stable", "wolfEntropyv7.0.0-CHKIN", "WCv6.0.0-RC1"],
     UNITY: ["v2.6.1", "v2.7.0", "v2.8.0_RC1"],
-    FREERTOS: ["V11.3.2", "V11.3.3", "V202110.00-SMP", "V12.0.0-rc1", "V12.0.0-LTS-Patch-1"],
+    FREERTOS: ["V11.3.3", "V11.3.4", "V202110.00-SMP", "V12.0.0-rc1", "V12.0.0-LTS-Patch-1"],
 }
 Run = Callable[..., tuple[int, str]]
 
@@ -64,7 +64,7 @@ def run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureF
 def test_v1_no_new_version_is_green(run: Run) -> None:
     code, output = run()
     assert code == 0
-    for text in ("wolfssl：v5.9.6-stable", "Unity：v2.7.0", "FreeRTOS-Kernel：V11.3.3"):
+    for text in ("wolfssl：v5.9.6-stable", "Unity：v2.7.0", "FreeRTOS-Kernel：V11.3.4"):
         assert text in output
 
 
@@ -74,7 +74,7 @@ def test_v1_no_new_version_is_green(run: Run) -> None:
         pytest.param(WOLFSSL, "v5.9.10-stable", "v5.9.6-stable", id="桁が増える"),
         pytest.param(WOLFSSL, "v6.0.0-stable", "v5.9.6-stable", id="大きい版"),
         pytest.param(UNITY, "v2.7.1", "v2.7.0", id="Unity"),
-        pytest.param(FREERTOS, "V11.4.0", "V11.3.3", id="FreeRTOS"),
+        pytest.param(FREERTOS, "V11.4.0", "V11.3.4", id="FreeRTOS"),
     ],
 )
 def test_v2_new_version_is_red_and_shown(run: Run, tmp_path: Path, url: str, tag: str, old: str) -> None:
@@ -96,7 +96,7 @@ def test_v3_only_the_latest_is_shown(run: Run) -> None:
 
 
 def test_v4_all_parts_are_shown_at_once(run: Run) -> None:
-    code, output = run({WOLFSSL: ["v5.9.6-stable", "v6.0.0-stable"], FREERTOS: ["V11.3.3", "V12.0.0"]})
+    code, output = run({WOLFSSL: ["v5.9.6-stable", "v6.0.0-stable"], FREERTOS: ["V11.3.4", "V12.0.0"]})
     assert code == 1
     assert "v6.0.0-stable" in output
     assert "V12.0.0" in output
@@ -128,7 +128,7 @@ def test_v5_reason_from_git_is_shown(run: Run) -> None:
 
 def test_v5_other_parts_are_still_shown(run: Run) -> None:
     """1つが調べられなくても、ほかの部品の新しい版は知らせる。"""
-    code, output = run({WOLFSSL: subprocess.TimeoutExpired("git", 60), FREERTOS: ["V11.3.3", "V11.4.0"]})
+    code, output = run({WOLFSSL: subprocess.TimeoutExpired("git", 60), FREERTOS: ["V11.3.4", "V11.4.0"]})
     assert code == NOT_CHECKED
     assert "V11.4.0" in output
 

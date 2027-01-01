@@ -47,7 +47,7 @@ def test_ci_gives_the_part_and_does_not_stop_early() -> None:
     assert job()["strategy"]["fail-fast"] is False
 
 
-@pytest.mark.parametrize("argument", ["4/3", "0/3", "1/2", "all"])
+@pytest.mark.parametrize("argument", ["5/4", "0/4", "1/3", "all"])
 def test_unknown_argument_is_rejected(argument: str) -> None:
     with pytest.raises(ValueError, match="知らない引数"):
         mutate.selected(argument)
