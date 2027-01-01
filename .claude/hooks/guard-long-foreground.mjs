@@ -89,10 +89,16 @@ const CHECK_PIPES = [
 const PIPEFAIL = new RegExp(AT_COMMAND + String.raw`set\s+((?:[^\n;&|])*?)\bpipefail\b`, "g");
 // 限界：bash -c "npm run check | tail" のように引用の中で別のシェルに渡すものは見ない（引用の中は文章と区別できないため）
 
+// grep・rg で探す文字（最初の引用）。中の | は、パイプではない。二重引用の中の $( )・` ` は動くので、それがあるものは外さない
+const SEARCH_TEXT = new RegExp(
+  `(${AT_COMMAND}${PREFIX})` + String.raw`(?:git\s+grep|[ef]?grep|rg)\s[^\n;&|"']*(?:"(?:\\[^\n]|[^"\\$\x60])*"|'[^']*')`,
+  "g",
+);
+
 /** 検査をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
 export const findCheckPipe = (command) => {
   if (typeof command !== "string") return null;
-  const code = normalize(command);
+  const code = normalize(command).replace(SEARCH_TEXT, "$1grep TEXT");
   const at = Math.min(...CHECK_PIPES.map((p) => code.search(p)).filter((i) => i >= 0));
   if (!Number.isFinite(at)) return null;
   for (const m of code.matchAll(PIPEFAIL)) {

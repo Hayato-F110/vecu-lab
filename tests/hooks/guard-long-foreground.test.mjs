@@ -28,4 +28,17 @@ describe("guard-long-foreground", () => {
     assert.equal(findCheckPipe("set -o pipefail; uv run pytest | tail -5"), null);
     assert.equal(findCheckPipe("uv run pytest > tmp/check.txt 2>&1"), null);
   });
+  test("grep で探す文字の中の縦棒は、パイプと取り違えない", () => {
+    assert.equal(findCheckPipe(String.raw`grep -n "FAIL\|ctest=" tmp/red.txt | cut -c1-170`), null);
+    assert.equal(findCheckPipe(String.raw`cat a.txt; grep -n 'cmake\|pytest\|ctest' tools/check.sh | head`), null);
+    assert.equal(findCheckPipe('grep -E "passed|pytest" tmp/x.txt | head; rg -n "a|ctest b" tests | head'), null);
+  });
+  test("grep と一緒でも、本当に検査をつないでいれば止める", () => {
+    assert.notEqual(findCheckPipe('uv run pytest | grep "passed|failed"'), null);
+    assert.notEqual(findCheckPipe('grep "a|b" x.txt; uv run pytest | tail -5'), null);
+    assert.notEqual(findCheckPipe('grep "a" x.txt && uv run pytest -k "b" | tail -5'), null);
+    // 二重引用の中の $( ) は動くので、探す文字とみなさない
+    assert.notEqual(findCheckPipe('grep "$(uv run pytest | tail -1)" x.txt'), null);
+    assert.notEqual(findCheckPipe('grep "`uv run pytest | tail -1`; pytest | tail" x.txt'), null);
+  });
 });
