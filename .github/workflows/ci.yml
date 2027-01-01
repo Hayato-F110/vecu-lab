@@ -34,6 +34,25 @@ jobs:
         run: docker compose build dev
       - name: ビルドと検査
         run: docker compose run --rm dev sh tools/check.sh
+
+  # テストが一度も通っていない行と分岐を数える。check と続けて流すと20分を超えるので、分けて同時に流す
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 仮想 CAN のモジュールは、カーネルの版によって入っている場所が違う。先に読み込みを試し、だめなら入れる
+      - name: vcan を読み込む
+        run: |
+          sudo modprobe vcan || {
+            sudo apt-get update
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe vcan
+          }
+      - name: 道具のイメージを作る
+        run: docker compose build dev
       # 割合は、実行の画面の「Summary」に表で出す。割合が低くても落とさない
       - name: テストが通った行と分岐の割合
         run: |
@@ -42,11 +61,11 @@ jobs:
 
   # 時間がかかるので、check と分けて同時に流す（1つにまとめると20分を超える）
   mutation:
-    # 壊し方を3つに分け、同時に流す。1つが落ちても、残りは最後まで流す（2つでは、混んだときに20分を超えた）
+    # 壊し方を4つに分け、同時に流す。1つが落ちても、残りは最後まで流す（3つでは、20分ぎりぎりになった）
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/3", "2/3", "3/3"]
+        part: ["1/4", "2/4", "3/4", "4/4"]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -82,7 +101,7 @@ jobs:
   # main を守るルールが見る、まとめの結果。上のジョブが1つでも成功以外なら落とす（飛ばされた・止められたも含む）
   ci-ok:
     if: always()
-    needs: [check, mutation, hooks]
+    needs: [check, coverage, mutation, hooks]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -91,4 +110,4 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          test "$RESULTS" = "success success success"
+          test "$RESULTS" = "success success success success"
