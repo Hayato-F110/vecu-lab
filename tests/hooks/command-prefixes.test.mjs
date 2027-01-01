@@ -23,7 +23,7 @@ const runLong = (command, run_in_background) => {
 
 const runReview = (tool_name, command) => {
   const body = path.join(mkdtempSync(path.join(tmpdir(), "pr-")), "body.md");
-  writeFileSync(body, "Jira の課題：[DTE-1]\n");
+  writeFileSync(body, "Jira の作業項目：[DTE-1]\n");
   const input = JSON.stringify({ tool_name, tool_input: { command: `${command} --body-file '${body}'` } });
   return spawnSync(process.execPath, [REVIEW], { input, encoding: "utf8" });
 };

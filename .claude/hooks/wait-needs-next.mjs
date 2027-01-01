@@ -1,9 +1,9 @@
 // Stop の Hook：応答の最後の文章で、裏の作業（CI・レビュー・長い処理）を待つと書いたのに、
-// 「待つ間に進める課題：」の行がなければ止める（終了コード 2）。
+// 「待つ間に進める作業項目：」の行がなければ止める（終了コード 2）。
 // 裏の処理も予約もないときは no-idle-stop が止めるので、ここでは見ない。
-// 理由：CLAUDE.md「CI・マージを待たない」「応答を遅くしない」は、待つ間に進める課題を伝えて進めることを求める。
+// 理由：CLAUDE.md「CI・マージを待たない」「応答を遅くしない」は、待つ間に進める作業項目を伝えて進めることを求める。
 //       待つとだけ書くと、作業が止まっているかどうかがオーナーに分からない。
-// 進める課題が本当にないときは「待つ間に進める課題：なし（理由）」と書けば通す。理由のない「なし」は止める。
+// 進める作業項目が本当にないときは「待つ間に進める作業項目：なし（理由）」と書けば通す。理由のない「なし」は止める。
 // 同じ止め方を続けないよう、止めたあとの再実行（stop_hook_active）では止めない。
 
 import { readFileSync } from "node:fs";
@@ -12,13 +12,13 @@ import { FIX_AND_END, readStdin, withoutCode } from "./hook-io.mjs";
 import { hasRunningTask } from "./no-idle-stop.mjs";
 
 const BLOCK = 2;
-// 課題キーは .claude/hooks/project.json から読む
+// 作業項目のキーは .claude/hooks/project.json から読む
 const { jiraKey } = JSON.parse(readFileSync(new URL("./project.json", import.meta.url), "utf8"));
 
 // 裏の作業を待つ言葉
 const WAITING = /裏で|見張|待ちます|待っています|待っている|届いたら|終わったら|緑なら|待ち（|の待ち/;
-// 待つ間に進める課題の行（「なし」なら、すぐあとに理由のかっこが要る）
-const NEXT = /待つ間に進める課題[：:]\s*(.+)/;
+// 待つ間に進める作業項目の行（「なし」なら、すぐあとに理由のかっこが要る）
+const NEXT = /待つ間に進める作業項目[：:]\s*(.+)/;
 
 /** 止める理由（文字列）か、止めないなら null */
 export const findWaitWithoutNext = (text) => {
@@ -26,10 +26,10 @@ export const findWaitWithoutNext = (text) => {
   const plain = withoutCode(text);
   if (!WAITING.test(plain)) return null;
   const m = plain.match(NEXT);
-  if (m === null) return "待つと書いたのに、「待つ間に進める課題：」の行がない";
+  if (m === null) return "待つと書いたのに、「待つ間に進める作業項目：」の行がない";
   const next = m[1].trim();
   if (/^なし\s*$/.test(next) || /^なし[^（(]/.test(next))
-    return "「待つ間に進める課題：なし」に理由（かっこ）がない";
+    return "「待つ間に進める作業項目：なし」に理由（かっこ）がない";
   return null;
 };
 
@@ -51,8 +51,8 @@ const main = async () => {
   if (reason === null) return;
   process.stderr.write(
     `止めました：${reason}（CLAUDE.md「CI・マージを待たない」「応答を遅くしない」）。` +
-      "「待つ間に進める課題：〜」を1行書き、その課題をすぐ進めてください。" +
-      `本当にないときは「待つ間に進める課題：なし（${jiraKey}-xx：理由）」と書いてください。「なし」と書くときは、${FIX_AND_END}\n`,
+      "「待つ間に進める作業項目：〜」を1行書き、その作業項目をすぐ進めてください。" +
+      `本当にないときは「待つ間に進める作業項目：なし（${jiraKey}-xx：理由）」と書いてください。「なし」と書くときは、${FIX_AND_END}\n`,
   );
   process.exit(BLOCK);
 };

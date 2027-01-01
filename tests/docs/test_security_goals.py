@@ -180,7 +180,7 @@ def test_goal_diagram_matches_the_table() -> None:
 
 
 def test_remaining_risk_diagram_matches_the_table() -> None:
-    """残るリスクの図の、受け入れた道筋・受け入れない道筋と課題・線より下の脅威が、表と同じ。"""
+    """残るリスクの図の、受け入れた道筋・受け入れない道筋と作業項目・線より下の脅威が、表と同じ。"""
     lines = drawn("remaining-risk")
     over = {row[1]: row[-1] for row in remaining() if int(row[4]) > ACCEPTABLE}
     refused: dict[str, set[str]] = {}

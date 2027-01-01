@@ -35,7 +35,7 @@
 | [event-and-state.mmd](event-and-state.mmd) | 1回読むと消える値と、残る値の違い | シーケンス図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
 | [add-swc-steps.mmd](add-swc-steps.mmd) | SWC を1つ足す手順 | 流れ図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
 | [traceability.mmd](traceability.mmd) | 脅威・要求・コード・テストのつなぎ方 | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
-| [issue-flow.mmd](issue-flow.mmd) | 1つの課題の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
+| [issue-flow.mmd](issue-flow.mmd) | 1つの作業項目の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [vulnerability-flow.mmd](vulnerability-flow.mmd) | 脆弱性の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [defect-flow.mmd](defect-flow.mmd) | 不具合の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [regulation-to-evidence.mmd](regulation-to-evidence.mmd) | 規制から証拠まで | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
@@ -55,7 +55,7 @@
 | [safety-roles.mmd](safety-roles.mmd) | 安全の役割と、兼ねている所 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-activities.mmd](safety-activities.mmd) | 安全の活動の順番と、まだないもの | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-gates.mmd](safety-gates.mmd) | 次の段階へ進む条件 | 状態遷移図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
-| [safety-exception.mmd](safety-exception.mmd) | 構想がないときに、始めてよい課題の見分け方 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-exception.mmd](safety-exception.mmd) | 構想がないときに、始めてよい作業項目の見分け方 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-confirmation.mmd](safety-confirmation.mmd) | 証拠が足りるかの確かめと、残る穴 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-history.mmd](safety-history.mmd) | 安全の活動を行った順番 | 年表 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-anomaly.mmd](safety-anomaly.mmd) | 安全の異常の扱い | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
@@ -70,7 +70,7 @@
 | [support-end.mmd](support-end.mmd) | サポートの終わりと、警告を出す条件 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
-| [sprint-6.mmd](sprint-6.mmd) | スプリント6の課題の日程 | ガントチャート | [backlog.md](../backlog.md) |
+| [sprint-6.mmd](sprint-6.mmd) | スプリント6の作業項目の日程 | ガントチャート | [backlog.md](../backlog.md) |
 | [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |
 | [counter-order.mmd](counter-order.mmd) | カウンターを保存する順番 | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |
 | [background-save.mmd](background-save.mmd) | カウンターの保存を周期の外で進める | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |

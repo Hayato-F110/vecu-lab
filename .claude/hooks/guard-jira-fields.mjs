@@ -1,9 +1,9 @@
-// PreToolUse の Hook：Jira（このプロジェクトのキー。project.json）の課題を作るとき、担当者・親・優先度・ポイント・期限・開始日が入っていなければ、作る前に止める
+// PreToolUse の Hook：Jira（このプロジェクトのキー。project.json）の作業項目を作るとき、担当者・親・優先度・ポイント・期限・開始日が入っていなければ、作る前に止める
 // 理由：文章の決まりだけでは入れ忘れるので、仕組みで止める。
-// あわせて、スプリントに入れる操作（作るとき・編集・遷移・executeWrite）も止める（途中で見つけた課題はバックログへ）。
+// あわせて、スプリントに入れる操作（作るとき・編集・遷移・executeWrite）も止める（途中で見つけた作業項目はバックログへ）。
 // 止めたら、標準エラーの文が Claude に渡る（終了コード 2）。
 
-// 課題キーと欄の ID は .claude/hooks/project.json から読む（1 か所で変えられるように）。
+// 作業項目のキーと欄の ID は .claude/hooks/project.json から読む（1 か所で変えられるように）。
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +29,7 @@ const COMMON = [
   ["assignee", "担当者（assignee）"],
   ["priority", "優先度（priority）"],
 ];
-const PARENT = ["parent", "親（parent。エピックの課題キー）"];
+const PARENT = ["parent", "親（parent。エピックの作業項目のキー）"];
 // 取り違えやすい欄（チームの管理のボードでは使われない）
 const WRONG = [[FIELDS.wrongStoryPoints, `${FIELDS.wrongStoryPoints} は使わない。ポイントは ${FIELDS.storyPoints}`]];
 // ポイント・期限を付けない種類
@@ -115,7 +115,7 @@ export const findMissingJiraFields = (toolInput) => {
 // スプリントの欄。欄は名前でも ID でも書ける（今の createJiraIssue の fields の一覧、編集の fields・前の additional_fields）ので、両方を見る
 const SPRINT_KEYS = new Set([FIELDS.sprint, "sprint", "スプリント"]);
 
-/** スプリントを指定していれば、止める理由を返す（途中で見つけた課題はバックログへ） */
+/** スプリントを指定していれば、止める理由を返す（途中で見つけた作業項目はバックログへ） */
 export const findSprintAssignment = (toolInput) => {
   if (!toolInput || String(toolInput.projectKey ?? "").toUpperCase() !== JIRA_KEY) return [];
   // 欄の組を1つずつ見る（同じ欄を2回書いて、スプリントの値を後の空の値で隠せないように）
@@ -125,7 +125,7 @@ export const findSprintAssignment = (toolInput) => {
 
 /** 欄が足りないときの文（今の書き方 fields の一覧を案内する） */
 export const missingFieldsMessage = (reasons) =>
-  `Jira の課題に ${reasons.join("・")}。fields の一覧（例：{"id":"${FIELDS.storyPoints}","value":2}・` +
+  `Jira の作業項目に ${reasons.join("・")}。fields の一覧（例：{"id":"${FIELDS.storyPoints}","value":2}・` +
   `{"key":"duedate","value":"YYYY-MM-DD"}・{"id":"${FIELDS.startDate}","value":"YYYY-MM-DD"}）に、担当者・親・優先度は専用の引数（assignee・parent・priority）に入れて作り直してください。` +
   "作ったあとは getJiraIssue で読み直して確かめます（スプリントはオーナーが入れる）。";
 
@@ -150,7 +150,7 @@ const hasSprintDeep = (value) => {
       hasSprintDeep(v),
   );
 };
-// 調べないのは、よそのプロジェクトのキーとはっきり分かるものだけ（番号の ID は このプロジェクトの課題かもしれないので調べる）
+// 調べないのは、よそのプロジェクトのキーとはっきり分かるものだけ（番号の ID は このプロジェクトの作業項目かもしれないので調べる）
 const isOtherProjectKey = (key) => {
   const k = String(key ?? "");
   return /^[A-Z][A-Z0-9_]*-\d+$/i.test(k) && !k.toUpperCase().startsWith(`${JIRA_KEY}-`);
@@ -188,9 +188,9 @@ export const findSprintMove = (toolName, toolInput) => {
 };
 
 /**
- * 課題を作る操作なら、その入力を返す。createJiraIssue はそのまま、汎用の書き込み（executeWrite）で
- * name が createJiraIssue のものは inputs（課題を作る操作は createJiraIssue だけで、
- * createJiraIssueLink・createJiraIssueRemoteIssueLink は課題を作らない）。それ以外は null
+ * 作業項目を作る操作なら、その入力を返す。createJiraIssue はそのまま、汎用の書き込み（executeWrite）で
+ * name が createJiraIssue のものは inputs（作業項目を作る操作は createJiraIssue だけで、
+ * createJiraIssueLink・createJiraIssueRemoteIssueLink は作業項目を作らない）。それ以外は null
  */
 export const createInputOf = (toolName, toolInput) => {
   const name = String(toolName ?? "");
@@ -200,10 +200,10 @@ export const createInputOf = (toolName, toolInput) => {
   return null;
 };
 
-// 課題を作らないと discover で確かめた操作（名前に create と issue を含むが、課題は作らない）
+// 作業項目を作らないと discover で確かめた操作（名前に create と issue を含むが、作業項目は作らない）
 const NOT_CREATING = new Set(["createjiraissuelink", "createjiraissueremoteissuelink"]);
 /**
- * 汎用の書き込みで、課題を作るらしいが、確かめ方を知らない操作か（createJiraIssues など。読めないとして止める）
+ * 汎用の書き込みで、作業項目を作るらしいが、確かめ方を知らない操作か（createJiraIssues など。読めないとして止める）
  */
 const unknownCreate = (toolName, toolInput) => {
   if (!String(toolName ?? "").endsWith("__executeWrite")) return false;
@@ -225,7 +225,7 @@ const trimmedKey = (input) =>
 const main = async () => {
   const input = JSON.parse((await readStdin()) || "{}");
   const raw = createInputOf(input.tool_name, input.tool_input);
-  // 課題を作る操作は、スプリントの指定も下の作成の確かめで欄の抜けと一緒に伝える
+  // 作業項目を作る操作は、スプリントの指定も下の作成の確かめで欄の抜けと一緒に伝える
   const moves = raw === null ? findSprintMove(input.tool_name, input.tool_input) : [];
   if (moves.length > 0) {
     process.stderr.write(
@@ -237,7 +237,7 @@ const main = async () => {
   if ((raw === null && unknownCreate(input.tool_name, input.tool_input)) ||
       (raw !== null && String(input.tool_name ?? "").endsWith("__executeWrite") && !readable(raw))) {
     process.stderr.write(
-      "止めました：汎用の書き込み（executeWrite）で課題を作る入力の形が読めないため、ポイント・期限・開始日を確かめられません。" +
+      "止めました：汎用の書き込み（executeWrite）で作業項目を作る入力の形が読めないため、ポイント・期限・開始日を確かめられません。" +
         "inputs に projectKey（文字列）と fields の一覧を入れるか、createJiraIssue で作ってください。\n",
     );
     process.exit(BLOCK);
@@ -250,8 +250,8 @@ const main = async () => {
   const sprintDeep = findSprintMove(input.tool_name, input.tool_input).length > 0;
   if (findSprintAssignment(create).length > 0 || sprintDeep) {
     messages.push(
-      "Jira の課題を作るときに、スプリントを指定しています（assignToSprint かスプリントの欄）。" +
-        "途中で見つけた課題は、今のスプリントに入れずバックログへ置きます。" +
+      "Jira の作業項目を作るときに、スプリントを指定しています（assignToSprint かスプリントの欄）。" +
+        "途中で見つけた作業項目は、今のスプリントに入れずバックログへ置きます。" +
         "スプリントの指定を外して作り直してください。スプリントに入れたいときは、作ったあとでオーナーに聞き、オーナーが入れます。",
     );
   }
