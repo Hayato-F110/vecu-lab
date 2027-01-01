@@ -487,6 +487,18 @@ def test_feature_said_to_be_banned_is_refused(feature: str) -> None:
     assert BANNED[feature][0] - banned_in_product() == set()
 
 
+def test_reason_names_the_check_that_looks() -> None:
+    """根拠をたどった人が、実際に見ている検査に着く。"""
+    reason = {row["番号"]: row["満たし方・理由"] for row in read(FOLDER / "misra-c.csv")}
+    groups = [
+        (UNUSED, "tests/docs/test_standard_mapping.py"),
+        (BANNED, "tools/c_rules.py が、毎回断る。一覧は config/c_banned.yaml"),
+    ]
+    for features, check in groups:
+        numbers = [number for _, rules in features.values() for number in rules]
+        assert [number for number in numbers if check not in reason[number]] == []
+
+
 def test_unused_feature_rule_is_the_same() -> None:
     """使っていない機能の、使い方の決まりは「対象外」。機能そのものを禁じる決まりは「対象外」にしない。"""
     verdict = {

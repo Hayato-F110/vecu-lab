@@ -17,6 +17,8 @@ BANNED = "使わないと決めた言葉がある"
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]', re.MULTILINE)
 WORD = re.compile(r"\b[A-Za-z_]\w*\b")
 KINDS = ("functions", "words", "headers")
+FRACTION = "小数の値"
+FRACTION_TYPE = re.compile(r"\b(?:float|double)\b")
 
 
 def is_test(file: str) -> bool:
@@ -53,6 +55,16 @@ class Banned:
             target = part.get("referencedDecl", {})
             if part["kind"] == "DeclRefExpr" and target.get("kind") == "FunctionDecl":
                 yield target["name"], place(part["range"]["begin"])
+
+    def check_fractions(self, node: Node) -> Iterator[Place]:
+        """小数の値。0.5 のように、float・double と書かなくても小数になる所を、型で見つける。
+
+        配列の大きさに書いた小数は、構文の木に残らないので、見つけられない。
+        """
+        for part in descendants(node):
+            kind = part.get("type", {}) if "range" in part else {}  # 型の説明の行には、場所がない
+            if FRACTION_TYPE.search(kind.get("desugaredQualType", kind.get("qualType", ""))):
+                yield place(part["range"]["begin"])
 
     def check_text(self, text: str, file: str) -> Iterator[tuple[int, str]]:
         """言葉とヘッダー。構文の木に出ないので、コメントと文字列を除いた文字で見る。"""

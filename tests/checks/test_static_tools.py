@@ -42,6 +42,14 @@ FAR = (
 )
 
 
+# 自分のヘッダーだけにある誤り。.c の外の指摘は、見る指定がないと、知らせずに合格する
+USES_HEADER = '#include "part.h"\nint F(void);\nint F(void)\n{\n    return LIMIT(1);\n}\n'
+BAD_HEADERS = {
+    "予約済みの名前": ("#define _PART_MAX (4)\n#define LIMIT(a) (a)\n", "cert-dcl37-c"),
+    "引数にかっこのないマクロ": ("#define LIMIT(a) (a * 2)\n", "bugprone-macro-parentheses"),
+}
+
+
 def check(tmp_path: Path, mode: str, source: str) -> tuple[int, str]:
     file = tmp_path / "part.c"
     file.write_text(source, encoding="utf-8")
@@ -62,6 +70,15 @@ def check(tmp_path: Path, mode: str, source: str) -> tuple[int, str]:
 def test_clang_tidy_stops_on_each_kind(tmp_path: Path, name: str) -> None:
     source, rule = TIDY[name]
     code, shown = check(tmp_path, "tidy", source)
+    assert code != 0
+    assert rule in shown
+
+
+@pytest.mark.parametrize("name", BAD_HEADERS)
+def test_clang_tidy_stops_on_our_header(tmp_path: Path, name: str) -> None:
+    header, rule = BAD_HEADERS[name]
+    (tmp_path / "part.h").write_text(header, encoding="utf-8")
+    code, shown = check(tmp_path, "tidy", USES_HEADER)
     assert code != 0
     assert rule in shown
 

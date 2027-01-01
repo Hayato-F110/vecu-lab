@@ -100,6 +100,21 @@ def test_banned_header(tmp_path: Path, capsys: pytest.CaptureFixture[str], name:
     assert_found(tmp_path, capsys, f"{BANNED}（{name}）", f"#include <{name}>\n" + body("(void)Get();"))
 
 
+# float・double と書かない小数
+FRACTIONS = {
+    "計算の中": body("static uint32_t x;\nx = (uint32_t)(a * 0.5);"),
+    "型を変えるだけ": body("static uint32_t x;\nx = (uint32_t)2.5F;"),
+    "マクロの中": "#define HALF (0.5)\n" + body("static uint32_t x;\nx = (uint32_t)(a * HALF);"),
+    "関数の外": "static const uint8_t X[] = {(uint8_t)2.5};\n" + body("(void)X[a];"),
+}
+
+
+@pytest.mark.only_in_image
+@pytest.mark.parametrize("sample", FRACTIONS.values(), ids=FRACTIONS.keys())
+def test_fraction_without_the_word(tmp_path: Path, capsys: pytest.CaptureFixture[str], sample: str) -> None:
+    assert_found(tmp_path, capsys, f"{BANNED}（小数の値）", sample)
+
+
 GOOD = {
     "コメントの中": "/* strcpy(a, b); float */\n" + body("(void)Get();"),
     "文字列の中": body('static const char *p;\np = "float union gets(x)";\n(void)p;'),
@@ -115,10 +130,17 @@ def test_other_use_is_quiet(tmp_path: Path, capsys: pytest.CaptureFixture[str], 
     assert_quiet(tmp_path, capsys, BANNED, sample)
 
 
+def test_fractions_are_refused_in_other_tests() -> None:
+    """小数を使ってよいのは、OS を比べる道具だけ。ほかのテストの C と、製品の C では断る。"""
+    banned = c_rules_banned.Banned(c_rules.ROOT / "config/c_banned.yaml")
+    files = ["bsw/os/Os.c", "tests/unit/test_os.c", "tests/os_compare/compare.c"]
+    assert [banned.is_refused("words", "double", file) for file in files] == [True, True, False]
+
+
 SAMPLE = """groups:
   - reason: 見本
     functions: [Stop]
-    words: [float]
+    words: [float, double]
     allowed:
       bsw/a.c: 使う理由
   - reason: 見本2
@@ -126,6 +148,7 @@ SAMPLE = """groups:
     tests_may_use: 使う理由
 """
 CALL = "void Stop(void);\n" + body("Stop();")
+FRACTION = "void P(void);\nvoid P(void)\n{\n(void)0.5;\n}\n"
 # 名前 → （ファイルと中身、出るはずの文の一部。空なら、何も出ない）
 ALLOWANCES = {
     "許したファイル": ({"bsw/a.c": CALL}, ""),
@@ -133,6 +156,8 @@ ALLOWANCES = {
     "使わなくなった許可": ({"bsw/a.c": body("(void)Get();")}, "許可に当てはまる所がない（消す）：bsw/a.c"),
     "見ていないファイルの許可": ({"bsw/b.c": body("(void)Get();")}, ""),
     "テストだけに許した言葉を、テストが使う": ({"tests/a.c": WORDS["union"]}, ""),
+    "許したファイルの小数": ({"bsw/a.c": CALL + FRACTION}, ""),
+    "許していないファイルの小数": ({"bsw/a.c": CALL, "bsw/b.c": FRACTION}, f"{BANNED}（小数の値）"),
     "テストだけに許した言葉を、製品が使う": ({"bsw/b.c": WORDS["union"]}, f"{BANNED}（union）"),
 }
 

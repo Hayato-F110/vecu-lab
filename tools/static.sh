@@ -11,12 +11,14 @@ case "$MODE" in
   # 外した決まり：
   #   DeprecatedOrUnsafeBufferHandling：memcpy などを memcpy_s などに替えよ、というもの。_s の付く関数は glibc にない
   #   easily-swappable-parameters：同じ型の引数が並ぶ所。取り違えは、呼ぶ側の単体テストで見る
+  # --header-filter：自分のヘッダーの中も見る。ないと、ヘッダーの誤りを知らせずに合格する。
+  # 外の部品のヘッダーは、ビルドの指定（-isystem）で、道具が自分で外す
   # ビルドの指定（compile_commands.json）には gcc だけの警告の名前が入るので、知らない名前は読み飛ばす
   tidy)
     DATABASE=$1
     shift
     [ $# -gt 0 ] || set -- $(find bsw ecu_a ecu_b -name '*.c' ! -path 'bsw/os_freertos/*' | sort)
-    clang-tidy-19 --quiet -p "$DATABASE" --extra-arg=-Wno-unknown-warning-option --warnings-as-errors='*' \
+    clang-tidy-19 --quiet -p "$DATABASE" --extra-arg=-Wno-unknown-warning-option --header-filter='.*' --warnings-as-errors='*' \
       --checks='-*,bugprone-*,cert-*,clang-analyzer-*,readability-inconsistent-declaration-parameter-name,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,-bugprone-easily-swappable-parameters' \
       "$@" ;;
   # cppcheck の style：読みやすさと、むだな計算・使わない値。ほかの種類の検査は tools/check.sh の cppcheck が見る。

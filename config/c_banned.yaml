@@ -2,7 +2,7 @@
 # 規格の番号は、ねらいが近い決まり（MISRA C・CERT C）。準拠を意味しない
 #
 # functions     呼ぶことも、名前を渡すことも断る。コンパイラーが読んだ名前で見るので、同じ名前の変数は断らない
-# words         コメントと文字列のほかに、その言葉があれば断る
+# words         コメントと文字列のほかに、その言葉があれば断る。double を断るファイルでは、0.5 のような小数の値も断る
 # headers       取り込むと断る
 # allowed       使ってよいファイル → 理由。使わなくなったら、検査が落ちる
 # tests_may_use テストの C では使ってよい理由
@@ -62,7 +62,8 @@ groups:
     rules: [Dir 4.15, FLP02-C]
     words: [float, double, _Complex]
     headers: [math.h, fenv.h, complex.h, tgmath.h]
-    tests_may_use: 測った値の平均やばらつきを計算するため。ECU には入らない
+    allowed:
+      tests/os_compare/compare.c: 測った時刻の単位の換算と、割合の計算。割り算を使わない決まりなので、小数を掛ける。ECU には入らない
   - reason: コンパイラーと CPU しだいで、動きが変わる
     rules: [Dir 1.2, Dir 4.3]
     words: [asm, __asm, __asm__]

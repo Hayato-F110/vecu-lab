@@ -136,6 +136,9 @@ class Checker:
             for name, at in banned.check_calls(node):
                 if self.is_own(at.file) and banned.is_refused("functions", name, name_of(at.file)):
                     report(at.file, at.line, node.get("name", ""), name)
+            for at in banned.check_fractions(node):
+                if self.is_own(at.file) and banned.is_refused("words", "double", name_of(at.file)):
+                    report(at.file, at.line, node.get("name", ""), c_rules_banned.FRACTION)
         for file in self.texts(source):
             for line, name in banned.check_text(Path(file).read_text(encoding="utf-8"), name_of(file)):
                 report(file, line, "", name)

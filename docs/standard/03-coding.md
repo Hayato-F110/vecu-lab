@@ -241,7 +241,7 @@ flowchart LR
 | --- | --- | --- |
 | gcc の警告（`-Wall -Wextra -Wconversion` など）を誤りとして扱う | 型の変換、宣言の抜け、C11 にない書き方 | ビルド |
 | `tools/warnings.sh`（最適化 `-O2` を付けて作るだけ。動かさない） | 最適化しないと出ない警告と、1つの関数が使うスタックが 512 バイトを超えること | `tools/check.sh` |
-| `tools/static.sh tidy`（clang-tidy） | 誤りやすい書き方、CERT C の一部、通り道をたどると分かる誤り。手書きの製品の C だけを見る | `tools/check.sh` |
+| `tools/static.sh tidy`（clang-tidy） | 誤りやすい書き方、CERT C の一部、通り道をたどると分かる誤り。手書きの製品の C と、それが読む自分のヘッダーを見る | `tools/check.sh` |
 | `tools/static.sh style`（cppcheck の style） | むだな計算、だれも使わない値。対象は `bsw/platform` と `bsw/crypto` | `tools/check.sh` |
 | ASan・UBSan | メモリーの誤り、未定義の動作 | テストを動かしたとき |
 | cppcheck | 誤りになりやすい書き方 | `tools/check.sh` |
