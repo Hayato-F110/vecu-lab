@@ -15,6 +15,7 @@ PER_SECOND = 100
 LINES = 6000  # 出力は 64 KB より大きく、入力は 64 KB より小さい
 STALL_SECONDS = 3
 EVENT = re.compile(r"event COMMAND_INVALID stdin \d+")  # 最後の数字は時計の値
+SKIP = re.compile(r"event CYCLES_SKIPPED clock \d+")
 
 
 @pytest.mark.parametrize("ecu", ["ecu_a", "ecu_b"])
@@ -56,8 +57,12 @@ def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
     # 行の形も見るので、途中で切れた行があっても落ちる
     events = [line for line in lines if EVENT.fullmatch(line)]
     assert len(events) == LINES
+    # 書き出しを待つ間、ECU は止まっていた。そのことも知らせる（SWR-049）。PC が混むと、2回以上止まりうる
+    skips = [line for line in lines if SKIP.fullmatch(line)]
+    assert skips
     # ドアの状態を入れていないので、異常の知らせが1回出る
-    assert [line for line in lines if line not in events] == ["ready", "io door_fault 1 1"]
+    rest = [line for line in lines if line not in events and line not in skips]
+    assert rest == ["ready", "io door_fault 1 1"]
     assert ecu.returncode == 0
 
 
