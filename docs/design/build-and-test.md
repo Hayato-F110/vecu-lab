@@ -247,16 +247,18 @@ flowchart LR
 
 **判断**：周期で呼ぶ処理（Runnable）を、関数の番地の配列で覚えず、番号で分ける `switch` を生成器に作らせる。
 
-ひな形は [Bsw_Cfg.c.j2](../../tools/vecugen/templates/Bsw_Cfg.c.j2)。
+ひな形は [Bsw_Cfg.c.j2](../../tools/vecugen/templates/Bsw_Cfg.c.j2)。`{% for %}` の間を、処理の数だけくり返して C にする。
 
-```c
+```jinja
 void Os_CallTask(uint8_t index)
 {
     switch (index)
     {
-        case 0U:
-            KeyReceiver_Step();
+{% for t in tasks %}
+        case {{ loop.index0 }}U:
+            {{ t.name }}();
             break;
+{% endfor %}
         default:
             /* 表にない番号。何も動かさない */
             break;
