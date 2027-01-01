@@ -1,0 +1,20 @@
+flowchart LR
+    m["1つのプロセスのメモリー<br/>DF-001<br/>温度・雑音・振動<br/>DF-011"]:::warn --> m2["全部の守り"]:::ng
+    ai["コードとテストの書き手<br/>どちらも AI<br/>DF-009"]:::warn --> m2
+    clk["周期の数で測る時計<br/>DF-002"]:::warn --> clk2["車速・ドア・問い・10秒の<br/>全部の期限"]:::ng
+    st["記憶装置<br/>DF-003"]:::warn --> st2["鍵と、番号"]:::ng
+    ea["ecu_a<br/>DF-004"]:::warn --> ea2["解錠の要求と、<br/>それを止める車速"]:::ng
+    sen["1つのドアのセンサー<br/>DF-005"]:::warn --> sen2["施錠の判断と、<br/>故障の知らせ"]:::ng
+    can["1本の CAN<br/>DF-006"]:::warn --> can2["要求・問い・車速"]:::ng
+    pw["電源<br/>DF-010"]:::warn --> pw2["2つの ECU と、<br/>保存の途中の値"]:::ng
+    out["標準出力のパイプ<br/>DF-013"]:::warn --> out2["錠への指示・故障の<br/>知らせ・記録"]:::ng
+    pc["同じ PC の CPU と OS<br/>DF-014"]:::warn --> pc2["両方の ECU の、期限"]:::ng
+    rnd["1つの乱数<br/>DF-015"]:::warn --> rnd2["解錠と車速の、<br/>両方の問い"]:::ng
+    lib["bsw/ と wolfSSL<br/>DF-007"]:::ok --> lib2["両側の、暗号と<br/>再送の検知"]:::base
+    gen["設定と生成器<br/>DF-008"]:::ok --> gen2["両方の ECU の、<br/>範囲と期限"]:::base
+    sv["保存と周期が触る値<br/>DF-012"]:::ok --> sv2["保存の確かめと、<br/>受け渡し"]:::base
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

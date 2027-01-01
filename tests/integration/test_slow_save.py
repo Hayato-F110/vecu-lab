@@ -1,46 +1,13 @@
 """保存が遅くても、周期・解錠・10秒の再ロックが変わらないこと（SWR-013・024、SYS-001・002）。"""
 
-import subprocess
 import time
-from collections.abc import Callable
-from pathlib import Path
 
 import can
 import pytest
-from conftest import NAMES, SYSTEM, Bench, Ecu
+from conftest import NAMES, SYSTEM, Bench, Ecu, SlowSave
 
 pytestmark = pytest.mark.realtime
-SlowSave = Callable[[int], None]
-SOURCE = Path(__file__).with_name("slow_fsync.c")
 TICK = SYSTEM["tick_ms"] / 1000
-
-
-@pytest.fixture(scope="session")
-def library(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    path = tmp_path_factory.mktemp("slow") / "slow_fsync.so"
-    subprocess.run(["gcc", "-shared", "-fPIC", "-O2", "-o", str(path), str(SOURCE)], check=True)
-    return path
-
-
-@pytest.fixture
-def slow_save(bench: Bench, library: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SlowSave:
-    """これから始める ECU の fsync を、指定した ms だけ遅くする関数。動いている間も変えられる。"""
-    setting = tmp_path / "slow_ms"
-    original = bench.env
-
-    def env(name: str) -> dict[str, str]:
-        extra = {"LD_PRELOAD": str(library), "SLOW_FSYNC_FILE": str(setting)}
-        # ASan は、自分より先に入ったものがあると止まる。ここでは、わざと先に入れている
-        return {**original(name), **extra, "ASAN_OPTIONS": "verify_asan_link_order=0"}
-
-    def change(milliseconds: int) -> None:
-        temporary = setting.with_suffix(".new")
-        temporary.write_text(str(milliseconds))
-        temporary.replace(setting)
-
-    monkeypatch.setattr(bench, "env", env)
-    change(0)
-    return change
 
 
 def start_locked(bench: Bench) -> tuple[Ecu, Ecu, int, float]:

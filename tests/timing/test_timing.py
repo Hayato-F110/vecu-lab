@@ -18,6 +18,7 @@ MEMORY = "/dev/shm"  # noqa: S108  鍵とカウンターの置き場所。ディ
 ECUS = ("ecu_a", "ecu_b")
 SLOW_MS = 3.0
 ENOUGH_CALLS = 10  # これより少ないと、1回の割り込みだけで中央の値が動く。鍵の書き込みは3秒に1回しかない
+WAITING = {"save_counter"}  # 返事を1周期に1回だけ見るので、遅い所がなくても約 10 ms になる
 LEAST_ROWS = 22  # ecu_b の処理は11個。1つの処理に、数え方の違う2行がある
 
 Rows = dict[tuple[str, str], dict[str, str]]  # （処理、数えた呼び出し）→ 表の1行
@@ -82,23 +83,27 @@ def test_build_folder_can_be_absolute(tmp_path: Path) -> None:
 
 
 def slow_names(rows: Rows) -> set[str]:
-    """中央の値が遅い処理。回数が足りない行は、遅いとも速いとも言えないので見ない。"""
+    """中央の値が遅い処理。回数が足りない行は、遅いとも速いとも言えないので見ない。待つ時間が主の行も見ない。"""
     enough = {
         name: row
         for (name, kind), row in rows.items()
-        if kind == "仕事をした呼び出し" and int(row["回数"]) >= ENOUGH_CALLS
+        if kind == "仕事をした呼び出し" and int(row["回数"]) >= ENOUGH_CALLS and name not in WAITING
     }
     return {name for name, row in enough.items() if float(row["中央（ms）"]) >= SLOW_MS}
 
 
-def test_one_late_call_is_not_a_slow_process() -> None:
+def test_late_call_and_waiting_are_not_slow_processes() -> None:
     kind = "仕事をした呼び出し"
     once = {"回数": "1", "中央（ms）": "5.0"}
     often = {"回数": str(ENOUGH_CALLS), "中央（ms）": "3.0"}
     fast = {"回数": str(ENOUGH_CALLS), "中央（ms）": "2.9"}
-    assert slow_names({("write_key", kind): once, ("decrypt", kind): often, ("encrypt", kind): fast}) == {
-        "decrypt"
+    rows = {
+        ("write_key", kind): once,
+        ("decrypt", kind): often,
+        ("encrypt", kind): fast,
+        ("save_counter", kind): often,
     }
+    assert slow_names(rows) == {"decrypt"}
 
 
 def test_6_slow_process_appears_only_where_it_belongs(result: Path, tmp_path: Path) -> None:

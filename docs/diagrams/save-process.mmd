@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant S as SecPdu（周期の処理）
+    participant N as NvM（ECU のプロセス）
+    participant W as 保存のプロセス（メッセージごとに1つ）
+    participant F as ファイル
+    S->>N: NvM_RequestCounter（値）
+    N->>W: 頼みごと（番号・書く欄・欄の数・値）
+    Note over S,N: 周期は止まらない
+    W->>F: 書く・fsync
+    S->>N: NvM_GetStatus（10 ms ごと）
+    N-->>S: まだ（NVM_BUSY）
+    W->>N: 返事（番号・値・書けた欄の数）
+    S->>N: NvM_GetStatus
+    N-->>S: 終わった（NVM_DONE）

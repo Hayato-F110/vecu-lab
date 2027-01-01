@@ -1,0 +1,16 @@
+flowchart LR
+    top["誤りが起きたとき、<br/>決まった状態にならない<br/>（SG-003）"]:::ng
+    top --> g1{{"または"}}:::main
+    g1 --> b2["周期が止まったまま<br/>戻らない<br/>SA-045"]:::warn
+    g1 --> b3["周期が遅れる・<br/>しばらく止まる<br/>SA-008・SA-027<br/>SA-035・SA-044<br/>SA-047・SA-051<br/>DF-002・DF-014"]:::warn
+    g1 --> b4["SWC の関数が<br/>呼ばれない<br/>SA-049"]:::warn
+    g1 --> b5["保存した番号が欠けても、<br/>起動する<br/>SA-038・DF-003"]:::warn
+    g1 --> b6["値が化けたことに<br/>気づかない<br/>SA-010・DF-001<br/>DF-011"]:::warn
+    g1 --> b7["ECU の中と、錠の<br/>状態が食い違う<br/>SA-057・DF-013"]:::ng
+    g1 --> b8["コードとテストが、<br/>同じ読み違いをする<br/>DF-009"]:::warn
+    g1 --> b9["施錠と解錠をくり返す・<br/>違う順番で動く・<br/>書きかけの値を読む<br/>SA-012・SA-040<br/>SA-050"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

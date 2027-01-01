@@ -1,0 +1,20 @@
+flowchart LR
+    he2["HE-002<br/>3＋2＋2＝7 → A"]:::base --> sg1["SG-001<br/>B"]:::warn
+    he6["HE-006<br/>3＋2＋3＝8 → B"]:::warn --> sg1
+    he6 --> sg2["SG-002<br/>B"]:::warn
+    he3["HE-003<br/>3＋1＋3＝7 → A"]:::base --> sg2
+    he5["HE-005<br/>1＋4＋1＝6 → QM"]:::base --> sg3["SG-003<br/>B"]:::warn
+    he4["HE-004<br/>3＋4＋1＝8 → B"]:::warn --> sg4["SG-004<br/>B"]:::warn
+    sg3 -. 土台として守る .-> sg1
+    sg3 -. 土台として守る .-> sg4
+    sg2 --> none["つながる要求が<br/>ない。残るリスク"]:::ng
+    sg1 --> req["ソフトの要求<br/>B"]:::warn
+    sg3 --> req
+    sg4 --> req
+    req --> p11["要求を受け持つ<br/>部品 11個<br/>B"]:::warn --> all["同じプロセスなので、<br/>14個の全部を<br/>B として扱う"]:::main
+    p3["残りの部品 3個<br/>要求からは QM"]:::base --> all
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

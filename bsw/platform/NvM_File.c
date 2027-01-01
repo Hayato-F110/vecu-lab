@@ -106,8 +106,7 @@ bool NvMFile_CheckFolder(const char *variable, bool sync)
 
 static bool IsRegular(int file)
 {
-    /* 保存のスレッドからも呼ばれるので、スレッドごとに持つ */
-    static _Thread_local struct stat status; /* cppcheck-suppress misra-c2012-1.4 ; DEV-013 */
+    static struct stat status;
     int error;
     bool regular;
 
@@ -243,7 +242,7 @@ Std_ReturnType NvMFile_ReadExact(const char *path, uint8_t *data, size_t length)
 /* ふつうのファイルの一部に上書きし、記憶装置まで書き込む */
 bool NvMFile_Overwrite(const char *path, NvM_FilePart part)
 {
-    static _Thread_local int file; /* cppcheck-suppress misra-c2012-1.4 ; DEV-013 */
+    static int file;
     ssize_t size;
     int flushed;
     int closed;
