@@ -30,6 +30,20 @@ def test_tested_binary_has_expected_os(ecu: str) -> None:
     assert ("vTaskStartScheduler" in symbols) == (VERSION == "freertos")
 
 
+def assert_only_expected_faults(rest: list[str]) -> None:
+    """起動と故障の知らせのほかに、行がない。
+
+    ドアの状態を入れていないので、異常の知らせが1回出る。長く動くと、錠と車速の知らせも1回ずつ出る。
+    書き出しを待たされた間の周期は飛ばすので（SWR-049）、錠の知らせが出る前に終わることもある
+    """
+    assert rest[:2] == ["ready", DOOR_FAULT]
+    locks = [line for line in rest[2:] if LOCK_FAULT.fullmatch(line)]
+    speeds = [line for line in rest[2:] if SPEED_FAULT.fullmatch(line)]
+    assert len(locks) <= 1
+    assert len(speeds) <= 1
+    assert len(locks) + len(speeds) == len(rest[2:])
+
+
 @pytest.mark.skipif(VERSION != "freertos", reason="OS の時計の合図があるのは、FreeRTOS の版だけ")
 def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
     """1 ms ごとの合図が、待たされている書き出しを中断しても、出来事が1つも欠けない。
@@ -65,15 +79,7 @@ def test_tick_signal_does_not_lose_output(bench: Bench) -> None:
     # 書き出しを待つ間、ECU は止まっていた。そのことも知らせる（SWR-049）。PC が混むと、2回以上止まりうる
     skips = [line for line in lines if SKIP.fullmatch(line)]
     assert skips
-    # ドアの状態を入れていないので、異常の知らせが1回出る。長く動くと、錠と車速の知らせも1回ずつ出る。
-    # 書き出しを待たされた間の周期は飛ばすので（SWR-049）、錠の知らせが出る前に終わることもある
-    rest = [line for line in lines if line not in events and line not in skips]
-    assert rest[:2] == ["ready", DOOR_FAULT]
-    locks = [line for line in rest[2:] if LOCK_FAULT.fullmatch(line)]
-    speeds = [line for line in rest[2:] if SPEED_FAULT.fullmatch(line)]
-    assert len(locks) <= 1
-    assert len(speeds) <= 1
-    assert len(locks) + len(speeds) == len(rest[2:])
+    assert_only_expected_faults([line for line in lines if line not in events and line not in skips])
     assert ecu.returncode == 0
 
 

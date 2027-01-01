@@ -1,4 +1,4 @@
-// Jira の課題の欄の抜けを止める Hook（.claude/hooks/guard-jira-fields.mjs）のテスト
+// Jira の作業項目の欄の抜けを止める Hook（.claude/hooks/guard-jira-fields.mjs）のテスト
 // 実行：node --test tests/hooks/
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

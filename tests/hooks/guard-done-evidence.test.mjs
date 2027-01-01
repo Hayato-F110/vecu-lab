@@ -25,7 +25,7 @@ describe("guard-done-evidence", () => {
 
   test("証拠の表のコメントがなければ止める", () => {
     assert.notEqual(doneDecision(done(KEY), []), null);
-    // 別の課題に書いた表は数えない
+    // 別の作業項目に書いた表は数えない
     assert.notEqual(doneDecision(done(KEY), comment(`${JIRA_KEY}-9`, TABLE)), null);
     // 失敗したコメントは数えない
     assert.notEqual(doneDecision(done(KEY), comment(KEY, TABLE, "t1", true)), null);
@@ -42,10 +42,10 @@ describe("guard-done-evidence", () => {
     assert.equal(doneDecision({ issueIdOrKey: KEY, transitionId: "21" }, []), null);
     assert.equal(doneDecision(done("OTHER-1"), []), null);
   });
-  test("課題の ID での指定と、完了条件の文にある「未達」を取り違えない", () => {
-    // 番号の ID で指定したら、別の課題の表で通さずに止める
+  test("作業項目の ID での指定と、完了条件の文にある「未達」を取り違えない", () => {
+    // 番号の ID で指定したら、別の作業項目の表で通さずに止める
     const byId = comment("10050", TABLE);
-    assert.match(doneDecision({ issueIdOrKey: "10023", transitionId: DONE }, byId), /課題キー/);
+    assert.match(doneDecision({ issueIdOrKey: "10023", transitionId: DONE }, byId), /作業項目のキー/);
     // 見出しだけの表は数えない
     assert.notEqual(doneDecision(done(KEY), comment(KEY, "| 完了条件 | 証拠 |\n| --- | --- |")), null);
     // 「完了」「done」を含む遷移の名前も見る
@@ -101,7 +101,7 @@ describe("guard-done-evidence", () => {
       assert.match(String(blocked(e)), /PR #42/, e);
     }
     // 「#42」だけの形は、ほかの番号と見分けられないので数えない
-    assert.equal(blocked("#42 の課題"), null);
+    assert.equal(blocked("#42 の作業項目"), null);
     // 逆引用符の中の URL は押せないので、リンクとみなさない
     assert.match(String(blocked("PR #42 `https://github.com/o/r/pull/42`")), /PR #42/);
     assert.equal(blocked("pr ＃42 https://github.com/o/r/pull/42"), null);
@@ -130,7 +130,7 @@ describe("guard-done-evidence", () => {
     // 先頭の 0 は数として比べる
     assert.equal(blocked("PR #042 https://github.com/o/r/pull/42"), null);
   });
-  test("名前での完了の指定と、URL の課題キーを読む", () => {
+  test("名前での完了の指定と、URL の作業項目のキーを読む", () => {
     assert.notEqual(doneDecision({ issueIdOrKey: KEY, transitionName: "Done" }, []), null);
     assert.equal(keyOf(`https://example.atlassian.net/browse/${KEY}`), KEY);
     assert.deepEqual(evidenceTableOf("| 項目 | 結果 |\n| --- | --- |\n| a | 未達 |"), { table: false, unmet: 0, unlinked: [] });

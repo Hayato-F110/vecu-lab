@@ -2,8 +2,8 @@ flowchart LR
     all["対策のあとの値"]:::base --> q{"2 以下か"}:::warn
     q -->|はい| low["残る道筋なし<br/>TS-001・TS-002<br/>TS-003・TS-012"]:::ok
     q -->|いいえ| own{"オーナーが<br/>1件ずつ決める"}:::warn
-    own -->|受け入れる| take["車に載せず、実物の鍵を<br/>入れない間だけ<br/>AP-009・AP-016・AP-017<br/>AP-018・AP-021・AP-024<br/>AP-025・AP-026・AP-027<br/>AP-030・AP-031<br/>AP-032・AP-033"]:::main
-    own -->|受け入れない| fix["課題で対策する<br/>DTE-88：AP-006・AP-023<br/>DTE-89：AP-029<br/>DTE-90：AP-008<br/>DTE-91：AP-019"]:::ng
+    own -->|受け入れる| take["車に載せず、実物の鍵を<br/>入れない間だけ<br/>AP-009・AP-016・AP-017<br/>AP-018・AP-019・AP-021<br/>AP-024・AP-025・AP-026<br/>AP-027・AP-030・AP-031<br/>AP-032・AP-033"]:::main
+    own -->|受け入れない| fix["作業項目で対策する<br/>DTE-88：AP-006・AP-023<br/>DTE-89：AP-029<br/>DTE-90：AP-008"]:::ng
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
