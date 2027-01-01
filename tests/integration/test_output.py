@@ -21,6 +21,7 @@ import pytest
 from conftest import BUILD, SENSOR_PERIOD_S, SENSOR_PERIOD_TICKS, UPDATE_KEY_NAMES, Bench, protect
 
 RELOCK_TICKS = 1000
+STALL_TICKS = 50  # 本当の時計のテストで許す、PC が止まった分の遅れ
 REAL_TICK_S = 0.03  # 本当の時計のときの1回の待ち。10 ms の周期を、余裕を見て3つ分
 TIMEOUT = 20
 SMALL_PIPE = 4096
@@ -365,8 +366,15 @@ def test_keeps_time_while_output_is_not_read_for_15s(bench: Bench, start: Start)
         time.sleep(0.01)
     assert time.monotonic() - begin == pytest.approx(10.0, abs=0.3)
     time.sleep(begin + 15 - time.monotonic())
-    assert door.drain()[-1] == f"io lock_command 0 {unlocked + RELOCK_TICKS}"
+    assert_relocked_in_real_time(door.drain()[-1], unlocked)
     assert door.end() == 0
+
+
+def assert_relocked_in_real_time(line: str, unlocked: int) -> None:
+    """10秒で施錠した。PC が混むと、止まった分だけ遅れる（SWR-049）。止まった記録は、詰まりで失われうる。"""
+    *command, tick = line.split()
+    assert command == ["io", "lock_command", "0"]
+    assert 0 <= int(tick) - unlocked - RELOCK_TICKS <= STALL_TICKS
 
 
 def lock_lines(lines: list[str]) -> list[str]:
@@ -437,5 +445,6 @@ def test_lost_lock_command_is_sent_again_in_real_time(bench: Bench, start: Start
     assert door.unread() == full  # 施錠の指示は、書けていない
     lines = door.drain()
     time.sleep(0.5)
-    assert lock_lines(lines + door.drain()) == [f"io lock_command 0 {unlocked + RELOCK_TICKS}"]
+    (line,) = lock_lines(lines + door.drain())
+    assert_relocked_in_real_time(line, unlocked)
     assert door.end() == 0

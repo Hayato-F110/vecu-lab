@@ -1,0 +1,9 @@
+flowchart TB
+    wake["入力か締め切りで起きる"]:::base --> q{"100 ms 以上<br/>遅れているか"}:::warn
+    q -- いいえ --> read["入力を読む"]:::main --> run["締め切りが来ていれば<br/>1周期を動かす（今と同じ）"]:::main
+    q -- はい --> skip["周期の番号だけを、<br/>止まった分だけ進める<br/>処理は動かさない"]:::ok
+    skip --> dead["締め切りを、<br/>今＋1周期にする"]:::ok --> read
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

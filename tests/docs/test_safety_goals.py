@@ -125,9 +125,9 @@ def test_lost_link_is_found(lost: str) -> None:
 
 
 def test_goal_without_requirement_says_why() -> None:
-    """要求がない目標は、範囲の外とする理由（前提）を書く。"""
+    """要求がない目標は、果たせないと書き、減らす手の採否（標準の 11）へつなぐ。"""
     for goal, cells in chains().items():
-        assert numbers(cells[4]) or "範囲の外" in cells[4], goal
+        assert numbers(cells[4]) or ("果たせない" in cells[4] and "#守りのない目標" in cells[4]), goal
 
 
 def test_requirement_has_the_highest_asil_of_its_goals() -> None:
