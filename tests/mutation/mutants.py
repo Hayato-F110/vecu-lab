@@ -917,25 +917,49 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-051 保存の結果を待ってから「届いた」とする": (
         HELD,
-        "    SecPduRoute_NotifyAlive(messageIndex); "
-        "/* 保存の結果は待たない。保存の故障は、この ECU の故障 */\n",
+        "    SecPduRoute_NotifyAlive(messageIndex, firstSeen);\n",
         "",
     ),
     "SWR-051 開始の合図の保存の失敗を、相手のせいにする": (
         HELD,
         "        /* カウンターを進めない。送り直したフレームを、もう一度確かめられる */\n"
-        "        SecPduRoute_NotifyUnanswered(messageIndex);\n",
+        "        SecPduRoute_NotifyUnanswered(messageIndex, held->firstSeen);\n",
         "",
     ),
     "SWR-051 開始の合図の保存の遅れを、相手のせいにする": (
         HELD,
-        "            SecPduRoute_NotifyUnanswered(i);\n",
+        "            SecPduRoute_NotifyUnanswered(i, HeldFrames[i].firstSeen);\n",
         "",
     ),
     "SWR-051 保存を待つ間に捨てた開始の合図を、相手のせいにする": (
         HELD,
-        "        ReportBusy(messageIndex);\n        SecPduRoute_NotifyUnanswered(messageIndex);\n",
-        "        ReportBusy(messageIndex);\n",
+        "        SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);\n",
+        "",
+    ),
+    "SWR-051 録った開始の合図の再送で、届かない故障を消す": (
+        ROUTE,
+        "    if ((message->role == BSW_ROLE_START) && (firstSeen == TRUE))\n",
+        "    if ((message->role == BSW_ROLE_START) && (firstSeen <= TRUE))\n",
+    ),
+    "SWR-051 保存できずに断ったフレームの再送で、届かない故障を消す": (
+        ROUTE,
+        "    if ((forSwc == TRUE) && (firstSeen == TRUE))\n",
+        "    if ((forSwc == TRUE) && (firstSeen <= TRUE))\n",
+    ),
+    "SWR-051 見た番号を覚えない": (
+        ROUTE,
+        "        SeenCounters[messageIndex] = counter;\n        firstSeen = TRUE;\n",
+        "        firstSeen = TRUE;\n",
+    ),
+    "SWR-051 期限の間際に返した問いの遅れを、相手のせいにする": (
+        HELD,
+        "        TellAnsweredLate(messageIndex);\n",
+        "        (void)TellAnsweredLate;\n",
+    ),
+    "SWR-051 間に合う問いでも、この ECU の都合とする": (
+        HELD,
+        "#define ANSWER_MARGIN_TICKS (3U)\n",
+        "#define ANSWER_MARGIN_TICKS (4U)\n",
     ),
     "SWR-051 問いを出せないことを、相手のせいにする": (
         ROUTE,

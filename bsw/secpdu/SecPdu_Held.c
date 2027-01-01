@@ -15,6 +15,10 @@
 #include "SecPdu_Queue.h"
 #include "SecPdu_Route.h"
 
+/* 問いが相手に届いて読まれるまでの周期。保存が終わるのが、これより期限に近いと、返した問いは
+ * 相手の期限に間に合わないことがある */
+#define ANSWER_MARGIN_TICKS (3U)
+
 /* 認証に通り、カウンターの保存を待っているフレーム。メッセージごとに1つまで */
 typedef struct
 {
@@ -25,6 +29,7 @@ typedef struct
     uint8_t active;
     uint8_t dropped; /* 捨てたフレーム。番号を覚えるだけで、中身は渡さない */
     uint8_t busyReported;
+    uint8_t firstSeen; /* 起動してから初めて届いた番号 */
 } HeldFrame;
 
 static void Discard(uint8_t messageIndex);
@@ -34,6 +39,7 @@ static void DropLate(void);
 static void Release(uint8_t messageIndex);
 static void Reject(uint8_t messageIndex);
 static void TellLost(uint8_t messageIndex);
+static void TellAnsweredLate(uint8_t messageIndex);
 static uint8_t IsNewerDropped(uint8_t messageIndex);
 static void FinishFrame(uint8_t messageIndex, uint8_t stored);
 static void ReportBusy(uint8_t messageIndex);
@@ -60,6 +66,7 @@ void SecPduHeld_Init(void)
 void SecPduHeld_SetCounter(uint8_t messageIndex, uint64_t counter)
 {
     AcceptedCounters[messageIndex] = counter;
+    SecPduRoute_SetSeen(messageIndex, counter);
 }
 
 uint64_t SecPduHeld_GetLast(uint8_t messageIndex)
@@ -150,7 +157,7 @@ static void DropLate(void)
         {
             Dem_Report(DEM_NVM_LATE, Bsw_Messages[i].name);
             Drop(i);
-            SecPduRoute_NotifyUnanswered(i);
+            SecPduRoute_NotifyUnanswered(i, HeldFrames[i].firstSeen);
             TellLost(i);
         }
         else
@@ -175,6 +182,7 @@ static void Release(uint8_t messageIndex)
     else
     {
         result = SecPduRoute_Deliver(messageIndex, held->counter, held->payload);
+        TellAnsweredLate(messageIndex);
     }
     if (result != E_OK)
     {
@@ -202,7 +210,26 @@ static void Reject(uint8_t messageIndex)
     else
     {
         /* カウンターを進めない。送り直したフレームを、もう一度確かめられる */
-        SecPduRoute_NotifyUnanswered(messageIndex);
+        SecPduRoute_NotifyUnanswered(messageIndex, held->firstSeen);
+    }
+}
+
+/* 保存が期限の間際に終わると、問いを返しても間に合わない。答えが来ないのは、この ECU の都合（SWR-051） */
+static void TellAnsweredLate(uint8_t messageIndex)
+{
+    uint32_t now;
+    uint32_t waited;
+
+    now = Os_GetTick();
+    waited = now - HeldFrames[messageIndex].tick;
+    /* 期限に届いたフレームは DropLate が先に捨てるので、足しても一周しない */
+    if ((waited + ANSWER_MARGIN_TICKS) >= Bsw_Ecu.holdLimitTicks)
+    {
+        SecPduRoute_NotifyUnanswered(messageIndex, HeldFrames[messageIndex].firstSeen);
+    }
+    else
+    {
+        /* 問いは、相手の期限に間に合う */
     }
 }
 
@@ -426,8 +453,10 @@ static void ReportBusy(uint8_t messageIndex)
 void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
 {
     HeldFrame *held;
+    uint8_t firstSeen;
 
     held = &HeldFrames[messageIndex];
+    firstSeen = SecPduRoute_IsFirstSeen(messageIndex, counter);
     if (Bsw_Messages[messageIndex].role == BSW_ROLE_COMMAND)
     {
         /* 認証に通った要求1回で使い終わる。このあと断っても、同じ問いで試し直させない */
@@ -437,7 +466,8 @@ void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *paylo
     {
         /* 問いを使わない */
     }
-    SecPduRoute_NotifyAlive(messageIndex); /* 保存の結果は待たない。保存の故障は、この ECU の故障 */
+    /* 保存の結果は待たない。保存の故障は、この ECU の故障 */
+    SecPduRoute_NotifyAlive(messageIndex, firstSeen);
     if (payload == NULL)
     {
         /* 起きない。SecPdu.c は、いつも復号した中身を渡す */
@@ -446,13 +476,14 @@ void SecPduHeld_Add(uint8_t messageIndex, uint64_t counter, const uint8_t *paylo
     {
         /* 前のフレームの保存が終わっていない。ためると、古い値があとから届くので捨てる */
         ReportBusy(messageIndex);
-        SecPduRoute_NotifyUnanswered(messageIndex);
+        SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);
         held->highest = counter;
     }
     else
     {
         SecPduRoute_NotifyArrival(messageIndex);
         (void)memcpy(held->payload, payload, BSW_MAX_PAYLOAD);
+        held->firstSeen = firstSeen;
         Enqueue(messageIndex, counter, FALSE);
         SecPdu_MainFunction();
     }

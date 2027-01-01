@@ -70,6 +70,8 @@ flowchart LR
 | --- | --- |
 | 認証の失敗・再送・問いなしの3つの断り方のどれでも、故障が消えない。最後に正規の車速で消える | 攻撃 `test_rejected_frames_do_not_clear_lost_fault` |
 | 車速のフレームだけを止め、開始の合図は通す攻撃でも、500 ms で故障が出る | 攻撃 `test_lost_speed_with_start_is_reported` |
+| `ecu_b` が番号を保存できない間に、録った開始の合図を流し続けても、500 ms で故障が出る | 攻撃 `test_replayed_start_does_not_hide_lost_speed`、単体 `SWR051_replayed_start_is_not_arrival`・`SWR051_replayed_plain_is_not_arrival` |
+| 番号の保存が期限の間際（170〜190 ms）に終わり、問いが間に合わないときは、「届かない」を出さない | 単体 `SWR051_answer_just_before_limit`（境目の 160 ms と 170 ms も見る）。結合では見ない（手で進める時計は保存の終わりを待ち、本当の時計では 10 ms の差を決めて作れないため） |
 | 攻撃で車速を止めても、1回の遮断につき、出る・消えるが1行ずつ | 同上 |
 | `ecu_a` の入力が止まると、`ecu_a` の鍵の更新を断り、戻すと通る | 結合 `test_update_is_denied_after_speed_input_stops` |
 | 時計が一周しても、故障が消えない | 単体 `SWR042_lost_stays_after_clock_wraps`（戻り値を見る） |
@@ -95,6 +97,8 @@ flowchart LR
 | 保存の失敗では「届いた」を知らせない | 同上 |
 | 自分の都合で問いを返せなくても、「届いた」を知らせない | `SWR051_own_*` の3つ |
 | 問いを返せたときも、開始の合図で「届いた」を知らせる | `test_lost_speed_with_start_is_reported` |
+| 同じ番号の再送でも「届いた」を知らせる、見た番号を覚えない | `SWR051_replayed_*` の2つ |
+| 期限の間際に返した問いの遅れを、相手のせいにする。間に合う問いでも、この ECU の都合とする | `SWR051_answer_just_before_limit` |
 | 認証の前に「届いた」を知らせる | `test_rejected_frames_do_not_clear_lost_fault` |
 | 期限切れでも、ふつうの戻り値を返す | `test_lost_speed_is_reported_and_cleared` |
 | 起動の待ちをなくす／届いたあとにも当てる | `test_no_fault_just_after_start`／`test_lost_after_first_speed` |

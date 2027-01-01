@@ -180,7 +180,7 @@ ISO/SAE 21434:2021 の15章の順に書く。番号のつながり・合計・�
 | AP-013 | TS-008 | ① 車速のフレームの形を調べる ② 「停車中」の偽フレームを作って、走行中に流す | `test_speed_attacks`・`test_speed_without_challenge`・`test_unlock_frame_is_not_speed`・`test_unlock_key_cannot_make_speed*`、ファジング |
 | AP-014 | TS-008 | ① 停車中の車速を録る ② 走行中に流す | `test_speed_replay*` |
 | AP-015 | TS-008 | ① バスの線の途中に機器を入れる ② 「停車中」を止めて持っておく ③ 走行中に、初めて流す | `test_held_speed_*` |
-| AP-016 | TS-008 | ① バスの線を切るか、埋めつくす ② 車速を届かなくする | `test_unlock_needs_speed`・`test_denied_without_any_speed`・`test_lost_speed_with_start_is_reported`・`test_rejected_frames_do_not_clear_lost_fault`（防げない。解錠しない・鍵を替えない側に倒れ、届かない故障が出ることを見る） |
+| AP-016 | TS-008 | ① バスの線を切るか、埋めつくす ② 車速を届かなくする | `test_unlock_needs_speed`・`test_denied_without_any_speed`・`test_lost_speed_with_start_is_reported`・`test_replayed_start_does_not_hide_lost_speed`・`test_rejected_frames_do_not_clear_lost_fault`（防げない。解錠しない・鍵を替えない側に倒れ、届かない故障が出ることを見る） |
 | AP-017 | TS-009 | ① ECU を分解するか整備用の端子で、記憶装置を読む ② 平文の鍵を取り出す ③ その鍵で、解錠の要求と「停車中」の車速を作る | なし（鍵を読める攻撃者は、正規の ECU と見分けられない） |
 | AP-018 | TS-010 | ① バスの線を切るか、埋めつくす ② 片方か両方の ECU への更新を届かなくする | `test_one_side_updated_then_recovers`（防げない。止まるのが終わって、もう一度更新すれば直ることを見る） |
 | AP-019 | TS-007 | ① バスの線の途中に機器を入れる ② 正規の更新を1つ、止めて持っておく ③ 更新が取りやめられたあとに流し、片方の ECU の鍵だけを替える | なし（次の更新が成功するまでは断れない。更新のフレームには問いを使わない） |

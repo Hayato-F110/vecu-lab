@@ -8,6 +8,10 @@
 #include "KeyM.h"
 #include "Rte_Cbk.h"
 
+/* 認証に通った、いちばん大きい番号。保存できずに断っても進める。「相手は動いている」の知らせだけに使い、
+ * 再送の検知には使わない */
+static uint64_t SeenCounters[BSW_MAX_MESSAGES];
+
 /* 認証に通った中身を、役割ごとの行き先に渡す。SWC に届くのは、問いのやり取りと鍵の更新でないものだけ */
 Std_ReturnType SecPduRoute_Deliver(uint8_t messageIndex, uint64_t counter, const uint8_t *payload)
 {
@@ -67,35 +71,58 @@ uint8_t SecPduRoute_IsForSwc(uint8_t messageIndex)
     return forSwc;
 }
 
+void SecPduRoute_SetSeen(uint8_t messageIndex, uint64_t counter)
+{
+    SeenCounters[messageIndex] = counter;
+}
+
+/* 保存できずに断ったフレームは、送り直すとまた認証に通る。録ったフレームの再送で、届かない故障を
+ * 消させない（SWR-051） */
+uint8_t SecPduRoute_IsFirstSeen(uint8_t messageIndex, uint64_t counter)
+{
+    uint8_t firstSeen;
+
+    if (counter > SeenCounters[messageIndex])
+    {
+        SeenCounters[messageIndex] = counter;
+        firstSeen = TRUE;
+    }
+    else
+    {
+        firstSeen = FALSE;
+    }
+    return firstSeen;
+}
+
 /* 送り手が動いていることを、SWC が届かない故障の見分けに使う（SWR-051）。認証に通ったフレームだけで呼ぶ */
-void SecPduRoute_NotifyAlive(uint8_t messageIndex)
+void SecPduRoute_NotifyAlive(uint8_t messageIndex, uint8_t firstSeen)
 {
     uint8_t forSwc;
 
     forSwc = SecPduRoute_IsForSwc(messageIndex);
-    if (forSwc == TRUE)
+    if ((forSwc == TRUE) && (firstSeen == TRUE))
     {
         Rte_OnMessageArrived(messageIndex);
     }
     else
     {
-        /* 問いを返せるのに答えが来ないことも、届かないということ。ここでは知らせない */
+        /* 再送か、開始の合図など。問いを返せるのに答えが来ないことも、届かないということ */
     }
 }
 
 /* 開始の合図に、この ECU の都合（番号の保存の失敗・遅れ）で問いを返せない。送り手を疑わせない（SWR-051） */
-void SecPduRoute_NotifyUnanswered(uint8_t messageIndex)
+void SecPduRoute_NotifyUnanswered(uint8_t messageIndex, uint8_t firstSeen)
 {
     const Bsw_MessageConfig *message;
 
     message = &Bsw_Messages[messageIndex];
-    if (message->role == BSW_ROLE_START)
+    if ((message->role == BSW_ROLE_START) && (firstSeen == TRUE))
     {
         Rte_OnMessageArrived(message->commandIndex);
     }
     else
     {
-        /* SWC へ渡すメッセージは、届いた時に知らせた */
+        /* 再送か、届いた時に知らせたメッセージ */
     }
 }
 

@@ -310,6 +310,21 @@ def test_rejected_frames_do_not_clear_lost_fault(bench: Bench, door: Ecu, kind: 
     assert_unlocks_when_stopped(bench, door)
 
 
+def test_replayed_start_does_not_hide_lost_speed(bench: Bench) -> None:
+    """TS-008・SWR-051：番号を保存できない間に、録った開始の合図を流し続けても、届かない故障は隠せない。"""
+    door = door_closed(bench)
+    drive(bench, door, 0)
+    stop_saver(bench, "SpeedStart")
+    old = bench.speed_start_frame()
+    for _ in range(5):
+        bench.inject(old, "SpeedStart")
+        door.tick(SPEED_PERIOD_TICKS)
+    assert ("NVM_WRITE_FAILED", "SpeedStart") in door.event_log
+    assert faults(door) == [1]
+    door.stop()
+    assert_unlocks_when_stopped(bench, door_closed(bench))
+
+
 def test_lost_speed_with_start_is_reported(bench: Bench, door: Ecu) -> None:
     """TS-008・SWR-051：開始の合図を通し、車速だけを止める攻撃でも、500 ms で出る。1回の遮断に1行ずつ。"""
     for _ in range(2):
