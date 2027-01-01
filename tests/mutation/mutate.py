@@ -180,7 +180,7 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
 }
 
 # CI で同時に流す分の名前 → 一緒に流す、守りの確かめのほかの区分。かかる時間がそろうように分ける
-PARTS = {"1/3": ["gen"], "2/3": ["os", "audit"], "3/3": ["fuzz"]}
+PARTS: dict[str, list[str]] = {"1/4": ["gen"], "2/4": ["os", "audit"], "3/4": ["fuzz"], "4/4": []}
 
 
 def selected(argument: str) -> dict[str, list[str]]:

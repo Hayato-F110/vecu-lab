@@ -26,8 +26,8 @@ RUN git clone --depth 1 --branch v2.7.0 https://github.com/ThrowTheSwitch/Unity.
 
 # FreeRTOS：OS の層を差し替えて比べるために使う（MIT ライセンス。LICENSE.md も残す）。使う部分だけを写す
 FROM base AS freertos
-RUN git clone --depth 1 --branch V11.3.3 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /src/freertos \
- && test "$(git -C /src/freertos rev-parse HEAD)" = 89592801dd8b73329a7583719b7e3567b50910e5 \
+RUN git clone --depth 1 --branch V11.3.4 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /src/freertos \
+ && test "$(git -C /src/freertos rev-parse HEAD)" = 42f31723b1badb1cf23dbf05934d3d0d8ad65435 \
  && mkdir -p /opt/freertos/portable/ThirdParty/GCC \
  && cp -r /src/freertos/LICENSE.md /src/freertos/include /src/freertos/tasks.c /src/freertos/list.c \
       /src/freertos/queue.c /opt/freertos/ \
