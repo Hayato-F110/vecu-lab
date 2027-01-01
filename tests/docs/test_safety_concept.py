@@ -270,12 +270,12 @@ def test_residual_risks_leave_no_open_decision() -> None:
 @pytest.mark.parametrize(
     ("goal", "issues"),
     [
-        ("SG-001", {"DTE-84", "DTE-88", "DTE-96"}),
-        ("SG-004", {"DTE-84", "DTE-88", "DTE-96"}),
+        ("SG-001", {"DTE-84", "DTE-88"}),
+        ("SG-004", {"DTE-84", "DTE-88"}),
     ],
 )
 def test_criteria_say_when_the_goal_is_not_met(goal: str, issues: set[str]) -> None:
-    """出力の詰まり・入力の途切れ・大量のフレーム・ECU の停止を直すまで、基準に「果たせない」と書く。"""
+    """出力の詰まり・入力の途切れ・大量のフレームを直すまで、基準に「果たせない」と書く。"""
     unmet = re.search(r"\*\*(.*?果たせない)\*\*", criteria()[goal][1])
     assert unmet, goal
     assert set(re.findall(r"DTE-\d+", unmet[1])) == issues

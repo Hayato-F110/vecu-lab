@@ -5,7 +5,7 @@
 
 #include "fuzz.h"
 
-#define SIGHT_COUNT (42U)
+#define SIGHT_COUNT (43U)
 #define SIGHT_FORMAT ("%s %s %u\n")
 #define SUMMARY_FORMAT ("SUMMARY %s inputs=%u frames=%u digest=%016llx\n")
 #define ITEM_FORMAT ("    %s %s %s id=0x%x value=%llu length=%u %s\n")
@@ -41,6 +41,7 @@ static const Sight Sights[SIGHT_COUNT] = {
     {"KEY_UPDATE_DENIED_SPEED_UNKNOWN", TRUE, TRUE},
     {"CAN_READ_FAILED", TRUE, TRUE},
     {"RESTART", TRUE, TRUE},
+    {"TICKS_SKIPPED", TRUE, TRUE},
     {"STATUS_SENT", TRUE, TRUE},
     {"OLD_KEY_REJECTED", TRUE, TRUE},
     {"NEW_KEY_ACCEPTED", TRUE, TRUE},

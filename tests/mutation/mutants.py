@@ -566,6 +566,83 @@ MUTANTS: dict[str, Change] = {
         "unsent->isWaiting = TRUE;",
         "unsent->isWaiting = FALSE;",
     ),
+    "SWR-049 遅れを見ない": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (UINT32_MAX)",
+    ),
+    "SWR-049 入力を読んでいる間の遅れを見ない": (
+        ECUM,
+        "(now >= Deadline) && (tooLate == FALSE)",
+        "(now >= Deadline) && (tooLate <= TRUE)",
+    ),
+    "SWR-049 番号を進めず、締め切りだけを直す": (
+        ECUM,
+        "        Os_SkipTicks(missed);",
+        "        (void)missed;",
+    ),
+    "SWR-049 進める数を1つ減らす": (ECUM, "Os_SkipTicks(missed);", "Os_SkipTicks(missed - 1U);"),
+    "SWR-049 ちょうど今の締め切りを数えない": (ECUM, "end = late + 1U;", "end = late;"),
+    "SWR-049 1秒で打ち切らず、半分で打ち切る": (
+        ECUM,
+        "#define SKIP_LIMIT_MS (1000U)",
+        "#define SKIP_LIMIT_MS (500U)",
+    ),
+    "SWR-049 番号を、1秒を超えて進める": (
+        ECUM,
+        "#define SKIP_LIMIT_MS (1000U)",
+        "#define SKIP_LIMIT_MS (2000U)",
+    ),
+    "SWR-049 入力を読んだあとに、番号を進める": (
+        ECUM,
+        """    SkipMissedCycles(); /* 読む前に進める。読んだ値に、進めたあとの番号が付く */
+    if ((count > NO_EVENT) && (input.revents != NO_EVENT))
+    {
+        Running = EcuMInput_Read(ManualMode);
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+""",
+        """    if ((count > NO_EVENT) && (input.revents != NO_EVENT))
+    {
+        Running = EcuMInput_Read(ManualMode);
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+    SkipMissedCycles();
+""",
+    ),
+    "SWR-049 締め切りを直さない": (ECUM, "        Deadline = now;\n        AdvanceDeadline();\n", ""),
+    "SWR-049 次の締め切りを、今にする": (
+        ECUM,
+        "        Deadline = now;\n        AdvanceDeadline();\n",
+        "        Deadline = now;\n",
+    ),
+    "SWR-049 飛ばしたことを記録しない": (ECUM, "        Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);\n", ""),
+    "SWR-049 締め切りの前でも、遅れを計算する": (
+        ECUM,
+        "    if (now > Deadline)\n",
+        "    if (now != Deadline)\n",
+    ),
+    "SWR-049 遅れの境目を、1周期長くする": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (110U)",
+    ),
+    "SWR-049 遅れの境目を、1周期短くする": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (90U)",
+    ),
+    "SWR-049 番号の一周で、1つずれる": (
+        "bsw/os/Os.c",
+        "        Tick = count - left - 1U; /* いちばん大きい番号の次は 0 */\n",
+        "        Tick = count - left;\n",
+    ),
     "SWR-044 毎周期の出し直しをしない": (ECUM, "    EcuMOutput_MainFunction();\n", ""),
     "SWR-044 記録の行を、待っている値より先に書く": (
         ECUM_OUTPUT,

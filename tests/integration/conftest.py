@@ -44,6 +44,7 @@ SPEED_MESSAGES = {"VehicleSpeed", "SpeedStart", "SpeedChallenge"}
 SPEED_PERIOD_TICKS = 20
 # 模擬のセンサー（ドア・車速）が、同じ値でも送り直す間隔（SWR-007・SWR-040）
 SENSOR_PERIOD_TICKS = 5
+RELOCK_TICKS = 1000  # SWR-003 の10秒
 SENSOR_PERIOD_S = 0.05
 # 送り直す入力の名前 → 送り直してよい値。読めない値は送り直さない。直前の値で「分からない」を上書きしないため
 SENSORS = {"door_state": range(3), "vehicle_speed": [*range(251), 254]}
@@ -125,6 +126,16 @@ class Ecu:
     def events(self) -> list[str]:
         """車速のやり取りのほかの出来事。"""
         return [event for event, source in self.event_log if source not in SPEED_MESSAGES]
+
+    def assert_relocked_on_time(self, unlocked: int, relocked: int, skips_before: int) -> None:
+        """解錠の周期から、10秒ちょうどで施錠した。skips_before は、解錠の時の CYCLES_SKIPPED の数。
+
+        PC が混んで ECU が 100 ms 以上止まると、止まった分は10秒に数えない（SWR-049）。早くなることはない。
+        """
+        if self.events.count("CYCLES_SKIPPED") == skips_before:
+            assert relocked - unlocked == RELOCK_TICKS
+        else:
+            assert relocked - unlocked >= RELOCK_TICKS
 
     @property
     def speed_events(self) -> list[str]:
