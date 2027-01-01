@@ -39,9 +39,7 @@ def test_all_written_c_is_checked() -> None:
     assert not missed
     for ecu in ("ecu_a", "ecu_b"):
         assert (ROOT / ecu / "main.c").is_file()
-    assert re.search(
-        r'^for ecu in ecu_a ecu_b; do\s+run "misra-\$ecu" sh tools/misra\.sh "\$ecu" ', CHECK, re.M
-    )
+        assert f'\nrun misra-{ecu} sh tools/misra.sh {ecu} "$CMAKE_DIR/generated"\n' in CHECK
 
 
 def deviations() -> dict[str, set[str]]:
