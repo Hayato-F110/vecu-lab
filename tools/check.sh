@@ -30,10 +30,14 @@ run() { # run 名前 コマンド…
   ( "$@" > "$OUT/$name.txt" 2>&1; echo $? > "$OUT/$name.code" ) &
 }
 run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
+# 最適化を付けたビルドの警告
+run warnings sh tools/warnings.sh
 run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
 run generator python -m pytest tests/gen -p no:cacheprovider
 run docs python -m pytest tests/docs -p no:cacheprovider
 run ci-config python -m pytest tests/ci -p no:cacheprovider
+# 検査の道具に、わざと誤りを入れた C を渡す。守りを外す確かめが、壊し方ごとに流し直さないように、tests/ci/ と分ける
+run checks python -m pytest tests/checks -p no:cacheprovider
 # Simulink のモデルの出力の記録と、C の出力を比べる（docs/model-comparison.md）
 run model python -m pytest tests/model -p no:cacheprovider
 run integration python -m pytest tests/integration -m "not realtime" -p no:cacheprovider

@@ -33,7 +33,13 @@ set(NVM_SOURCES bsw/platform/NvM.c bsw/platform/NvM_Lock.c bsw/platform/NvM_Slot
 add_library(vecu_options INTERFACE)
 target_compile_options(vecu_options INTERFACE
   -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Wstrict-prototypes
-  -Wmissing-prototypes -Wcast-align -Wformat=2 -Wundef -fstack-protector-strong)
+  -Wmissing-prototypes -Wcast-align -Wformat=2 -Wundef -fstack-protector-strong
+  # const を外す変換、書き換えられる文字列、長さが動くときに決まる配列、古い形の関数、C11 にない書き方
+  -Wcast-qual -Wwrite-strings -Wvla -Wold-style-definition -pedantic-errors)
+# gcc だけが知る指定：計算の途中で広がった型を狭い型に戻す所、CPU によらず、境界のずれたポインターへの変換
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(vecu_options INTERFACE -Warith-conversion -Wcast-align=strict)
+endif()
 target_compile_definitions(vecu_options INTERFACE _GNU_SOURCE)
 if(VECU_SANITIZE)
   target_compile_options(vecu_options INTERFACE -fsanitize=address,undefined -fno-sanitize-recover=all -g)

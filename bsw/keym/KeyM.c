@@ -150,7 +150,7 @@ static Std_ReturnType CheckLater(uint8_t messageIndex, uint8_t *first, uint8_t *
     uint8_t i;
 
     check = E_OK;
-    for (i = messageIndex + 1U; i < Bsw_Ecu.messageCount; i++)
+    for (i = (uint8_t)(messageIndex + 1U); i < Bsw_Ecu.messageCount; i++)
     {
         bool same;
         bool isFirst;
