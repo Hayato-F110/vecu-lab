@@ -287,7 +287,12 @@ def test_relocks_after_10s_in_real_time(bench: Bench, flooded: bool) -> None:
         relocked = int(ecu_b.wait_for("io lock_command 0").split()[3])
     elapsed = time.monotonic() - start
     tick = SYSTEM["tick_ms"] / 1000
-    assert (relocked - unlocked) * tick == pytest.approx(10.0)
+    counted = (relocked - unlocked) * tick
+    # PC が混んで ECU が 100 ms 以上止まると、止まった分は10秒に数えない（SWR-049）。早くなることはない
+    if "CYCLES_SKIPPED" in ecu_b.events:
+        assert counted > 10.0
+    else:
+        assert counted == pytest.approx(10.0)
     assert -0.2 <= elapsed - (relocked - first) * tick <= 0.5
     # 送り直しが続く間は、途中でも「分からない」にならない。最初の施錠の前の故障は、起動の直後のもの
     after_start = ecu_b.io_log[ecu_b.io_log.index(("lock_command", LOCKED)) :]

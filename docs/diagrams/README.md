@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図75個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図76個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -86,6 +86,7 @@
 | [save-process.mmd](save-process.mmd) | カウンターの保存を別のプロセスに頼み、周期ごとに返事を見る順番 | 順番の図 | [test-plans/DTE-79.md](../test-plans/DTE-79.md) |
 | [same-key-check.mmd](same-key-check.mmd) | 起動のときに、同じ値の鍵がないかを確かめる順番 | 流れ図 | [test-plans/DTE-29.md](../test-plans/DTE-29.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
+| [stopped-ecu.mmd](stopped-ecu.mmd) | ECU が止まったあと、遅れた周期を動かさずに番号だけを進める分かれ道 | 流れ図 | [test-plans/DTE-96.md](../test-plans/DTE-96.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
 | [security-trace.mmd](security-trace.mmd) | 脅威ごとの突き合わせの結果 | 流れ図 | [reviews/security-trace.md](../reviews/security-trace.md) |
 | [timing-steps.mmd](timing-steps.mmd) | 計測の手順 | 流れ図 | [timing.md](../timing.md) |

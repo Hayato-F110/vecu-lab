@@ -560,6 +560,67 @@ MUTANTS: dict[str, Change] = {
         "unsent->isWaiting = TRUE;",
         "unsent->isWaiting = FALSE;",
     ),
+    "SWR-049 遅れを見ない": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (UINT32_MAX)",
+    ),
+    "SWR-049 番号を進めず、締め切りだけを直す": (
+        ECUM,
+        "        Os_SkipTicks((uint32_t)(missed & UINT32_MAX));",
+        "        (void)missed;",
+    ),
+    "SWR-049 進める数を1つ減らす": (ECUM, "missed = (late / period) + 1U; ", "missed = (late / period); "),
+    "SWR-049 入力を読んだあとに、番号を進める": (
+        ECUM,
+        """    SkipMissedCycles(); /* 読む前に進める。読んだ値に、進めたあとの番号が付く */
+    if ((count > NO_EVENT) && (input.revents != NO_EVENT))
+    {
+        Running = EcuMInput_Read(ManualMode);
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+""",
+        """    if ((count > NO_EVENT) && (input.revents != NO_EVENT))
+    {
+        Running = EcuMInput_Read(ManualMode);
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+    SkipMissedCycles();
+""",
+    ),
+    "SWR-049 締め切りを直さない": (ECUM, "        Deadline = now;\n        AdvanceDeadline();\n", ""),
+    "SWR-049 次の締め切りを、今にする": (
+        ECUM,
+        "        Deadline = now;\n        AdvanceDeadline();\n",
+        "        Deadline = now;\n",
+    ),
+    "SWR-049 飛ばしたことを記録しない": (ECUM, "        Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);\n", ""),
+    "SWR-049 締め切りの前でも、遅れを計算する": (
+        ECUM,
+        "    if (now > Deadline)\n",
+        "    if (now != Deadline)\n",
+    ),
+    "SWR-049 遅れの境目を、1周期長くする": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (110U)",
+    ),
+    "SWR-049 遅れの境目を、1周期短くする": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (90U)",
+    ),
+    "SWR-049 番号の一周で、1つずれる": (
+        "bsw/os/Os.c",
+        "        Tick = count - left - 1U; /* いちばん大きい番号の次は 0 */\n",
+        "        Tick = count - left;\n",
+    ),
     "SWR-044 毎周期の出し直しをしない": (ECUM, "    EcuMOutput_MainFunction();\n", ""),
     "SWR-044 記録の行を、待っている値より先に書く": (
         ECUM_OUTPUT,

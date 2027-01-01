@@ -11,6 +11,7 @@
 #define SECOND_PERIOD (2U)
 #define TWENTIETH_PERIOD (20U)
 #define EXPECTED_CALLS (62U) /* 毎回・2回に1回・20回に1回 */
+#define SKIPPED (30U)        /* 300 ms 止まった分 */
 #define EVERY_TICK (0U)
 #define EVERY_SECOND (1U)
 #define EVERY_TWENTIETH (2U)
@@ -23,6 +24,8 @@ static void EverySecond(void);
 static void EveryTwentieth(void);
 static void body_runs_once_and_returns(void);
 static void runs_each_task_at_its_period_in_table_order(void);
+static void SWR049_skip_moves_only_the_tick(void);
+static void SWR049_skip_wraps_to_zero(void);
 
 static uint8_t Calls[MAX_CALLS]; /* 動いた順に、処理の番号 */
 static uint32_t CallTick[MAX_CALLS];
@@ -164,6 +167,33 @@ static void runs_each_task_at_its_period_in_table_order(void)
     TEST_ASSERT_EQUAL_UINT32(CallCount, Checked);
 }
 
+/* 番号だけが進み、Runnable は動かない */
+static void SWR049_skip_moves_only_the_tick(void)
+{
+    uint32_t before;
+    uint32_t calls;
+
+    before = Os_GetTick();
+    calls = CallCount;
+    Os_SkipTicks(SKIPPED);
+    TEST_ASSERT_EQUAL_UINT32(before + SKIPPED, Os_GetTick());
+    Os_SkipTicks(0U);
+    TEST_ASSERT_EQUAL_UINT32(before + SKIPPED, Os_GetTick());
+    TEST_ASSERT_EQUAL_UINT32(calls, CallCount);
+}
+
+/* いちばん大きい番号の次は 0。1つずつ進めたときと同じ */
+static void SWR049_skip_wraps_to_zero(void)
+{
+    Os_SkipTicks(UINT32_MAX - Os_GetTick());
+    TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, Os_GetTick());
+    Os_SkipTicks(1U);
+    TEST_ASSERT_EQUAL_UINT32(0U, Os_GetTick());
+    Os_SkipTicks(UINT32_MAX);
+    Os_SkipTicks(SKIPPED);
+    TEST_ASSERT_EQUAL_UINT32(SKIPPED - 1U, Os_GetTick());
+}
+
 /* 数で書いた定数が、元の値とずれていないか（規約の C08-02） */
 static void constants_agree(void)
 {
@@ -183,6 +213,8 @@ int main(void)
     RUN_TEST(constants_agree);
     RUN_TEST(body_runs_once_and_returns);
     RUN_TEST(runs_each_task_at_its_period_in_table_order);
+    RUN_TEST(SWR049_skip_moves_only_the_tick);
+    RUN_TEST(SWR049_skip_wraps_to_zero);
     failed = UNITY_END();
     return failed;
 }

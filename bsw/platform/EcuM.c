@@ -14,6 +14,7 @@
 #include "CanIf.h"
 #include "Challenge.h"
 #include "Csm.h"
+#include "Dem.h"
 #include "EcuM_Input.h"
 #include "EcuM_Memory.h"
 #include "EcuM_Output.h"
@@ -24,6 +25,8 @@
 
 #define NS_PER_MS (1000000U)
 #define NS_PER_S (1000000000U)
+/* これ以上遅れたら、遅れた周期を動かさない。いちばん短い期限（200 ms）の半分 */
+#define LATE_LIMIT_MS (100U)
 /* argv の中の位置 */
 #define PROGRAM_AT (0U)
 #define OPTION_AT (1U)
@@ -33,9 +36,11 @@
 #define NO_EVENT (0)  /* poll の、何も起きていないときの値 */
 #define ONE_INPUT (1U)
 #define NO_OS ("OS を始められない")
+#define CLOCK_NAME ("clock")
 #define UNSAVED ("保存の処理が終わらない")
 
 static uint64_t ReadClock(void);
+static void SkipMissedCycles(void);
 static void WaitForInput(void);
 static void AdvanceDeadline(void);
 static void RunRealTime(void);
@@ -70,6 +75,41 @@ static uint64_t ReadClock(void)
     return time;
 }
 
+/* ECU が止まっていて大きく遅れたら、遅れた周期を動かさず、番号だけを進める（SWR-049）。
+ * 続けて動かすと、届いていた入力まで古いとみなし、先に読んだ古い入力で決めてしまう。
+ * 次の締め切りは1周期あと。それまでに、たまった入力を読み切る */
+static void SkipMissedCycles(void)
+{
+    uint64_t now;
+    uint64_t period;
+    uint64_t late;
+    uint64_t missed;
+
+    now = ReadClock();
+    period = (uint64_t)Bsw_Ecu.tickMs * NS_PER_MS;
+    late = 0U;
+    if (now > Deadline)
+    {
+        late = now - Deadline;
+    }
+    else
+    {
+        /* 締め切りの前に、入力で起きた */
+    }
+    if (late >= ((uint64_t)LATE_LIMIT_MS * NS_PER_MS))
+    {
+        missed = (late / period) + 1U;                 /* 来ていた締め切りの数 */
+        Os_SkipTicks((uint32_t)(missed & UINT32_MAX)); /* 番号は一周するので、あまりだけを足せばよい */
+        Deadline = now;
+        AdvanceDeadline();
+        Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);
+    }
+    else
+    {
+        /* 小さい遅れは、続けて動かして追いつく。10秒がずれない */
+    }
+}
+
 /* 締め切りまで眠る。入力が届いたら、起きて読む */
 static void WaitForInput(void)
 {
@@ -95,6 +135,7 @@ static void WaitForInput(void)
         /* もう過ぎている。待たない */
     }
     count = ppoll(&input, ONE_INPUT, &left, NULL);
+    SkipMissedCycles(); /* 読む前に進める。読んだ値に、進めたあとの番号が付く */
     if ((count > NO_EVENT) && (input.revents != NO_EVENT))
     {
         Running = EcuMInput_Read(ManualMode);

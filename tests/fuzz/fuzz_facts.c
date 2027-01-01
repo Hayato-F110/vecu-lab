@@ -22,8 +22,8 @@ typedef struct
 static void AddFact(FactList *list, const Judgement *judged, uint8_t failed);
 static void SortFact(const Judgement *judged);
 static uint32_t OrderOf(const FactList *list, uint64_t counter);
-static uint8_t IsStopped(JudgedFact latest);
-static uint8_t Weigh(JudgedFact speed, uint8_t counted, uint8_t before);
+static uint8_t IsStopped(JudgedFact latest, uint32_t now);
+static uint8_t Weigh(JudgedFact speed, uint8_t counted, uint8_t before, uint32_t now);
 static uint8_t WasStopped(uint32_t order, uint8_t isUpdate);
 static uint8_t HasFailed(uint8_t index, uint64_t counter);
 static uint8_t IsCounted(JudgedFact speed, uint32_t order, uint8_t isUpdate);
@@ -207,16 +207,14 @@ static uint32_t OrderOf(const FactList *list, uint64_t counter)
     return order;
 }
 
-/* 使う車速が、停車中で、まだ信じてよい時間の中か */
-static uint8_t IsStopped(JudgedFact latest)
+/* 使う車速が、now の周期に、停車中で、まだ信じてよい時間の中か */
+static uint8_t IsStopped(JudgedFact latest, uint32_t now)
 {
-    const World *world;
     uint32_t age;
     uint32_t trusted; /* 車速を、待つ時間も含めて信じてよい時間 */
     uint8_t result;
 
-    world = Fuzz_GetWorld();
-    age = world->tick - latest.tick;
+    age = now - latest.tick;
     trusted = HOLD_CYCLES + SPEED_CYCLES;
     if ((latest.value < MOVING_SPEED) && (age < trusted))
     {
@@ -230,14 +228,14 @@ static uint8_t IsStopped(JudgedFact latest)
 }
 
 /* 車速 speed まで見た時点の答え。before は、1つ前までの答え */
-static uint8_t Weigh(JudgedFact speed, uint8_t counted, uint8_t before)
+static uint8_t Weigh(JudgedFact speed, uint8_t counted, uint8_t before, uint32_t now)
 {
     uint8_t result;
 
     result = before;
     if ((counted == TRUE) && (speed.failed == FALSE)) /* 保存に失敗した車速では、値を変えない（SWR-042） */
     {
-        result = IsStopped(speed);
+        result = IsStopped(speed, now);
     }
     else
     {
@@ -271,15 +269,28 @@ static uint8_t IsCounted(JudgedFact speed, uint32_t order, uint8_t isUpdate)
 /* order 番目に届いた解錠の要求か、鍵の更新を使うときに、停車中だったか */
 static uint8_t WasStopped(uint32_t order, uint8_t isUpdate)
 {
+    const World *world;
+    uint32_t now;
     uint32_t i;
     uint8_t counted;
     uint8_t result;
 
+    world = Fuzz_GetWorld();
+    if (isUpdate == TRUE)
+    {
+        /* 鍵の更新が見るのは、SWC が前の周期に知らせた車の状態。ECU
+         * が止まると、その間は古いまま（残るリスク） */
+        now = world->motionTick + 1U;
+    }
+    else
+    {
+        now = world->tick;
+    }
     result = FALSE; /* 車速がなければ、停車中とは言えない */
     for (i = 0U; i < Speeds.count; i++)
     {
         counted = IsCounted(Speeds.items[i], order, isUpdate);
-        result = Weigh(Speeds.items[i], counted, result);
+        result = Weigh(Speeds.items[i], counted, result, now);
     }
     return result;
 }
