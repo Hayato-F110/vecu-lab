@@ -38,7 +38,7 @@
 #define {{ p.max_age_macro }} ({{ p.max_age_ticks }}U)
 {% endfor %}
 {% for t in types if t.checked %}
-{% for name, value in t.range_macros %}
+{% for name, value, _ in t.range_macros %}
 #define {{ name }} ({{ value }}U)
 {% endfor %}
 {% endfor %}
@@ -83,7 +83,7 @@ static uint8_t IsValid_{{ t.name }}(uint8_t value)
         default:
 {% if t.range is defined %}
             /* 設定の range。範囲の外は断る */
-            if ({% for name, _ in t.range_macros %}{% if t.range_macros | length > 1 %}({% endif %}value {{ ">=" if "_MIN_" in name else "<=" }} {{ name }}{% if t.range_macros | length > 1 %}){% endif %}{% if not loop.last %} && {% endif %}{% endfor %})
+            if ({% for name, _, sign in t.range_macros %}{% if t.range_macros | length > 1 %}({% endif %}value {{ sign }} {{ name }}{% if t.range_macros | length > 1 %}){% endif %}{% if not loop.last %} && {% endif %}{% endfor %})
             {
                 valid = TRUE;
             }

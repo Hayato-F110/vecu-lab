@@ -28,6 +28,7 @@ LITERALS = {"CharacterLiteral", "FloatingLiteral", "StringLiteral"}
 
 # 0 で埋める関数。鍵には、コンパイラーが省かないこちらを使う
 WIPERS = {"Crypto_Wipe", "SecPdu_Wipe", "explicit_bzero"}
+BYTE_TYPES = {"uint8_t", "int8_t", "char", "unsigned char", "signed char"}
 
 # 並べる順番
 INCLUDE, DEFINE, TYPE, PROTOTYPE, VARIABLE, FUNCTION = range(6)
@@ -130,30 +131,46 @@ def assigned(statement: Node, zeros: set[str]) -> Node | None:
 def whole_array(array: Node, length: Node) -> str:
     """length が、配列の全部の長さなら、その配列の id。"""
     array, length = bare(array), bare(length)
-    size = re.search(r"\[(\d+)\]$", str(array["type"]["qualType"]))
+    size = re.fullmatch(r"[^\[]*\[(\d+)\]", str(array["type"]["qualType"]))
     is_whole = size is not None and length.get("value") == size[1]
     return str(array["referencedDecl"]["id"]) if is_whole and array["kind"] == "DeclRefExpr" else ""
 
 
+def variable_id(node: Node) -> str:
+    """変数そのものなら、その id。"""
+    name = bare(node)
+    return str(name["referencedDecl"]["id"]) if name["kind"] == "DeclRefExpr" else ""
+
+
 def cleared_by_call(statement: Node) -> str:
-    """0 で埋める関数に、配列の全部を渡していれば、その配列の id。"""
+    """0 で埋める関数に、配列の全部を渡していれば、その配列の id。
+
+    関数が受け取るのはバイトの数なので、要素の数と同じになる、1バイトの型の配列だけを認める。
+    """
     if statement["kind"] != "CallExpr" or called_name(statement) not in WIPERS:
         return ""
     _, array, length = children(statement)
-    return whole_array(array, length)
+    element = str(bare(array)["type"]["qualType"]).split("[")[0].strip()
+    return whole_array(array, length) if element in BYTE_TYPES else ""
 
 
 def cleared_by_loop(statement: Node, zeros: set[str]) -> str:
     """for で、配列の全部の要素を0 に戻していれば、その配列の id。"""
     if statement["kind"] != "ForStmt" or not all(statement["inner"][i] for i in (0, 2, 3)):
         return ""
-    first, _, condition, _, inside = statement["inner"]
+    first, _, condition, step, inside = statement["inner"]
     statements = children(inside) if inside["kind"] == "CompoundStmt" else []
     element = assigned(statements[0], zeros) if len(statements) == 1 else None
-    if element is None or element["kind"] != "ArraySubscriptExpr" or assigned(first, zeros) is None:
+    start = assigned(first, zeros)
+    if element is None or element["kind"] != "ArraySubscriptExpr" or start is None:
         return ""
-    is_less = condition.get("opcode") == "<"
-    return whole_array(children(element)[0], children(condition)[1]) if is_less else ""
+    if condition.get("opcode") != "<" or step.get("opcode") != "++":
+        return ""
+    array, at = children(element)
+    left, length = children(condition)
+    # 始め・条件・進み・番号が、どれも同じ変数でなければ、全部の要素を通らない
+    counters = {variable_id(part) for part in (start, left, children(step)[0], at)}
+    return whole_array(array, length) if len(counters) == 1 and "" not in counters else ""
 
 
 def cleared(statement: Node, zeros: set[str]) -> str:

@@ -1175,6 +1175,7 @@ MUTANTS: dict[str, Change] = {
         "if (Bsw_Messages[messageIndex].role == BSW_ROLE_KEY_UPDATE)",
         "if (Bsw_Messages[messageIndex].role == BSW_ROLE_PLAIN)",
     ),
+    "SWR-013 起動で作るファイルに、前に読んだ中身を写す": (NVM_SLOT, "Content[i] = 0U;", "(void)Content[i];"),
     "SWR-013 新しいほうの欄に上書きする": (
         NVM_SLOT,
         "slot->next = NVM_SLOT_COUNT - 1U - i;",
@@ -1680,6 +1681,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
 
 # 生成器が悪い C を出す・生成した C の検査を外す。GEN_TESTS が落ちれば OK
 GEN_MUTANTS: dict[str, Change] = {
+    "範囲の上限が 0 のとき、上限を確かめない": (NAMES, 'if "max" in ends:', 'if ends.get("max"):'),
     "SWR-003 呼ぶ回数を、周期でなく tick で割って作る": (NAMES, '// r["period_ms"])', "// 10)"),
     "else を出さない": (
         RTE,

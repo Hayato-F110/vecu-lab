@@ -103,6 +103,12 @@ def _reserved(label: str, name: str) -> list[str]:
     return []
 
 
+def _check_runnable_name(label: str, name: str) -> list[str]:
+    if name == names.CALL_ARGUMENT:
+        return [f"{label} は、生成する関数の引数と重なるので使えない"]
+    return _reserved(label, name)
+
+
 def load(config_path: Path, schema_path: Path) -> Config:
     """設定を読み、確かめて返す。誤りがあれば ConfigError。"""
     try:
@@ -241,7 +247,7 @@ def _check_ecu(config: Config, ecu_name: str) -> list[str]:
     problems += _duplicates(f"{ecu_name} の C の定数", macros)
     problems += _case_only(ecu_name, names.declared(config, ecu_name))
     for name in runnables:
-        problems += _reserved(f"{ecu_name}：Runnable {name}", name)
+        problems += _check_runnable_name(f"{ecu_name}：Runnable {name}", name)
     for name in macros:
         problems += _reserved(f"{ecu_name}：C の定数 {name}", name)
     # 長さ 0 の配列は、C の決まりにない

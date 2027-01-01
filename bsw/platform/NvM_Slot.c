@@ -24,7 +24,7 @@ static uint8_t TakeNewer(const uint8_t *record, uint8_t found, uint64_t *value);
 static Std_ReturnType PickNewest(const uint8_t *slots, NvM_Slot *slot, uint64_t *value);
 static Std_ReturnType CheckMissing(void);
 
-static uint8_t Content[COUNTER_FILE_LENGTH]; /* ファイルの中身。使うのは、保存のスレッドではなく本体だけ */
+static uint8_t Content[COUNTER_FILE_LENGTH]; /* ファイルの中身。使うのは、保存のプロセスではなく本体だけ */
 
 /* 読む側と書く側で、名前の部品を1か所にそろえる。違うと「ファイルなし＝工場出荷」と読み違え、再送を断れない
  */
@@ -225,6 +225,10 @@ Std_ReturnType NvM_WriteCounter(uint16_t blockId, uint64_t value)
     uint32_t at;
 
     name = CounterFile(blockId);
+    for (i = 0U; i < COUNTER_FILE_LENGTH; i++)
+    {
+        Content[i] = 0U; /* 前に読んだファイルの中身を、写さない */
+    }
     for (i = 0U; i < NVM_SLOT_COUNT; i++)
     {
         at = i * SLOT_DISTANCE;

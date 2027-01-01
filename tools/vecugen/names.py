@@ -16,6 +16,9 @@ PORT_VERBS = {
     ("out", "state"): "Write",
 }
 
+# Os_CallTask の引数（Bsw_Cfg.c.j2）。Runnable が同じ名前だと、隠れて呼べなくなる
+CALL_ARGUMENT = "index"
+
 
 def _upper(name: str) -> str:
     """Rte.h の定数と同じ書き方。TypeName は TYPENAME にする。"""
@@ -38,14 +41,20 @@ def max_age_macro(swc: str, port: str) -> str:
     return f"MAX_AGE_TICKS_{_upper(swc)}_{_upper(port)}"
 
 
-def range_macros(value_type: Config) -> list[tuple[str, int]]:
-    """型の range の下限と上限の定数。
+def range_macros(value_type: Config) -> list[tuple[str, int, str]]:
+    """型の range の下限と上限の、定数の名前・値・確かめる記号。
 
     符号なしの数で「0 以上」を確かめると、いつも真になり、コンパイラーが警告するので、下限の 0 は作らない。
+    記号を一緒に返すのは、型の名前にも MIN が入りうるので、名前からは見分けられないため。
     """
     ends = value_type.get("range", {})
     name = _upper(value_type["name"])
-    return [(f"RANGE_{end.upper()}_{name}", ends[end]) for end in ("min", "max") if ends.get(end)]
+    found = []
+    if ends.get("min"):
+        found.append((f"RANGE_MIN_{name}", ends["min"], ">="))
+    if "max" in ends:
+        found.append((f"RANGE_MAX_{name}", ends["max"], "<="))
+    return found
 
 
 def port_id(swc: str, port: str) -> str:
@@ -59,7 +68,7 @@ def port_function(swc: str, port: Config) -> str:
 
 
 def declared(config: Config, ecu_name: str) -> list[str]:
-    """生成した RTE の名前のうち、設定で変わるもの（型・Runnable・口の関数）と、引数の value。
+    """生成した RTE の名前のうち、設定で変わるもの（型・Runnable・口の関数）と、引数の value・index。
 
     Rte.c の中だけの名前は、受ける口ごとに Buffer_ だけを入れる。Store_ などは、頭が違うだけで同じ組になる。
     定数は macros が返す。
@@ -72,7 +81,7 @@ def declared(config: Config, ecu_name: str) -> list[str]:
     found += [
         f"Buffer_{port_id(s['name'], p['name'])}" for s in swcs for p in s["ports"] if p["direction"] == "in"
     ]
-    return [*found, "value"]
+    return [*found, "value", CALL_ARGUMENT]
 
 
 def is_time(param: Config) -> bool:
@@ -101,7 +110,7 @@ def macros(config: Config, ecu_name: str) -> list[str]:
     found = ["RTE_H", "RTE_TICK_MS"]
     found += [f"{t['name'].upper()}_{v}" for t in config["types"] if t["name"] in used for v in t["values"]]
     checked = {p["type"] for s in swcs for p in s["ports"] if "mode" not in p}
-    found += [name for t in config["types"] if t["name"] in checked for name, _ in range_macros(t)]
+    found += [name for t in config["types"] if t["name"] in checked for name, _, _ in range_macros(t)]
     for swc in swcs:
         found += [name for name, _ in param_macros(swc)]
         for port in swc["ports"]:

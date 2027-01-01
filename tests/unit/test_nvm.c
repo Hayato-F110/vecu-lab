@@ -232,7 +232,6 @@ static void SWR013_start_value_is_in_both_slots(void)
 /* 前に読んだファイルの、欄の間に残っていた中身を、新しいファイルに写さない */
 static void SWR013_start_file_forgets_what_was_read(void)
 {
-    static const uint8_t garbage = GARBAGE;
     static uint8_t left;
     const char *path;
     ssize_t length;
@@ -242,7 +241,7 @@ static void SWR013_start_file_forgets_what_was_read(void)
     path = Bench_CounterPath();
     WriteSlots(OLDER, NEWER);
     file = open(path, O_RDWR);
-    length = pwrite(file, &garbage, ONE_BYTE, GAP_AT);
+    length = pwrite(file, &left, ONE_BYTE, GAP_AT);
     (void)close(file); /* 書けたかは、長さで見る */
     TEST_ASSERT_EQUAL_INT64(ONE_BYTE, length);
     TEST_ASSERT_EQUAL_UINT64(NEWER, Stored());
