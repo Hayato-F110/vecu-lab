@@ -13,6 +13,17 @@
 
 ## 使い方
 
+```mermaid
+flowchart LR
+    s1["1 ほかの<br/>重い処理を<br/>止める"]:::warn --> s2["2 timing.sh<br/>を流す"]:::main
+    s2 --> s3["測る専用の<br/>ECU を作る<br/>（-O2）"]:::main
+    s3 --> s4["自作の OS<br/>60秒"]:::main --> s5["FreeRTOS<br/>60秒"]:::main
+    s5 --> s6["3 表と CSV<br/>を読む"]:::ok
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+```
+
 | したいこと | コマンド |
 | --- | --- |
 | 測る（自作の OS の版と FreeRTOS の版を、60秒ずつ） | `docker compose run --rm dev sh tools/timing.sh` |
@@ -21,6 +32,19 @@
 表が画面に出て、同じ中身の CSV が `build/timing/result/` にできる。ほかの重い処理と同時に流さない。
 
 ## 測り方
+
+```mermaid
+sequenceDiagram
+    participant C as 呼ぶ側（ECU）
+    participant T as timing.c（測る関数）
+    participant F as 本物の処理
+    C->>T: 処理を呼ぶ（つなぎ先だけ替えてある）
+    Note over T: 時刻 1 を取る
+    T->>F: 本物を呼ぶ
+    F-->>T: 戻り値
+    Note over T: 時刻 2 を取り、差を記録する
+    T-->>C: 同じ戻り値
+```
 
 - ECU のコードは1行も変えない。リンクのときに、測りたい関数の入口だけを [timing.c](../tests/timing/timing.c) の関数に替える。その中で「時刻を取る → 本物を呼ぶ → 時刻を取る」。処理の前後でポートを上げ下げして、オシロスコープで見るのと同じ考え方
 - 測る専用の `ecu_a_timing`・`ecu_b_timing` だけに入る。ふだんの `ecu_a`・`ecu_b` は、測る仕組みがあってもなくても、1バイトも変わらない（[test_timing.py](../tests/timing/test_timing.py) が確かめる）
@@ -35,6 +59,18 @@
 **カウンターの保存の読み方**：保存は別のプロセスがする。ここの値は「頼んだとき」から「周期の処理が、終わりの返事を見つけたとき」まで。返事は1周期に1回しか見ないので、書き込みが 1 ms で終わっても、約 10 ms になる。書き込みだけの時間ではない。スレッドで保存していたときの値（中央 約 2.5 ms）は、書き込みだけの時間なので、比べられない。
 
 全部の値は、[docs/timing/](timing/) の CSV にある。
+
+鍵の書き込みが 10 ms の線を超え、それを含む「受け渡し」と「1周期」も超える。「保存（裏）」は線を超えても、別のプロセスなので周期を止めない。
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"xyChart": {"plotColorPalette": "#4a86c5, #c81414"}}}}%%
+xychart-beta
+    title "最大の時間（ecu_a、自作の OS の版）。線は 10 ms"
+    x-axis ["受信1つ", "受け渡し", "鍵の書込", "1周期", "保存（裏）"]
+    y-axis "ms" 0 --> 25
+    bar [0.1850, 11.2055, 11.0287, 11.2107, 20.0549]
+    line [10, 10, 10, 10, 10]
+```
 
 ### ecu_a
 
@@ -70,6 +106,17 @@
 
 ## 重い処理の上位と理由
 
+FreeRTOS の版は、処理の切り替えの分だけ重い（下の表の3）。どちらも 10 ms よりずっと短い。
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"xyChart": {"plotColorPalette": "#4a86c5, #c81414"}}}}%%
+xychart-beta
+    title "1周期の全体の、中央の時間"
+    x-axis ["ecu_a 自作", "ecu_a FreeRTOS", "ecu_b 自作", "ecu_b FreeRTOS"]
+    y-axis "ms" 0 --> 0.25
+    bar [0.0115, 0.1943, 0.0079, 0.1066]
+```
+
 | 順 | 処理 | 理由 | 周期への影響 |
 | --- | --- | --- | --- |
 | 1 | 鍵の書き込み（`NvM_WriteKey`） | 新しいファイルに書き、ディスクに届くまで待ち、名前を替え、フォルダも確定する。途中で電源が切れても、古い鍵か新しい鍵のどちらかが必ず残るようにするため。待つ時間は、ディスクの速さで決まる | 周期の中で終わりまで待つ。「保存のあとの受け渡し」と「1周期の全体」の最大は、ほぼこの時間 |
@@ -78,6 +125,15 @@
 | 4 | 受信の1フレーム | 形の確かめ・認証・復号・保存の依頼。暗号の計算は、その約7〜9分の1 | 小さい |
 
 **ディスクが理由であることの確かめ**：鍵とカウンターの置き場所をメモリーに替えて、25秒だけ測り直した（自作の OS の版。`TIMING_SAVES=/dev/shm`）。コードも入力も同じなので、差はディスクの分。カウンターの保存は、メモリーでも約 10 ms かかる。返事を見つけるのが次の周期になるためで、2周期以上かかった分がディスクの遅れに当たる。
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"xyChart": {"plotColorPalette": "#4a86c5, #c81414"}}}}%%
+xychart-beta
+    title "鍵の書き込みの、中央の時間"
+    x-axis ["ecu_a ディスク", "ecu_a メモリー", "ecu_b ディスク", "ecu_b メモリー"]
+    y-axis "ms" 0 --> 5
+    bar [4.1615, 0.1110, 4.5252, 0.1178]
+```
 
 | 処理 | ECU | ディスク：中央 | 最大 | メモリー：中央 | 最大 |
 | --- | --- | --- | --- | --- | --- |
