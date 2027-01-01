@@ -25,7 +25,7 @@ SPEC.loader.exec_module(audit)
 
 WOLFSSL = "e45c9bb894c69176b7c1b8c45aa04fbe258a3370"
 UNITY = "b6763fbd9cedfacaa89e2ad9fd00d615a234e355"
-FREERTOS = "89592801dd8b73329a7583719b7e3567b50910e5"
+FREERTOS = "42f31723b1badb1cf23dbf05934d3d0d8ad65435"
 OLD_WOLFSSL = "3c5eead44904df64e6a5a1f4ebdce377d35a849a"  # 5.9.4。脆弱性があると分かっている
 OLD_FREERTOS = "0264280230aa6a828247b5f05bf57e33f1994581"  # V10.6.1。脆弱性があると分かっている
 LIBRARY = Path("/opt/wolfssl/lib/libwolfssl.a")
