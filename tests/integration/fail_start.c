@@ -11,14 +11,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define DECIMAL (10)
 #define POINTER_LENGTH (sizeof(void *))
 
 typedef pid_t (*ForkFunction)(void);
-typedef int (*PairFunction)(int family, int type, int protocol, int *ends);
-typedef int (*OpenFunction)(const char *path, int flags, ...);
 
 static uint32_t ForkCount;
 static uint32_t PairCount;
@@ -27,7 +26,6 @@ static uint32_t OpenCount;
 static void Stop(void);
 static uint32_t FindFailure(const char *name);
 static bool FailsNull(const char *path);
-static OpenFunction FindRealOpen(void);
 
 /* 失敗させないまま、試験が合格になることを防ぐ */
 static void Stop(void)
@@ -104,16 +102,14 @@ pid_t fork(void)
     return result;
 }
 
+/* 失敗させないときは、OS の「つながった口を2つ作る」を直接呼ぶ。C の部品の socketpair
+ * も、中で同じものを呼んでいる */
 int socketpair(int family, int type, int protocol, int *ends)
 {
-    static PairFunction real;
-    static void *found;
     uint32_t failAt;
     int result;
-    bool isBroken;
 
     failAt = FindFailure("socketpair");
-    found = dlsym(RTLD_NEXT, "socketpair");
     result = -1;
     if (PairCount < UINT32_MAX)
     {
@@ -123,8 +119,7 @@ int socketpair(int family, int type, int protocol, int *ends)
     {
         Stop();
     }
-    isBroken = (found == NULL) || (ends == NULL);
-    if (isBroken == true)
+    if (ends == NULL)
     {
         Stop();
     }
@@ -134,8 +129,7 @@ int socketpair(int family, int type, int protocol, int *ends)
     }
     else
     {
-        (void)memcpy(&real, &found, POINTER_LENGTH); /* 同上 */
-        result = real(family, type, protocol, ends);
+        result = (int)syscall(SYS_socketpair, family, type, protocol, ends);
     }
     return result;
 }
@@ -175,27 +169,9 @@ static bool FailsNull(const char *path)
     return fails;
 }
 
-/* 本物の open の場所。関数のポインターへは、直接は変えられないので、写して返す */
-static OpenFunction FindRealOpen(void)
-{
-    static OpenFunction real;
-    static void *found;
-
-    found = dlsym(RTLD_NEXT, "open");
-    if (found == NULL)
-    {
-        Stop();
-    }
-    else
-    {
-        (void)memcpy(&real, &found, POINTER_LENGTH);
-    }
-    return real;
-}
-
+/* 失敗させないときは、OS の「ファイルを開く」を直接呼ぶ。C の部品の open も、中で同じものを呼んでいる */
 int open(const char *path, int flags, ...)
 {
-    OpenFunction real;
     va_list arguments;
     unsigned int mode;
     uint32_t creates;
@@ -213,7 +189,6 @@ int open(const char *path, int flags, ...)
         mode = 0U; /* 作らないときは、権限が渡されない */
     }
     va_end(arguments);
-    real = FindRealOpen();
     result = -1;
     fails = FailsNull(path);
     if (path == NULL)
@@ -226,7 +201,7 @@ int open(const char *path, int flags, ...)
     }
     else
     {
-        result = real(path, flags, mode);
+        result = (int)syscall(SYS_openat, AT_FDCWD, path, flags, mode);
     }
     return result;
 }
