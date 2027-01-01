@@ -1,0 +1,55 @@
+flowchart LR
+    sg1["SG-001<br/>開いたドアを<br/>施錠しない"]:::warn
+    sg2["SG-002<br/>出られなく<br/>ならない"]:::warn
+    sg3["SG-003<br/>誤りが起きても<br/>決まった状態"]:::warn
+    sg4["SG-004<br/>走行中に<br/>解錠しない"]:::warn
+    f1["FSR-001<br/>閉と分かるときだけ施錠"]:::main
+    f2["FSR-002<br/>分からなければ施錠しない"]:::main
+    f6["FSR-006<br/>決まった周期で動く"]:::main
+    f8["FSR-008<br/>10秒を正しく数える"]:::main
+    f12["FSR-012<br/>ドアのセンサー"]:::base
+    f14["FSR-014<br/>錠を動かす部品"]:::base
+    f16["FSR-016<br/>古い指示を出さない"]:::ng
+    f19["FSR-019<br/>電源"]:::base
+    f9["FSR-009<br/>再起動で施錠しない"]:::ng
+    f10["FSR-010<br/>人がいれば施錠しない"]:::ng
+    f11["FSR-011<br/>故障でも外から解錠"]:::ng
+    f13["FSR-013<br/>取っ手と機械の鍵"]:::base
+    f5["FSR-005<br/>壊れた鍵では起動しない"]:::main
+    f7["FSR-007<br/>壊れた番号では起動しない"]:::main
+    f17["FSR-017<br/>くり返さない"]:::main
+    f3["FSR-003<br/>停車中だけ解錠"]:::main
+    f4["FSR-004<br/>正しい要求だけ解錠"]:::main
+    f15["FSR-015<br/>車速のセンサー"]:::base
+    f18["FSR-018<br/>キーの操作の入力"]:::base
+    sg1 --> f1
+    sg1 --> f2
+    sg1 --> f6
+    sg1 --> f8
+    sg1 --> f12
+    sg1 --> f14
+    sg1 --> f16
+    sg1 --> f19
+    sg2 --> f14
+    sg2 --> f19
+    sg2 --> f9
+    sg2 --> f10
+    sg2 --> f11
+    sg2 --> f13
+    sg3 --> f6
+    sg3 --> f8
+    sg3 --> f5
+    sg3 --> f7
+    sg3 --> f17
+    sg4 --> f6
+    sg4 --> f14
+    sg4 --> f16
+    sg4 --> f7
+    sg4 --> f3
+    sg4 --> f4
+    sg4 --> f15
+    sg4 --> f18
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
