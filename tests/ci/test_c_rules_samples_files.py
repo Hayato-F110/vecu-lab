@@ -291,3 +291,23 @@ def test_fake_is_not_mixed_with_the_product(
     monkeypatch.chdir(tmp_path)
     files, is_loop = LOOPS[name]
     assert (RECURSION in check_together(files, capsys)) == is_loop
+
+
+@pytest.mark.only_in_image
+def test_reading_at_once_gives_the_same_answer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ファイルを別々のプロセスで同時に読んでも、ファイルどうしの関係と、並べる順が変わらない。"""
+    monkeypatch.chdir(tmp_path)
+    count = c_rules.FEW_FILES + 2
+    files = {
+        f"bsw/part{i}.c": f"void P{(i + 1) % count}(void);\n" + function(f"P{i}", f"P{(i + 1) % count}();")
+        for i in range(count)
+    }
+    files["bsw/alone.c"] = function("Alone", "(void)0;")
+    expected = check_together(files, capsys)
+    assert f" Alone：{STATIC_FUNCTION}" in expected
+    assert expected.count(RECURSION) == count  # 輪になって呼ぶ。全部のファイルを合わせないと分からない
+    for jobs in ("1", "3"):
+        c_rules.main(["--config=rules.yaml", f"--jobs={jobs}", *files])
+        assert capsys.readouterr().out == expected

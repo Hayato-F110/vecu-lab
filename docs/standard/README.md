@@ -34,6 +34,7 @@ flowchart LR
 | [08-security-plan.md](08-security-plan.md) | サイバーセキュリティの活動の計画（だれが・いつ・何を残すか）、部品が関わるかの判断、省いた活動とその理由 |
 | [09-safety-plan.md](09-safety-plan.md) | 機能安全の活動の計画（順番・だれが・いつ・何を残すか）、次の段階へ進む条件、独立した人がいないために足りないこと |
 | [10-key-procedures.md](10-key-procedures.md) | 鍵を、はじめに書く・整備で書き直す・消すときの手順 |
+| [11-safety-concept.md](11-safety-concept.md) | 安全の構想（目標を、車の要求と部品の要求に分けたもの）、守りのない目標と減らす手、目標を果たしたと言える基準 |
 
 ## 最初の1時間でやること
 

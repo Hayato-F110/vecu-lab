@@ -46,13 +46,20 @@
 {% for t in types if t.checked %}
 static uint8_t IsValid_{{ t.name }}(uint8_t value);
 {% endfor %}
+{% if "write_io" in forms %}
+static Std_ReturnType WriteIo(uint8_t ioIndex, uint8_t value, uint8_t valid);
+{% endif %}
 {% for p in received + inputs %}
 static Std_ReturnType Store_{{ p.id }}(uint8_t value);
+{% if p.report_lost is defined %}
+static void MarkArrived_{{ p.id }}(void);
+static Std_ReturnType CheckArrival_{{ p.id }}(uint32_t now);
+{% endif %}
 {% endfor %}
 
 {% for p in ports if p.direction == "in" %}
 {% if loop.first %}
-/* 受け取った値をしまう所。出来事は1回だけ渡すので、新しいかどうかも持つ */
+/* 受け取った値をしまう所。出来事は1回だけ渡すので、新しいかどうかも持つ。時刻は、時計が一周するので差だけを使う */
 {% endif %}
 {% if p.kind == "event" %}
 static {{ p.type }}_t Buffer_{{ p.id }};
@@ -60,8 +67,13 @@ static uint8_t Fresh_{{ p.id }};
 {% else %}
 static {{ p.type }}_t Buffer_{{ p.id }};
 {% if p.max_age_ticks is defined %}
-/* 受け取った時刻。時計は一周するので、差だけを使う */
 static uint32_t ReceivedTick_{{ p.id }};
+{% endif %}
+{% if p.report_lost is defined %}
+/* 相手が動いていると分かった時刻。値の古さ（ReceivedTick）とは別に持つ */
+static uint32_t ArrivedTick_{{ p.id }};
+/* 読む関数の戻り値。期限まで届かなければ、次に届くまで「届かない」のままにする */
+static Std_ReturnType Arrival_{{ p.id }};
 {% endif %}
 {% endif %}
 {% if loop.last %}
@@ -100,6 +112,25 @@ static uint8_t IsValid_{{ t.name }}(uint8_t value)
 }
 
 {% endfor %}
+{% if "write_io" in forms %}
+/* 出力の口に共通の書き方。valid は、型の決まりにある値か */
+static Std_ReturnType WriteIo(uint8_t ioIndex, uint8_t value, uint8_t valid)
+{
+    Std_ReturnType result;
+
+    if (valid == TRUE)
+    {
+        result = IoHwAb_Write(ioIndex, value);
+    }
+    else
+    {
+        /* 型の決まりにない値。外へ出さない */
+        result = E_NOT_OK;
+    }
+    return result;
+}
+
+{% endif %}
 /* 初めの値を、ここで入れる。まだ届いていない値を、届いた値と取り違えない */
 void Rte_Start(void)
 {
@@ -111,6 +142,10 @@ void Rte_Start(void)
     Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};
 {% if p.max_age_ticks is defined %}
     ReceivedTick_{{ p.id }} = 0U;
+{% endif %}
+{% if p.report_lost is defined %}
+    ArrivedTick_{{ p.id }} = 0U;
+    Arrival_{{ p.id }} = RTE_E_NEVER_RECEIVED;
 {% endif %}
 {% endif %}
 {% endfor %}
@@ -168,7 +203,11 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t *value)
     if (value != NULL)
     {
         *value = Buffer_{{ p.id }};
+{% if p.report_lost is defined %}
+        result = CheckArrival_{{ p.id }}(now);
+{% else %}
         result = E_OK;
+{% endif %}
     }
     else
     {
@@ -188,38 +227,41 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
     return result;
 }
 
+{% elif p.form == "write_io" %}
+Std_ReturnType {{ p.function }}({{ p.type }}_t value)
+{
+    Std_ReturnType result;
+    uint8_t valid;
+
+    valid = IsValid_{{ p.type }}(value);
+    result = WriteIo({{ p.io_macro }}, value, valid);
+    return result;
+}
+
 {% else %}
 Std_ReturnType {{ p.function }}({{ p.type }}_t value)
 {
     Std_ReturnType result;
     uint8_t valid;
-{% if p.form == "send_can" %}
     static uint8_t payload[BSW_MAX_PAYLOAD];
     uint32_t i;
-{% endif %}
 
     result = E_NOT_OK;
     valid = IsValid_{{ p.type }}(value);
     if (valid == TRUE)
     {
-{% if p.form == "write_io" %}
-        result = IoHwAb_Write({{ p.io_macro }}, value);
-{% else %}
         payload[{{ p.byte_macro }}] = value;
         result = SecPdu_Transmit({{ p.message_macro }}, payload);
-{% endif %}
     }
     else
     {
-        /* 型の決まりにない値。外へ出さない */
+        /* 型の決まりにない値。送らない */
     }
-{% if p.form == "send_can" %}
     /* 送った値を、次に残さない */
     for (i = 0U; i < BSW_MAX_PAYLOAD; i++)
     {
         payload[i] = 0U;
     }
-{% endif %}
     return result;
 }
 
@@ -251,6 +293,9 @@ static Std_ReturnType Store_{{ p.id }}(uint8_t value)
 {% if p.max_age_macro is defined %}
         ReceivedTick_{{ p.id }} = Os_GetTick();
 {% endif %}
+{% if p.report_lost is defined %}
+        MarkArrived_{{ p.id }}();
+{% endif %}
 {% if p.kind == "event" %}
         Fresh_{{ p.id }} = TRUE;
 {% endif %}
@@ -267,6 +312,31 @@ static Std_ReturnType Store_{{ p.id }}(uint8_t value)
 {% endif %}
     }
     return result;
+}
+
+{% endfor %}
+{% for p in received + inputs if p.report_lost is defined %}
+static void MarkArrived_{{ p.id }}(void)
+{
+    ArrivedTick_{{ p.id }} = Os_GetTick();
+    Arrival_{{ p.id }} = E_OK;
+}
+
+/* 届かないことを覚えるので、時計が一周しても、届いたことにならない */
+static Std_ReturnType CheckArrival_{{ p.id }}(uint32_t now)
+{
+    uint32_t silent;
+
+    silent = now - ArrivedTick_{{ p.id }};
+    if ((Arrival_{{ p.id }} == E_OK) && (silent >= {{ p.max_age_macro }}))
+    {
+        Arrival_{{ p.id }} = RTE_E_MAX_AGE_EXCEEDED;
+    }
+    else
+    {
+        /* まだ一度も届いていないか、期限の内か、もう届かないと分かっている */
+    }
+    return Arrival_{{ p.id }};
 }
 
 {% endfor %}
@@ -322,6 +392,24 @@ void Rte_OnMessageLost(uint8_t messageIndex)
     /* 「分からない」がある値は、CAN から受け取らない */
     (void)messageIndex;
 {% endif %}
+}
+
+/* 相手は動いている。「届かない」の数え直しだけをする。値の古さは変えない（前の「停車中」を長く使わない） */
+void Rte_OnMessageArrived(uint8_t messageIndex)
+{
+{% for p in arriving %}
+    if (messageIndex == {{ p.message_macro }})
+    {
+        MarkArrived_{{ p.id }}();
+    }
+    else
+    {
+        /* この口のメッセージではない */
+    }
+{% else %}
+    /* CAN から受ける口に、届かないことを知らせるものはない */
+    (void)messageIndex;
+{% endfor %}
 }
 
 /* 入力（io）の値を、受け取る口へ振り分ける */

@@ -23,7 +23,7 @@ static void too_many_messages_stop_key_loading(void);
 static void too_many_messages_stop_start(void);
 
 const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = TOO_MANY};
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .answerLimitTicks = 17U, .messageCount = TOO_MANY};
 /* 動き出さないので、2つ目からは読まれない（全部 0 のまま） */
 const Bsw_MessageConfig Bsw_Messages[TOO_MANY] = {
     {.name = "Tx", .canId = 0x120U, .dataId = 0x0120U, .keyId = 1U, .payloadLength = 8U, .isTx = TRUE}};
@@ -41,11 +41,6 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     Count_Up(&Transmits);
     result = E_OK;
     return result;
-}
-
-void Rte_OnMessageLost(uint8_t messageIndex)
-{
-    (void)messageIndex;
 }
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)

@@ -20,6 +20,8 @@ LockCommand_t Fake_Lock(void);
 uint32_t Fake_LockWrites(void);
 FaultState_t Fake_Fault(void);
 uint32_t Fake_FaultWrites(void);
+FaultState_t Fake_SpeedLost(void);
+uint32_t Fake_SpeedLostWrites(void);
 UnlockDenied_t Fake_Denied(void);
 uint32_t Fake_DeniedCount(void);
 VehicleMotion_t Fake_Motion(void);

@@ -112,7 +112,7 @@ if(VECU_FUZZ)
   foreach(ecu ecu_a ecu_b)
     # RTE に渡るところを記録してから、本物を呼ぶ
     set_source_files_properties(${GENERATED}/${ecu}/Rte.c PROPERTIES COMPILE_DEFINITIONS
-      "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost")
+      "Rte_OnMessage=Real_Rte_OnMessage;Rte_OnMessageLost=Real_Rte_OnMessageLost;Rte_OnMessageArrived=Real_Rte_OnMessageArrived")
     add_executable(fuzz_${ecu} ${FUZZ_SOURCES} tests/fuzz/swc_${ecu}.c ${GENERATED}/${ecu}/Rte.c ${GENERATED}/${ecu}/Bsw_Cfg.c
       bsw/platform/CanIf.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c
       bsw/crypto/Crypto.c)
@@ -267,8 +267,18 @@ target_link_libraries(test_ecum_tick PRIVATE crypto os)
 target_link_options(test_ecum_tick PRIVATE
   -Wl,--wrap=Os_AdvanceTick,--wrap=SecPdu_MainFunction,--wrap=CanIf_MainFunction,--wrap=Challenge_MainFunction,--wrap=Os_RunTick,--wrap=EcuMOutput_MainFunction)
 
+# ECU が止まって周期が遅れたときの動き。時計・入力待ち・起動の準備を、テストの代役に替える
+add_executable(test_ecum_late tests/unit/test_ecum_late.c tests/unit/count.c ${ecu_b_sources})
+add_dependencies(test_ecum_late generate)
+target_include_directories(test_ecum_late PRIVATE ${GENERATED}/ecu_b bsw/include bsw/platform)
+target_link_libraries(test_ecum_late PRIVATE crypto os)
+target_link_options(test_ecum_late PRIVATE
+  -Wl,--wrap=clock_gettime,--wrap=ppoll,--wrap=EcuMPrepare_All,--wrap=EcuMInput_Read,--wrap=Os_Start,--wrap=Os_RunTick
+  -Wl,--wrap=SecPdu_MainFunction,--wrap=CanIf_MainFunction,--wrap=Challenge_MainFunction,--wrap=EcuMOutput_MainFunction
+  -Wl,--wrap=EcuMOutput_Ready,--wrap=Dem_Report,--wrap=NvM_Stop,--wrap=NvM_Unlock)
+
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
-foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
+foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_held_arrived test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
   string(REPLACE "_66ms" "" source ${name})
   add_executable(${name} tests/unit/${source}.c
     tests/unit/count.c ${SECPDU_SOURCES} bsw/challenge/Challenge.c bsw/keym/KeyM.c bsw/bswm/BswM.c bsw/csm/Csm.c)
@@ -279,17 +289,21 @@ endforeach()
 foreach(name test_secpdu test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
   target_sources(${name} PRIVATE tests/unit/nvm_inline.c)
 endforeach()
+# RTE への知らせを見ないテスト
+foreach(name test_secpdu test_keym test_keym_init test_message_limit)
+  target_sources(${name} PRIVATE tests/unit/rte_quiet.c)
+endforeach()
 # テストの側の、フレームの組み立て
-foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_challenge test_challenge_sender test_keym)
+foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_held_arrived test_challenge test_challenge_sender test_keym)
   target_sources(${name} PRIVATE tests/unit/frame.c)
 endforeach()
-foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender)
+foreach(name test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_held_arrived)
   target_sources(${name} PRIVATE tests/unit/held_bench.c tests/unit/held_steps.c tests/unit/held_config.c)
 endforeach()
 # 待つ列の場所を知るため、中身を消す関数を差し替える
 target_link_options(test_held_update PRIVATE -Wl,--wrap=SecPdu_Wipe)
 target_sources(test_keym PRIVATE tests/unit/keym_config.c tests/unit/keym_fakes.c)
-target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U)
+target_compile_definitions(test_held_tick_66ms PRIVATE TICK_MS=66U HOLD_TICKS=3U ANSWER_TICKS=2U)
 # 問いのテストの、差し替えと道具。乱数の失敗を試すため、__wrap_Crypto_Random に差し替える
 foreach(name test_challenge test_challenge_sender)
   target_sources(${name} PRIVATE tests/unit/challenge_bench.c)
@@ -326,9 +340,11 @@ add_executable(test_bswm tests/unit/test_bswm.c bsw/bswm/BswM.c)
 target_include_directories(test_bswm PRIVATE bsw/include)
 
 # 生成した RTE（ecu_b と ecu_a）
-add_executable(test_rte tests/unit/test_rte.c tests/unit/count.c ${GENERATED}/ecu_b/Rte.c)
-add_dependencies(test_rte generate)
-target_include_directories(test_rte PRIVATE ${GENERATED}/ecu_b bsw/include)
+foreach(name test_rte test_rte_output)
+  add_executable(${name} tests/unit/${name}.c tests/unit/count.c ${GENERATED}/ecu_b/Rte.c)
+  add_dependencies(${name} generate)
+  target_include_directories(${name} PRIVATE ${GENERATED}/ecu_b bsw/include)
+endforeach()
 add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED}/ecu_a/Rte.c)
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
@@ -356,9 +372,9 @@ if(VECU_OS STREQUAL freertos)
   add_test(NAME test_os_clock COMMAND test_os_clock)
 endif()
 
-foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
-        test_held_update test_held_sender
-        test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_a test_parse test_parse_rust)
+foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_ecum_late test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
+        test_held_update test_held_sender test_held_arrived
+        test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_output test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

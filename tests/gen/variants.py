@@ -89,7 +89,10 @@ def _names_inside_bsw(c: Config) -> None:
     for ecu in c["ecus"].values():
         for swc in ecu["swcs"]:
             for runnable in swc["runnables"]:
-                runnable.update(name=next(names))
+                old, new = runnable["name"], next(names)
+                runnable.update(name=new)
+                for param in (p for p in swc.get("params", []) if p.get("runnable") == old):
+                    param.update(runnable=new)
 
 
 VARIANTS: dict[str, Callable[[Config], Any]] = {

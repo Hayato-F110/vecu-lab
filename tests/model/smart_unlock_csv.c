@@ -167,6 +167,17 @@ Std_ReturnType Rte_Write_SmartUnlock_DoorFault(FaultState_t value)
     return result;
 }
 
+/* 車速が届かない故障は、モデルにないので比べない（docs/model-comparison.md）。いつも届いているので、書かれない
+ */
+Std_ReturnType Rte_Write_SmartUnlock_SpeedLostFault(FaultState_t value)
+{
+    Std_ReturnType result;
+
+    (void)value; /* 比べない */
+    result = E_OK;
+    return result;
+}
+
 Std_ReturnType Rte_Send_SmartUnlock_UnlockDenied(UnlockDenied_t value)
 {
     Std_ReturnType result;

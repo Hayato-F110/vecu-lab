@@ -121,6 +121,7 @@ typedef struct
     uint8_t unlockKey[CSM_KEY_LENGTH];
     uint64_t lastUnlock; /* SWC に渡った、最後の解錠の要求の番号 */
     uint64_t lastSpeed;  /* SWC に渡った、最後の車速の番号 */
+    uint32_t motionTick; /* SWC が車の状態を最後に知らせた周期 */
 } World;
 
 /* ---- 入力の進みと、いま届いているフレーム ---- */

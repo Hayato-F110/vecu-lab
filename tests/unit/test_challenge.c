@@ -30,8 +30,10 @@ static void SWR020_new_start_replaces_challenge(void);
 static void SWR020_random_failure(void);
 static void SWR020_transmit_failure(void);
 static void SWR020_undefined_start_keeps_challenge(void);
+static void SWR051_own_failure_to_issue(void);
 static void SWR021_expires_exactly_at_timeout(void);
 static void SWR021_expired_is_rejected_before_cleanup(void);
+static void SWR049_jump_before_timeout_is_accepted(void);
 static void SWR021_expired_never_revives(void);
 static void SWR021_expired_keeps_counter(void);
 static void SWR021_challenge_is_used_once(void);
@@ -121,6 +123,33 @@ static void SWR020_transmit_failure(void)
     StartThatCannotIssue(TEXT_TX_FAILED);
 }
 
+/* この ECU の都合で問いを返せないときは、相手は動いていると知らせる。返せたときと、中身の誤りでは、知らせない
+ */
+static void SWR051_own_failure_to_issue(void)
+{
+    static uint8_t frame[FRAME_LENGTH];
+
+    RequestChallenge(Before);
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_Arrivals());
+    Craft(frame, START_ID, Bench_Unlock);
+    Receive(START_ID, frame);
+    TEST_ASSERT_EQUAL_UINT32(0U, Bench_Arrivals());
+    Bench_SetRandomFails(TRUE);
+    Craft(frame, START_ID, Bench_Zero);
+    Receive(START_ID, frame);
+    TEST_ASSERT_EQUAL_STRING(TEXT_RANDOM_FAILED, Bench_LastEvent());
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Arrivals());
+    Bench_SetRandomFails(FALSE);
+    Bench_SetTransmitResult(E_NOT_OK);
+    Craft(frame, START_ID, Bench_Zero);
+    Receive(START_ID, frame);
+    TEST_ASSERT_EQUAL_STRING(TEXT_TX_FAILED, Bench_LastEvent());
+    TEST_ASSERT_EQUAL_UINT32(2U, Bench_Arrivals());
+    Bench_SetTransmitResult(E_OK);
+    AssertStillUnlocks();
+    explicit_bzero(frame, FRAME_LENGTH);
+}
+
 static void SWR020_undefined_start_keeps_challenge(void)
 {
     uint32_t i;
@@ -170,6 +199,18 @@ static void SWR021_expired_is_rejected_before_cleanup(void)
     Command(challenge);
     AssertRejected(TEXT_CHALLENGE_MISSING);
     AssertStillUnlocks();
+    explicit_bzero(challenge, LENGTH);
+}
+
+/* ECU が止まって番号が一度に進んでも、期限の前なら受け入れる */
+static void SWR049_jump_before_timeout_is_accepted(void)
+{
+    static uint8_t challenge[LENGTH];
+
+    RequestChallenge(challenge);
+    Bench_MoveClock(TIMEOUT_LAST);
+    Command(challenge);
+    TEST_ASSERT_EQUAL_UINT32(1U, Bench_Deliveries());
     explicit_bzero(challenge, LENGTH);
 }
 
@@ -352,8 +393,10 @@ int main(void)
     RUN_TEST(SWR020_random_failure);
     RUN_TEST(SWR020_transmit_failure);
     RUN_TEST(SWR020_undefined_start_keeps_challenge);
+    RUN_TEST(SWR051_own_failure_to_issue);
     RUN_TEST(SWR021_expires_exactly_at_timeout);
     RUN_TEST(SWR021_expired_is_rejected_before_cleanup);
+    RUN_TEST(SWR049_jump_before_timeout_is_accepted);
     RUN_TEST(SWR021_expired_never_revives);
     RUN_TEST(SWR021_expired_keeps_counter);
     RUN_TEST(SWR021_challenge_is_used_once);

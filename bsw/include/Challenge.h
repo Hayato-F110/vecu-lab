@@ -17,7 +17,7 @@ void Challenge_OnArrival(uint8_t commandIndex); /* 問いが届いた。時間�
 void Challenge_OnChallenge(uint8_t commandIndex, const uint8_t *challenge); /* 保存できた。答える */
 /* 届いた問いを渡せなかった（保存の失敗・遅れ、鍵の交換）。待ち時間の数え方を戻す */
 void Challenge_OnLost(uint8_t commandIndex);
-/* 受け手 */
+/* 受け手。OnStart は、この ECU の都合（乱数・送信の失敗）で問いを出せなければ E_NO_DATA を返す */
 Std_ReturnType Challenge_OnStart(uint8_t commandIndex, const uint8_t *payload);
 uint8_t Challenge_GetValid(uint8_t commandIndex, uint8_t *challenge);
 void Challenge_Use(uint8_t commandIndex);

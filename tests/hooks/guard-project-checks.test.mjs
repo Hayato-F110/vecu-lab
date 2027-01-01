@@ -60,6 +60,8 @@ describe("guard-commit：このプロジェクトの検査", () => {
     "bash ./tools/check.sh",
     "docker compose run --rm -e A=1 dev python tests/mutation/mutate.py",
     'docker compose run --rm dev sh -c "sh tools/check.sh"',
+    "uv run python tools/quick.py",
+    'bash -c "uv run python tools/quick.py"',
     "uv run mypy",
     "uv run vecugen check",
     "ctest --test-dir build",
@@ -80,6 +82,7 @@ describe("guard-long-foreground：検査をパイプにつながない", () => {
     "sh tools/check.sh",
     "docker compose run --rm dev python tests/mutation/mutate.py",
     "ctest --test-dir build",
+    "uv run python tools/quick.py",
     "docker compose run --rm dev python -m pytest tests/integration",
   ])
     test(`止める：${c}`, () => {
@@ -89,6 +92,10 @@ describe("guard-long-foreground：検査をパイプにつながない", () => {
     });
   test("検査でないコンテナの命令は、パイプにつないでよい", () =>
     assert.equal(findCheckPipe("docker compose run --rm dev ls build | head"), null));
+  test("コミットの前の速い検査も、表では流さない。選ぶだけなら流してよい", () => {
+    assert.equal(findLongForeground("uv run python tools/quick.py > tmp/q.txt 2>&1", false), "tools/quick.py");
+    assert.equal(findLongForeground("uv run python tools/quick.py --list", false), null);
+  });
   test("sh で流す全体の検査も、表では流さない", () => assert.notEqual(findLongForeground("sh tools/check.sh", false), null));
 });
 

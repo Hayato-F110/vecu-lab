@@ -1,6 +1,8 @@
-/* 生成した RTE（ecu_a）の単体テスト（SWR-015・SWR-036）。決まりにない値を、CAN に送らない・SWC に渡さない */
+/* 生成した RTE（ecu_a）の単体テスト（SWR-015・SWR-036・SWR-040・SWR-050）。決まりにない値を、CAN
+ * に送らない・SWC に渡さない */
 #include "BswM.h"
 #include "Bsw_Cfg.h"
+#include "IoHwAb.h"
 #include "Os.h"
 #include "Rte.h"
 #include "Rte_Cbk.h"
@@ -12,6 +14,7 @@
 
 #define KEY_INPUT (0U) /* config/system.yaml の、io につなぐ口の順 */
 #define SPEED_INPUT (1U)
+#define SPEED_INPUT_FAULT (2U)
 #define NO_SUCH_INPUT (200U) /* 設定にない番号 */
 #define UNLOCK_CMD (0U)      /* この ECU が送受信するものだけの、messages の順 */
 #define VEHICLE_SPEED (5U)
@@ -19,7 +22,9 @@
 #define SOME_SPEED (77U)
 #define NOT_SET (0xEEU) /* どの名前の値とも違う値 */
 #define MOTIONS (4U)
-#define MUCH_LATER (1000000U) /* 周期の数。約2時間46分 */
+#define SOME_TICK (3000U)
+#define TICK_190_MS (3019U)
+#define TICK_200_MS (3020U)
 #define OUT_OF_RANGE (2U)
 #define VALUE_ON (1U)
 #define NUMBERS (256U) /* 1バイトで表せる番号の数 */
@@ -31,8 +36,11 @@ static void SWR015_input_goes_to_its_own_port(void);
 static void SWR015_undefined_key_operation_is_not_delivered(void);
 static void SWR015_key_operation_is_delivered_once(void);
 static void SWR015_ecu_a_takes_nothing_from_can(void);
-static void SWR042_state_without_max_age_does_not_expire(void);
+static Std_ReturnType ReadSpeed(VehicleSpeed_t expected);
+static void SWR040_old_input_is_unknown(void);
+static void SWR050_undefined_input_is_not_arrival(void);
 static void SWR036_motion_reaches_bsw(void);
+static void SWR050_fault_goes_to_its_own_place(void);
 
 static uint32_t Tick;
 static uint32_t Transmits;
@@ -40,6 +48,8 @@ static uint8_t SentIndex;
 static uint8_t SentPayload[BSW_MAX_PAYLOAD];
 static Std_ReturnType TransmitResult;
 static uint8_t SavedMotion;
+static uint8_t WrittenIo;
+static uint8_t IoValue;
 
 uint32_t Os_GetTick(void)
 {
@@ -53,6 +63,16 @@ Std_ReturnType SecPdu_Transmit(uint8_t messageIndex, const uint8_t *payload)
     (void)memcpy(SentPayload, payload, BSW_MAX_PAYLOAD);
     Count_Up(&Transmits);
     return TransmitResult;
+}
+
+Std_ReturnType IoHwAb_Write(uint8_t ioIndex, uint8_t value)
+{
+    Std_ReturnType result;
+
+    WrittenIo = ioIndex;
+    IoValue = value;
+    result = E_OK;
+    return result;
 }
 
 void BswM_SetVehicleMotion(uint8_t motion)
@@ -113,6 +133,7 @@ static void SWR015_input_goes_to_its_own_port(void)
 
     key = KEYREQUEST_NONE;
     speed = 0U;
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_NEVER_RECEIVED, Rte_Read_SpeedSender_SpeedInput(&speed));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, VALUE_ON));
     TEST_ASSERT_EQUAL_UINT8(E_NO_DATA, Rte_Receive_KeyReceiver_KeyInput(&key));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
@@ -167,17 +188,47 @@ static void SWR015_ecu_a_takes_nothing_from_can(void)
     value = 0U;
 }
 
-/* 期限を書かない口の値は、届かなくても残る */
-static void SWR042_state_without_max_age_does_not_expire(void)
+static Std_ReturnType ReadSpeed(VehicleSpeed_t expected)
 {
     static VehicleSpeed_t speed;
+    Std_ReturnType result;
 
+    speed = NOT_SET;
+    result = Rte_Read_SpeedSender_SpeedInput(&speed);
+    TEST_ASSERT_EQUAL_UINT8(expected, speed);
     speed = 0U;
+    return result;
+}
+
+/* 最後の入力から 190 ms は使い、200 ms は使わない。届き直せば、また使う。数は、設定から読まずに書く */
+static void SWR040_old_input_is_unknown(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_NEVER_RECEIVED, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    Tick = SOME_TICK;
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_NEVER_RECEIVED, ReadSpeed(VEHICLESPEED_UNKNOWN));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, SOME_SPEED));
-    Tick = MUCH_LATER;
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Read_SpeedSender_SpeedInput(&speed));
-    TEST_ASSERT_EQUAL_UINT8(SOME_SPEED, speed);
-    speed = 0U;
+    Tick = TICK_190_MS;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(SOME_SPEED));
+    Tick = TICK_200_MS;
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_MAX_AGE_EXCEEDED, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, SOME_SPEED));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(SOME_SPEED));
+}
+
+/* でたらめを出し続けるセンサーは、届いていないのと同じ。「分からない」という値は、届いたとする */
+static void SWR050_undefined_input_is_not_arrival(void)
+{
+    Tick = SOME_TICK;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(SPEED_INPUT, TOO_FAST));
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_NEVER_RECEIVED, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, SOME_SPEED));
+    Tick = TICK_190_MS;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_OnIo(SPEED_INPUT, TOO_FAST));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    Tick = TICK_200_MS;
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_MAX_AGE_EXCEEDED, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, VEHICLESPEED_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(VEHICLESPEED_UNKNOWN));
 }
 
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
@@ -195,6 +246,16 @@ static void SWR036_motion_reaches_bsw(void)
     }
 }
 
+static void SWR050_fault_goes_to_its_own_place(void)
+{
+    WrittenIo = NOT_SET;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Rte_Write_SpeedSender_SpeedInputFault(OUT_OF_RANGE));
+    TEST_ASSERT_EQUAL_UINT8(NOT_SET, WrittenIo);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_Write_SpeedSender_SpeedInputFault(FAULTSTATE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT8(SPEED_INPUT_FAULT, WrittenIo);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, IoValue);
+}
+
 int main(void)
 {
     int failed;
@@ -207,8 +268,10 @@ int main(void)
     RUN_TEST(SWR015_undefined_key_operation_is_not_delivered);
     RUN_TEST(SWR015_key_operation_is_delivered_once);
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
-    RUN_TEST(SWR042_state_without_max_age_does_not_expire);
+    RUN_TEST(SWR040_old_input_is_unknown);
+    RUN_TEST(SWR050_undefined_input_is_not_arrival);
     RUN_TEST(SWR036_motion_reaches_bsw);
+    RUN_TEST(SWR050_fault_goes_to_its_own_place);
     failed = UNITY_END();
     return failed;
 }
