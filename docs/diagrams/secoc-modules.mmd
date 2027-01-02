@@ -1,0 +1,11 @@
+flowchart LR
+    fvm["fvm（新）<br/>番号を作り、配り、比べる"]:::add --> sec["secpdu<br/>組み立てと確かめ"]:::main
+    csm["csm・crypto<br/>CMAC と、鍵の更新の CBC"]:::main --> sec
+    sec --> rte["RTE"]:::base
+    keym["keym<br/>M1〜M5"]:::main --> sec
+    nvm["nvm<br/>Trip の保存"]:::main --> fvm
+    ch["challenge"]:::ng
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef add fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a

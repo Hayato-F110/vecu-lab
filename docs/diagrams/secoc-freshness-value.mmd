@@ -1,0 +1,5 @@
+flowchart LR
+    t["Trip 24<br/>親が起動するたびに ＋1<br/>ファイルに保存する"]:::warn --- r["Reset 24<br/>100 ms ごとに ＋1"]:::main --- m["Message 14<br/>送るたびに ＋1<br/>Reset が進むと 0 から"]:::ok --- f["Reset の下 2"]:::main
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a

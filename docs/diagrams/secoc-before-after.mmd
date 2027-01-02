@@ -1,0 +1,14 @@
+flowchart TB
+    subgraph now["今：1回の要求に3フレーム"]
+        direction LR
+        a1["ecu_a"]:::main -->|"① 開始の合図"| b1["ecu_b"]:::main
+        b1 -->|"② 問い"| a2["ecu_a"]:::main
+        a2 -->|"③ 要求（暗号化）"| b2["ecu_b"]:::main
+    end
+    subgraph after["案：ecu_b が番号の親になり、要求は1フレーム"]
+        direction LR
+        b3["ecu_b<br/>番号の親"]:::main -->|"番号の同期（100 ms ごと）"| a3["ecu_a"]:::main
+        a3 -->|"要求・車速（番号＋MAC）"| b4["ecu_b"]:::main
+    end
+    now ~~~ after
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
