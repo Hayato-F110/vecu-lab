@@ -158,6 +158,8 @@ flowchart LR
 
 使い方の流れ：[製造から廃棄まで、人が何をすると錠がどう動くか](docs/driver-scenarios.md)（正常系・故障・攻撃）
 
+入出力の一覧：[名前・取り得る値・市販車との違い](docs/io-list.md)
+
 比べた記録：[自作の OS の層と FreeRTOS](docs/os-comparison.md)、[処理ごとの実行時間](docs/timing.md)、[受信フレームの解析の C と Rust](docs/c-and-rust.md)、[状態遷移の Simulink のモデルと C](docs/model-comparison.md)。
 
 ## セキュリティ
