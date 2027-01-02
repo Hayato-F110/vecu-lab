@@ -412,6 +412,11 @@ void Rte_OnMessageArrived(uint8_t messageIndex)
 {% endfor %}
 }
 
+void Rte_OnCyclesSkipped(uint32_t count)
+{
+    (void)count;
+}
+
 /* 入力（io）の値を、受け取る口へ振り分ける */
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value)
 {

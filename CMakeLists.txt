@@ -275,7 +275,7 @@ target_link_libraries(test_ecum_late PRIVATE crypto os)
 target_link_options(test_ecum_late PRIVATE
   -Wl,--wrap=clock_gettime,--wrap=ppoll,--wrap=EcuMPrepare_All,--wrap=EcuMInput_Read,--wrap=Os_Start,--wrap=Os_RunTick
   -Wl,--wrap=SecPdu_MainFunction,--wrap=CanIf_MainFunction,--wrap=Challenge_MainFunction,--wrap=EcuMOutput_MainFunction
-  -Wl,--wrap=EcuMOutput_Ready,--wrap=Dem_Report,--wrap=NvM_Stop,--wrap=NvM_Unlock)
+  -Wl,--wrap=EcuMOutput_Ready,--wrap=Dem_Report,--wrap=NvM_Stop,--wrap=NvM_Unlock,--wrap=Rte_OnCyclesSkipped)
 
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
 foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_held_arrived test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)

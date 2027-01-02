@@ -7,6 +7,7 @@
 #include "Os.h"
 #include "Rte.h"
 #include "Rte_Cbk.h"
+#include "count.h"
 #include "unity.h"
 
 #define UNLOCK_CMD (0U) /* この ECU が送受信するものだけの、config/system.yaml の messages の順 */
@@ -25,6 +26,10 @@
 #define SPEED_3 (3U)
 #define SPEED_4 (4U)
 #define NOT_A_DOOR (3U) /* 決まりにない値 */
+#define SPEED_MAX_AGE (50U) /* 500 ms は、10 ms の周期で 50 回。設定から読まずに書く */
+#define LAST_ARRIVED (49U)
+#define RUN_LENGTHS (3U) /* 止まる前と、止まる長さの、見本の数 */
+#define BEFORE_WRAP (UINT32_MAX - 30U)
 
 static void constants_agree(void);
 static void SWR002_request_is_not_erased_by_following_none(void);
@@ -40,6 +45,13 @@ static void SWR042_expired_value_never_revives(void);
 static void SWR042_lost_stays_after_clock_wraps(void);
 static void SWR051_silence_is_told_exactly(void);
 static void SWR051_arrival_does_not_refresh_value(void);
+static void Skip(uint32_t count);
+static void AssertSkipIsNotSilence(uint32_t start, uint32_t before, uint32_t skipped);
+static void SWR051_stopped_time_is_not_silence(void);
+static void SWR051_skips_add_up(void);
+static void SWR042_stopped_time_ages_the_value(void);
+static void SWR051_skip_keeps_lost_and_never(void);
+static void SWR007_stopped_time_ages_the_door(void);
 static void SWR042_range_boundaries(void);
 static uint8_t ReadDoor(void);
 static void SWR007_door_expires_exactly_at_max_age(void);
@@ -268,6 +280,105 @@ static void SWR051_arrival_does_not_refresh_value(void)
     AssertSpeed(RTE_E_MAX_AGE_EXCEEDED, VEHICLESPEED_UNKNOWN);
 }
 
+/* ECU が止まっていた。EcuM.c と同じ順に、番号を進めてから知らせる */
+static void Skip(uint32_t count)
+{
+    Count_Advance(&Tick, count);
+    Rte_OnCyclesSkipped(count);
+}
+
+/* before 周期動き、skipped 周期止まった。動いた合計が49周期までは届いていて、50周期で届かない */
+static void AssertSkipIsNotSilence(uint32_t start, uint32_t before, uint32_t skipped)
+{
+    Rte_Start();
+    Tick = start;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3));
+    Count_Advance(&Tick, before);
+    AssertSpeed(E_OK, SPEED_3);
+    Skip(skipped);
+    (void)ReadSpeed();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, SpeedResult);
+    Count_Advance(&Tick, LAST_ARRIVED - before);
+    (void)ReadSpeed();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, SpeedResult);
+    Count_Advance(&Tick, 1U);
+    AssertSpeed(RTE_E_MAX_AGE_EXCEEDED, VEHICLESPEED_UNKNOWN);
+}
+
+/* 止まっていた時間で、正しい相手を疑わない。番号が一周するときも同じ */
+static void SWR051_stopped_time_is_not_silence(void)
+{
+    static const uint32_t before[RUN_LENGTHS] = {0U, 20U, LAST_ARRIVED};
+    static const uint32_t skipped[RUN_LENGTHS] = {1U, SPEED_MAX_AGE, 100U};
+    uint32_t i;
+    uint32_t j;
+
+    for (i = 0U; i < RUN_LENGTHS; i++)
+    {
+        for (j = 0U; j < RUN_LENGTHS; j++)
+        {
+            AssertSkipIsNotSilence(SOME_TICK, before[i], skipped[j]);
+            AssertSkipIsNotSilence(BEFORE_WRAP, before[i], skipped[j]);
+        }
+    }
+}
+
+/* 何回止まっても、止まる前に動いた分は残る。0 から数え直すと、本当の故障が隠れる */
+static void SWR051_skips_add_up(void)
+{
+    Tick = SOME_TICK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3));
+    Count_Advance(&Tick, 20U);
+    Skip(0U);
+    AssertSpeed(E_OK, SPEED_3);
+    Skip(20U);
+    Count_Advance(&Tick, 20U);
+    Skip(30U);
+    Skip(40U);
+    Count_Advance(&Tick, 9U);
+    AssertSpeed(E_OK, VEHICLESPEED_UNKNOWN);
+    Count_Advance(&Tick, 1U);
+    AssertSpeed(RTE_E_MAX_AGE_EXCEEDED, VEHICLESPEED_UNKNOWN);
+}
+
+/* 値の古さには、止まっていた時間も入る。止まる前の「停車中」で解錠しない（SG-004） */
+static void SWR042_stopped_time_ages_the_value(void)
+{
+    Tick = SOME_TICK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_0));
+    Count_Advance(&Tick, 19U);
+    Skip(30U); /* 合わせて49周期。まだ使える */
+    AssertSpeed(E_OK, SPEED_0);
+    Skip(1U);
+    AssertSpeed(E_OK, VEHICLESPEED_UNKNOWN);
+}
+
+/* もう届かないと分かっていれば、止まっても変わらない。一度も届いていないことも、変わらない */
+static void SWR051_skip_keeps_lost_and_never(void)
+{
+    Tick = SOME_TICK;
+    Skip(100U);
+    AssertSpeed(RTE_E_NEVER_RECEIVED, VEHICLESPEED_UNKNOWN);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_3));
+    Count_Advance(&Tick, SPEED_MAX_AGE);
+    AssertSpeed(RTE_E_MAX_AGE_EXCEEDED, VEHICLESPEED_UNKNOWN);
+    Skip(100U);
+    AssertSpeed(RTE_E_MAX_AGE_EXCEEDED, VEHICLESPEED_UNKNOWN);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Receive(SPEED_4));
+    AssertSpeed(E_OK, SPEED_4);
+}
+
+/* ドアの古さには、止まっていた時間も入る。止まる前の「閉」で施錠しない（SG-001） */
+static void SWR007_stopped_time_ages_the_door(void)
+{
+    Tick = SOME_TICK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(DOOR_STATE, DOORSTATE_CLOSED));
+    Skip(LAST_VALID_AGE);
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_CLOSED, ReadDoor());
+    Skip(1U);
+    TEST_ASSERT_EQUAL_UINT8(DOORSTATE_UNKNOWN, ReadDoor());
+}
+
 static void SWR042_range_boundaries(void)
 {
     uint32_t i;
@@ -421,6 +532,8 @@ static void constants_agree(void)
     TEST_ASSERT_EQUAL_UINT64(expected, LAST_VALID_AGE);
     expected = (uint64_t)(SOME_TICK + LAST_VALID_AGE);
     TEST_ASSERT_EQUAL_UINT64(expected, SECOND_TICK);
+    expected = (uint64_t)(SPEED_MAX_AGE - 1U);
+    TEST_ASSERT_EQUAL_UINT64(expected, LAST_ARRIVED);
 }
 
 int main(void)
@@ -437,6 +550,11 @@ int main(void)
     RUN_TEST(SWR042_lost_stays_after_clock_wraps);
     RUN_TEST(SWR051_silence_is_told_exactly);
     RUN_TEST(SWR051_arrival_does_not_refresh_value);
+    RUN_TEST(SWR051_stopped_time_is_not_silence);
+    RUN_TEST(SWR051_skips_add_up);
+    RUN_TEST(SWR042_stopped_time_ages_the_value);
+    RUN_TEST(SWR051_skip_keeps_lost_and_never);
+    RUN_TEST(SWR007_stopped_time_ages_the_door);
     RUN_TEST(SWR042_range_boundaries);
     RUN_TEST(SWR007_door_expires_exactly_at_max_age);
     RUN_TEST(SWR007_door_tick_wraparound);

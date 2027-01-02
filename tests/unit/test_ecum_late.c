@@ -53,6 +53,7 @@ static void SWR049_interrupted_wait_does_not_run_a_cycle(void);
 static void SWR049_each_stop_is_reported_once(void);
 static void SWR049_early_input_does_not_skip(void);
 static void SWR049_stop_while_reading_does_not_run_a_cycle(void);
+static void SWR051_skipped_count_is_told_before_reading(void);
 int __wrap_clock_gettime(clockid_t clock, struct timespec *now);
 int __wrap_ppoll(struct pollfd *fds, nfds_t count, const struct timespec *wait, const sigset_t *mask);
 uint8_t __wrap_EcuMPrepare_All(uint8_t manual);
@@ -65,6 +66,7 @@ void __wrap_Challenge_MainFunction(void);
 void __wrap_EcuMOutput_MainFunction(void);
 void __wrap_EcuMOutput_Ready(void);
 void __wrap_Dem_Report(const char *event, const char *source);
+void __wrap_Rte_OnCyclesSkipped(uint32_t count);
 Std_ReturnType __wrap_NvM_Stop(void);
 void __wrap_NvM_Unlock(void);
 
@@ -79,12 +81,20 @@ static uint32_t Base;      /* 始めたときの周期の番号。番号は、�
 static char Marks[MARKS_LENGTH];
 static uint32_t MarkTicks[MARKS_LENGTH]; /* Marks と同じ順の、そのときの周期の番号（Base からの差） */
 static uint32_t MarkCount;
+static uint32_t ToldTimes;  /* 飛ばした数を、RTE に知らせた回数 */
+static uint32_t ToldCount;  /* 最後に知らせた数 */
+static uint32_t ToldTick;   /* そのときの周期の番号（Base からの差） */
+static uint32_t MarksAtTold; /* そのときまでに記録した印の数。入力を読む前かを見る */
 static Step LateSteps[LATE_LENGTH];
 
 void setUp(void)
 {
     explicit_bzero(Marks, MARKS_LENGTH);
     MarkCount = 0U;
+    ToldTimes = 0U;
+    ToldCount = 0U;
+    ToldTick = 0U;
+    MarksAtTold = 0U;
     Next = 0U;
     Ended = FALSE;
     NowMs = 0U;
@@ -247,6 +257,17 @@ void __wrap_Dem_Report(const char *event, const char *source)
     }
 }
 
+void __wrap_Rte_OnCyclesSkipped(uint32_t count)
+{
+    uint32_t now;
+
+    now = Os_GetTick();
+    Count_Up(&ToldTimes);
+    ToldCount = count;
+    ToldTick = now - Base;
+    MarksAtTold = MarkCount;
+}
+
 Std_ReturnType __wrap_NvM_Stop(void)
 {
     Std_ReturnType result;
@@ -399,6 +420,30 @@ static void SWR049_stop_while_reading_does_not_run_a_cycle(void)
     TEST_ASSERT_EQUAL_UINT32_ARRAY(ticks, MarkTicks, 4U);
 }
 
+/* 番号を進めた数を、進めた直後・入力を読む前に、1回だけ RTE に知らせる。
+ * 読んだあとだと、今届いた値の時刻が未来になる。100 ms 未満の遅れでは知らせない */
+static void SWR051_skipped_count_is_told_before_reading(void)
+{
+    static const Step small[] = {{0U, NO_INPUT}, {LATE_99, INPUT}, {0U, END}};
+    static const Step late[] = {{0U, NO_INPUT}, {110U, INPUT}, {0U, END}};
+    static const Step cut[] = {{0U, NO_INPUT}, {5000U, INPUT}, {0U, END}};
+
+    Run(small);
+    TEST_ASSERT_EQUAL_UINT32(0U, ToldTimes);
+    setUp();
+    Run(late);
+    TEST_ASSERT_EQUAL_STRING("rei", Marks);
+    TEST_ASSERT_EQUAL_UINT32(1U, ToldTimes);
+    TEST_ASSERT_EQUAL_UINT32(11U, ToldCount);
+    TEST_ASSERT_EQUAL_UINT32(1U + 11U, ToldTick);
+    TEST_ASSERT_LESS_THAN_UINT32(THIRD_MARK + 1U, MarksAtTold);
+    setUp();
+    Run(cut);
+    TEST_ASSERT_EQUAL_UINT32(1U, ToldTimes);
+    TEST_ASSERT_EQUAL_UINT32(100U, ToldCount);
+    TEST_ASSERT_EQUAL_UINT32(1U + 100U, ToldTick);
+}
+
 int main(void)
 {
     int failed;
@@ -413,6 +458,7 @@ int main(void)
     RUN_TEST(SWR049_each_stop_is_reported_once);
     RUN_TEST(SWR049_early_input_does_not_skip);
     RUN_TEST(SWR049_stop_while_reading_does_not_run_a_cycle);
+    RUN_TEST(SWR051_skipped_count_is_told_before_reading);
     failed = UNITY_END();
     return failed;
 }
