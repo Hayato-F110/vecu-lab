@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図114個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図120個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -132,3 +132,9 @@
 | [vehicle-functions.mmd](vehicle-functions.mmd) | 市販車にある入出力のうち、今あるもの・足す案があるもの | 構成図 | [vehicle-functions.md](../vehicle-functions.md) |
 | [io-list.mmd](io-list.mmd) | ドアの錠とキーの入出力の全体 | 構成図 | [io-list.md](../io-list.md) |
 | [behavior-table.mmd](behavior-table.mmd) | 決めた動きを入れたときの、錠の状態の移り変わり | 状態遷移図 | [behavior-table.md](../behavior-table.md) |
+| [network-overview.mmd](network-overview.mmd) | 2つの ECU と、周りにつながるもの | 流れ図 | [network.md](../network.md) |
+| [network-messages.mmd](network-messages.mmd) | CAN のメッセージの送り手・受け手・鍵 | 流れ図 | [network.md](../network.md) |
+| [network-docker.mmd](network-docker.mmd) | PC とコンテナの中での動かし方 | 流れ図 | [network.md](../network.md) |
+| [secoc-before-after.mmd](secoc-before-after.mmd) | CAN 通信の守りを直す前と、直したあとの流れ | 流れ図 | [test-plans/DTE-129.md](../test-plans/DTE-129.md) |
+| [secoc-freshness-value.mmd](secoc-freshness-value.mmd) | 番号（新しさの値）の4つの部分 | 構成図 | [test-plans/DTE-129.md](../test-plans/DTE-129.md) |
+| [secoc-modules.mmd](secoc-modules.mmd) | 通信の守りを直す部品 | 構成図 | [test-plans/DTE-129.md](../test-plans/DTE-129.md) |

@@ -1,0 +1,48 @@
+flowchart LR
+    subgraph unlock_flow["アンロック"]
+        direction LR
+        u1["ecu_a"]:::main
+        m121["0x121 UnlockStart"]:::unlock
+        u2["ecu_b"]:::main
+        m122["0x122 UnlockChallenge"]:::unlock
+        u3["ecu_a"]:::main
+        m120["0x120 UnlockCmd"]:::unlock
+        u4["ecu_b"]:::main
+        u1 --> m121 --> u2
+        u2 --> m122 --> u3
+        u3 --> m120 --> u4
+    end
+    subgraph speed_flow["車速"]
+        direction LR
+        s1["ecu_a"]:::main
+        m141["0x141 SpeedStart"]:::speed
+        s2["ecu_b"]:::main
+        m142["0x142 SpeedChallenge"]:::speed
+        s3["ecu_a"]:::main
+        m140["0x140 VehicleSpeed"]:::speed
+        s4["ecu_b"]:::main
+        s1 --> m141 --> s2
+        s2 --> m142 --> s3
+        s3 --> m140 --> s4
+    end
+    subgraph update_flow["鍵の更新"]
+        direction LR
+        k1["key_tool"]:::base
+        m130["0x130 KeyUpdateA"]:::keya
+        k2["ecu_a"]:::main
+        m132["0x132 KeyStatusA"]:::unlock
+        m131["0x131 KeyUpdateB"]:::keyb
+        k3["ecu_b"]:::main
+        m133["0x133 KeyStatusB"]:::unlock
+        k4["key_tool"]:::base
+        k1 --> m130 --> k2
+        k2 --> m132 --> k4
+        k1 --> m131 --> k3
+        k3 --> m133 --> k4
+    end
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef unlock fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef speed fill:#fff6cc,stroke:#1a1a1a,color:#1a1a1a
+    classDef keya fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef keyb fill:#e8defa,stroke:#1a1a1a,color:#1a1a1a

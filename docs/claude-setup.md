@@ -62,8 +62,9 @@ flowchart LR
 
 | 名前 | 見るもの |
 | --- | --- |
-| `security-reviewer` | 暗号・認証・鍵・入力の境界に関わる変更。PR を出す前 |
-| `test-plan-reviewer` | テストの一覧と、要求・テストのコードの突き合わせ。承認をお願いする前 |
+| `security-reviewer` | 暗号・認証・鍵・入力の境界に関わる変更。脅威・対策・残るリスク・鍵の手順の文書を変えたとき。PR を出す前 |
+| `test-plan-reviewer` | テストの一覧と、要求・テストのコードの突き合わせ。承認をお願いする前と、承認のあとに変えた PR を出す前 |
+| `general-purpose`（もとからある汎用の担当） | 変えた文書すべて（CLAUDE.md「進め方」の、文書のレビュー）。PR を出す前 |
 
 ## 権限（[settings.json](../.claude/settings.json)）
 

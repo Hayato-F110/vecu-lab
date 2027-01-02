@@ -13,11 +13,14 @@ import tempfile
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import monotonic
 
 from mutants import AUDIT_MUTANTS, FUZZ_MUTANTS, GEN_MUTANTS, MUTANTS, OS_MUTANTS, Change
 
 ROOT = Path(__file__).resolve().parents[2]
 PARALLEL = 4
+# CI の1つの組がこの秒数を超えたら、組を増やす時期だと知らせる（CI の上限は20分。準備に、別に約1分かかる）
+SLOW_SECONDS = 14 * 60
 GEN_TESTS = (
     "tests/ci/test_check_script.py",
     "tests/gen/test_generated_code.py",
@@ -85,7 +88,11 @@ def test_copy(name: str, work: Path) -> str:
     }
 
     def run(*command: str) -> bool:
-        return subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300).returncode == 0
+        done = subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300)
+        if done.returncode and not name:
+            # 何も外さない版は落ちないはずなので、落ちたら理由を全部残す
+            print((done.stdout + done.stderr).decode(errors="replace"), flush=True)
+        return done.returncode == 0
 
     python = "-DPython3_EXECUTABLE=/opt/venv/bin/python"
     if not (
@@ -95,7 +102,7 @@ def test_copy(name: str, work: Path) -> str:
         return "ビルドできない"
     # 単体で落ちたら、もう見つかっているので、時間のかかる結合は流さない
     # 壊した版が固まることもある。固まったら、落ちたと数える
-    if not run("ctest", "--test-dir", str(build), "--timeout", "60"):
+    if not run("ctest", "--test-dir", str(build), "--timeout", "60", "--output-on-failure"):
         return "落ちた"
     # 本当の時計で10秒待つテストは、ここでは要らない
     integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-m", "not realtime")
@@ -183,9 +190,9 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
 }
 
 # CI で同時に流す分の名前 → 守りの確かめ（guard）を等しく分けた1つと、一緒に流す区分。時間がそろうように分ける
-GUARD_PARTS: dict[str, list[str]] = {"2/6": [], "3/6": [], "4/6": [], "5/6": [], "6/6": []}
+GUARD_PARTS: dict[str, list[str]] = {f"{number}/9": [] for number in range(2, 10)}
 # ほかの区分は、1つにまとめると、守りの確かめの1つ分と同じくらいの長さになる
-PARTS: dict[str, list[str]] = {"1/6": ["gen", "os", "audit", "fuzz"], **GUARD_PARTS}
+PARTS: dict[str, list[str]] = {"1/9": ["gen", "os", "audit", "fuzz"], **GUARD_PARTS}
 
 
 def selected(argument: str) -> dict[str, list[str]]:
@@ -208,9 +215,21 @@ def selected(argument: str) -> dict[str, list[str]]:
     raise ValueError(f"知らない引数：{argument}")
 
 
+def slow_warning(argument: str, seconds: float) -> str:
+    """CI の組が長くかかったときに、GitHub の画面に出す警告の行。警告が要らなければ、空の文字。"""
+    if argument not in PARTS or seconds <= SLOW_SECONDS:
+        return ""
+    return (
+        f"::warning title=守りを外す確かめが長い::{argument} が {seconds / 60:.1f} 分かかった。"
+        f"上限で打ち切られる前に、組を増やす（tests/mutation/mutate.py の PARTS）"
+    )
+
+
 def main() -> int:
     """引数は selected を見る。"""
-    chosen = selected(sys.argv[1] if len(sys.argv) > 1 else "")
+    argument = sys.argv[1] if len(sys.argv) > 1 else ""
+    chosen = selected(argument)
+    started = monotonic()
     failed = 0
     with tempfile.TemporaryDirectory() as base, ThreadPoolExecutor(PARALLEL) as pool:
         for group, names in chosen.items():
@@ -220,6 +239,9 @@ def main() -> int:
                 ok = result == expected[name]
                 failed += not ok
                 print(f"{'OK' if ok else 'NG'} {label}{name or nothing}：{result}", flush=True)
+    warning = slow_warning(argument, monotonic() - started)
+    if warning:
+        print(warning, flush=True)
     return 1 if failed else 0
 
 
