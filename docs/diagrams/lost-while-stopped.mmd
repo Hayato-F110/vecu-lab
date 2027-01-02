@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant A as ecu_a
+    participant B as ecu_b
+    A->>B: 車速（最後に届いた時刻）
+    Note over B: 最大 200 ms、次を待つ
+    Note over B: 320 ms 止まる
+    A->>B: 開始の合図が1つ、たまる
+    Note over B: 再開。番号を 320 ms 分進める
+    Note over B: 届いてから 500 ms を超えた。故障と知らせる（誤り）
+    B->>A: 問い
+    A->>B: 新しい車速。故障が消える

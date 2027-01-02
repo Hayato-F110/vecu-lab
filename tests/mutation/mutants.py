@@ -1046,6 +1046,56 @@ MUTANTS: dict[str, Change] = {
         "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 200, report_lost: true }",
         "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 210, report_lost: true }",
     ),
+    "SWR-051 飛ばした数を、RTE に渡さない": (
+        ECUM,
+        "        Rte_OnCyclesSkipped(missed);\n",
+        "",
+    ),
+    "SWR-051 渡す数を1つ減らす": (
+        ECUM,
+        "Rte_OnCyclesSkipped(missed);",
+        "Rte_OnCyclesSkipped(missed - 1U);",
+    ),
+    "SWR-051 打ち切る前の数を渡す": (
+        ECUM,
+        "Rte_OnCyclesSkipped(missed);",
+        "Rte_OnCyclesSkipped((uint32_t)(delay / 10000000U) + 1U);",
+    ),
+    "SWR-051 止まっていた時間も、届かない時間に数える": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        "    (void)count;\n    (void)now;\n",
+    ),
+    "SWR-051 止まるたびに、0 から数え直す": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        "    (void)count;\n    ArrivedTick_{{ p.id }} = now;\n",
+    ),
+    "SWR-042 止まっていた時間を、車速の値の古さに数えない": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n"
+            "    ReceivedTick_{{ p.id }} += count;\n"
+        ),
+    ),
+    "SWR-051 止まると、届かない印を消す": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n"
+            "    Arrival_{{ p.id }} = E_OK;\n"
+        ),
+    ),
+    "SWR-007 止まっていた時間を、ドアの値の古さに数えない": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n{% endfor %}\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n{% endfor %}\n"
+            '{% for p in ports %}\n{% if "max_age_ticks" in p and "report_lost" not in p %}\n'
+            "    ReceivedTick_{{ p.id }} += count;\n{% endif %}\n{% endfor %}\n"
+        ),
+    ),
     "SWR-051 「届いた」で、値の古さも新しくする": (
         RTE,
         "    ArrivedTick_{{ p.id }} = Os_GetTick();\n",

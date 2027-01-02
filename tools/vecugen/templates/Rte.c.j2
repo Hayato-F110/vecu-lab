@@ -65,9 +65,8 @@ static {{ p.type }}_t Buffer_{{ p.id }};
 static uint32_t ReceivedTick_{{ p.id }};
 {% endif %}
 {% if p.report_lost is defined %}
-/* 相手が動いていると分かった時刻。値の古さ（ReceivedTick）とは別に持つ */
+/* 相手が動いていると分かった時刻（値の古さとは別）と、読む関数の戻り値（「届かない」は、次に届くまで続く） */
 static uint32_t ArrivedTick_{{ p.id }};
-/* 読む関数の戻り値。期限まで届かなければ、次に届くまで「届かない」のままにする */
 static Std_ReturnType Arrival_{{ p.id }};
 {% endif %}
 {% endif %}
@@ -373,6 +372,21 @@ void Rte_OnMessageArrived(uint8_t messageIndex)
     /* CAN から受ける口に、届かないことを知らせるものはない */
     (void)messageIndex;
 {% endfor %}
+}
+
+void Rte_OnCyclesSkipped(uint32_t count)
+{
+{% if reporting %}
+    uint32_t now;
+
+    now = Os_GetTick(); /* 下のかっこの中は、止まるまでに動いていた時間 */
+{% for p in reporting %}
+    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});
+{% endfor %}
+{% else %}
+    /* 届かないことを知らせる口はない */
+    (void)count;
+{% endif %}
 }
 
 /* 入力（io）の値を、受け取る口へ振り分ける */
