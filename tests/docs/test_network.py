@@ -16,7 +16,9 @@ ARCHITECTURE = (ROOT / "docs/standard/01-architecture.md").read_text(encoding="u
 SYSTEM: dict[str, Any] = yaml.safe_load((ROOT / "config/system.yaml").read_text(encoding="utf-8"))
 # フレームの長さ ＝ 中身 ＋ カウンター 8 ＋ 認証タグ 16（02 の「フレームの形」）
 ADDED_BYTES = 24
-HEADER = "| CAN ID | メッセージ | 送り手 | 受け手 | 鍵 | フレームの長さ | 送るとき |"
+HEADER = "| CAN ID | メッセージ | 送り手 | 受け手 | 鍵 | 中身の暗号化 | MAC | フレームの長さ | 送るとき |"
+# 正本には守り方の欄がない。今は全部を AES-128-GCM で守るので、どの行も同じ（SWR-010）
+PROTECTION = ("する", "付ける")
 # 図2の塗りの色 → 文での色の名前
 FILLS = {"#dcefe0": "緑", "#fff6cc": "黄", "#fde8d7": "橙", "#e8defa": "紫"}
 # 図3の、両方向の線
@@ -65,6 +67,7 @@ def table_problems(text: str) -> list[str]:
             m["sender"],
             "・".join(m["receivers"]),
             m["key"],
+            *PROTECTION,
             f"{m['payload_bytes'] + ADDED_BYTES} バイト",
             times[m["name"]],
         )
@@ -212,8 +215,13 @@ def test_finds_missing_and_repeated_message(name: str) -> None:
         # 表
         ("| 0x120 |", "| 0x12F |"),
         ("| KeyUpdateA | key_tool | ecu_a |", "| KeyUpdateA | key_tool | ecu_b |"),
-        ("| KEY_UPDATE_A | 48 バイト |", "| KEY_UPDATE_A | 32 バイト |"),
-        ("| ecu_b | SPEED | 32 バイト | 200 ms", "| ecu_b | UNLOCK_CMD | 32 バイト | 200 ms"),
+        ("| KEY_UPDATE_A | する | 付ける | 48 バイト |", "| KEY_UPDATE_A | する | 付ける | 32 バイト |"),
+        ("| KEY_UPDATE_B | する |", "| KEY_UPDATE_B | しない |"),
+        ("| KEY_UPDATE_B | する | 付ける |", "| KEY_UPDATE_B | する | 付けない |"),
+        (
+            "| ecu_b | SPEED | する | 付ける | 32 バイト | 200 ms",
+            "| ecu_b | UNLOCK_CMD | する | 付ける | 32 バイト | 200 ms",
+        ),
         ("| 32 バイト | 200 ms ごと |", "| 32 バイト | 100 ms ごと |"),
         ("| 問い（UnlockChallenge）に答えるとき |", "| キーの操作があったとき |"),
         ("| 送り手 | 受け手 | 鍵 |", "| 受け手 | 送り手 | 鍵 |"),

@@ -121,19 +121,21 @@ flowchart LR
 
 「問い」は、`ecu_b` が毎回変えて出す値。`ecu_a` の答えに含めさせて、録っておいたフレームの流し直しを断る。
 
-| CAN ID | メッセージ | 送り手 | 受け手 | 鍵 | フレームの長さ | 送るとき |
-| --- | --- | --- | --- | --- | --- | --- |
-| 0x120 | UnlockCmd | ecu_a | ecu_b | UNLOCK_CMD | 32 バイト | 問い（UnlockChallenge）に答えるとき |
-| 0x121 | UnlockStart | ecu_a | ecu_b | UNLOCK_CMD | 32 バイト | キーの操作があったとき |
-| 0x122 | UnlockChallenge | ecu_b | ecu_a | UNLOCK_CMD | 32 バイト | UnlockStart が確かめに通ったとき |
-| 0x130 | KeyUpdateA | key_tool | ecu_a | KEY_UPDATE_A | 48 バイト | 鍵を替えるとき |
-| 0x131 | KeyUpdateB | key_tool | ecu_b | KEY_UPDATE_B | 48 バイト | 鍵を替えるとき |
-| 0x132 | KeyStatusA | ecu_a | key_tool | UNLOCK_CMD | 32 バイト | 鍵を替えたあと |
-| 0x133 | KeyStatusB | ecu_b | key_tool | UNLOCK_CMD | 32 バイト | 鍵を替えたあと |
-| 0x140 | VehicleSpeed | ecu_a | ecu_b | SPEED | 32 バイト | 問い（SpeedChallenge）に答えるとき |
-| 0x141 | SpeedStart | ecu_a | ecu_b | SPEED | 32 バイト | 200 ms ごと |
-| 0x142 | SpeedChallenge | ecu_b | ecu_a | SPEED | 32 バイト | SpeedStart が確かめに通ったとき |
+| CAN ID | メッセージ | 送り手 | 受け手 | 鍵 | 中身の暗号化 | MAC | フレームの長さ | 送るとき |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0x120 | UnlockCmd | ecu_a | ecu_b | UNLOCK_CMD | する | 付ける | 32 バイト | 問い（UnlockChallenge）に答えるとき |
+| 0x121 | UnlockStart | ecu_a | ecu_b | UNLOCK_CMD | する | 付ける | 32 バイト | キーの操作があったとき |
+| 0x122 | UnlockChallenge | ecu_b | ecu_a | UNLOCK_CMD | する | 付ける | 32 バイト | UnlockStart が確かめに通ったとき |
+| 0x130 | KeyUpdateA | key_tool | ecu_a | KEY_UPDATE_A | する | 付ける | 48 バイト | 鍵を替えるとき |
+| 0x131 | KeyUpdateB | key_tool | ecu_b | KEY_UPDATE_B | する | 付ける | 48 バイト | 鍵を替えるとき |
+| 0x132 | KeyStatusA | ecu_a | key_tool | UNLOCK_CMD | する | 付ける | 32 バイト | 鍵を替えたあと |
+| 0x133 | KeyStatusB | ecu_b | key_tool | UNLOCK_CMD | する | 付ける | 32 バイト | 鍵を替えたあと |
+| 0x140 | VehicleSpeed | ecu_a | ecu_b | SPEED | する | 付ける | 32 バイト | 問い（SpeedChallenge）に答えるとき |
+| 0x141 | SpeedStart | ecu_a | ecu_b | SPEED | する | 付ける | 32 バイト | 200 ms ごと |
+| 0x142 | SpeedChallenge | ecu_b | ecu_a | SPEED | する | 付ける | 32 バイト | SpeedStart が確かめに通ったとき |
 
+- **どのフレームを暗号化し、どのフレームに MAC を付けるかは、この表だけにまとめる。** MAC は、鍵で作る、改ざんを見つけるための値。今は、AES-128-GCM が、暗号化と一緒に作る（認証タグ）
+- **全部を暗号化するのは、一般的な車の形ではない。** AUTOSAR の SecOC が中身に足すのは、番号と MAC だけ（[SecOC のプロトコル R24-11](https://www.autosar.org/fileadmin/standards/R24-11/FO/AUTOSAR_FO_PRS_SecOcProtocol.pdf) の 4.2 節「Authentication Information」）。DTE-130 で、ふだんのメッセージは MAC だけにし、暗号化は鍵の更新だけにする
 - **ふだん流れ続けるのは、車速の3つだけ。** 1秒に15フレーム。フレームの長さの合計は 480 バイト（CAN ID などの、CAN が付ける分は入れない）
 - 時間の流れの図は[1回の解錠の流れ](standard/01-architecture.md#1回の解錠の流れ)
 - フレームの中の並びは[フレームの形](standard/02-requirements.md#フレームの形)
