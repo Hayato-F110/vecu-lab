@@ -342,6 +342,7 @@ def test_speed_flows_between_updates(bench: Bench, tool: KeyTool, ecus: dict[str
     run(ecus, 100)
     press_and_unlock(ecus["ecu_a"], ecus["ecu_b"])
     assert ecus["ecu_b"].locks == []
+    assert ecus["ecu_b"].events[-1] == "AUTH_FAILED"
     assert [ecu.speed_events for ecu in ecus.values()] == [[], []]
     assert update(bench, tool, ecus[other], new_key)
     press_and_unlock(ecus["ecu_a"], ecus["ecu_b"])
@@ -505,6 +506,7 @@ def test_interrupted_maintenance_is_safe(bench: Bench, tool: KeyTool, ecus: dict
         key.tick()
         door.tick(2)
         assert door.locks == [], written
+        assert door.events and door.denials == [], written  # 認証の前に断った
         sent = {name for name, _ in bench.frames(speed=None)}
         assert not sent & {"UnlockCmd", "VehicleSpeed"}, written
         stop_all({"ecu_a": key, "ecu_b": door})
