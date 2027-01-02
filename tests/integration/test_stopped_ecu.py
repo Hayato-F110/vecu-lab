@@ -50,10 +50,9 @@ def faults(ecu: Ecu) -> int:
 
 @pytest.fixture
 def closed(bench: Bench) -> Ecu:
-    """ドアが閉まり、施錠した ecu_b。センサーは 50 ms ごとに「閉」を送り続ける。"""
+    """ドアが閉まっている ecu_b。錠への指示は、まだない。センサーは 50 ms ごとに「閉」を送り続ける。"""
     ecu = bench.start("ecu_b", manual=False)
-    ecu.send("set door_state 0")
-    ecu.wait_for(f"io lock_command {LOCKED}")
+    ecu.close_door()
     return ecu
 
 
@@ -98,6 +97,7 @@ def test_stop_does_not_make_fresh_door_unknown(closed: Ecu) -> None:
 
 def test_door_is_unknown_after_stop_without_input(closed: Ecu) -> None:
     """止まっている間に入力も止まれば、再開してすぐ「分からない」になる。番号は、本当の時間だけ進む。"""
+    time.sleep(SETTLE_S / 3)  # 「閉」を1回は使わせる。使う前に止めると、起動のときの故障が続いたままになる
     closed.stop_sensor("door_state")
     closed.send("bogus")  # 止める直前の、周期の番号を知るため
     start = tick_of(closed.wait_for("event COMMAND_INVALID stdin"))
@@ -129,7 +129,7 @@ def test_old_speed_is_unknown_after_stop(bench: Bench, closed: Ecu) -> None:
         bench.inject(bench.start_frame(), "UnlockStart")
     bench.inject(protect(bench.key, 1000, challenge=read_challenge(bench)))
     closed.wait_for("io unlock_denied")
-    assert closed.io["lock_command"] == LOCKED
+    assert closed.locks == []
     unlock(bench, closed, 2000)
 
 
@@ -142,7 +142,7 @@ def test_old_challenge_is_refused_after_stop(bench: Bench, closed: Ecu) -> None:
     closed.wait_for("event CHALLENGE_MISSING UnlockCmd")
     time.sleep(SETTLE_S)
     closed.history()
-    assert closed.io["lock_command"] == LOCKED
+    assert closed.locks == []
     assert "NVM_LATE" not in closed.events
     unlock(bench, closed, 2000)
 
@@ -255,7 +255,7 @@ def test_unlock_is_denied_until_new_speed_after_stop(bench: Bench, closed: Ecu) 
         bench.inject(bench.start_frame(), "UnlockStart")
     bench.inject(protect(bench.key, 1000, challenge=read_challenge(bench)))
     closed.wait_for(f"io unlock_denied {SPEED_UNKNOWN}")
-    assert closed.io["lock_command"] == LOCKED
+    assert closed.locks == []
     unlock(bench, closed, 2000)
 
 

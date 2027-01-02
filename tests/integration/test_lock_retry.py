@@ -15,6 +15,7 @@ AGE_TICKS = 20  # 錠の状態の期限（200 ms）
 SPEED_TICKS = 20  # 車速を送り直す間隔
 SPEED_UNKNOWN = 254
 ROUND = 5  # 途中で変える操作のあとに進める周期
+NEXT_COUNTER = 1001  # locked_door の解錠が1000を使うので、次の要求はその次の番号
 
 
 def lost_lock(bench: Bench, start: Start) -> tuple[PipedEcu, int]:
@@ -25,19 +26,19 @@ def lost_lock(bench: Bench, start: Start) -> tuple[PipedEcu, int]:
     return door, door.now
 
 
-def closed_door(start: Start) -> PipedEcu:
-    """ドアが閉まり、施錠されている ecu_b。"""
-    door = start("ecu_b")
-    door.door = "set door_state 0"
-    door.tick()
+def locked_door(bench: Bench, start: Start) -> PipedEcu:
+    """正規の解錠と10秒で、施錠の状態にした ecu_b。起動だけでは、錠は動かない（SWR-002）。"""
+    door, _ = unlocked_door(bench, start)
+    door.watch(RELOCK_TICKS + CHECK_TICKS)
+    assert door.lock == f"set lock_state {LOCKED}"
     return door
 
 
 def lost_unlock(bench: Bench, start: Start) -> tuple[PipedEcu, int]:
     """停車中に受けた解錠の指示を、詰まりで捨てた ecu_b と、捨てた周期。"""
-    door = closed_door(start)
+    door = locked_door(bench, start)
     challenge = bench.request_challenge(door)  # type: ignore[arg-type]  # 使うのは tick だけ
-    bench.inject(protect(bench.key, 1000, challenge=challenge))
+    bench.inject(protect(bench.key, NEXT_COUNTER, challenge=challenge))
     door.block()
     door.tick()
     return door, door.now
@@ -139,9 +140,9 @@ def test_unlock_is_dropped_after_three_tries(bench: Bench, start: Start) -> None
 
 def test_unread_unlock_is_locked_again(bench: Bench, start: Start) -> None:
     """書けた解錠の指示が、読まれずに残り、あとで読まれても、10秒の施錠で閉まる。"""
-    door = closed_door(start)
+    door = locked_door(bench, start)
     challenge = bench.request_challenge(door)  # type: ignore[arg-type]
-    bench.inject(protect(bench.key, 1000, challenge=challenge))
+    bench.inject(protect(bench.key, NEXT_COUNTER, challenge=challenge))
     door.quiet = True
     door.tick()
     first = door.now

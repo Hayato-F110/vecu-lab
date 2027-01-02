@@ -13,8 +13,9 @@
 #define MOVING_SPEED_KMH (5U)  /* 走行中とみなす、いちばん遅い車速 */
 #define EDGES (3U)
 #define SPEEDS (6U)
-#define STATES (4U)
-#define STEP_ONE (1U) /* 1周期（10 ms） */
+#define STATES (3U)
+#define BAD_SPEEDS (2U) /* 断る車速の数 */
+#define STEP_ONE (1U)   /* 1周期（10 ms） */
 #define STEPS_980_MS (98U)
 #define STEPS_990_MS (99U)
 #define STEPS_1_S (100U)
@@ -32,7 +33,7 @@ static void SWR043_denied_request_keeps_timer(void);
 static void SWR043_denied_request_is_dropped(void);
 static void SWR043_denied_request_does_not_skip_relock(void);
 static void SWR043_denied_request_does_not_skip_door_open(void);
-static void SWR043_denied_request_does_not_skip_first_lock(void);
+static void SWR043_denied_at_start_moves_nothing(void);
 static void SWR043_moving_does_not_affect_relock(void);
 static void SWR042_speed_is_read_every_step(void);
 static void SWR051_lost_is_told_once_and_cleared(void);
@@ -41,7 +42,7 @@ static void SWR051_wait_is_only_before_first_arrival(void);
 
 void setUp(void)
 {
-    Current = STATE_INIT;
+    Current = STATE_HOLD;
     ElapsedTicks = 0U;
     Fault = FAULTSTATE_NONE;
     SpeedLost = FAULTSTATE_NONE;
@@ -76,7 +77,7 @@ static void SWR043_threshold(void)
         Steps(STEP_ONE);
         Fake_SetSpeed(fast[i]);
         RequestUnlock();
-        TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+        TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
         TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
         TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_MOVING, Fake_Denied());
     }
@@ -110,13 +111,13 @@ static void SWR043_unknown_speed_is_denied(void)
     Steps(STEP_ONE);
     Fake_SetSpeed(VEHICLESPEED_UNKNOWN);
     RequestUnlock();
-    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Fake_Denied());
     Fake_SetSpeed(SPEED_ZERO);
     Fake_SetSpeedResult(E_NOT_OK); /* 読めないときは、置かれた値を信じない */
     RequestUnlock();
-    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
     TEST_ASSERT_EQUAL_UINT32(2U, Fake_DeniedCount());
     TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Fake_Denied());
 }
@@ -135,7 +136,7 @@ static void SWR043_each_denial_is_reported(void)
 static void SWR043_denied_request_changes_nothing(void)
 {
     uint32_t i;
-    static const State states[STATES] = {STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD};
+    static const State states[STATES] = {STATE_LOCKED, STATE_WAITING, STATE_HOLD};
 
     for (i = 0U; i < STATES; i++)
     {
@@ -178,7 +179,7 @@ static void SWR043_denied_request_is_dropped(void)
     RequestUnlock();
     Fake_SetSpeed(SPEED_ZERO);
     Steps(LONG_WHILE);
-    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
     RequestUnlock();
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
 }
@@ -207,11 +208,23 @@ static void SWR043_denied_request_does_not_skip_door_open(void)
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
 }
 
-static void SWR043_denied_request_does_not_skip_first_lock(void)
+/* 起動して最初の周期に、走行中・車速が分からない。錠も状態もタイマーも変えない */
+static void SWR043_denied_at_start_moves_nothing(void)
 {
-    Fake_SetSpeed(MOVING_SPEED_KMH);
-    RequestUnlock();
-    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    static const VehicleSpeed_t speeds[BAD_SPEEDS] = {MOVING_SPEED_KMH, VEHICLESPEED_UNKNOWN};
+    uint32_t i;
+
+    for (i = 0U; i < BAD_SPEEDS; i++)
+    {
+        setUp();
+        Fake_SetSpeed(speeds[i]);
+        RequestUnlock();
+        TEST_ASSERT_EQUAL_UINT32(1U, Fake_DeniedCount());
+        Steps(LONG_WHILE);
+        TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
+        TEST_ASSERT_EQUAL_UINT8(STATE_HOLD, Current);
+        TEST_ASSERT_EQUAL_UINT32(0U, ElapsedTicks);
+    }
 }
 
 static void SWR043_moving_does_not_affect_relock(void)
@@ -307,7 +320,7 @@ int main(void)
     RUN_TEST(SWR043_denied_request_is_dropped);
     RUN_TEST(SWR043_denied_request_does_not_skip_relock);
     RUN_TEST(SWR043_denied_request_does_not_skip_door_open);
-    RUN_TEST(SWR043_denied_request_does_not_skip_first_lock);
+    RUN_TEST(SWR043_denied_at_start_moves_nothing);
     RUN_TEST(SWR043_moving_does_not_affect_relock);
     RUN_TEST(SWR042_speed_is_read_every_step);
     RUN_TEST(SWR051_lost_is_told_once_and_cleared);

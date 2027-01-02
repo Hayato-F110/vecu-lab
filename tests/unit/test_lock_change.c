@@ -40,8 +40,8 @@ static void LockCheck_late_unlock_after_locked_by_hand(void);
 
 void setUp(void)
 {
-    Current = STATE_INIT;
-    ElapsedTicks = 0U;
+    Current = STATE_WAITING; /* アンロックして、10秒の自動ロックの直前。次の周期に、ロックの1回目を出す */
+    ElapsedTicks = BEFORE_10S_AT_PERIOD;
     Fault = FAULTSTATE_NONE;
     SpeedLost = FAULTSTATE_NONE;
     SpeedWaitedCount = 0U;
@@ -53,7 +53,7 @@ void tearDown(void)
 {
 }
 
-/* 起動の施錠の1回目を出した所。錠は「解錠」で止まっている */
+/* 10秒の施錠の1回目を出した所。錠は「解錠」で止まっている */
 static void StartStuckLock(void)
 {
     Fake_StopLock();

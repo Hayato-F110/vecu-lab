@@ -114,6 +114,6 @@ def test_events_survive_30_seconds_in_real_time(bench: Bench) -> None:
             door.send("unknown")
         time.sleep(1)
     door.send("set door_state 0")
-    door.wait_for("io lock_command 0")
+    door.wait_for("io door_fault 0")  # 前の行を、ここまで全部読んだ
     assert door.events.count("COMMAND_INVALID") == SECONDS * PER_SECOND
     assert "lock_fault" not in door.io  # 錠の状態は届き続けている

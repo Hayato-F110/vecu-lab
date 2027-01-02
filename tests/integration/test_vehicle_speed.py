@@ -58,10 +58,10 @@ def drive(bench: Bench, door: Ecu, kmh: int = 60) -> None:
 
 
 def assert_denied(bench: Bench, door: Ecu, reason: int) -> None:
-    """正規の解錠の要求が、この理由で1回だけ断られる。2周期進む。"""
-    before = len(door.denials)
+    """正規の解錠の要求が、この理由で1回だけ断られ、錠への指示は出ない。2周期進む。"""
+    before, locks = len(door.denials), door.locks
     bench.unlock(door, next(COUNTERS), speed=None)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == locks
     assert door.denials[before:] == [reason]
 
 
@@ -110,14 +110,14 @@ def test_denied_request_is_not_replayed_after_stop(bench: Bench, door: Ecu) -> N
     assert_denied(bench, door, MOVING)
     drive(bench, door, 0)
     door.tick(30)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert_unlocks_when_stopped(bench, door)
 
 
 @pytest.mark.parametrize("speed_first", [True, False])
 def test_uses_speed_of_same_tick(bench: Bench, door: Ecu, speed_first: bool) -> None:
     """SWR-043：同じ周期に車速と要求が届いたら、届いた順によらず、新しい車速で決める。"""
-    for kmh, expected in ((60, LOCKED), (0, UNLOCKED)):
+    for kmh, expected in ((60, []), (0, [UNLOCKED])):
         drive(bench, door, 60 - kmh)
         speed = bench.speed_frame(bench.request_speed_challenge(door), kmh)
         command = protect(bench.key, next(COUNTERS), challenge=bench.request_challenge(door, speed=None))
@@ -125,14 +125,14 @@ def test_uses_speed_of_same_tick(bench: Bench, door: Ecu, speed_first: bool) -> 
         for frame, name in frames if speed_first else reversed(frames):
             bench.inject(frame, name)
         door.tick()
-        assert door.io["lock_command"] == expected
+        assert door.locks == expected
     assert door.denials == [MOVING]
 
 
 def test_two_ecus_moving_then_stopped(bench: Bench, door: Ecu, key: Ecu) -> None:
     """SYS-007：2つの ECU をつなぎ、走行中のキー操作は断り、停車すると解錠する。"""
     press_and_unlock(key, door, 60)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.denials == [MOVING]
     press_and_unlock(key, door, 0)
     assert door.io["lock_command"] == UNLOCKED
@@ -158,7 +158,7 @@ def test_speed_age_window_is_500ms(bench: Bench, door: Ecu, waited: int, in_time
     drive(bench, door, 0)
     door.tick(waited)
     bench.unlock(door, next(COUNTERS), speed=None)  # 2周期目に決める
-    assert door.io["lock_command"] == (UNLOCKED if in_time else LOCKED)
+    assert door.locks == ([UNLOCKED] if in_time else [])
     assert door.denials == ([] if in_time else [SPEED_UNKNOWN])
     assert_unlocks_when_stopped(bench, door)
 
@@ -209,7 +209,7 @@ def test_invalid_speed_input_denies_unlock(bench: Bench, door: Ecu, key: Ecu, va
     key.send("set key_input 1")
     for ecu in (key, door, key, door):
         ecu.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.denials == [SPEED_UNKNOWN]
     press_and_unlock(key, door)
     assert door.io["lock_command"] == UNLOCKED
@@ -271,7 +271,7 @@ def test_speed_challenge_window_is_200ms(bench: Bench, door: Ecu, waited: int, i
     door.tick(waited)
     bench.inject(frame, "VehicleSpeed")
     bench.unlock(door, next(COUNTERS), speed=None)
-    assert door.io["lock_command"] == (UNLOCKED if in_time else LOCKED)
+    assert door.locks == ([UNLOCKED] if in_time else [])
     assert door.speed_events == ([] if in_time else ["CHALLENGE_MISSING"])
     assert door.denials == ([] if in_time else [SPEED_UNKNOWN])
     assert_unlocks_when_stopped(bench, door)
@@ -342,15 +342,15 @@ def test_speed_frame_is_not_unlock(bench: Bench, door: Ecu, made_for: str, extra
     challenge = unlock_challenge if extra == "解錠の問い" else speed_challenge
     bench.inject(protect(bench.key, 100, message=made_for, challenge=challenge), "UnlockCmd")
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.events == ["AUTH_FAILED"]
     assert door.denials == []
     assert_unlocks_when_stopped(bench, door)
 
 
-@pytest.mark.parametrize(("waited", "result", "denials"), [(5, UNLOCKED, []), (6, LOCKED, [SPEED_UNKNOWN])])
+@pytest.mark.parametrize(("waited", "in_time", "denials"), [(5, True, []), (6, False, [SPEED_UNKNOWN])])
 def test_rejected_speed_does_not_refresh_age(
-    bench: Bench, door: Ecu, waited: int, result: int, denials: list[int]
+    bench: Bench, door: Ecu, waited: int, in_time: bool, denials: list[int]
 ) -> None:
     """SWR-042：断ったフレームは、前に受け取った車速も、その古さも変えない。"""
     recorded = bench.send_speed(door, 0)
@@ -364,7 +364,7 @@ def test_rejected_speed_does_not_refresh_age(
     assert door.speed_events == ["AUTH_FAILED", "FRESHNESS_FAILED"]
     door.tick(waited)
     bench.unlock(door, next(COUNTERS), speed=None)  # 39 + 1 + 2 + 5 + 2 = 49 周期目に決める
-    assert door.io["lock_command"] == result
+    assert door.locks == ([UNLOCKED] if in_time else [])
     assert door.denials == denials
     assert_unlocks_when_stopped(bench, door)
 

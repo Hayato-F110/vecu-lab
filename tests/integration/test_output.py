@@ -20,6 +20,19 @@ CHECK_TICKS = 30  # 指示を出してから、錠が動いたかを決めるま
 LINE = re.compile(r"ready|(io|event) \w+ \w+ \d+|done \d+")
 
 
+def unlocked_in_real_time(bench: Bench, start: Start) -> tuple[PipedEcu, int]:
+    """本当の時計で動かし、閉まったドアを解錠する。返すのは、ECU と、解錠した周期。"""
+    door = start("ecu_b", manual=False)
+    door.wait_for("ready")
+    door.door = "set door_state 0"
+    door.send(door.door)
+    door.send("unknown")
+    door.wait_for("event COMMAND_INVALID")  # ドアの値を読んだ
+    bench.unlock(door)  # type: ignore[arg-type]
+    unlocked = int(door.wait_for("io lock_command 1").split()[-1])
+    return door, unlocked
+
+
 def test_relocks_while_output_has_no_reader(bench: Bench, start: Start) -> None:
     """読み手が閉じている間も10秒を数え、ちょうど 1000 周期目に施錠する。"""
     door, unlocked = unlocked_door(bench, start)
@@ -140,12 +153,7 @@ def test_ends_normally_while_output_is_not_read(start: Start, name: str) -> None
 @pytest.mark.realtime
 def test_keeps_time_while_output_is_not_read_for_15s(bench: Bench, start: Start) -> None:
     """本当の時計で、15秒読まないままでも、CAN の開始の合図に問いを返し、10秒で施錠する。"""
-    door = start("ecu_b", manual=False)
-    door.wait_for("ready")
-    door.door = "set door_state 0"
-    door.wait_for("io lock_command 0")
-    bench.unlock(door)  # type: ignore[arg-type]
-    unlocked = int(door.wait_for("io lock_command 1").split()[-1])
+    door, unlocked = unlocked_in_real_time(bench, start)
     begin = time.monotonic()
     door.stall()
     time.sleep(5)
@@ -235,12 +243,7 @@ def test_lock_command_is_sent_again_after_reader_returns(bench: Bench, start: St
 @pytest.mark.realtime
 def test_lost_lock_command_is_sent_again_in_real_time(bench: Bench, start: Start) -> None:
     """本当の時計でも、3回のうちに書けるようになれば届く。空けるのは、2回目（10.3 秒）と3回目の間。"""
-    door = start("ecu_b", manual=False)
-    door.wait_for("ready")
-    door.door = "set door_state 0"
-    door.wait_for("io lock_command 0")
-    bench.unlock(door)  # type: ignore[arg-type]
-    unlocked = int(door.wait_for("io lock_command 1").split()[-1])
+    door, unlocked = unlocked_in_real_time(bench, start)
     begin = time.monotonic()
     door.block()
     full = door.unread()

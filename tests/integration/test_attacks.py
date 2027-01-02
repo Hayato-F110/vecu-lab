@@ -10,8 +10,10 @@ from conftest import LOCKED, UNLOCK_CMD, UNLOCK_PAYLOAD, UNLOCKED, Bench, Ecu, p
 
 
 def assert_rejected(door: Ecu, event: str | None) -> None:
+    """断り、理由を記録し、錠への指示を1つも出さない。"""
+    before = door.locks
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == before
     assert door.events == ([event] if event else [])
 
 
@@ -94,7 +96,7 @@ def test_frame_for_other_message(bench: Bench, door: Ecu) -> None:
     bench.inject(protect(bench.key, 1, challenge=challenge, can_id=UNLOCK_CMD["can_id"] + 1))
     bench.inject(protect(bench.key, 1, challenge=challenge, data_id=UNLOCK_CMD["data_id"] + 1))
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.events == ["AUTH_FAILED", "AUTH_FAILED"]
     assert_still_accepts_valid(bench, door)
 
@@ -116,7 +118,7 @@ def test_flood_of_garbage(bench: Bench, door: Ecu) -> None:
     door.tick()
     assert len(door.events) == 64  # SWR-016：1周期に読むのは64個まで。残りは次の周期で読む
     door.tick(4)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     # でたらめな値のカウンターは大きいので、ほとんどが認証で落ちる
     assert len(door.events) == garbage
     assert "CHALLENGE_MISSING" not in door.events  # 問いが有効な間に、認証まで進めて断っている

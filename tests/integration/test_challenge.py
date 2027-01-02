@@ -27,9 +27,10 @@ def press(ecu_a: Ecu) -> None:
 
 
 def assert_rejected(door: Ecu, event: str) -> None:
-    before = len(door.events)
+    """断り、理由を記録し、錠への指示を1つも出さない。"""
+    before, locks = len(door.events), door.locks
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == locks
     assert door.events[before:] == [event]
 
 
@@ -51,14 +52,14 @@ def test_held_frame_is_rejected_later(bench: Bench, door: Ecu) -> None:
     assert_unlocks(bench, door)
 
 
-@pytest.mark.parametrize(("waited", "expected"), [(18, UNLOCKED), (19, LOCKED)])
-def test_challenge_window_is_200ms(bench: Bench, door: Ecu, waited: int, expected: int) -> None:
+@pytest.mark.parametrize(("waited", "in_time"), [(18, True), (19, False)])
+def test_challenge_window_is_200ms(bench: Bench, door: Ecu, waited: int, in_time: bool) -> None:
     """SWR-021：190 ms は通り、200 ms は断る。フレームを読むのは、待ったあとの次の周期。"""
     frame = protect(bench.key, 1, challenge=bench.request_challenge(door))
     door.tick(waited)
     bench.inject(frame)
     door.tick()
-    assert door.io["lock_command"] == expected
+    assert door.locks == ([UNLOCKED] if in_time else [])
     assert_unlocks(bench, door)
 
 
@@ -286,7 +287,7 @@ def test_held_start_does_not_make_ecu_a_answer(bench: Bench, key: Ecu) -> None:
     assert key.events == ["CHALLENGE_TIMEOUT", "CHALLENGE_UNEXPECTED"]
     assert bench.sent() == []
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     press_and_unlock(key, door)
     assert door.io["lock_command"] == UNLOCKED
 

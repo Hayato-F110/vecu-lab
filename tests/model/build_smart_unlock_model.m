@@ -1,6 +1,6 @@
 function build_smart_unlock_model()
 % smart_unlock_model.slx を一から作る。何度流しても同じ中身になる（手で直さず、ここを直して作り直す）。
-% 構成：入力 → InputJudge（車速の判定と、要求を断る判定）→ SmartUnlock（4つの状態の Chart）→ 出力
+% 構成：入力 → InputJudge（車速の判定と、要求を断る判定）→ SmartUnlock（3つの状態の Chart）→ 出力
 here = fileparts(mfilename('fullpath'));
 model = 'smart_unlock_model';
 if bdIsLoaded(model), close_system(model, 0); end   % 前に作ったものを混ぜない
@@ -84,14 +84,14 @@ Simulink.BlockDiagram.arrangeSystem(s);
 end
 
 function build_chart(model)
-% 要求の表を、4つの状態と矢印で描く
+% 要求の表を、3つの状態と矢印で描く
 path = [model '/SmartUnlock'];
 add_block('sflib/Chart', path);
 ch = find(sfroot, '-isa','Stateflow.Chart', 'Path', path);
 ch.ActionLanguage = 'MATLAB';
 ch.ChartUpdate = 'DISCRETE';
 ch.SampleTime = 'Ts';
-% 最初の周期から入力を処理させる（これがないと、最初の周期は「起動」に入るだけで1周期遅れる）
+% 最初の周期から入力を処理させる（これがないと、最初の周期は「解錠のまま」に入るだけで1周期遅れる）
 ch.ExecuteAtInitialization = true;
 
 data(ch,'unlock','Input','boolean');  data(ch,'door','Input','uint8');  data(ch,'timeout','Input','uint32');
@@ -99,24 +99,20 @@ data(ch,'lock','Output','uint8','0'); data(ch,'state','Output','uint8','0');
 data(ch,'CLOSED','Constant','uint8','1'); data(ch,'OPEN','Constant','uint8','2');
 data(ch,'LOCK','Constant','uint8','1');   data(ch,'UNLOCK','Constant','uint8','2');
 
-% 配置：左上=起動、右上=施錠、左下=解錠のまま、右下=待ち
-sInit   = st(ch, [ 200  120 260 120], 'Init',   '起動（待つ）',       0);
+% 配置：右上=施錠、左下=解錠のまま、右下=待ち
 sLocked = st(ch, [1100  120 260 120], 'Locked', '施錠',               1);
 sWait   = st(ch, [1100  640 260 360], 'Wait',   '待ち（10秒を数える）', 2);
 sHold   = st(ch, [ 200  640 260 360], 'Hold',   '解錠のまま',         3);
 
-t0 = Stateflow.Transition(ch);   % 最初に入る状態
-t0.Destination = sInit; t0.DestinationOClock = 0;
-t0.SourceEndpoint = [330 60]; t0.MidPoint = [330 90];
+t0 = Stateflow.Transition(ch);   % 最初に入る状態。起動では錠を動かさないので、出力は 0（指示なし）のまま
+t0.Destination = sHold; t0.DestinationOClock = 11;
+t0.SourceEndpoint = [265 560]; t0.MidPoint = [265 600];
 
 % 解錠の要求：ドアが開なら「解錠のまま」、閉・不明なら「待ち」（どの状態からも同じ）
 toWait = sprintf('[unlock && door ~= OPEN]\n{lock = UNLOCK;}');
 toHold = sprintf('[unlock && door == OPEN]\n{lock = UNLOCK;}');
 
 % 引数：始め, 終わり, 順番, 文字, 始点と終点の時計の位置(0〜12), 文字の左上
-tr(ch, sInit,   sWait, 1, toWait, [4.6 10.9], [ 788 390]);
-tr(ch, sInit,   sHold, 2, toHold, [6 0],      [ 120 420]);
-tr(ch, sInit,   sLocked, 3, sprintf('[door == CLOSED]\n{lock = LOCK;}'), [3 9], [690 130]);
 tr(ch, sLocked, sWait, 1, toWait, [5.5 0.5],  [1310 420]);
 tr(ch, sLocked, sHold, 2, toHold, [7.4 1.1],  [ 368 380]);
 

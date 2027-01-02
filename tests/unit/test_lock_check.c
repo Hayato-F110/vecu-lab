@@ -9,6 +9,7 @@
 /* 中の状態を見るため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
 
+#define DOORS (3U)
 #define NO_STEPS (0U)
 #define STEP_ONE (1U)
 #define FEW_STEPS (5U)
@@ -45,7 +46,7 @@ static void LockCheck_fault_causes_are_cleared_separately(void);
 static void LockCheck_fault_is_not_cleared_without_moving(void);
 static void LockCheck_moved_by_hand_changes_only_state(void);
 static void LockCheck_moved_by_hand_through_unknown(void);
-static void LockCheck_moved_by_hand_before_first_lock(void);
+static void LockCheck_moved_by_hand_after_start(void);
 static void LockCheck_moved_by_hand_when_locking(void);
 static void LockCheck_request_while_checking_starts_again(void);
 static void LockCheck_request_while_checking_denied(void);
@@ -53,8 +54,8 @@ static void LockCheck_read_failure_is_unknown(void);
 
 void setUp(void)
 {
-    Current = STATE_INIT;
-    ElapsedTicks = 0U;
+    Current = STATE_WAITING; /* アンロックして、10秒の自動ロックの直前。次の周期に、ロックの1回目を出す */
+    ElapsedTicks = BEFORE_10S_AT_PERIOD;
     Fault = FAULTSTATE_NONE;
     SpeedLost = FAULTSTATE_NONE;
     SpeedWaitedCount = 0U;
@@ -80,7 +81,7 @@ static void StartLocked(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockWrites());
 }
 
-/* 起動の施錠の1回目を出した所。錠は「解錠」で止まっている */
+/* 10秒の施錠の1回目を出した所。錠は「解錠」で止まっている */
 static void StartStuckLock(void)
 {
     Fake_StopLock();
@@ -366,24 +367,29 @@ static void LockCheck_moved_by_hand_through_unknown(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockWrites());
 }
 
-static void LockCheck_moved_by_hand_before_first_lock(void)
+/* 起動の直後に、手で閉めて開けた。状態だけを合わせ、錠を動かさない（SWR-054） */
+static void LockCheck_moved_by_hand_after_start(void)
 {
-    static const DoorState_t doors[UNSAFE_DOORS] = {DOORSTATE_OPEN, DOORSTATE_UNKNOWN};
+    static const DoorState_t doors[DOORS] = {DOORSTATE_CLOSED, DOORSTATE_OPEN, DOORSTATE_UNKNOWN};
     uint32_t i;
 
-    for (i = 0U; i < UNSAFE_DOORS; i++)
+    for (i = 0U; i < DOORS; i++)
     {
         setUp();
+        Current = STATE_HOLD;
+        ElapsedTicks = 0U;
         Fake_SetDoor(doors[i]);
         Settle();
+        TEST_ASSERT_EQUAL_INT(STATE_HOLD, Current);
         Fake_SetLockState(LOCKSTATE_LOCKED);
         Settle();
+        TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
         Fake_SetLockState(LOCKSTATE_UNLOCKED);
         Settle();
-        TEST_ASSERT_EQUAL_INT(STATE_INIT, Current);
+        TEST_ASSERT_EQUAL_INT(STATE_HOLD, Current);
         Fake_SetDoor(DOORSTATE_CLOSED);
-        Steps(STEP_ONE);
-        TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+        Steps(LONG_WHILE);
+        TEST_ASSERT_EQUAL_UINT32(0U, Fake_LockWrites());
     }
 }
 
@@ -461,7 +467,7 @@ int main(void)
     RUN_TEST(LockCheck_fault_is_not_cleared_without_moving);
     RUN_TEST(LockCheck_moved_by_hand_changes_only_state);
     RUN_TEST(LockCheck_moved_by_hand_through_unknown);
-    RUN_TEST(LockCheck_moved_by_hand_before_first_lock);
+    RUN_TEST(LockCheck_moved_by_hand_after_start);
     RUN_TEST(LockCheck_moved_by_hand_when_locking);
     RUN_TEST(LockCheck_request_while_checking_starts_again);
     RUN_TEST(LockCheck_request_while_checking_denied);

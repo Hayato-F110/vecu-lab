@@ -1,7 +1,7 @@
 """結合テストの土台：仮想 CAN を作り、2つの ECU を別のプロセスで動かす。
 
-暗号は Python の cryptography（中身は OpenSSL）で作り、ECU 側（wolfSSL）と別の実装で突き合わせる。
-設定の値（CAN ID など）は、正本の YAML から読む。
+フレームの作り方と、正本の YAML から読んだ設定は、frames.py にある。「as」は、テストが conftest から
+読めるようにするため（付けないと、型の検査が、外に出していない名前とみなす）。
 """
 
 import os
@@ -9,7 +9,6 @@ import queue
 import re
 import secrets
 import signal
-import struct
 import subprocess
 import tempfile
 import threading
@@ -21,8 +20,12 @@ from typing import TYPE_CHECKING, Any
 
 import can
 import pytest
-import yaml
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from frames import MESSAGES as MESSAGES
+from frames import SYSTEM as SYSTEM
+from frames import UNLOCK_PAYLOAD as UNLOCK_PAYLOAD
+from frames import key_record as key_record
+from frames import protect as protect
+from frames import unprotect as unprotect
 
 if TYPE_CHECKING:
     from key_tool import KeyTool
@@ -31,14 +34,11 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = Path(os.environ.get("VECU_BUILD_DIR", ROOT / "build/cmake"))
 SUFFIX = os.environ.get("VECU_ECU_SUFFIX", "")  # 測る専用の ECU（ecu_a_timing）を動かすとき
-SYSTEM = yaml.safe_load((ROOT / "config/system.yaml").read_text(encoding="utf-8"))
-MESSAGES = {m["name"]: m for m in SYSTEM["messages"]}
 NAMES = {m["can_id"]: name for name, m in MESSAGES.items()}
 UNLOCK_CMD = MESSAGES["UnlockCmd"]
 KEY_IDS = {k["name"]: k["id"] for k in SYSTEM["keys"]}
 # ECU の名前 → その ECU の更新専用の鍵の名前
 UPDATE_KEY_NAMES = {"ecu_a": "KEY_UPDATE_A", "ecu_b": "KEY_UPDATE_B"}
-UNLOCK_PAYLOAD = bytes([1]) + bytes(7)
 START_PAYLOAD = bytes(8)
 # 車速の3つ。ecu_a が 200 ms ごとに送り続けるので、解錠のテストでは分けて数える
 SPEED_MESSAGES = {"VehicleSpeed", "SpeedStart", "SpeedChallenge"}
@@ -55,39 +55,6 @@ CAN_FD_LENGTHS = [0, 8, 24, 48, 64]  # 長さの誤りを試すときに使う�
 
 SLOW_FSYNC = Path(__file__).with_name("slow_fsync.c")
 SlowSave = Callable[[int], None]
-
-
-def protect(
-    key: bytes,
-    counter: int,
-    payload: bytes = UNLOCK_PAYLOAD,
-    *,
-    message: str = "UnlockCmd",
-    challenge: bytes = b"",
-    can_id: int | None = None,
-    data_id: int | None = None,
-) -> bytes:
-    """docs/standard/02-requirements.md「フレームの形」から書いた、送り手の独立した実装。
-
-    challenge（問い）は、UnlockCmd と VehicleSpeed だけで使う。フレームには入れず、認証の計算にだけ含める。
-    """
-    can_id = MESSAGES[message]["can_id"] if can_id is None else can_id
-    data_id = MESSAGES[message]["data_id"] if data_id is None else data_id
-    nonce = struct.pack(">HHQ", data_id, 0, counter)
-    aad = struct.pack(">IH", can_id, data_id) + challenge
-    return struct.pack(">Q", counter) + AESGCM(key).encrypt(nonce, payload, aad)
-
-
-def unprotect(key: bytes, frame: bytes, message: str, challenge: bytes = b"") -> tuple[int, bytes]:
-    counter = struct.unpack(">Q", frame[:8])[0]
-    nonce = struct.pack(">HHQ", MESSAGES[message]["data_id"], 0, counter)
-    aad = struct.pack(">IH", MESSAGES[message]["can_id"], MESSAGES[message]["data_id"]) + challenge
-    return counter, AESGCM(key).decrypt(nonce, frame[8:], aad)
-
-
-def key_record(key: bytes) -> bytes:
-    """鍵のファイルの形：鍵 16 バイトと、全ビットを反転した 16 バイト。"""
-    return key + bytes(b ^ 0xFF for b in key)
 
 
 class Ecu:
@@ -147,6 +114,11 @@ class Ecu:
     def speed_events(self) -> list[str]:
         """車速のやり取りの出来事。"""
         return [event for event, source in self.event_log if source in SPEED_MESSAGES]
+
+    @property
+    def locks(self) -> list[int]:
+        """錠への指示の全部。起動のときは動かさないので（SWR-002）、初めは空。"""
+        return [value for name, value in self.io_log if name == "lock_command"]
 
     @property
     def denials(self) -> list[int]:
@@ -229,6 +201,12 @@ class Ecu:
                 if re.fullmatch(r"set \w+ \d{1,3}", line) and int(words[2]) in SENSORS[name]:
                     self._repeated[name] = line
             self._write(line)
+
+    def close_door(self) -> int:
+        """ドアを閉め、後ろに送った読めない行の記録から、ecu_b が読んだ周期を返す（時刻の基準）。"""
+        self.send("set door_state 0")
+        self.send("unknown")
+        return int(self.wait_for("event COMMAND_INVALID").split()[-1])
 
     def _write(self, line: str) -> None:
         assert self.process.stdin is not None
@@ -487,11 +465,11 @@ def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
 
 
 def door_closed(bench: Bench) -> Ecu:
-    """ドアが閉まり、施錠されている ecu_b を始める。"""
+    """ドアが閉まっている ecu_b を始める。錠への指示は、まだ1つも出ていない（SWR-002）。"""
     ecu = bench.start("ecu_b")
     ecu.send("set door_state 0")
     ecu.tick()
-    assert ecu.io["lock_command"] == LOCKED
+    assert ecu.locks == []
     return ecu
 
 

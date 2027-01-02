@@ -10,7 +10,6 @@ import pytest
 from conftest import (
     BUILD,
     KEY_IDS,
-    LOCKED,
     UNLOCK_CMD,
     UNLOCKED,
     UPDATE_KEY_NAMES,
@@ -58,7 +57,7 @@ def assert_both_start_and_unlock(bench: Bench) -> dict[str, Ecu]:
     door = bench.start("ecu_b")
     door.send("set door_state 0")
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     key = bench.start("ecu_a")
     press_and_unlock(key, door)
     assert door.io["lock_command"] == UNLOCKED

@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import LOCKED, SPEED_PERIOD_TICKS, UNLOCKED, Bench, Ecu, press_and_unlock
+from conftest import SPEED_PERIOD_TICKS, UNLOCKED, Bench, Ecu, press_and_unlock
 
 
 @pytest.mark.parametrize(
@@ -146,6 +146,6 @@ def test_request_is_not_sent_later_when_can_is_down(bench: Bench, door: Ecu) -> 
         ecu_a.tick()
         door.tick()
     assert bench.sent() == []
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     press_and_unlock(ecu_a, door)
     assert door.io["lock_command"] == UNLOCKED

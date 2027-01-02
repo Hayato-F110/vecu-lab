@@ -69,9 +69,9 @@ flowchart LR
 | ID | 要求 | テスト |
 | --- | --- | --- |
 | SYS-001 | キーの操作で、ドアを解錠する（SYS-007 で断るときを除く） | `test_key_press_unlocks_door_and_relocks_after_10s` |
-| SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する。ECU が 100 ms 以上止まったときは、止まった時間だけ遅れる（SWR-049）。施錠の指示が錠に届かなければ、ドアを見直して出し直す（SWR-053） | 同上、`test_relocks_after_10s_in_real_time` |
+| SYS-002 | 解錠から10秒以内にドアが開かなければ、施錠する。ECU が 100 ms 以上止まったときは、止まった時間だけ遅れる（SWR-049）。施錠の指示が錠に届かなければ、ドアを見直して出し直す（SWR-053）。10秒の間に `ecu_b` が再起動したときは、施錠しない（SWR-002） | 同上、`test_relocks_after_10s_in_real_time`、`test_restart_while_waiting_stays_unlocked` |
 | SYS-003 | 10秒以内にドアが開いたら、自動では施錠しない | `test_opening_door_cancels_relock` |
-| SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_does_not_lock_at_start_until_door_is_closed`、`test_does_not_lock_after_door_input_stops` |
+| SYS-004 | ドアの開閉が分からないときは、起動のときも含めて自動では施錠せず、故障を出す | `test_invalid_door_value_becomes_unknown`、`test_start_never_moves_lock`、`test_does_not_lock_after_door_input_stops` |
 | SYS-005 | 解錠の要求は、CAN の上で暗号化し、正規のものだけを受け入れる | `test_frame_on_bus_is_readable_only_with_key`、`test_attacks.py`・`test_challenge.py` の全部 |
 | SYS-006 | 解錠用の鍵を、正規の道具だけが、停車中にだけ、安全に新しい鍵へ替えられる | `test_unlock_with_new_key_after_update`、`test_key_update.py`・`test_update_motion.py` の全部、`test_same_key.py` |
 | SYS-007 | 走行中（車速 5 km/h 以上。1〜4 km/h は停車とみなす）と、車速が分からないときは、解錠しない | `test_two_ecus_moving_then_stopped`、`test_unlock_when_stopped`、`test_unlock_is_denied_when_moving` |
@@ -81,8 +81,8 @@ flowchart LR
 | ID | 要求 | 上位 | テスト | 安全の目標 | ASIL |
 | --- | --- | --- | --- | --- | --- |
 | SWR-001 | `KeyReceiver` は、キーの操作1回につき、解錠の手順（SWR-020〜023）を1回始める。同じ周期に「要求なし」が続いても、操作を失わない | SYS-001 | `test_key_press_unlocks_door_and_relocks_after_10s`、`test_key_input_is_not_erased_by_following_none`、`SWR001_*` | — | — |
-| SWR-002 | `SmartUnlock` は、起動のあとドアが閉まっていると分かったら施錠する。開いている・分からない間は、錠を動かさずに待つ。解錠の要求には、SWR-043 で断るときを除き、どの状態でも解錠する。確かめた要求がなければ、解錠しない | SYS-001・SYS-004 | `SWR002_*`、`test_does_not_lock_at_start_until_door_is_closed`、`SWR002_request_is_not_erased_by_following_none` | SG-001・SG-003・SG-004 | B |
-| SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない。SWR-049 で飛ばした周期は、10秒に数えない | SYS-002 | `SWR003_*` | SG-001・SG-003 | B |
+| SWR-002 | `SmartUnlock` は、起動しただけでは錠を動かさない。ドアが閉・開・分からないのどれでも、あとで閉まっても同じ（中の人を閉じ込めないため。SG-002）。解錠の要求には、SWR-043 で断るときを除き、どの状態でも解錠する。確かめた要求がなければ、解錠しない | SYS-001・SYS-004 | `SWR002_*`、`test_start_never_moves_lock`、`test_restart_after_exit_does_not_lock`、`SWR002_request_is_not_erased_by_following_none` | SG-001・SG-002・SG-003・SG-004 | B |
+| SWR-003 | 解錠から 10.00 秒の周期で、ドアが閉まっていれば施錠する。Runnable の周期を変えても、10秒は変わらない。SWR-049 で飛ばした周期は、10秒に数えない。10秒の間に `ecu_b` が再起動したときは、施錠しない（SWR-002） | SYS-002 | `SWR003_*`、`test_restart_while_waiting_stays_unlocked` | SG-001・SG-003 | B |
 | SWR-004 | 待っている間にドアが開いたら、タイマーを止め、解錠のままにする。10秒ちょうどに開いたときも同じ。閉めても施錠しない | SYS-003 | `SWR004_*` | SG-001 | B |
 | SWR-005 | 解錠中に正当な要求が来たら（SWR-043 で断るときを除く）、10秒を最初から数える | SYS-002 | `SWR005_*` | — | — |
 | SWR-006 | ドアの開閉が分からない間は故障を出す。10秒の時点で分からなければ、施錠しない | SYS-004 | `SWR006_*` | SG-001 | B |
@@ -92,7 +92,7 @@ flowchart LR
 | SWR-049 | 周期が 100 ms 以上遅れたら（100 ms ちょうどを含む）、遅れた周期を動かさない。周期の番号だけを、止まった分（最大1秒分）進めてから入力を読み、次の周期は今から1周期あとに動かす。止まる前の値は番号の差で期限切れになり、止まっている間に届いた値は新しい値として使う。入力を読んでいる間に止まったときも、遅れた周期を動かさず、番号を進めて読み直す。飛ばしたことを1回記録する。進めた数は RTE にも知らせ、車速が届かない故障までの時間には数えない（SWR-050・SWR-051）。手で時計を進めるとき（`--manual`）は見ない | SYS-002・SYS-004・SYS-007 | `SWR049_*`、`test_stopped_ecu.py` の全部、`test_skip_limit.py` | SG-001・SG-003・SG-004 | B |
 | SWR-052 | 錠の状態の入力（`lock_state`。施錠 0・解錠 1・分からない 2）は、変わらなくても 50 ms ごとに届くものとする。最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」とする。範囲外の値と、読めない行も同じ。錠の故障（`lock_fault`）は、次のどちらかがある間。(1) 錠の状態が分からない。分かる値が届いたら消す。起動から 200 ms までは出さない。(2) 指示しても動かなかった（SWR-053）。次に、指示で錠が動いたのを確かめたときだけ消す（指示の前からそうなっていたときは、消さない）。出るときと消えるときに、1回ずつ知らせる | SYS-002 | `LockCheck_fault_*`、`LockCheck_read_failure_is_unknown`、`test_bad_lock_state_*`、`test_false_lock_state_never_starts_a_command` | SG-001・SG-003・SG-004 | B |
 | SWR-053 | 錠への指示を出したら、錠の状態で、動いたかを確かめる。300 ms の間に1回でも指示のとおりになれば、終わる（前の指示の確かめの途中で要求が通ったときと、アンロックの指示の前から、もう「解錠」だったときは、300 ms の終わりの状態で決める。前の指示で錠があとから動くことと、手で動かす前の古い値が届いていることがあるため）。ならなければ、**その周期までのドアと車速で決め直す**。施錠：ずっと「閉」だったときだけ出し直す。1周期でも「閉」でなければ、出し直さずに「解錠のまま」にする。解錠：ずっと停車中だったときだけ出し直し、10秒を数え直す。1周期でも走行中か不明になれば、理由（SWR-043 の 1・2）を出してやめる。1つの判断で出すのは3回まで。3回目から 300 ms たっても動かなければ、故障（SWR-052）を知らせる。施錠は「待ち」に戻し、そのあとは最後に出してから10秒ごとに、300 ms あけて2回だけ出す（1回目が書けずに捨てられても、そのあと空けておく場所に2回目が書けるため）。解錠は、理由 3（錠が動かない）を出してやめ、「待ち」のまま10秒で施錠する。錠の状態が分からないときも3回まで出し、そのあとは動いたとみなす（最後に出してから、指示と違う状態を1回でも見ていれば、動かなかったとする）。解錠の要求が通ったら、前の確かめを捨てて1回目から始める | SYS-002・SYS-003・SYS-007 | `LockCheck_*`、`test_lock_retry.py` の全部、`test_lock_check_fits_deadline_and_kept_space` | SG-001・SG-003・SG-004 | B |
-| SWR-054 | 確かめを待っていないときに、錠の状態が、最後に分かった値から別の値に変わったら、手で動かしたとみなす。「施錠」で解錠になれば「解錠のまま」、「待ち」「解錠のまま」で施錠になれば「施錠」にする。**指示は出さない**。「起動」では変えない | SYS-002・SYS-003 | `LockCheck_moved_*`、`test_false_lock_state_never_starts_a_command` | SG-002 | B |
+| SWR-054 | 確かめを待っていないときに、錠の状態が、最後に分かった値から別の値に変わったら、手で動かしたとみなす。「施錠」で解錠になれば「解錠のまま」、「待ち」「解錠のまま」で施錠になれば「施錠」にする。**指示は出さない**。起動の直後（「解錠のまま」）でも同じ | SYS-002・SYS-003 | `LockCheck_moved_*`、`test_false_lock_state_never_starts_a_command` | SG-002 | B |
 
 ### 状態の図と表（SmartUnlock）
 
@@ -100,13 +100,10 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-    state "起動（待つ）" as Init
     state "施錠" as Locked
     state "待ち（10秒を数える）" as Wait
     state "解錠のまま" as Hold
-    [*] --> Init
-    Init --> Locked: ドアが閉
-    Init --> Wait: 解錠の要求
+    [*] --> Hold
     Locked --> Wait: 解錠の要求
     Wait --> Wait: 解錠の要求（0秒から）
     Wait --> Locked: 10秒、ドアが閉
@@ -122,8 +119,6 @@ stateDiagram-v2
 
 | 今の状態 | 起きたこと | 次の状態 | 出力 |
 | --- | --- | --- | --- |
-| 起動 | ドアが閉 | 施錠 | 施錠 |
-| 起動 | ドアが開・不明 | 起動 | — |
 | どの状態でも | 解錠の要求（ドアが閉・不明） | 待ち（0秒から） | 解錠 |
 | どの状態でも | 解錠の要求（ドアが開） | 解錠のまま | 解錠 |
 | 待ち | ドアが開 | 解錠のまま | — |
@@ -134,6 +129,8 @@ stateDiagram-v2
 | 施錠 | 手で解錠 | 解錠のまま | — |
 | 待ち | 手で施錠 | 施錠 | — |
 | 解錠のまま | 手で施錠 | 施錠 | — |
+
+起動の直後は「解錠のまま」から始め、錠を動かさない（SWR-002）。この名前は「自動では施錠しない」の意味で、起動の直後の錠が、実際に開いているとは限らない。錠は、電源が切れても最後の位置に残るものとみなす（確かめていない前提）。
 
 指示を出したあと、300 ms たっても錠が動かないときは、次のように決める（SWR-053）。
 
@@ -279,7 +276,7 @@ stateDiagram-v2
 | SWR-040 | `SpeedSender` は、200 ms ごとに、その時点（問いを頼む時点）の車速を送る。読めない・範囲外の入力が来たら、前の値でなく `UNKNOWN` を送る。車速の入力は、変わらなくても 50 ms ごとに届くものとし、最後に受け取ってから 200 ms たったら（200 ms ちょうどを含む）、「分からない」として `UNKNOWN` を送る | SYS-007 | `SWR040_*`、`test_speed_is_sent_every_200ms`、`test_invalid_speed_input_denies_unlock`、`test_stopped_speed_input_denies_unlock` | SG-004 | B |
 | SWR-041 | `ecu_b` は、認証に通り、有効な問いへの答えである車速だけを使う（確かめ方は SWR-010〜015・020・021、`ecu_a` の側は SWR-022・023 と同じ）。問いが届かないときの記録は、1回の送信ごとに出す | SYS-005・SYS-007 | `test_speed_*`、`test_held_speed_*`、`test_unlock_frame_is_not_speed`、`test_speed_frame_is_not_unlock`、`test_unlock_key_cannot_make_speed*`、`test_missing_speed_challenge_is_reported_each_time` | SG-004 | B |
 | SWR-042 | 車速を一度も受け取っていない・最後に受け取ってから 500 ms たった（500 ms ちょうどを含む）・認証に通った範囲外の値が届いた・`UNKNOWN` が届いたときは、車速を「分からない」とする。500 ms は、SWC に渡したときから数える（保存を待つ時間は、SWR-024 で別に 200 ms 未満に抑える）。認証の前に断ったフレームと、保存に失敗したフレームでは、車速も古さも変えない（保存が遅れたときは SWR-024）。鍵を替えても、受け取り済みの車速は 500 ms まで使う | SYS-007 | `SWR042_*`、`test_unlock_needs_speed`、`test_speed_age_window_is_500ms`、`test_undefined_speed_becomes_unknown`、`test_rejected_speed_does_not_refresh_age`、`test_unsaved_speed_is_not_used`、`test_speed_before_update_is_still_used`、`test_unlock_is_denied_until_new_speed_after_stop` | SG-004 | B |
-| SWR-043 | 車速が 5 km/h 以上、または分からないときは、解錠の要求を断る。錠・状態・10秒のタイマーを変えず、理由（1 = 走行中、2 = 車速が分からない）を1回出す。断った要求は捨て、あとで停車しても解錠しない。断った要求は「要求がない」のと同じに扱い、同じ周期の残りの処理（10秒の施錠・ドアが開いた・起動のあとの施錠）をする。同じ周期に車速と解錠の要求が届いたら、新しい車速で決める | SYS-007 | `SWR043_*`、`test_denied_request_*`、`test_uses_speed_of_same_tick` | SG-004 | B |
+| SWR-043 | 車速が 5 km/h 以上、または分からないときは、解錠の要求を断る。錠・状態・10秒のタイマーを変えず、理由（1 = 走行中、2 = 車速が分からない）を1回出す。断った要求は捨て、あとで停車しても解錠しない。断った要求は「要求がない」のと同じに扱い、同じ周期の残りの処理（10秒の施錠・ドアが開いた）をする。同じ周期に車速と解錠の要求が届いたら、新しい車速で決める | SYS-007 | `SWR043_*`、`test_denied_request_*`、`test_uses_speed_of_same_tick` | SG-004 | B |
 | SWR-050 | `ecu_a` は、車速の入力が最後に届いてから 200 ms たったら（200 ms ちょうどを含む）、入力の故障（`speed_input_fault`）を知らせる。疑うのは、センサーと、`ecu_a` までの配線。起動してから一度も届かないときも、200 ms で知らせる。`ecu_a` が止まって SWR-049 で飛ばした周期は、この時間に数えない。読めない・範囲外の値は、届いたことにしない。センサーが送ってきた `UNKNOWN` は、届いたとする。出るときと消えるときに、1回ずつ知らせる | SYS-007 | `SWR050_*`、`test_speed_input_fault_*`、`test_broken_speed_input_is_a_fault`、`test_unknown_speed_input_is_not_a_fault`、`test_stop_is_not_a_sensor_fault`、`test_lost_line_is_not_a_sensor_fault`、`test_no_speed_fault_while_inputs_arrive` | SG-004 | B |
 | SWR-051 | `ecu_b` は、車速のフレームが最後に認証に通ってから 500 ms たったら（500 ms ちょうどを含む）、車速が届かない故障（`speed_lost_fault`）を知らせる。疑うのは、`ecu_a` か CAN の線。起動してから一度も届かないときは、1000 ms で知らせる（2つの ECU の起動の差を許す。解錠は、その間も断る）。**届かないのが `ecu_b` の都合なら、知らせない**：`ecu_b` が止まって SWR-049 で飛ばした周期は、この時間に数えない。止まる前の分は残し、0 からは数え直さない。認証に通った車速を保存できないとき、開始の合図が認証に通ったのに、番号の保存・乱数・送信の失敗で問いを返せないとき、番号の保存が期限（200 ms）まで 30 ms 以内に終わり、返した問いが間に合わないことがあるときは、`ecu_a` は動いているとみなす。ただし、起動してから初めて届いた番号のときだけ（保存できずに断った合図の再送では、みなさない）。問いを返せたのに車速が来なければ、届かないとする。断ったフレーム（偽物・再送・問いなし）では、故障を消さない。この「動いている」は故障の知らせだけに使い、車速の古さ（SWR-042）は変えない。出るときと消えるときに、1回ずつ知らせる | SYS-007 | `SWR051_*`、`test_lost_speed_is_reported_and_cleared`、`test_no_fault_just_after_start`、`test_lost_after_first_speed`、`test_one_missing_speed_is_not_a_fault`、`test_sensor_fault_is_not_reported_as_lost`、`test_save_failure_is_not_lost_but_denies`、`test_slow_save_is_not_lost_but_denies`、`test_own_failure_is_not_reported_as_lost`、`test_rejected_frames_do_not_clear_lost_fault`、`test_lost_speed_with_start_is_reported`、`test_replayed_start_does_not_hide_lost_speed`、`test_stop_is_not_lost_speed`、`test_lost_speed_is_reported_after_stop`、`test_repeated_stops_do_not_hide_lost_speed`、`test_start_held_during_stop_is_not_lost_speed`、`test_real_pair_survives_one_stop` | SG-004 | B |
 

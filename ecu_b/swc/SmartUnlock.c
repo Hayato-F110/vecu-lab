@@ -7,10 +7,11 @@
 
 typedef enum
 {
-    STATE_INIT = 0, /* 起動の直後。ドアが閉まっていると分かるまで、錠を動かさない */
-    STATE_LOCKED,   /* 施錠 */
-    STATE_WAITING,  /* 解錠し、ドアが開くのを待っている（10秒を数えている） */
-    STATE_HOLD      /* 解錠のまま。ドアが開いたか、開閉が分からない。自動では施錠しない */
+    /* 解錠のまま。自動では施錠しない。ドアが開いた・開閉が分からない・手で開けた、の3つと、起動の直後。
+     * 0 なので、起動の直後はこの状態になる（SWR-002） */
+    STATE_HOLD = 0,
+    STATE_LOCKED, /* 施錠 */
+    STATE_WAITING /* 解錠し、ドアが開くのを待っている（10秒を数えている） */
 } State;
 
 static void Unlock(DoorState_t door);
@@ -27,7 +28,7 @@ static FaultState_t JudgeArrival(Std_ReturnType result);
 static void ReportSpeedLost(Std_ReturnType result);
 static VehicleSpeed_t ReadSpeed(void);
 
-static State Current; /* 0 の STATE_INIT から始まる */
+static State Current; /* 0 の STATE_HOLD から始まる */
 static uint32_t ElapsedTicks;
 /* 単体テストが戻せるように、ファイルの範囲に置く */
 /* cppcheck-suppress misra-c2012-8.9 ; DEV-003 */
@@ -158,25 +159,9 @@ static uint8_t IsUnlockAllowed(VehicleMotion_t motion)
 /* ドアの状態と、通してよい要求から、錠と状態を変える */
 static void ChangeState(DoorState_t door, uint8_t requested)
 {
-    uint8_t isFirstClosed;
-
-    if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
-    {
-        isFirstClosed = TRUE;
-    }
-    else
-    {
-        isFirstClosed = FALSE;
-    }
     if (requested == TRUE)
     {
         Unlock(door);
-    }
-    else if (isFirstClosed == TRUE)
-    {
-        /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
-        LockCheck_Order(LOCKCOMMAND_LOCK);
-        Current = STATE_LOCKED;
     }
     else if (Current == STATE_WAITING)
     {
@@ -184,7 +169,7 @@ static void ChangeState(DoorState_t door, uint8_t requested)
     }
     else
     {
-        /* 施錠・解錠のまま・起動の直後：ここでは変えない */
+        /* 施錠・解錠のまま：ここでは変えない。起動しただけでは、錠を動かさない（SWR-002） */
     }
 }
 
@@ -196,14 +181,14 @@ static void FollowHand(LockCheck_Result result, State before)
     {
         Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */
     }
-    else if ((result == LOCKRESULT_HAND_LOCKED) && (Current != STATE_INIT))
+    else if (result == LOCKRESULT_HAND_LOCKED)
     {
         Current = STATE_LOCKED;
     }
     else
     {
-        /* 手で動かしていないか、変えない状態。「待ち」で開いたのは、やめた解錠の指示があとで読まれたのかもしれない。
-         * 起動の直後は、ドアが閉まったら、いつもどおり施錠する（SWR-002） */
+        /* 手で動かしていないか、変えない状態。「待ち」で開いたのは、
+         * やめた解錠の指示があとで読まれたのかもしれない */
     }
 }
 

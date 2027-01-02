@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 import records
-from cases import CASES, HOLD, INIT, LOCKED, WAIT, In, Out, expected
+from cases import CASES, HOLD, LOCKED, WAIT, In, Out, expected
 from records import ALL_INPUTS, MODEL_FILES, model_hash, read_outputs, read_record
 
 HERE = Path(__file__).resolve().parent
@@ -133,7 +133,7 @@ def test_undefined_value_is_not_compared(tmp_path: Path, old: str, new: str) -> 
         ],
         check=True,
     )
-    # 閉で施錠 → 走行中の要求を断る → ドアが分からず故障 → 開で解錠
+    # 閉（動かさない）→ 走行中の要求を断る → ドアが分からず故障 → 開で解錠
     text = "request,door,speed\n0,1,0\n1,1,50\n0,0,0\n1,2,0\n"
     done = subprocess.run([program], input=text, capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == (2 if old else 0), done.stdout + done.stderr
@@ -143,12 +143,9 @@ def test_records_pass_every_transition() -> None:
     """要求の表の、状態が変わる矢印を全部通る（同じ状態に残る矢印は、手で書いた列が見る）。"""
     passed = set()
     for name in ALL_INPUTS:
-        states = [INIT, *(row.state for row in read_record(name)[1])]
+        states = [HOLD, *(row.state for row in read_record(name)[1])]
         passed |= {(a, b) for a, b in itertools.pairwise(states) if a != b}
     assert passed == {
-        (INIT, LOCKED),
-        (INIT, WAIT),
-        (INIT, HOLD),
         (LOCKED, WAIT),
         (LOCKED, HOLD),
         (WAIT, LOCKED),
