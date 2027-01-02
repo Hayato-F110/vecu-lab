@@ -1,6 +1,6 @@
 ---
 name: test-plan-reviewer
-description: テストの一覧（docs/test-plans/DTE-xx.md）と、仕様（docs/standard/02-requirements.md）・テストのコードを、初見で網羅的に突き合わせる確認担当。守りに関わる課題（範囲は /story の手順2）でテストの一覧を作った・変えたとき、オーナーに承認をお願いする前に使う。読むだけで、ファイルは変更しない
+description: テストの一覧（docs/test-plans/DTE-xx.md）と、仕様（docs/standard/02-requirements.md）・テストのコードを、初見で網羅的に突き合わせる確認担当。守りに関わる作業項目（範囲は /story の手順2）でテストの一覧を作った・変えたとき、オーナーに承認をお願いする前に使う。読むだけで、ファイルは変更しない
 tools: Read, Grep, Glob
 model: sonnet
 ---

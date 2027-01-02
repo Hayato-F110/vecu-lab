@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図87個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図89個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -37,7 +37,7 @@
 | [event-and-state.mmd](event-and-state.mmd) | 1回読むと消える値と、残る値の違い | シーケンス図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
 | [add-swc-steps.mmd](add-swc-steps.mmd) | SWC を1つ足す手順 | 流れ図 | [standard/04-config-and-generator.md](../standard/04-config-and-generator.md) |
 | [traceability.mmd](traceability.mmd) | 脅威・要求・コード・テストのつなぎ方 | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
-| [issue-flow.mmd](issue-flow.mmd) | 1つの課題の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
+| [issue-flow.mmd](issue-flow.mmd) | 1つの作業項目の流れ | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [vulnerability-flow.mmd](vulnerability-flow.mmd) | 脆弱性の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [defect-flow.mmd](defect-flow.mmd) | 不具合の扱い | 流れ図 | [standard/05-process.md](../standard/05-process.md) |
 | [regulation-to-evidence.mmd](regulation-to-evidence.mmd) | 規制から証拠まで | 流れ図 | [standard/06-safety-and-security.md](../standard/06-safety-and-security.md) |
@@ -58,7 +58,7 @@
 | [safety-roles.mmd](safety-roles.mmd) | 安全の役割と、兼ねている所 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-activities.mmd](safety-activities.mmd) | 安全の活動の順番と、まだないもの | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-gates.mmd](safety-gates.mmd) | 次の段階へ進む条件 | 状態遷移図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
-| [safety-exception.mmd](safety-exception.mmd) | 構想がないときに、始めてよい課題の見分け方 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
+| [safety-exception.mmd](safety-exception.mmd) | 構想がないときに、始めてよい作業項目の見分け方 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-confirmation.mmd](safety-confirmation.mmd) | 証拠が足りるかの確かめと、残る穴 | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-history.mmd](safety-history.mmd) | 安全の活動を行った順番 | 年表 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
 | [safety-anomaly.mmd](safety-anomaly.mmd) | 安全の異常の扱い | 流れ図 | [standard/09-safety-plan.md](../standard/09-safety-plan.md) |
@@ -73,7 +73,7 @@
 | [support-end.mmd](support-end.mmd) | サポートの終わりと、警告を出す条件 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [security-policy.mmd](security-policy.mmd) | 設計上の方針 | 流れ図 | [SECURITY.md](../../SECURITY.md) |
 | [sprint-schedule.mmd](sprint-schedule.mmd) | スプリントの日程 | ガントチャート | [backlog.md](../backlog.md) |
-| [sprint-6.mmd](sprint-6.mmd) | スプリント6の課題の日程 | ガントチャート | [backlog.md](../backlog.md) |
+| [sprint-6.mmd](sprint-6.mmd) | スプリント6の作業項目の日程 | ガントチャート | [backlog.md](../backlog.md) |
 | [hooks.mmd](hooks.mmd) | Claude Code の Hook が動く場面 | 流れ図 | [claude-setup.md](../claude-setup.md) |
 | [counter-order.mmd](counter-order.mmd) | カウンターを保存する順番 | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |
 | [background-save.mmd](background-save.mmd) | カウンターの保存を周期の外で進める | 流れ図 | [design/secure-communication.md](../design/secure-communication.md) |
@@ -95,6 +95,7 @@
 | [safety-concept-plan.mmd](safety-concept-plan.mmd) | 安全の構想で、足りなかったもの | 流れ図 | [test-plans/DTE-81.md](../test-plans/DTE-81.md) |
 | [sg002-paths.mmd](sg002-paths.mmd) | 乗っている人が出られなくなる道筋 | 流れ図 | [test-plans/DTE-81.md](../test-plans/DTE-81.md) |
 | [key-update-motion.mmd](key-update-motion.mmd) | 停車中だけ鍵を替えるための、SWC と BSW の分担 | 流れ図 | [test-plans/DTE-38.md](../test-plans/DTE-38.md) |
+| [unfinished-update.mmd](unfinished-update.mmd) | 更新の道具が覚える状態 | 状態遷移図 | [test-plans/DTE-91.md](../test-plans/DTE-91.md) |
 | [speed-faults.mmd](speed-faults.mmd) | 車速が届かないときの、2つの ECU の故障の知らせ | 流れ図 | [test-plans/DTE-85.md](../test-plans/DTE-85.md) |
 | [stopped-ecu.mmd](stopped-ecu.mmd) | ECU が止まったあと、遅れた周期を動かさずに番号だけを進める分かれ道 | 流れ図 | [test-plans/DTE-96.md](../test-plans/DTE-96.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
@@ -105,3 +106,4 @@
 | [timing-max.mmd](timing-max.mmd) | 処理ごとの最大の時間と、10 ms の線 | 棒グラフ | [timing.md](../timing.md) |
 | [timing-os.mmd](timing-os.mmd) | OS の違いによる、1周期の中央の時間 | 棒グラフ | [timing.md](../timing.md) |
 | [timing-disk.mmd](timing-disk.mmd) | 鍵の置き場所による、書き込みの時間 | 棒グラフ | [timing.md](../timing.md) |
+| [rule-review.mmd](rule-review.mmd) | 決まりの見直しの進め方 | 流れ図 | [rule-review-2027-01-02.md](../retro/rule-review-2027-01-02.md) |

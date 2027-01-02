@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     r["指摘 21件<br/>重4・中11・軽6"]:::base --> f["直した 20件"]:::ok
-    r --> l["別の課題にした 1件<br/>検査の道具の抜け"]:::warn
+    r --> l["別の作業項目にした 1件<br/>検査の道具の抜け"]:::warn
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a

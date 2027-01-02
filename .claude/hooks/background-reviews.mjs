@@ -24,7 +24,7 @@ const MAX_FINDINGS = /(^|\s)--max-findings\s+(\d+|all|default)(?=\s|$)/gi;
 /** 裏の担当に任せる書き方。止めたときの文に入れる */
 export const HOW_TO_REVIEW =
   "Agent の道具を run_in_background: true で呼び、「Skill の道具で code-review を、引数 origin/main...<PR のブランチ>" +
-  "（例：origin/main...feature/<課題キー>-…）で呼び、ファイルは変えずに、結果の全文を返す」と頼んでください。";
+  "（例：origin/main...feature/<作業項目のキー>-…）で呼び、ファイルは変えずに、結果の全文を返す」と頼んでください。";
 
 /**
  * here が元のリポジトリ（root。作業場所を含む）の中か。tmp/ の中（確かめ用の別のリポジトリを置く所）は外す。

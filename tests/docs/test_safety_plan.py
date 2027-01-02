@@ -58,7 +58,7 @@ def test_what_comes_first_is_an_activity_in_an_earlier_row() -> None:
 
 
 def planned_issues() -> set[int]:
-    """backlog の、スプリント5〜7の表にある課題の番号。「〜」でつないだ範囲は、間も数える。"""
+    """backlog の、スプリント5〜7の表にある作業項目の番号。「〜」でつないだ範囲は、間も数える。"""
     text = (ROOT / "docs/backlog.md").read_text(encoding="utf-8")
     found: set[int] = set()
     for line in re.findall(r"^\| [5-7] \|.*$", text, re.MULTILINE):
@@ -68,7 +68,7 @@ def planned_issues() -> set[int]:
 
 
 def test_every_missing_work_product_has_a_planned_issue() -> None:
-    """成果物がない・一部だけの活動と、「まだ」の段階・確証レビューは、backlog にある課題を指す。"""
+    """成果物がない・一部だけの活動と、「まだ」の段階・確証レビューは、backlog にある作業項目を指す。"""
     planned = planned_issues()
     assert planned
     states = [cells[6] for cells in rows(ACTIVITIES)]

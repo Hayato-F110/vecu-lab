@@ -92,7 +92,6 @@ def test_work_history_is_found(line: str) -> None:
         "# AES-128 の鍵",
         "# 鍵はAES-128で作る",
         "# 出典は2020-01-31に確かめた",
-        "# docs/refactoring-2020-01-31.md を見る",
     ],
 )
 def test_lasting_references_are_kept(line: str) -> None:

@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 - 承認済みの設計案とテストの一覧に沿った実装・テスト・コミット・PR の作成
 - CI の監視（バックグラウンド）。緑になった PR のうち、CLAUDE.md「だれがマージを決めるか」で Claude が決める PR のマージ（オーナーが決める PR は残しておく）と、マージ済みのブランチの削除（`git branch -d`・`git push origin --delete`）
-- Jira の状態の更新（CLAUDE.md「1ストーリーの進め方」と「課題を完了にする前に」のとおり）
+- Jira の状態の更新（CLAUDE.md「1ストーリーの進め方」と「作業項目を完了にする前に」のとおり）
 - 落ちた CI のログを全部読んで直す
 - AI のレビュー（`security-reviewer`・`/code-review`）の指摘を、理由をつけて「直す／直さない」に仕分けて直す
 - ローカル（Docker）での動作の確認
@@ -27,9 +27,9 @@ disable-model-invocation: true
 
 承認が要る作業に当たったら、そこで止めて「戻られたらお願いしたいこと」に書き留め、ほかに進められる作業に移る。
 
-**承認待ちで実装が止まったら**、今のスプリントの未着手の課題**すべて**について、設計案とテストの一覧（守りに関わる課題は `docs/test-plans/<課題キー>.md`、それ以外は `tmp/plan-<課題キー>.md`）を作り、test-plan-reviewer に突き合わせてもらう。戻られたときに、承認のお願いをまとめて出す（承認待ちでも、案は作れるため）。
+**承認待ちで実装が止まったら**、今のスプリントの未着手の作業項目**すべて**について、設計案とテストの一覧（守りに関わる作業項目は `docs/test-plans/<作業項目のキー>.md`、それ以外は `tmp/plan-<作業項目のキー>.md`）を作る。守りに関わる作業項目の一覧だけ、test-plan-reviewer に突き合わせてもらう。戻られたときに、承認のお願いをまとめて出す（承認待ちでも、案は作れるため）。
 
-**「待つ間に進める課題：なし」と書く前に**、`searchJiraIssuesUsingJql`（`project = <キー> AND sprint in openSprints() AND statusCategory != Done`。キーは `.claude/hooks/project.json`。0件なら `openSprints()` を `futureSprints()` に替えて、未開始のスプリントも見る）で今のスプリントの課題を一覧にし、1件ずつ「進められない理由」（例：設計案とテストの一覧まで作り済みで、承認待ち）を書く。理由が書けない課題があれば、それを進める。すべての課題に理由が書けたら、引き継ぎを更新して待つ。
+**「待つ間に進める作業項目：なし」と書く前に**、`searchJiraIssuesUsingJql`（`project = <キー> AND sprint in openSprints() AND statusCategory != Done`。キーは `.claude/hooks/project.json`。0件なら `openSprints()` を `futureSprints()` に替えて、未開始のスプリントも見る）で今のスプリントの作業項目を一覧にし、1件ずつ「進められない理由」（例：設計案とテストの一覧まで作り済みで、承認待ち）を書く。理由が書けない作業項目があれば、それを進める。すべての作業項目に理由が書けたら、引き継ぎを更新して待つ。
 
 ## 戻ってきたとき
 

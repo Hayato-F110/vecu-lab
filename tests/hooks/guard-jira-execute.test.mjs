@@ -1,4 +1,4 @@
-// 汎用の書き込み（executeWrite）で課題を作るときも、欄の抜けを止める Hook（.claude/hooks/guard-jira-fields.mjs）のテスト
+// 汎用の書き込み（executeWrite）で作業項目を作るときも、欄の抜けを止める Hook（.claude/hooks/guard-jira-fields.mjs）のテスト
 // 実行：node --test tests/hooks/
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,33 +29,33 @@ const viaExecute = (inputs, name = "createJiraIssue") => ({
   tool_input: { name, cloudId: "x", inputs },
 });
 
-describe("guard-jira-fields：executeWrite で課題を作る", () => {
+describe("guard-jira-fields：executeWrite で作業項目を作る", () => {
   test("作る操作の入力を取り出す：createJiraIssue はそのまま、executeWrite は inputs", () => {
     const input = { projectKey: JIRA_KEY, issueType: "Task", fields: FULL };
     assert.deepEqual(createInputOf("mcp__x__createJiraIssue", input), input);
     assert.deepEqual(createInputOf("mcp__x__executeWrite", { name: "createJiraIssue", inputs: input }), input);
     assert.deepEqual(createInputOf("mcp__x__executeWrite", { name: " CreateJiraIssue ", inputs: input }), input);
   });
-  test("3：課題を作る操作ではない（リンク・コメントなど）は取り出さない", () => {
+  test("3：作業項目を作る操作ではない（リンク・コメントなど）は取り出さない", () => {
     for (const name of ["createJiraIssueLink", "createJiraIssueRemoteIssueLink", "addCommentToJiraIssue"])
       assert.equal(createInputOf("mcp__x__executeWrite", { name, inputs: { projectKey: JIRA_KEY } }), null, name);
     assert.equal(createInputOf("mcp__x__editJiraIssue", { projectKey: JIRA_KEY }), null);
   });
-  test("1：ポイントが抜けた課題を作ると止める", () => {
+  test("1：ポイントが抜けた作業項目を作ると止める", () => {
     const r = runHook("guard-jira-fields.mjs", viaExecute({ projectKey: JIRA_KEY, issueType: "Task", fields: FULL.slice(1) }));
     assert.equal(r.status, 2);
     assert.match(r.stderr, /ポイント/);
   });
-  test("2：欄がそろった課題は通す。よそのプロジェクト・エピックも通す", () => {
+  test("2：欄がそろった作業項目は通す。よそのプロジェクト・エピックも通す", () => {
     assert.equal(runHook("guard-jira-fields.mjs", viaExecute({ projectKey: JIRA_KEY, issueType: "Task", fields: FULL })).status, 0);
     assert.equal(runHook("guard-jira-fields.mjs", viaExecute({ projectKey: "OTHER", issueType: "Task" })).status, 0);
     assert.equal(runHook("guard-jira-fields.mjs", viaExecute({ projectKey: JIRA_KEY, issueType: "Epic", assignee: { id: "a" }, priority: "High" })).status, 0);
   });
-  test("3：課題を作る操作ではない executeWrite は通す", () => {
+  test("3：作業項目を作る操作ではない executeWrite は通す", () => {
     const r = runHook("guard-jira-fields.mjs", viaExecute({ inwardIssue: `${JIRA_KEY}-1`, outwardIssue: `${JIRA_KEY}-2` }, "createJiraIssueLink"));
     assert.equal(r.status, 0);
   });
-  test("4：形が読めない課題の作成（inputs がない・プロジェクトのキーが読めない）は止める", () => {
+  test("4：形が読めない作業項目の作成（inputs がない・プロジェクトのキーが読めない）は止める", () => {
     for (const inputs of [undefined, "壊れた", { project: { key: JIRA_KEY }, issueType: "Task" }]) {
       const r = runHook("guard-jira-fields.mjs", viaExecute(inputs));
       assert.equal(r.status, 2, JSON.stringify(inputs));
@@ -82,7 +82,7 @@ describe("guard-jira-fields：executeWrite で課題を作る", () => {
     assert.equal(numeric.status, 2);
     assert.match(numeric.stderr, /読めない/);
   });
-  test("13：課題を作るらしい知らない操作（createJiraIssues など）は、読めないとして止める", () => {
+  test("13：作業項目を作るらしい知らない操作（createJiraIssues など）は、読めないとして止める", () => {
     for (const name of ["createJiraIssues", "bulkCreateJiraIssue"]) {
       const r = runHook("guard-jira-fields.mjs", viaExecute({ projectKey: JIRA_KEY, issueType: "Task", fields: FULL }, name));
       assert.equal(r.status, 2, name);

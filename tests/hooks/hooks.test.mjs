@@ -46,9 +46,11 @@ describe("japanese-reply / plain-terms / wait-needs-next / review-before-pr", ()
     assert.deepEqual(findUndefinedTerms("HUD を直した", ["HUD"]), ["HUD"]);
     assert.deepEqual(findUndefinedTerms("HUD（上の表示）を直した", ["HUD"]), []);
   });
-  test("待つと書いたら、待つ間に進める課題が要る", () => {
+  test("待つと書いたら、待つ間に進める作業項目が要る", () => {
     assert.notEqual(findWaitWithoutNext("CI を裏で見張ります。"), null);
-    assert.equal(findWaitWithoutNext("CI を裏で見張ります。\n待つ間に進める課題：DTE-5"), null);
+    assert.equal(findWaitWithoutNext("CI を裏で見張ります。\n待つ間に進める作業項目：DTE-5"), null);
+    // 前の呼び名では止める
+    assert.notEqual(findWaitWithoutNext("CI を裏で見張ります。\n待つ間に進める課題：DTE-5"), null);
   });
   test("wait-needs-next は、no-idle-stop が止める入力（裏の処理も予約もない）では見ない", () => {
     const text = "オーナーの答えを待っています。";
@@ -57,10 +59,10 @@ describe("japanese-reply / plain-terms / wait-needs-next / review-before-pr", ()
       session_crons,
       last_assistant_message,
     });
-    // 裏の処理が動いている間に、進める課題を書かずに待つ
+    // 裏の処理が動いている間に、進める作業項目を書かずに待つ
     assert.notEqual(waitStopReason(input([{ status: "running" }])), null);
     assert.notEqual(waitStopReason(input([{ status: "completed" }, { status: "running" }])), null);
-    assert.equal(waitStopReason(input([{ status: "running" }], `${text}\n待つ間に進める課題：DTE-5`)), null);
+    assert.equal(waitStopReason(input([{ status: "running" }], `${text}\n待つ間に進める作業項目：DTE-5`)), null);
     // 裏の処理がないときは、no-idle-stop に任せる
     assert.equal(waitStopReason(input([])), null);
     assert.equal(waitStopReason(input([{ status: "completed" }])), null);
