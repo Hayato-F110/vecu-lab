@@ -8,6 +8,7 @@ from pathlib import Path
 import c_rules
 import c_rules_banned
 import pytest
+import yaml
 from test_c_rules_samples import HEADER, assert_found, assert_quiet, body
 
 BANNED = c_rules_banned.BANNED
@@ -56,6 +57,7 @@ WORDS = {
     "register": body("register uint8_t x;\nx = a;\n(void)x;"),
     "float": "typedef float Real;\n",
     "double": "typedef double Real;\n",
+    "_Float16": "typedef _Float16 Real;\n",
     "_Complex": "typedef _Complex int Real;\n",
     "_Generic": body("(void)_Generic(a, uint8_t: 2, default: 1);"),
     "_Noreturn": "_Noreturn void P(void);\n",
@@ -104,6 +106,8 @@ def test_banned_header(tmp_path: Path, capsys: pytest.CaptureFixture[str], name:
 FRACTIONS = {
     "計算の中": body("static uint32_t x;\nx = (uint32_t)(a * 0.5);"),
     "型を変えるだけ": body("static uint32_t x;\nx = (uint32_t)2.5F;"),
+    "16 ビットの小数": body("static uint32_t x;\nx = (uint32_t)2.5f16;"),
+    "128 ビットの小数": body("static uint32_t x;\nx = (uint32_t)2.5q;"),
     "マクロの中": "#define HALF (0.5)\n" + body("static uint32_t x;\nx = (uint32_t)(a * HALF);"),
     "関数の外": "static const uint8_t X[] = {(uint8_t)2.5};\n" + body("(void)X[a];"),
 }
@@ -130,11 +134,21 @@ def test_other_use_is_quiet(tmp_path: Path, capsys: pytest.CaptureFixture[str], 
     assert_quiet(tmp_path, capsys, BANNED, sample)
 
 
-def test_fractions_are_refused_in_other_tests() -> None:
-    """小数を使ってよいのは、OS を比べる道具だけ。ほかのテストの C と、製品の C では断る。"""
-    banned = c_rules_banned.Banned(c_rules.ROOT / "config/c_banned.yaml")
-    files = ["bsw/os/Os.c", "tests/unit/test_os.c", "tests/os_compare/compare.c"]
-    assert [banned.is_refused("words", "double", file) for file in files] == [True, True, False]
+def test_fractions_are_refused_everywhere() -> None:
+    """小数を使ってよいファイルはない（オーナーの決定）。製品の C も、テストの C も、測る道具の C も同じ。"""
+    rows = yaml.safe_load((c_rules.ROOT / "config/c_banned.yaml").read_text(encoding="utf-8"))["groups"]
+    (row,) = [row for row in rows if "double" in row.get("words", [])]
+    # -pedantic を付けないと、コンパイラーが警告なしで受け付ける、ほかの名前の小数の型も断る
+    sizes = {f"_Float{size}" for size in (16, 32, 64, 128)} | {
+        "_Float32x",
+        "_Float64x",
+        "__float128",
+        "__fp16",
+        "__bf16",
+    }
+    decimals = {f"_Decimal{size}" for size in (32, 64, 128)}
+    assert {"float", "double", "_Complex"} | sizes | decimals <= set(row["words"])
+    assert not {"allowed", "tests_may_use"} & set(row)
 
 
 SAMPLE = """groups:
