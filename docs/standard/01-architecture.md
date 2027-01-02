@@ -6,20 +6,23 @@
 flowchart LR
     key["キーの模擬"] -->|標準入力| a["ecu_a"]:::main
     speed["車速の模擬"] -->|標準入力| a
-    a ==>|暗号化した CAN FD| bus{{"CAN バス<br/>信頼の境界"}}:::warn
-    bus ==> b["ecu_b"]:::main
+    a <==>|暗号化した CAN FD| bus{{"CAN バス<br/>信頼の境界"}}:::warn
+    bus <==> b["ecu_b"]:::main
     b -->|標準出力| lock["錠の模擬"]
     door["ドアの模擬"] -->|標準入力| b
+    pos["錠の位置の模擬"] -->|標準入力| b
     atk["攻撃者の口<br/>Python"]:::ng <-.-> bus
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
 ```
 
-| ECU | 役割 | 持たないもの |
-| --- | --- | --- |
-| `ecu_a` キー受付 | 車速を 200 ms ごとに `ecu_b` へ送る。キーの操作を受けて `ecu_b` に問いを頼み、返ってきた問いを含めて、解錠の要求を暗号化して送る | 錠の状態、10秒のタイマー |
-| `ecu_b` ドア制御 | 頼まれるたびに問いを作って送る。フレームを確かめ、停車中だけ解錠し、10秒で自動再ロックする | キーと車速の読み取り |
+| ECU | 役割 | 入力 | 出力 | 持たないもの |
+| --- | --- | --- | --- | --- |
+| `ecu_a` キー受付 | 車速を 200 ms ごとに `ecu_b` へ送る。キーの操作を受けて `ecu_b` に問いを頼み、返ってきた問いを含めて、解錠の要求を暗号化して送る | 外から：キーの操作 `key_input`、車速 `vehicle_speed`<br/>CAN から：`UnlockChallenge`、`SpeedChallenge`、`KeyUpdateA` | 外へ：車速の入力の故障 `speed_input_fault`<br/>CAN へ：`UnlockStart`、`UnlockCmd`、`SpeedStart`、`VehicleSpeed`、`KeyStatusA` | 錠の状態、10秒のタイマー |
+| `ecu_b` ドア制御 | 頼まれるたびに問いを作って送る。フレームを確かめ、停車中だけ解錠し、10秒で自動再ロックする。錠が動いたかを確かめ、動かなければ指示を出し直す | 外から：ドアの開閉 `door_state`、錠の位置 `lock_state`<br/>CAN から：`UnlockStart`、`UnlockCmd`、`SpeedStart`、`VehicleSpeed`、`KeyUpdateB` | 外へ：錠への指示 `lock_command`、断った・やめた理由 `unlock_denied`、故障 `door_fault`・`lock_fault`・`speed_lost_fault`<br/>CAN へ：`UnlockChallenge`、`SpeedChallenge`、`KeyStatusB` | キーの操作と車速のセンサーの読み取り |
+
+つながりの図と、メッセージごとの送り手・受け手・鍵は[ネットワーク構成図](../network.md)、取り得る値は[入出力の一覧表](../io-list.md)。
 
 信頼の境界は **CAN バス**。バスには攻撃者が自由に読み書きできると考える。`ecu_a` のキーと車速の入力（標準入力）は、正しいものと仮定する（この仮定は [06](06-safety-and-security.md) に残るリスクとして書く）。
 
