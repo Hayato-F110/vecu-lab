@@ -20,4 +20,5 @@ void LockCheck_Reset(void)
     IsChecking = FALSE;
     IsOneTry = FALSE;
     MustSettle = FALSE;
+    MayUnlockLate = FALSE;
 }

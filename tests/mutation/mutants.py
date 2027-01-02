@@ -1220,6 +1220,27 @@ MUTANTS: dict[str, Change] = {
         "            IsOneTry = TRUE;\n",
         "            IsOneTry = FALSE;\n",
     ),
+    "SWR-053 最後の周期だけ分からなくても、動いたとみなす": (
+        LOCK,
+        (
+            "        if (HasNotMoved == TRUE)\n"
+            "        {\n            IsStuck = TRUE;\n            IsOneTry = TRUE;\n"
+        ),
+        (
+            "        if ((HasNotMoved == TRUE) && (IsUnknown == FALSE))\n"
+            "        {\n            IsStuck = TRUE;\n            IsOneTry = TRUE;\n"
+        ),
+    ),
+    "SWR-053 あとで読まれた解錠を、手で開けたとみなす": (
+        LOCK,
+        "        if (MayUnlockLate == TRUE)\n",
+        "        if (MayUnlockLate > TRUE)\n",
+    ),
+    "SWR-053 錠が動いたあとも、やめた解錠が残っているとみなす": (
+        LOCK,
+        "        MayUnlockLate = FALSE; /* 錠は指示を順に読む。前の指示は、もう残っていない */\n",
+        "",
+    ),
     "SWR-054 手で開けた錠に、施錠の指示を出す": (
         SWC,
         "        Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */\n",

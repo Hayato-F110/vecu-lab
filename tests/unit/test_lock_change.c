@@ -1,4 +1,5 @@
-/* 錠が前の指示で動く前に、逆の指示に替えたとき（SWR-053）の単体テスト。ほかの場面は test_lock_check.c。
+/* 前の指示で、錠があとから動くときと、確かめの終わりに錠の状態が一瞬だけ分からないとき（SWR-053）の単体テスト。
+ * ほかの場面は test_lock_check.c。
  * 同じテストを、20 ms の周期でも作る（unlock_period.h） */
 #include "Rte.h"
 #include "lock_check_reset.h"
@@ -12,6 +13,7 @@
 #define STEP_ONE (1U)
 #define AFTER_TWO_TRIES (2U)
 #define AFTER_THREE_TRIES (3U)
+#define AFTER_TEN_SECONDS (4U) /* 3回のあと、10秒後の1回 */
 
 static void StartStuckLock(void);
 static void ExpectRelocksAfterLateMoves(void);
@@ -19,6 +21,11 @@ static void LockCheck_request_before_lock_moves(void);
 static void LockCheck_two_requests_before_lock_moves(void);
 static void LockCheck_unlock_is_sent_again_when_old_lock_wins(void);
 static void LockCheck_moved_by_hand_after_interrupted_lock(void);
+static void StartLostRelock(void);
+static void LockCheck_one_unknown_lock_state_is_not_moved(void);
+static void LockCheck_one_unknown_unlock_state_is_not_moved(void);
+static void LockCheck_late_unlock_is_locked_again(void);
+static void LockCheck_late_unlock_with_open_door_is_not_locked(void);
 
 void setUp(void)
 {
@@ -110,6 +117,93 @@ static void LockCheck_moved_by_hand_after_interrupted_lock(void)
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
 }
 
+/* 施錠を3回出しても「解錠」のまま。最後の周期だけ、錠の状態が読めない。動いたとみなさない */
+static void LockCheck_one_unknown_lock_state_is_not_moved(void)
+{
+    StartStuckLock();
+    Steps(BEFORE_THREE_CHECKS);
+    Fake_SetLockState(LOCKSTATE_UNKNOWN);
+    Steps(STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_INT(STATE_WAITING, Current);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
+    Steps(CHECK_TO_BEFORE_RELOCK);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TEN_SECONDS, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+}
+
+/* 解錠も同じ。「施錠」のままなのを見ていたので、錠が動かないと知らせる */
+static void LockCheck_one_unknown_unlock_state_is_not_moved(void)
+{
+    Steps(CHECK_AT_PERIOD);
+    Fake_StopLock();
+    RequestUnlock();
+    Steps(BEFORE_THREE_CHECKS);
+    Fake_SetLockState(LOCKSTATE_UNKNOWN);
+    Steps(STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_LOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_LOCK_STUCK, Fake_Denied());
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
+}
+
+/* 解錠の指示が3回とも読まれず、10秒の施錠の指示も錠に届かなかった所。錠は、ずっと「施錠」 */
+static void StartLostRelock(void)
+{
+    Steps(CHECK_AT_PERIOD);
+    Fake_StopLock();
+    RequestUnlock();
+    Steps(THREE_CHECKS);
+    Steps(CHECK_TO_BEFORE_RELOCK);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+    Steps(CHECK_AT_PERIOD);
+}
+
+/* 古い解錠の指示が、あとで読まれた。手で開けたとみなさず、もう一度施錠する。
+ * そのあと手で開けたら、いつもどおり閉め直さない */
+static void LockCheck_late_unlock_is_locked_again(void)
+{
+    uint32_t writes;
+
+    StartLostRelock();
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_INT(STATE_WAITING, Current);
+    Fake_RepairLock();
+    writes = Fake_LockWrites();
+    Steps(BEFORE_10S_AT_PERIOD);
+    TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    Steps(CHECK_AT_PERIOD);
+    TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_LockFault());
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_INT(STATE_HOLD, Current);
+}
+
+/* 古い解錠で開いたあと、ドアが開いていれば施錠しない（SG-001） */
+static void LockCheck_late_unlock_with_open_door_is_not_locked(void)
+{
+    uint32_t writes;
+
+    StartLostRelock();
+    writes = Fake_LockWrites();
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(STEP_ONE);
+    Fake_SetDoor(DOORSTATE_OPEN);
+    Steps(STEP_ONE);
+    Fake_SetDoor(DOORSTATE_CLOSED);
+    Steps(RELOCK_AT_PERIOD);
+    TEST_ASSERT_EQUAL_INT(STATE_HOLD, Current);
+    TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
+}
+
 int main(void)
 {
     int failed;
@@ -119,6 +213,10 @@ int main(void)
     RUN_TEST(LockCheck_two_requests_before_lock_moves);
     RUN_TEST(LockCheck_unlock_is_sent_again_when_old_lock_wins);
     RUN_TEST(LockCheck_moved_by_hand_after_interrupted_lock);
+    RUN_TEST(LockCheck_one_unknown_lock_state_is_not_moved);
+    RUN_TEST(LockCheck_one_unknown_unlock_state_is_not_moved);
+    RUN_TEST(LockCheck_late_unlock_is_locked_again);
+    RUN_TEST(LockCheck_late_unlock_with_open_door_is_not_locked);
     failed = UNITY_END();
     return failed;
 }

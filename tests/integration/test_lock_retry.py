@@ -155,6 +155,24 @@ def test_unread_unlock_is_locked_again(bench: Bench, start: Start) -> None:
     assert_unlocks_and_relocks(bench, door)
 
 
+def test_unread_unlock_is_locked_again_when_relock_is_lost(bench: Bench, start: Start) -> None:
+    """書けた解錠は読まれずに残り、10秒の施錠だけが詰まりで捨てられた。あとで読まれて開いても、また施錠する。"""
+    door = closed_door(start)
+    door.quiet = True
+    bench.unlock(door, counter=1000)  # type: ignore[arg-type]
+    first = door.now
+    keep_stopped(bench, door, first + LIMIT_TICKS)
+    door.block()
+    door.advance(first + 2 * CHECK_TICKS + RELOCK_TICKS + ROUND - door.now)
+    unlocks = [f"io lock_command 1 {first + CHECK_TICKS * i}" for i in range(TRIES)]
+    assert lock_lines(door.unblock()) == unlocks
+    assert door.lock == f"set lock_state {UNLOCKED}"
+    lines = door.watch(RELOCK_TICKS + LIMIT_TICKS)
+    assert [line.split()[2] for line in lock_lines(lines)] == ["0"]
+    assert door.lock == f"set lock_state {LOCKED}"
+    assert_unlocks_and_relocks(bench, door)
+
+
 def test_flood_does_not_starve_lock_command(bench: Bench, start: Start) -> None:
     """記録の行を書かせ続けても、空いた場所は錠への指示のために残り、3回のうちに施錠の指示が出る。"""
     door, lost = lost_lock(bench, start)

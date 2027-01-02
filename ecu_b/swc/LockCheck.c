@@ -15,8 +15,8 @@ static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock);
 static LockCheck_Result Advance(LockState_t lock);
 static uint8_t HasMoved(LockState_t lock);
 static void FinishCheck(void);
-static LockCheck_Result RetryLock(LockState_t lock);
-static LockCheck_Result RetryUnlock(LockState_t lock);
+static LockCheck_Result RetryLock(void);
+static LockCheck_Result RetryUnlock(void);
 
 static LockState_t LastKnown; /* 最後に分かった錠の状態 */
 static uint32_t StartTicks;   /* 起動してからの周期。待つ時間まで数える */
@@ -34,8 +34,11 @@ static uint32_t CheckTicks; /* 最後に出してからの周期 */
 static uint8_t MustSettle;  /* 前の指示の確かめの途中で替えた。前の指示で、錠があとから動くかもしれない */
 static uint32_t Tries;      /* 出した回数 */
 static uint8_t IsOneTry;    /* 施錠できなかったあと。10秒ごとに1回だけ出す */
+static uint8_t HasNotMoved; /* 最後に出してから、指示と違う状態を見た。動いていない証拠になる */
 static uint8_t IsDoorSafe;  /* 待つ間、ドアがずっと「閉」だった */
 static UnlockDenied_t DropReason; /* 待つ間に、走行中か車速が不明になった。その最初の理由 */
+/* 動いたと確かめずにやめた解錠の指示がある。錠が、あとで読むかもしれない */
+static uint8_t MayUnlockLate;
 
 static LockState_t ReadLock(void)
 {
@@ -154,6 +157,7 @@ static void Try(void)
         /* 呼ぶ側が、上限より小さいことを確かめた。ここには来ない */
     }
     CheckTicks = 0U;
+    HasNotMoved = FALSE;
 }
 
 void LockCheck_Order(LockCommand_t command)
@@ -215,7 +219,8 @@ static void Watch(DoorState_t door, VehicleMotion_t motion)
     }
 }
 
-/* 指示を待っていないのに、錠の状態が変わった。中の人が手で動かした（SWR-054） */
+/* 指示を待っていないのに、錠の状態が変わった。中の人が手で動かした（SWR-054）。
+ * やめた解錠の指示が残っているときだけは、それが読まれたとみなす。手で開けたとみなすと、開いたまま残る */
 static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock)
 {
     LockCheck_Result result;
@@ -224,6 +229,15 @@ static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock)
     if ((before == LOCKSTATE_LOCKED) && (lock == LOCKSTATE_UNLOCKED))
     {
         result = LOCKRESULT_HAND_UNLOCKED;
+        if (MayUnlockLate == TRUE)
+        {
+            result = LOCKRESULT_LATE_UNLOCKED;
+        }
+        else
+        {
+            /* 手で開けた */
+        }
+        MayUnlockLate = FALSE;
     }
     else if ((before == LOCKSTATE_UNLOCKED) && (lock == LOCKSTATE_LOCKED))
     {
@@ -236,7 +250,7 @@ static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock)
     return result;
 }
 
-static LockCheck_Result RetryLock(LockState_t lock)
+static LockCheck_Result RetryLock(void)
 {
     LockCheck_Result result;
 
@@ -253,7 +267,7 @@ static LockCheck_Result RetryLock(LockState_t lock)
     else
     {
         IsChecking = FALSE;
-        if (lock != LOCKSTATE_UNKNOWN)
+        if (HasNotMoved == TRUE)
         {
             IsStuck = TRUE;
             IsOneTry = TRUE;
@@ -267,7 +281,7 @@ static LockCheck_Result RetryLock(LockState_t lock)
     return result;
 }
 
-static LockCheck_Result RetryUnlock(LockState_t lock)
+static LockCheck_Result RetryUnlock(void)
 {
     LockCheck_Result result;
 
@@ -275,6 +289,7 @@ static LockCheck_Result RetryUnlock(LockState_t lock)
     if (DropReason != NO_REASON)
     {
         IsChecking = FALSE;
+        MayUnlockLate = TRUE;
         (void)Rte_Send_SmartUnlock_UnlockDenied(DropReason); /* 決まった値だけを書くので、断られない */
     }
     else if (Tries < SMARTUNLOCK_LOCK_TRIES)
@@ -285,7 +300,8 @@ static LockCheck_Result RetryUnlock(LockState_t lock)
     else
     {
         IsChecking = FALSE;
-        if (lock != LOCKSTATE_UNKNOWN)
+        MayUnlockLate = TRUE;
+        if (HasNotMoved == TRUE)
         {
             IsStuck = TRUE;
             (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_LOCK_STUCK); /* 上と同じ */
@@ -312,6 +328,14 @@ static LockCheck_Result Advance(LockState_t lock)
     {
         /* 下で 0 に戻すか、確かめを終えるので、ここには来ない */
     }
+    if ((lock != LOCKSTATE_UNKNOWN) && (lock != Target))
+    {
+        HasNotMoved = TRUE; /* このあと一瞬だけ分からなくなっても、動いたとみなさない */
+    }
+    else
+    {
+        /* 分からないか、前の指示で動くのを待っている */
+    }
     if (CheckTicks < SMARTUNLOCK_STEP_LOCK_CHECK_COUNT)
     {
         /* まだ待つ */
@@ -319,12 +343,12 @@ static LockCheck_Result Advance(LockState_t lock)
     else if (Target == LOCKSTATE_LOCKED)
     {
         MustSettle = FALSE; /* 前の指示で動く時間は過ぎた */
-        result = RetryLock(lock);
+        result = RetryLock();
     }
     else
     {
         MustSettle = FALSE; /* 上と同じ */
-        result = RetryUnlock(lock);
+        result = RetryUnlock();
     }
     return result;
 }
@@ -367,6 +391,7 @@ static void FinishCheck(void)
     if (HasToMove == TRUE)
     {
         IsStuck = FALSE;
+        MayUnlockLate = FALSE; /* 錠は指示を順に読む。前の指示は、もう残っていない */
     }
     else
     {

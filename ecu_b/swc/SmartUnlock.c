@@ -224,6 +224,18 @@ static void FollowLock(LockCheck_Result result, State before)
             /* 状態は決め直さない。「解錠のまま」を「待ち」に戻すと、閉めたドアを施錠してしまう（SWR-004） */
             ElapsedTicks = 0U;
             break;
+        case LOCKRESULT_LATE_UNLOCKED:
+            if (before == STATE_LOCKED)
+            {
+                /* 要求のない解錠なので、もう一度施錠する。10秒は、ここから数える */
+                Current = STATE_WAITING;
+                ElapsedTicks = 0U;
+            }
+            else
+            {
+                /* 「待ち」は、数えている10秒で施錠する。「解錠のまま」は、施錠しない */
+            }
+            break;
         case LOCKRESULT_HAND_UNLOCKED:
         case LOCKRESULT_HAND_LOCKED:
             FollowHand(result, before);
