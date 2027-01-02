@@ -12,6 +12,7 @@ PARSE = "bsw/secpdu/SecPdu_Parse.c"
 RUST = "tests/rust/parse.rs"
 CHAL = "bsw/challenge/Challenge.c"
 SWC = "ecu_b/swc/SmartUnlock.c"
+LOCK = "ecu_b/swc/LockCheck.c"
 SPEED_SENDER = "ecu_a/swc/SpeedSender.c"
 KEY_RECEIVER = "ecu_a/swc/KeyReceiver.c"
 ECUM = "bsw/platform/EcuM.c"
@@ -41,13 +42,20 @@ NVM_SLOT_HEADER = "bsw/platform/NvM_Slot.h"
 BSWM = "bsw/bswm/BswM.c"
 # 車の状態を、BswM.h を取り込んでいない部品で読む式。値は 1 が走行中、2 が停車中
 MOTION = "(__extension__({ extern uint8_t BswM_GetVehicleMotion(void); BswM_GetVehicleMotion(); }))"
+# 「届いた」と知らせる文を、Rte_Cbk.h を取り込んでいない部品に足す
+ARRIVED = (
+    "        __extension__({\n            extern void Rte_OnMessageArrived(uint8_t index);\n"
+    "            Rte_OnMessageArrived(messageIndex);\n        });\n"
+)
 YAML = "config/system.yaml"
 FUZZ = "tests/fuzz/fuzz_rx.c"
 FUZZ_BUILD = "tests/fuzz/fuzz_build.c"
 FUZZ_FRAME = "tests/fuzz/fuzz_frame.c"
 FUZZ_START = "tests/fuzz/fuzz_start.c"
 MAINTENANCE = "tests/integration/maintenance.py"
+KEY_TOOL = "tests/integration/key_tool.py"
 RTE = "tools/vecugen/templates/Rte.c.j2"
+RTE_VALID = "tools/vecugen/templates/Rte_Valid.c.j2"
 GENERATE = "tools/vecugen/generate.py"
 MODEL = "tools/vecugen/model.py"
 NAMES = "tools/vecugen/names.py"
@@ -114,7 +122,7 @@ MUTANTS: dict[str, Change] = {
         "if (current > COUNTER_LIMIT)",
         "if (FALSE)",
     ),
-    "SWR-015 値の範囲を見ない": (RTE, "    return valid;", "    (void)valid;\n    return TRUE;"),
+    "SWR-015 値の範囲を見ない": (RTE_VALID, "    return valid;", "    (void)valid;\n    return TRUE;"),
     "SWR-016 1周期の上限を下げすぎる": (
         CANIF,
         "#define MAX_FRAMES_PER_TICK (64U)",
@@ -494,10 +502,11 @@ MUTANTS: dict[str, Change] = {
         "        motion = VEHICLEMOTION_UNKNOWN;\n",
         "        motion = VEHICLEMOTION_STOPPED;\n",
     ),
-    "SWR-036 ecu_a が 200 ms ごとにだけ知らせる": (
+    # 入力の期限（200 ms）より短い周期でないと、生成器が断る。その中で、いちばん遅い周期
+    "SWR-036 ecu_a が 100 ms ごとにだけ知らせる": (
         YAML,
         "SpeedSender_ReportMotion, period_ms: 10 }",
-        "SpeedSender_ReportMotion, period_ms: 200 }",
+        "SpeedSender_ReportMotion, period_ms: 100 }",
     ),
     "SWR-036 ecu_b が、解錠の要求のある周期だけ知らせる": (
         SWC,
@@ -523,6 +532,81 @@ MUTANTS: dict[str, Change] = {
         MAINTENANCE,
         "{**shared, own: secrets.token_bytes(16)}",
         "{**shared, own: bench.update_keys[ecu]}",
+    ),
+    "SWR-035 終わっていないことを、送ったあとに書く": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in UPDATE:\n"
+        "                if self.update(ecu, new_key, lambda frame, name=ecu: send(name, frame)):\n"
+        "                    self._record(ecu, FINISHED)\n",
+        "        try:\n            for ecu in UPDATE:\n"
+        "                done = self.update(ecu, new_key, lambda frame, name=ecu: send(name, frame))\n"
+        "                self._record(ecu, FINISHED if done else UNFINISHED)\n",
+    ),
+    "SWR-035 送る直前に、その ECU だけを終わっていないと書く": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in UPDATE:\n",
+        "        try:\n            for ecu in UPDATE:\n                self._record(ecu, UNFINISHED)\n",
+    ),
+    "SWR-035 鍵を確かめる前に、終わっていないと書く": (
+        KEY_TOOL,
+        "        self._refuse_other_keys(new_key)\n        # 1台目の鍵を",
+        "        # 1台目の鍵を",
+    ),
+    "SWR-035 両方の鍵がそろっているかを確かめない": (
+        KEY_TOOL,
+        "        self._refuse_missing_keys()\n",
+        "",
+    ),
+    "SWR-035 送る前に、両方のカウンターを確かめない": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._used_counter(ecu)\n",
+        "",
+    ),
+    "SWR-035 終わっていないことを書けなくても送る": (
+        KEY_TOOL,
+        "            self._record(ecu, UNFINISHED)\n",
+        "            try:\n                self._record(ecu, UNFINISHED)\n"
+        "            except OSError:\n                pass\n",
+    ),
+    "SWR-035 片方の成功で、両方を終わったことにする": (
+        KEY_TOOL,
+        "                    self._record(ecu, FINISHED)\n",
+        "                    self.mark_replaced()\n",
+    ),
+    "SWR-035 終わったことを書かない": (
+        KEY_TOOL,
+        "                    self._record(ecu, FINISHED)\n",
+        "                    pass\n",
+    ),
+    "SWR-035 記録に、新しい鍵を足す": (
+        KEY_TOOL,
+        "            self._record(ecu, UNFINISHED)\n",
+        "            self._record(ecu, UNFINISHED + new_key.hex())\n",
+    ),
+    "SWR-035 ない・壊れた記録を、終わったとみなす": (
+        KEY_TOOL,
+        "            return list(UPDATE)\n",
+        "            return []\n",
+    ),
+    "SWR-035 やり直すとき、前に替わった ECU を飛ばす": (
+        KEY_TOOL,
+        "        for ecu in UPDATE:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in UPDATE:\n",
+        "        rest = self.unfinished() or list(UPDATE)\n"
+        "        for ecu in rest:\n            self._record(ecu, UNFINISHED)\n        try:\n"
+        "            for ecu in rest:\n",
+    ),
+    "SWR-035 更新に失敗しても知らせない": (
+        KEY_TOOL,
+        "        finally:\n            self._warn()\n",
+        "        finally:\n            pass\n",
+    ),
+    "SWR-035 道具を始めたときに知らせない": (
+        KEY_TOOL,
+        "        self.speed_key = speed_key\n        self._warn()\n",
+        "        self.speed_key = speed_key\n",
     ),
     "SWR-030 鍵の比べ方が、一部のバイトだけになる": (
         CSM,
@@ -559,6 +643,83 @@ MUTANTS: dict[str, Change] = {
         ECUM_OUTPUT,
         "unsent->isWaiting = TRUE;",
         "unsent->isWaiting = FALSE;",
+    ),
+    "SWR-049 遅れを見ない": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (UINT32_MAX)",
+    ),
+    "SWR-049 入力を読んでいる間の遅れを見ない": (
+        ECUM,
+        "(now >= Deadline) && (tooLate == FALSE)",
+        "(now >= Deadline) && (tooLate <= TRUE)",
+    ),
+    "SWR-049 番号を進めず、締め切りだけを直す": (
+        ECUM,
+        "        Os_SkipTicks(missed);",
+        "        (void)missed;",
+    ),
+    "SWR-049 進める数を1つ減らす": (ECUM, "Os_SkipTicks(missed);", "Os_SkipTicks(missed - 1U);"),
+    "SWR-049 ちょうど今の締め切りを数えない": (ECUM, "end = late + 1U;", "end = late;"),
+    "SWR-049 1秒で打ち切らず、半分で打ち切る": (
+        ECUM,
+        "#define SKIP_LIMIT_MS (1000U)",
+        "#define SKIP_LIMIT_MS (500U)",
+    ),
+    "SWR-049 番号を、1秒を超えて進める": (
+        ECUM,
+        "#define SKIP_LIMIT_MS (1000U)",
+        "#define SKIP_LIMIT_MS (2000U)",
+    ),
+    "SWR-049 入力を読んだあとに、番号を進める": (
+        ECUM,
+        """    SkipMissedCycles(); /* 読む前に進める。読んだ値に、進めたあとの番号が付く */
+    if ((count > NO_EVENT) && (input.revents != NO_EVENT))
+    {
+        Running = EcuMInput_Read(ManualMode);
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+""",
+        """    if ((count > NO_EVENT) && (input.revents != NO_EVENT))
+    {
+        Running = EcuMInput_Read(ManualMode);
+    }
+    else
+    {
+        /* 入力がない。または、時間が来た */
+    }
+    SkipMissedCycles();
+""",
+    ),
+    "SWR-049 締め切りを直さない": (ECUM, "        Deadline = now;\n        AdvanceDeadline();\n", ""),
+    "SWR-049 次の締め切りを、今にする": (
+        ECUM,
+        "        Deadline = now;\n        AdvanceDeadline();\n",
+        "        Deadline = now;\n",
+    ),
+    "SWR-049 飛ばしたことを記録しない": (ECUM, "        Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);\n", ""),
+    "SWR-049 締め切りの前でも、遅れを計算する": (
+        ECUM,
+        "    if (now > Deadline)\n",
+        "    if (now != Deadline)\n",
+    ),
+    "SWR-049 遅れの境目を、1周期長くする": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (110U)",
+    ),
+    "SWR-049 遅れの境目を、1周期短くする": (
+        ECUM,
+        "#define LATE_LIMIT_MS (100U)",
+        "#define LATE_LIMIT_MS (90U)",
+    ),
+    "SWR-049 番号の一周で、1つずれる": (
+        "bsw/os/Os.c",
+        "        Tick = count - left - 1U; /* いちばん大きい番号の次は 0 */\n",
+        "        Tick = count - left;\n",
     ),
     "SWR-044 毎周期の出し直しをしない": (ECUM, "    EcuMOutput_MainFunction();\n", ""),
     "SWR-044 記録の行を、待っている値より先に書く": (
@@ -850,28 +1011,408 @@ MUTANTS: dict[str, Change] = {
         "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
+    # 型が同じ口は、ecu_a の入力（io）と ecu_b の受信（signal）の2つ。つなぎ先で選び、片方だけを壊す
     "SWR-042 車速の古さを見ない": (
         RTE,
-        ">= {{ p.max_age_macro }})",
-        '>= {{ "UINT32_MAX" if p.type == "VehicleSpeed" else p.max_age_macro }})',
+        "age >= {{ p.max_age_macro }})",
+        'age >= {{ "UINT32_MAX" if p.signal is defined else p.max_age_macro }})',
     ),
     "SWR-042 古さの境目を1周期ずらす": (
         RTE,
-        ">= {{ p.max_age_macro }})",
-        '{{ ">" if p.type == "VehicleSpeed" else ">=" }} {{ p.max_age_macro }})',
+        "age >= {{ p.max_age_macro }})",
+        'age {{ ">" if p.signal is defined else ">=" }} {{ p.max_age_macro }})',
     ),
     "SWR-042 古くなった値を固定しない": (
         RTE,
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
-        "        if ((value != NULL) && {{ 'TRUE' if p.type == 'VehicleSpeed' else 'FALSE' }})\n        {\n"
-        "            *value = {{ p.type | upper }}_{{ p.initial }};\n            return E_OK;\n        }\n"
+        "{% if p.signal is defined %}\n        if (value != NULL)\n        {\n"
+        "            *value = {{ p.type | upper }}_{{ p.initial }};\n"
+        "            return CheckArrival_{{ p.id }}(now);\n        }\n{% endif %}\n"
         "        Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n    }\n",
     ),
     "SWR-042 最初の車速を 0 km/h にする": (
         RTE,
         "{% else %}\n    Buffer_{{ p.id }} = {{ p.type | upper }}_{{ p.initial }};\n",
         "{% else %}\n    Buffer_{{ p.id }} = "
-        '{{ "0U" if p.type == "VehicleSpeed" else p.type | upper ~ "_" ~ p.initial }};\n',
+        '{{ "0U" if p.signal is defined else p.type | upper ~ "_" ~ p.initial }};\n',
+    ),
+    "SWR-040 車速の入力に期限を付けない": (
+        YAML,
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 200, report_lost: true }",
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 60000, report_lost: true }",
+    ),
+    "SWR-040 車速の入力の期限を1周期のばす": (
+        YAML,
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 200, report_lost: true }",
+        "io: vehicle_speed, initial: UNKNOWN, max_age_ms: 210, report_lost: true }",
+    ),
+    "SWR-051 飛ばした数を、RTE に渡さない": (
+        ECUM,
+        "        Rte_OnCyclesSkipped(missed);\n",
+        "",
+    ),
+    "SWR-051 渡す数を1つ減らす": (
+        ECUM,
+        "Rte_OnCyclesSkipped(missed);",
+        "Rte_OnCyclesSkipped(missed - 1U);",
+    ),
+    "SWR-051 打ち切る前の数を渡す": (
+        ECUM,
+        "Rte_OnCyclesSkipped(missed);",
+        "Rte_OnCyclesSkipped((uint32_t)(delay / 10000000U) + 1U);",
+    ),
+    "SWR-051 止まっていた時間も、届かない時間に数える": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        "    (void)count;\n    (void)now;\n",
+    ),
+    "SWR-051 止まるたびに、0 から数え直す": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        "    (void)count;\n    ArrivedTick_{{ p.id }} = now;\n",
+    ),
+    "SWR-042 止まっていた時間を、車速の値の古さに数えない": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n"
+            "    ReceivedTick_{{ p.id }} += count;\n"
+        ),
+    ),
+    "SWR-051 止まると、届かない印を消す": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n"
+            "    Arrival_{{ p.id }} = E_OK;\n"
+        ),
+    ),
+    "SWR-007 止まっていた時間を、ドアの値の古さに数えない": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n{% endfor %}\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n{% endfor %}\n"
+            '{% for p in ports %}\n{% if "max_age_ticks" in p and "report_lost" not in p %}\n'
+            "    ReceivedTick_{{ p.id }} += count;\n{% endif %}\n{% endfor %}\n"
+        ),
+    ),
+    "SWR-051 「届いた」で、値の古さも新しくする": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = Os_GetTick();\n",
+        "    ArrivedTick_{{ p.id }} = Os_GetTick();\n    ReceivedTick_{{ p.id }} = Os_GetTick();\n",
+    ),
+    "SWR-051 期限が切れても、ふつうの戻り値を返す": (
+        RTE,
+        "        Arrival_{{ p.id }} = RTE_E_MAX_AGE_EXCEEDED;\n",
+        "        Arrival_{{ p.id }} = E_OK;\n",
+    ),
+    "SWR-051 一度も届いていなくても、ふつうの戻り値を返す": (
+        RTE,
+        "    Arrival_{{ p.id }} = RTE_E_NEVER_RECEIVED;\n",
+        "    Arrival_{{ p.id }} = E_OK;\n",
+    ),
+    "SWR-051 届かない印を、次に届くまで持たない": (
+        RTE,
+        "        Arrival_{{ p.id }} = RTE_E_MAX_AGE_EXCEEDED;\n",
+        "        return RTE_E_MAX_AGE_EXCEEDED;\n",
+    ),
+    "SWR-050 決まりにない入力を「届いた」とする": (
+        RTE,
+        "        /* 読めない値は、前の値のままにせず「分からない」にする（安全側） */\n",
+        "{% if p.report_lost is defined %}\n        MarkArrived_{{ p.id }}();\n{% endif %}\n",
+    ),
+    "SWR-051 保存の結果を待ってから「届いた」とする": (
+        HELD,
+        "    SecPduRoute_NotifyAlive(messageIndex, firstSeen);\n",
+        "",
+    ),
+    "SWR-051 開始の合図の保存の失敗を、相手のせいにする": (
+        HELD,
+        "        /* カウンターを進めない。送り直したフレームを、もう一度確かめられる */\n"
+        "        SecPduRoute_NotifyUnanswered(messageIndex, held->firstSeen);\n",
+        "",
+    ),
+    "SWR-051 開始の合図の保存の遅れを、相手のせいにする": (
+        HELD,
+        "            SecPduRoute_NotifyUnanswered(i, HeldFrames[i].firstSeen);\n",
+        "",
+    ),
+    "SWR-051 保存を待つ間に捨てた開始の合図を、相手のせいにする": (
+        HELD,
+        "        SecPduRoute_NotifyUnanswered(messageIndex, firstSeen);\n",
+        "",
+    ),
+    "SWR-051 録った開始の合図の再送で、届かない故障を消す": (
+        ROUTE,
+        "    if ((message->role == BSW_ROLE_START) && (firstSeen == TRUE))\n",
+        "    if ((message->role == BSW_ROLE_START) && (firstSeen <= TRUE))\n",
+    ),
+    "SWR-051 保存できずに断ったフレームの再送で、届かない故障を消す": (
+        ROUTE,
+        "    if ((forSwc == TRUE) && (firstSeen == TRUE))\n",
+        "    if ((forSwc == TRUE) && (firstSeen <= TRUE))\n",
+    ),
+    "SWR-051 見た番号を覚えない": (
+        ROUTE,
+        "        SeenCounters[messageIndex] = counter;\n        firstSeen = TRUE;\n",
+        "        firstSeen = TRUE;\n",
+    ),
+    "SWR-051 期限の間際に返した問いの遅れを、相手のせいにする": (
+        HELD,
+        "(waited >= Bsw_Ecu.answerLimitTicks))\n",
+        "((waited >= Bsw_Ecu.answerLimitTicks) && (waited == 0U)))\n",
+    ),
+    "SWR-051 間に合う問いでも、この ECU の都合とする": (
+        HELD,
+        "(waited >= Bsw_Ecu.answerLimitTicks))\n",
+        "((waited + 1U) >= Bsw_Ecu.answerLimitTicks))\n",
+    ),
+    "SWR-051 問いを出せないことを、相手のせいにする": (
+        HELD,
+        "(delivered == E_NO_DATA) || ",
+        "(delivered > E_NO_DATA) || ",
+    ),
+    "SWR-051 問いを返せない間の再送で、届かない故障を消す": (
+        HELD,
+        "        SecPduRoute_NotifyUnanswered(messageIndex, HeldFrames[messageIndex].firstSeen);\n",
+        "        SecPduRoute_NotifyUnanswered(messageIndex, TRUE);\n",
+    ),
+    "SWR-051 問いを返せた開始の合図でも「届いた」とする": (
+        ROUTE,
+        "        result = Challenge_OnStart(message->commandIndex, payload);\n",
+        "        result = Challenge_OnStart(message->commandIndex, payload);\n"
+        "        Rte_OnMessageArrived(message->commandIndex);\n",
+    ),
+    "SWR-051 認証に失敗しても「届いた」とする": (
+        SEC,
+        "        Dem_Report(DEM_AUTH_FAILED, Bsw_Messages[messageIndex].name);\n",
+        "        Dem_Report(DEM_AUTH_FAILED, Bsw_Messages[messageIndex].name);\n" + ARRIVED,
+    ),
+    "SWR-051 再送でも「届いた」とする": (
+        SEC,
+        "        Dem_Report(DEM_FRESHNESS_FAILED, message->name);\n",
+        "        Dem_Report(DEM_FRESHNESS_FAILED, message->name);\n" + ARRIVED,
+    ),
+    "SWR-051 問いがなくても「届いた」とする": (
+        SEC,
+        "        Dem_Report(DEM_CHALLENGE_MISSING, message->name);\n",
+        "        Dem_Report(DEM_CHALLENGE_MISSING, message->name);\n" + ARRIVED,
+    ),
+    "SWR-050 入力の故障を、起動の直後に待たない": (
+        SPEED_SENDER,
+        "        if (WaitedCount >= SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT)\n",
+        "        if (WaitedCount >= 1U)\n",
+    ),
+    "SWR-050 入力の故障を、毎周期知らせる": (
+        SPEED_SENDER,
+        "    if (now != InputFault)\n",
+        "    if ((now != InputFault) || (now == FAULTSTATE_ACTIVE))\n",
+    ),
+    "SWR-050 入力が戻っても知らせない": (
+        SPEED_SENDER,
+        "    if (now != InputFault)\n",
+        "    if (now > InputFault)\n",
+    ),
+    "SWR-051 届かない故障を、起動の直後に待たない": (
+        SWC,
+        "        if (SpeedWaitedCount >= SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT)\n",
+        "        if (SpeedWaitedCount >= 1U)\n",
+    ),
+    "SWR-051 起動の待ちを、届いたあとにも当てる": (
+        SWC,
+        "    if (result == RTE_E_MAX_AGE_EXCEEDED)\n",
+        "    if ((result == RTE_E_MAX_AGE_EXCEEDED) &&\n"
+        "        (++SpeedWaitedCount >= SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT))\n",
+    ),
+    "SWR-051 届かない故障を、毎周期知らせる": (
+        SWC,
+        "    if (now != SpeedLost)\n",
+        "    if ((now != SpeedLost) || (now == FAULTSTATE_ACTIVE))\n",
+    ),
+    "SWR-051 届くようになっても知らせない": (
+        SWC,
+        "    if (now != SpeedLost)\n",
+        "    if (now > SpeedLost)\n",
+    ),
+    # 錠が動いたかの確かめと、出し直し
+    "SWR-053 錠への指示も、BSW が覚えて出し直す": (
+        YAML,
+        "type: LockCommand, io: lock_command, keep_last: false }",
+        "type: LockCommand, io: lock_command }",
+    ),
+    "SWR-053 出し直すとき、待つ間のドアを見ない": (
+        LOCK,
+        "    if (IsDoorSafe == FALSE)\n",
+        "    if ((IsDoorSafe == FALSE) && (Tries == 0U))\n",
+    ),
+    "SWR-053 出し直すとき、待つ間の車速を見ない": (
+        LOCK,
+        ("    if (DropReason != NO_REASON)\n    {\n        IsChecking"),
+        ("    if ((DropReason != NO_REASON) && (Tries == 0U))\n    {\n        IsChecking"),
+    ),
+    "SWR-053 錠の状態を見ず、いつも動いたとみなす": (
+        LOCK,
+        "    else if (moved == TRUE)\n",
+        "    else if ((moved == TRUE) || (lock != LOCKSTATE_UNKNOWN))\n",
+    ),
+    "SWR-053 施錠の回数の上限を外す": (
+        LOCK,
+        "    else if (Tries < limit)\n",
+        "    else if ((Tries < limit) || (IsRelock == FALSE))\n",
+    ),
+    "SWR-053 解錠の回数の上限を外す": (
+        LOCK,
+        "    else if (Tries < SMARTUNLOCK_LOCK_TRIES)\n",
+        "    else if (Tries > 0U)\n",
+    ),
+    "SWR-053 10秒ごとの施錠も、3回ずつ出す": (
+        LOCK,
+        "            IsRelock = TRUE;\n",
+        "            IsRelock = FALSE;\n",
+    ),
+    "SWR-053 10秒ごとの施錠を、1回だけにする": (
+        LOCK,
+        "        limit = SMARTUNLOCK_RELOCK_TRIES;\n",
+        "        limit = 1U;\n",
+    ),
+    "SWR-053 最後の周期だけ分からなくても、動いたとみなす": (
+        LOCK,
+        (
+            "        if (HasNotMoved == TRUE)\n"
+            "        {\n            IsStuck = TRUE;\n            IsRelock = TRUE;\n"
+        ),
+        (
+            "        if ((HasNotMoved == TRUE) && (IsUnknown == FALSE))\n"
+            "        {\n            IsStuck = TRUE;\n            IsRelock = TRUE;\n"
+        ),
+    ),
+    "SWR-054 施錠の指示の前からの「施錠」でも、300 ms の終わりまで待つ": (
+        LOCK,
+        "    else if (Target == LOCKSTATE_UNLOCKED)\n    {\n        /* もう「解錠」",
+        "    else if (LastKnown == Target)\n    {\n        /* もう「解錠」",
+    ),
+    "SWR-053 指示の前からの状態を、すぐ動いた証拠にする": (
+        LOCK,
+        "        MustSettle = TRUE;\n",
+        "",
+    ),
+    "SWR-054 手で開けた錠に、施錠の指示を出す": (
+        SWC,
+        "        Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */\n",
+        "        LockCheck_Order(LOCKCOMMAND_LOCK);\n",
+    ),
+    "SWR-054 手で開けた錠を、10秒後に施錠する": (
+        SWC,
+        "        Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */\n",
+        ("        Current = STATE_WAITING;\n        ElapsedTicks = 0U;\n"),
+    ),
+    "SWR-054 施錠を指示した周期に手で開けると、解錠のままにする": (
+        SWC,
+        "(result == LOCKRESULT_HAND_UNLOCKED) && (before == STATE_LOCKED)",
+        ("(result == LOCKRESULT_HAND_UNLOCKED) && ((before == STATE_LOCKED) || (Current == STATE_LOCKED))"),
+    ),
+    "SWR-052 分からない錠を「施錠」とみなす": (
+        LOCK,
+        ("        lock = LOCKSTATE_UNKNOWN;\n    }\n    received = 0U;\n"),
+        (
+            "        lock = LOCKSTATE_LOCKED;\n"
+            "    }\n"
+            "    if (lock == LOCKSTATE_UNKNOWN)\n"
+            "    {\n"
+            "        lock = LOCKSTATE_LOCKED;\n"
+            "    }\n"
+            "    received = 0U;\n"
+        ),
+    ),
+    "SWR-053 錠が分からないとき、出し直さない": (
+        LOCK,
+        "    else if (moved == TRUE)\n",
+        "    else if ((moved == TRUE) || (lock == LOCKSTATE_UNKNOWN))\n",
+    ),
+    "SWR-053 300 ms 後の値だけを見る": (
+        LOCK,
+        "    else if (moved == TRUE)\n",
+        "    else if ((moved == TRUE) && ((CheckTicks + 1U) >= SMARTUNLOCK_STEP_LOCK_CHECK_COUNT))\n",
+    ),
+    "SWR-053 前の指示を替えたあとも、すぐに動いたとみなす": (
+        LOCK,
+        "    MustSettle = IsChecking;\n",
+        "    MustSettle = FALSE;\n",
+    ),
+    "SWR-053 解錠を出し直すときに、状態も決め直す": (
+        SWC,
+        ("            ElapsedTicks = 0U;\n            break;\n"),
+        ("            ElapsedTicks = 0U;\n            Current = STATE_WAITING;\n            break;\n"),
+    ),
+    "SWR-053 10秒を、1回目の解錠から数える": (
+        SWC,
+        ("            ElapsedTicks = 0U;\n            break;\n"),
+        "            break;\n",
+    ),
+    "SWR-054 起動の直後も、手で動かしたとみなす": (
+        SWC,
+        "(result == LOCKRESULT_HAND_LOCKED) && (Current != STATE_INIT)",
+        "result == LOCKRESULT_HAND_LOCKED",
+    ),
+    "SWR-052 錠の故障の原因を1つにまとめる": (
+        LOCK,
+        ("    IsUnknown = FALSE;\n    if ("),
+        (
+            "    IsUnknown = FALSE;\n"
+            "    if ((lock != LOCKSTATE_UNKNOWN) && (LastKnown == lock))\n"
+            "    {\n"
+            "        IsStuck = FALSE;\n"
+            "    }\n"
+            "    if ("
+        ),
+    ),
+    "SWR-052 錠が動いても、故障を消さない": (
+        LOCK,
+        "    if (HasToMove == TRUE)\n",
+        "    if (HasToMove > TRUE)\n",
+    ),
+    "SWR-052 動いた証拠がなくても、故障を消す": (
+        LOCK,
+        "    if (HasToMove == TRUE)\n",
+        "    if (HasToMove <= TRUE)\n",
+    ),
+    "SWR-052 起動の直後に、錠の状態を待たない": (
+        LOCK,
+        "    if ((lock == LOCKSTATE_UNKNOWN) && (StartTicks >= SMARTUNLOCK_STEP_LOCK_START_WAIT_COUNT))\n",
+        "    if (lock == LOCKSTATE_UNKNOWN)\n",
+    ),
+    "SWR-053 試せなかった指示を残す": (
+        ECUM_OUTPUT,
+        "        DropUnsent(ioIndex);\n",
+        ("        if (ioIndex == 0U)\n        {\n            DropUnsent(ioIndex);\n        }\n"),
+    ),
+    "SWR-053 空けておく 500 ms の期限を外す": (
+        ECUM_OUTPUT,
+        "    if (elapsedMs >= KEEP_SPACE_MS)\n",
+        "    if (elapsedMs > UINT64_MAX - 1U)\n",
+    ),
+    "SWR-052 錠の状態の期限を外す": (
+        YAML,
+        "io: lock_state, initial: UNKNOWN, max_age_ms: 200 }",
+        "io: lock_state, initial: UNKNOWN }",
+    ),
+    "SWR-053 新しい要求で、前の確かめを捨てない": (
+        SWC,
+        "        LockCheck_Cancel(); /* 前の指示を、この周期に出し直させない */\n",
+        "        ;\n",
+    ),
+    "SWR-053 場所を空けずに、記録の行を書く": (
+        ECUM_OUTPUT,
+        "        KeepsSpace = TRUE;\n",
+        "        KeepsSpace = FALSE;\n",
+    ),
+    "SWR-053 解錠をあきらめたら「施錠」にする": (
+        LOCK,
+        "            (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_LOCK_STUCK); /* 上と同じ */\n",
+        (
+            "            (void)Rte_Send_SmartUnlock_UnlockDenied(UNLOCKDENIED_LOCK_STUCK);\n"
+            "            result = LOCKRESULT_HAND_LOCKED;\n"
+        ),
     ),
     "SWR-042 起動で、受け渡す値を初めの値にしない": (ECUM_PREPARE, ("    Rte_Start();\n"), ""),
     "SWR-006 起動で、ドアを「分からない」にしない": (
@@ -1571,7 +2112,7 @@ FUZZ_MUTANTS: dict[str, tuple[str, str, Change]] = {
         "ecu_a",
         "F-5",
         # 届いた時点と答える時点の両方で確かめるので、組の番号を全部取り違えさせる
-        (ROUTE, "(message->commandIndex", "(0U", 3),
+        (ROUTE, "(message->commandIndex", "(0U", 4),
     ),
     "M-13 範囲外の車速を断らない": ("ecu_b", "F-7", MUTANTS["SWR-042 範囲の上を1つ広げる"]),
     "M-14 停車中でなくても鍵を替える": ("ecu_b", "F-6", MUTANTS["SWR-036 車の状態を見ない"]),
@@ -1688,7 +2229,7 @@ GEN_MUTANTS: dict[str, Change] = {
         "    else\n    {\n        /* 新しいものはない。*value は変えない */\n    }\n",
         "",
     ),
-    "else の理由を書かない": (RTE, "        /* 型の決まりにない値。外へ出さない */\n", ""),
+    "else の理由を書かない": (RTE, "        /* 型の決まりにない値。送らない */\n", ""),
     "振り分けの default に、理由を書かずに return する": (
         RTE,
         "            /* 入力でない番号 */\n            break;\n",
@@ -1698,8 +2239,8 @@ GEN_MUTANTS: dict[str, Change] = {
     "1件を長い1行で出す": (BSW_CFG, "U,\n     .", "U, .", 8),
     "番号をじかに書く": (
         RTE,
-        "IoHwAb_Write({{ p.io_macro }}, value)",
-        "IoHwAb_Write({{ p.io_index }}U, value)",
+        "WriteIo({{ p.io_macro }}, value, valid)",
+        "WriteIo({{ p.io_index }}U, value, valid)",
     ),
     "使わない定数を出す": (
         RTE,

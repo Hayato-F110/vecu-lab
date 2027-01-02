@@ -18,7 +18,8 @@ INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]', re.MULTILIN
 WORD = re.compile(r"\b[A-Za-z_]\w*\b")
 KINDS = ("functions", "words", "headers")
 FRACTION = "小数の値"
-FRACTION_TYPE = re.compile(r"\b(?:float|double)\b")
+# float・double のほかに、大きさを名前に書いた型（_Float16・__float128 など）
+FRACTION_TYPE = re.compile(r"\b(?:float|double|_Float\d+x?|__float128|__fp16|__bf16|_Decimal\d+)\b")
 
 
 def is_test(file: str) -> bool:

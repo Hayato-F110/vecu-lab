@@ -36,6 +36,11 @@ const LONG_COMMANDS = [
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npm\s+run\s+(?:check|e2e)\b`), "npm run check / e2e"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`npx\s+playwright\s+test\b`), "playwright test"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?\b`), "tools/check"],
+  // コミットの前の速い検査。--list は、選ぶだけですぐ終わる
+  [
+    new RegExp(AT_COMMAND + PREFIX + String.raw`(?:uv\s+run\s+(?:--\S+\s+)*)?python\s+(?:\./)?tools/quick\.py\b(?!\s+--list)`),
+    "tools/quick.py",
+  ],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest\b`), "pytest"],
   [new RegExp(AT_COMMAND + PREFIX + String.raw`docker\s+compose\b[^\n;&|]*\s(?:build|pull)\b`), "docker compose build"],
   [COMPOSE_UP, UP_LABEL],
@@ -66,7 +71,7 @@ const normalize = (command) =>
 const REDIRECT_OR_ARG = String.raw`(?:[^\n;&|]|[0-9]?>&[0-9]?|&>)*`;
 // 検査の命令（このプロジェクトでは tools/check.sh・pytest・ctest・守りを外す確かめ）。npm の検査は、流用したときのために残す。
 // コンテナの中で流す形（docker compose run … dev sh tools/check.sh）も見る
-const CHECK = String.raw`(?:docker\s+compose\b[^\n;&|]*\srun\b[^\n;&|]*\s["']?)?(?:npm\s+run\s+check|(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?|ctest|cmake\s+--build|(?:uv\s+run\s+)?python\s+\S*mutate\.py|(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest)\b`;
+const CHECK = String.raw`(?:docker\s+compose\b[^\n;&|]*\srun\b[^\n;&|]*\s["']?)?(?:npm\s+run\s+check|(?:(?:ba)?sh\s+)?(?:\./)?tools/check(?:\.sh|\.ps1)?|ctest|cmake\s+--build|(?:uv\s+run\s+)?python\s+\S*(?:mutate|quick)\.py|(?:uv\s+run\s+(?:--\S+\s+)*)?(?:python\s+-m\s+)?pytest)\b`;
 const CHECK_PIPES = [
   new RegExp(AT_COMMAND + PREFIX + CHECK + REDIRECT_OR_ARG + String.raw`\|(?!\|)`),
   // { npm run check; } 2>&1 | tail ・ ( npm run check ) | tail のように、まとめた命令の出力をつなぐもの
@@ -85,15 +90,15 @@ const PIPEFAIL = new RegExp(AT_COMMAND + String.raw`set\s+((?:[^\n;&|])*?)\bpipe
 // 限界：bash -c "npm run check | tail" のように引用の中で別のシェルに渡すものは見ない（引用の中は文章と区別できないため）
 
 /** 検査をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
-export const findCheckPipe = (command) => {
+export const findCheckPipe = (command, tool = "Bash") => {
   if (typeof command !== "string") return null;
-  const code = normalize(command);
+  const code = hideSearchText(normalize(command), tool);
   const at = Math.min(...CHECK_PIPES.map((p) => code.search(p)).filter((i) => i >= 0));
   if (!Number.isFinite(at)) return null;
   for (const m of code.matchAll(PIPEFAIL)) {
     if (m.index < at && !/\+o\s*$/.test(m[1])) return null;
   }
-  return "検査（tools/check・pytest・ctest・mutate.py・npm run check）をパイプ（|）につないでいる";
+  return "検査（tools/check・tools/quick.py・pytest・ctest・mutate.py・npm run check）をパイプ（|）につないでいる";
 };
 
 // sleep をくり返す待ち（Bash の for・while・until 〜 done、PowerShell の for・foreach・while・do・ForEach-Object の { }）。
@@ -105,6 +110,38 @@ const STRINGS = {
   Bash: /\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<![^\s;])#[^\n]*/g,
   PowerShell: /@'[\s\S]*?\n'@|@"[\s\S]*?\n"@|<#[\s\S]*?#>|"(?:`[\s\S]|""|[^"`])*"|'(?:''|[^'])*'|(?<![^\s;])#[^\n]*/g,
 };
+
+// 引用の直前までの文が、grep・rg の引数の途中か
+const IN_SEARCH = new RegExp(String.raw`^\s*${PREFIX}(?:git\s+grep|[ef]?grep|rg)\s`);
+// 引用の終わりを決められないもの：二重引用の中の $( )・${ }・` `（中にも引用を書ける）と、$'…'・`"（前の1文字で読み方が変わる）
+const hasInnerCommand = (token) => token[0] === '"' && /\$[({]|`/.test(token);
+// 引用の外にあると、そこから後ろの引用符の読み方を決められないもの。
+// Bash：normalize が本文を残した heredoc（本文の don't の ' を、引用の始まりと数える）。1行で渡す <<< は除く。
+// PowerShell：曲がった引用符（引用として働くが、STRINGS は数えない）
+const UNREADABLE = { Bash: /(?<!<)<<(?!<|heredoc)/, PowerShell: /[\u2018-\u201e]/ };
+/**
+ * grep・rg の引数の引用の中を、TEXT に置きかえた文。中の | や検査の名前は、命令ではない。
+ * 引用の開き閉じは、文の先頭から追う（途中から読むと、閉じる引用符を始まりと取り違え、後ろの命令まで消す）。
+ * 終わりを決められない引用があれば、そこから後ろは何も外さない（止める側に倒す）
+ */
+const hideSearchText = (code, tool) => {
+  let out = "";
+  let outside = ""; // 引用の中を除いた文
+  let from = 0;
+  for (const m of code.matchAll(STRINGS[tool])) {
+    const between = code.slice(from, m.index);
+    if (UNREADABLE[tool].test(between)) break;
+    const isQuote = /^["']/.test(m[0]);
+    if (isQuote && (/[$`]$/.test(between) || hasInnerCommand(m[0]))) break;
+    outside += between;
+    const isSearch = isQuote && IN_SEARCH.test(outside.match(/[^\n;&|(){}`]*$/)[0]);
+    out += between + (isSearch ? "TEXT" : m[0]);
+    outside += "''";
+    from = m.index + m[0].length;
+  }
+  return out + code.slice(from);
+};
+
 // 命令の前に付くもの（PREFIX）は飛ばす
 const BASH_TOKENS = new RegExp(
   String.raw`(?<=^|[;&|(){\n]|\b(?:do|then|else|if|while|until)\s)\s*` +
@@ -313,7 +350,7 @@ const findBlockReason = (command, reason, tool) => {
 export const findLongForeground = (command, background, tool = "Bash") => {
   if (background === true || typeof command !== "string") return null;
   if (sleepLoops(command, tool).length > 0) return SLEEP_LOOP;
-  const code = normalize(command);
+  const code = hideSearchText(normalize(command), tool);
   for (const [pattern, label] of LONG_COMMANDS) {
     if (pattern.test(code)) return label;
   }
@@ -321,7 +358,7 @@ export const findLongForeground = (command, background, tool = "Bash") => {
 };
 
 const NEXT =
-  "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める課題」を1行で伝え、その課題を進めます（CLAUDE.md「応答を遅くしない」）。" +
+  "待つ間に、オーナーへ「何を・いつまでに」と「待つ間に進める作業項目」を1行で伝え、その作業項目を進めます（CLAUDE.md「応答を遅くしない」）。" +
   "裏の処理の終わりは通知で分かるので、待つためのくり返しは要りません。";
 
 /**
@@ -329,7 +366,7 @@ const NEXT =
  * パイプ・上限のない待ち・& で始めて待たないものは、結果を読み違えるか、終わりの通知が役に立たない
  */
 const findAlwaysBlocked = ({ command, run_in_background: background }, tool) => {
-  const pipe = findCheckPipe(command);
+  const pipe = findCheckPipe(command, tool);
   if (pipe !== null)
     return (
       `${pipe}。終了コードがパイプの最後の命令（tail など）のものになり、検査が落ちても 0（緑）に見えます。` +

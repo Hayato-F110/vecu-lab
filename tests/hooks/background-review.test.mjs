@@ -182,7 +182,7 @@ describe("会話の本体で呼ぶレビューを止める", () => {
     for (const name of ["code-review", "plugin:code-review", "/code-review"]) {
       const r = skill(name);
       assert.equal(r.status, 2, name);
-      for (const word of ["Agent", "run_in_background: true", "origin/main...", "待つ間に進める課題"]) assert.ok(r.stderr.includes(word), word);
+      for (const word of ["Agent", "run_in_background: true", "origin/main...", "待つ間に進める作業項目"]) assert.ok(r.stderr.includes(word), word);
     }
     // 番号が空なら、本体とみなす
     assert.equal(skill("code-review", { agent_id: "" }).status, 2);
@@ -236,7 +236,7 @@ describe("review-before-pr を、裏の担当の記録のファイルで動か�
   before(() => {
     mkdirSync(`${repo}/ecu_b`, { recursive: true });
     mkdirSync(`${work}log`, { recursive: true });
-    writeFileSync(`${work}body.md`, `Jira の課題：[${JIRA_KEY}-1]\n`);
+    writeFileSync(`${work}body.md`, `Jira の作業項目：[${JIRA_KEY}-1]\n`);
     writeFileSync(`${work}log/now.jsonl`, "{}\n");
     git("init", "-q", "-b", "main");
     git("commit", "-q", "--allow-empty", "-m", "0");

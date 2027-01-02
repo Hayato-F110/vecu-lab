@@ -1,0 +1,8 @@
+flowchart TB
+    skip["止まった分だけ、番号を進める<br/>EcuM"]:::base --> value{"何に使う番号か"}:::warn
+    value -- "車速の値の古さ" --> old["進めた分も数える<br/>古い値で解錠しない"]:::main
+    value -- "届かない故障" --> lost["進めた分は数えない<br/>動いていた時間だけ"]:::ok
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

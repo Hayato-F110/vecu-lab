@@ -53,7 +53,8 @@ static void SWR014_does_not_send_when_counter_is_exhausted(void);
 static void SWR015_wrong_lengths_are_rejected(void);
 static void SWR015_other_can_id_is_ignored(void);
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .messageCount = 2U};
+const Bsw_EcuConfig Bsw_Ecu = {
+    .name = "test", .tickMs = 10U, .holdLimitTicks = 20U, .answerLimitTicks = 17U, .messageCount = 2U};
 const Bsw_MessageConfig Bsw_Messages[2] = {
     {.name = "Tx",
      .canId = CAN_ID,
@@ -98,11 +99,6 @@ Std_ReturnType CanIf_Transmit(uint32_t canId, const uint8_t *data, uint8_t lengt
     Count_Up(&Transmits);
     result = E_OK;
     return result;
-}
-
-void Rte_OnMessageLost(uint8_t messageIndex)
-{
-    (void)messageIndex;
 }
 
 Std_ReturnType Rte_OnMessage(uint8_t messageIndex, const uint8_t *payload)

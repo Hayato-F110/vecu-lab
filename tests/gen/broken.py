@@ -25,6 +25,18 @@ def first_swc(c: dict[str, Any], ecu: str) -> dict[str, Any]:
     return found
 
 
+def swc(c: dict[str, Any], ecu: str, name: str) -> dict[str, Any]:
+    found: dict[str, Any] = next(s for s in c["ecus"][ecu]["swcs"] if s["name"] == name)
+    return found
+
+
+def wait_param(c: dict[str, Any]) -> dict[str, Any]:
+    """1つの Runnable だけで数える時間。"""
+    params = swc(c, "ecu_a", "SpeedSender")["params"]
+    found: dict[str, Any] = next(p for p in params if p["name"] == "INPUT_START_WAIT_MS")
+    return found
+
+
 def value_type(c: dict[str, Any], name: str) -> dict[str, Any]:
     found: dict[str, Any] = next(t for t in c["types"] if t["name"] == name)
     return found
@@ -53,7 +65,7 @@ def challenge(c: dict[str, Any]) -> dict[str, Any]:
 
 
 def port(c: dict[str, Any], ecu: str, name: str) -> dict[str, Any]:
-    return next(p for p in c["ecus"][ecu]["swcs"][0]["ports"] if p["name"] == name)
+    return next(p for swc in c["ecus"][ecu]["swcs"] for p in swc["ports"] if p["name"] == name)
 
 
 def add_outputs(c: dict[str, Any], total: int) -> None:
@@ -90,6 +102,18 @@ BROKEN: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "1つの ECU のメッセージが多すぎる": (
         lambda c: [second_message(c, name=f"M{i}", can_id=i, data_id=i) for i in range(BSW_MAX_MESSAGES)],
         f"メッセージが {2 * BSW_MAX_MESSAGES} 個",  # 今の設定に、上限と同じ数を足した
+    ),
+    "時間の値を数える Runnable がない": (
+        lambda c: wait_param(c).update(runnable="SpeedSender_Other"),
+        "INPUT_START_WAIT_MS を数える SpeedSender_Other がない",
+    ),
+    "時間でない値に、数える Runnable を書く": (
+        lambda c: swc(c, "ecu_a", "SpeedSender")["params"][0].update(runnable="SpeedSender_Step"),
+        "MOVING_SPEED_KMH は時間でないので、runnable を書けない",
+    ),
+    "数える Runnable の周期の倍数でない": (
+        lambda c: wait_param(c).update(value=205),
+        "INPUT_START_WAIT_MS が、SpeedSender_ReportMotion の周期 10 ms の倍数でない",
     ),
     "時間の値が Runnable の周期の倍数でない": (
         lambda c: c["ecus"]["ecu_b"]["swcs"][0]["params"][0].update(value=10005),
@@ -347,6 +371,45 @@ BROKEN_SPEED: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
         "max_age_ms が、SmartUnlock_Step の周期 10 ms の倍数でない",
     ),
     "期限が 0": (lambda c: speed_port(c).update(max_age_ms=0), "minimum"),
+    # 2つの周期で呼ばれる SWC は、短いほう（10 ms）で決める
+    "期限が、短いほうの周期の倍数でない": (
+        lambda c: port(c, "ecu_a", "SpeedInput").update(max_age_ms=205),
+        "SpeedInput：max_age_ms が、SpeedSender_ReportMotion の周期 10 ms の倍数でない",
+    ),
+    "期限が、短いほうの周期と同じ": (
+        lambda c: port(c, "ecu_a", "SpeedInput").update(max_age_ms=10),
+        "SpeedInput：max_age_ms は、SpeedSender_ReportMotion の周期 10 ms より長くする",
+    ),
+    # 届かないことは、期限で見分ける。期限がない口に書いても、いつまでも知らせない
+    "届かない知らせを、期限のない口に書いた": (
+        lambda c: speed_port(c).pop("max_age_ms"),
+        "VehicleSpeed：report_lost は、max_age_ms と一緒に書く",
+    ),
+    "届かない知らせを、送る口に書いた": (
+        lambda c: port(c, "ecu_b", "LockOutput").update(report_lost=True),
+        "LockOutput：report_lost は、max_age_ms と一緒に書く",
+    ),
+    "届かない知らせに false と書いた": (
+        lambda c: speed_port(c).update(report_lost=False),
+        "True was expected",
+    ),
+    # 書けなかった値を捨てる印。値を覚えるのは io に書く部品だけなので、ほかに書いても何も変わらない
+    "捨てる印を、受ける口に書いた": (
+        lambda c: port(c, "ecu_b", "DoorInput").update(keep_last=False),
+        "DoorInput：keep_last は、io に出す口だけに書く",
+    ),
+    "捨てる印を、CAN に送る口に書いた": (
+        lambda c: port(c, "ecu_a", "SpeedOutput").update(keep_last=False),
+        "SpeedOutput：keep_last は、io に出す口だけに書く",
+    ),
+    "捨てる印を、車の状態の口に書いた": (
+        lambda c: port(c, "ecu_b", "VehicleMotion").update(keep_last=False),
+        "VehicleMotion：keep_last は、io に出す口だけに書く",
+    ),
+    "捨てる印に true と書いた": (
+        lambda c: port(c, "ecu_b", "LockOutput").update(keep_last=True),
+        "False was expected",
+    ),
 }
 
 

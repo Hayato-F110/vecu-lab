@@ -7,6 +7,9 @@
 #define E_OK ((Std_ReturnType)0U)
 #define E_NOT_OK ((Std_ReturnType)1U)
 #define E_NO_DATA ((Std_ReturnType)2U)
+/* 設定に report_lost と書いた口を読んだとき。値は「分からない」になっている。番号は AUTOSAR の RTE と同じ */
+#define RTE_E_MAX_AGE_EXCEEDED ((Std_ReturnType)64U) /* 前は届いていたが、期限まで届かない */
+#define RTE_E_NEVER_RECEIVED ((Std_ReturnType)133U)  /* 起動してから一度も届いていない */
 
 /* uint8_t に入れる、はい・いいえ。ほかの値は入れない */
 #define TRUE ((uint8_t)1U)

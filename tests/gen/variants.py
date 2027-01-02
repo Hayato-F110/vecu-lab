@@ -72,10 +72,10 @@ def _no_inputs(c: Config) -> None:
 
 
 def _most_inputs(c: Config) -> None:
-    """io から受ける口の上限。C の決まり（複雑さの上限）に、ちょうど収まる。"""
+    """io から受ける口の上限。C の決まり（複雑さの上限）に、ちょうど収まる。2つは、もうある。"""
     door = port(c, "ecu_b", "DoorInput")
     first_swc(c, "ecu_b")["ports"] += [
-        {**door, "name": f"In{i}", "io": f"in_{i}"} for i in range(MAX_INPUTS - 1)
+        {**door, "name": f"In{i}", "io": f"in_{i}"} for i in range(MAX_INPUTS - 2)
     ]
 
 
@@ -89,7 +89,10 @@ def _names_inside_bsw(c: Config) -> None:
     for ecu in c["ecus"].values():
         for swc in ecu["swcs"]:
             for runnable in swc["runnables"]:
-                runnable.update(name=next(names))
+                old, new = runnable["name"], next(names)
+                runnable.update(name=new)
+                for param in (p for p in swc.get("params", []) if p.get("runnable") == old):
+                    param.update(runnable=new)
 
 
 VARIANTS: dict[str, Callable[[Config], Any]] = {

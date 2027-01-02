@@ -115,7 +115,7 @@ sequenceDiagram
     participant S as 車速の入力
     participant A as ecu_a（SpeedSender）
     participant B as ecu_b（SmartUnlock）
-    S->>A: 0 km/h
+    S->>A: 0 km/h（50 ms ごと）
     loop 200 ms ごと
         A->>B: SpeedStart（問いを頼む）
         B->>A: SpeedChallenge（問い）
@@ -130,9 +130,14 @@ sequenceDiagram
     else 古い・届かない・範囲外
         Note over B: 断る。理由は「分からない」
     end
+    alt 車速の入力が 200 ms 届かない
+        Note over A: speed_input_fault を出し、「分からない」を送り続ける
+    else 車速が 500 ms 届かない
+        Note over B: speed_lost_fault を出す
+    end
 ```
 
-「古い」の判断は RTE がする（設定の `max_age_ms`）。ドアの開閉の入力も同じで、200 ms 届かなければ「分からない」になる（SWR-007）。SWC は、値が「分からない」かどうかだけを見る。
+「古い」の判断は RTE がする（設定の `max_age_ms`）。ドアの開閉と、`ecu_a` の車速の入力も同じで、200 ms 届かなければ「分からない」になる（SWR-007・SWR-040）。SWC は、値が「分からない」かどうかだけを見る。
 
 車速は、鍵の更新を断るためにも使う（SWR-036）。**SWC が車の状態（停車中・走行中・分からない）だけを知らせ、断ると決めるのは BSW**。SWC は鍵のことを知らず、BSW は車速の値もしきい値も知らない。
 

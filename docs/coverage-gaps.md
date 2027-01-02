@@ -55,6 +55,7 @@
 | bsw/platform/CanIf.c | ReadFrame | `Failed = FALSE; /* 届いていないだけ */` | 行 | 通らなくてよい | 同上 |
 | bsw/platform/EcuM.c | WaitForInput | `if ((count > NO_EVENT) && (input.revents != NO_EVENT))` | 分岐 1/4 | 通らなくてよい | `ppoll` が「届いた」と返すとき、`revents` は必ず 0 でない。二重の守り |
 | bsw/platform/EcuM.c | AdvanceDeadline | `if (Deadline <= latest)` | 分岐 1/2 | 通らなくてよい | PC を起動してから約584年たったときだけ通る。足し算の上限の確かめ（C の決まり31） |
+| bsw/platform/EcuM.c | CountDeadlines | `if (count < SKIP_LIMIT_MS)` | 分岐 1/2 | 通らなくてよい | 1周期が 1 ms より短いときだけ通る。設定の周期は 1 ms 以上なので、起きない。足し算の上限の確かめ（C の決まり31） |
 | bsw/platform/EcuM.c | IsManual | `if ((argv != NULL) && (argv[PROGRAM_AT] != NULL))` | 分岐 2/4 | 通らなくてよい | `argv` や、プログラムの名前がないとき。Linux では、どちらも必ずある。二重の守り |
 | bsw/platform/EcuM.c | IsManual | `if ((difference == SAME_TEXT) && (rest == NULL))` | 分岐 1/4 | 通らなくてよい | `--manual` のあとに余分な引数を付けたとき。本当の時計で動くだけで、守りは変わらない |
 | bsw/platform/EcuM.c | StartOs | `if (result != E_OK)` | 分岐 1/2 | 通らなくてよい | OS を始められないとき（処理が8個を超える）。今の ECU は1〜3個で、起こせない。`Os_Start` が動かさずに断ることは、`test_os_limit.c` が見ている |
@@ -204,10 +205,15 @@
 | build/coverage/generated/ecu_a/Rte.c | Rte_Read_SpeedSender_SpeedInput | `if (value != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageLost | `void Rte_OnMessageLost(uint8_t messageIndex)` | 行 | 通らなくてよい | `ecu_a` には、SWC へ渡す受信のメッセージがないので、呼ばれない。`ecu_b` の側は `SWR042_lost_message_becomes_unknown` で確かめている |
 | build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageLost | `}` | 行 | 通らなくてよい | 同上 |
+| build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageArrived | `void Rte_OnMessageArrived(uint8_t messageIndex)` | 行 | 通らなくてよい | `ecu_a` には、SWC へ渡す受信のメッセージがないので、呼ばれない。`ecu_b` の側は `SWR051_arrival_does_not_refresh_value` で確かめている |
+| build/coverage/generated/ecu_a/Rte.c | Rte_OnMessageArrived | `}` | 行 | 通らなくてよい | 同上 |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `switch (index)` | 分岐 1/2 | 通らなくてよい | 知らない番号のとき。番号は OS の層が、同じ設定から作った数までで数えるので、起きない。何も動かさないことは、ecu_a の同じ形の関数を使う `test_call_task.c` で確かめている |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `default:` | 行 | 通らなくてよい | 同上 |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `break;` | 行 | 通らなくてよい | 同上 |
+| build/coverage/generated/ecu_b/Rte.c | Rte_Read_SmartUnlock_LockInput | `if (value != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | build/coverage/generated/ecu_b/Rte.c | Rte_Read_SmartUnlock_DoorInput | `if (value != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | ecu_a/main.c | main | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | ecu_b/main.c | main | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| ecu_b/swc/LockCheck.c | Try | `if (Tries < SMARTUNLOCK_LOCK_TRIES)` | 分岐 1/2 | 通らなくてよい | 呼ぶ側が、上限より小さいことを確かめてから呼ぶ。足し算の上限の確かめ（C の決まり31） |
+| ecu_b/swc/LockCheck.c | Advance | `if (CheckTicks < SMARTUNLOCK_STEP_LOCK_CHECK_COUNT)` | 分岐 1/2 | 通らなくてよい | 300 ms の周期で 0 に戻すか、確かめを終えるので、上限を超えて数えることはない。足し算の上限の確かめ（C の決まり31） |
 | ecu_b/swc/SmartUnlock.c | Wait | `if (ElapsedTicks < SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT)` | 分岐 1/2 | 通らなくてよい | 10秒たった周期で待つのをやめるので、上限を超えて数えることはない。足し算の上限の確かめ（C の決まり31） |

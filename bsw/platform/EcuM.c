@@ -14,16 +14,22 @@
 #include "CanIf.h"
 #include "Challenge.h"
 #include "Csm.h"
+#include "Dem.h"
 #include "EcuM_Input.h"
 #include "EcuM_Memory.h"
 #include "EcuM_Output.h"
 #include "EcuM_Prepare.h"
 #include "NvM.h"
 #include "Os.h"
+#include "Rte_Cbk.h"
 #include "SecPdu.h"
 
 #define NS_PER_MS (1000000U)
 #define NS_PER_S (1000000000U)
+/* これ以上遅れたら、遅れた周期を動かさない。いちばん短い期限（200 ms）の半分 */
+#define LATE_LIMIT_MS (100U)
+/* 番号を進めるのは、この時間の分まで。どの期限よりも長いので、止まる前の値は全部、期限切れになる */
+#define SKIP_LIMIT_MS (1000U)
 /* argv の中の位置 */
 #define PROGRAM_AT (0U)
 #define OPTION_AT (1U)
@@ -33,9 +39,13 @@
 #define NO_EVENT (0)  /* poll の、何も起きていないときの値 */
 #define ONE_INPUT (1U)
 #define NO_OS ("OS を始められない")
+#define CLOCK_NAME ("clock")
 #define UNSAVED ("保存の処理が終わらない")
 
 static uint64_t ReadClock(void);
+static uint32_t CountDeadlines(uint64_t late);
+static uint8_t IsTooLate(uint64_t now);
+static void SkipMissedCycles(void);
 static void WaitForInput(void);
 static void AdvanceDeadline(void);
 static void RunRealTime(void);
@@ -70,6 +80,96 @@ static uint64_t ReadClock(void)
     return time;
 }
 
+/* late だけ遅れた間に来ていた締め切りの数。SKIP_LIMIT_MS の分で打ち切る。長く止まっても、数える時間が延びない
+ */
+static uint32_t CountDeadlines(uint64_t late)
+{
+    uint64_t period;
+    uint64_t end;
+    uint64_t at;
+    uint32_t count;
+
+    period = (uint64_t)Bsw_Ecu.tickMs * NS_PER_MS;
+    end = (uint64_t)SKIP_LIMIT_MS * NS_PER_MS;
+    if (late < end)
+    {
+        end = late + 1U; /* ちょうど今の締め切りも数える */
+    }
+    else
+    {
+        /* 打ち切る */
+    }
+    count = 0U;
+    for (at = 0U; at < end; at += period)
+    {
+        if (count < SKIP_LIMIT_MS)
+        {
+            count++;
+        }
+        else
+        {
+            /* 起きない。1周期は 1 ms 以上 */
+        }
+    }
+    return count;
+}
+
+/* now の時点で、遅れた周期を動かさない線を超えているか */
+static uint8_t IsTooLate(uint64_t now)
+{
+    uint64_t late;
+    uint64_t limit;
+    uint8_t tooLate;
+
+    limit = (uint64_t)LATE_LIMIT_MS * NS_PER_MS;
+    late = 0U;
+    if (now > Deadline)
+    {
+        late = now - Deadline;
+    }
+    else
+    {
+        /* 締め切りの前に、入力で起きた */
+    }
+    if (late >= limit)
+    {
+        tooLate = TRUE;
+    }
+    else
+    {
+        tooLate = FALSE;
+    }
+    return tooLate;
+}
+
+/* ECU が止まっていて大きく遅れたら、遅れた周期を動かさず、番号だけを進める（SWR-049）。
+ * 続けて動かすと、届いていた入力まで古いとみなし、先に読んだ古い入力で決めてしまう。
+ * 次の締め切りは1周期あと。それまでに、たまった入力を読み切る */
+static void SkipMissedCycles(void)
+{
+    uint64_t now;
+    uint64_t delay;
+    uint32_t missed;
+    uint8_t tooLate;
+
+    now = ReadClock();
+    tooLate = IsTooLate(now);
+    if (tooLate == TRUE)
+    {
+        delay = now - Deadline; /* 線を超えているので、now は締め切りより後 */
+        missed = CountDeadlines(delay);
+        Os_SkipTicks(missed);
+        Rte_OnCyclesSkipped(missed);
+        Deadline = now;
+        AdvanceDeadline();
+        Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);
+    }
+    else
+    {
+        /* 小さい遅れは、続けて動かして追いつく。10秒がずれない */
+    }
+}
+
 /* 締め切りまで眠る。入力が届いたら、起きて読む */
 static void WaitForInput(void)
 {
@@ -95,6 +195,7 @@ static void WaitForInput(void)
         /* もう過ぎている。待たない */
     }
     count = ppoll(&input, ONE_INPUT, &left, NULL);
+    SkipMissedCycles(); /* 読む前に進める。読んだ値に、進めたあとの番号が付く */
     if ((count > NO_EVENT) && (input.revents != NO_EVENT))
     {
         Running = EcuMInput_Read(ManualMode);
@@ -129,10 +230,12 @@ static void AdvanceDeadline(void)
 static void RunRealTime(void)
 {
     uint64_t now;
+    uint8_t tooLate;
 
     WaitForInput();
     now = ReadClock();
-    if ((Running == TRUE) && (now >= Deadline))
+    tooLate = IsTooLate(now); /* 読んでいる間に止まると、読んだ値は古い。動かさず、次の回で番号を進める */
+    if ((Running == TRUE) && (now >= Deadline) && (tooLate == FALSE))
     {
         EcuM_RunOneTick();
         AdvanceDeadline();

@@ -7,6 +7,7 @@ flowchart LR
     sen["1つのドアのセンサー<br/>DF-005"]:::warn --> sen2["施錠の判断と、<br/>故障の知らせ"]:::ng
     can["1本の CAN<br/>DF-006"]:::warn --> can2["要求・問い・車速"]:::ng
     pw["電源<br/>DF-010"]:::warn --> pw2["2つの ECU と、<br/>保存の途中の値"]:::ng
+    lk["1つの錠のセンサー<br/>DF-016"]:::warn --> lk2["動いたかの確かめと、<br/>手で動かした錠の見分け"]:::ng
     out["標準出力のパイプ<br/>DF-013"]:::warn --> out2["錠への指示・故障の<br/>知らせ・記録"]:::ng
     pc["同じ PC の CPU と OS<br/>DF-014"]:::warn --> pc2["両方の ECU の、期限"]:::ng
     rnd["1つの乱数<br/>DF-015"]:::warn --> rnd2["解錠と車速の、<br/>両方の問い"]:::ng

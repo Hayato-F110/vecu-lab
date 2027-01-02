@@ -1,6 +1,7 @@
 /* スマートアンロックの SWC の単体テスト（車速と、断った要求）。RTE の代役は unlock_rte.h。1回の Step を 10 ms
  * とみなす */
 #include "Rte.h"
+#include "lock_check_reset.h"
 #include "unity.h"
 #include "unlock_rte.h"
 
@@ -15,6 +16,7 @@
 #define STATES (4U)
 #define STEP_ONE (1U) /* 1周期（10 ms） */
 #define STEPS_980_MS (98U)
+#define STEPS_990_MS (99U)
 #define STEPS_1_S (100U)
 #define STEPS_5_S (500U)
 #define STEPS_9_S (900U)
@@ -33,12 +35,18 @@ static void SWR043_denied_request_does_not_skip_door_open(void);
 static void SWR043_denied_request_does_not_skip_first_lock(void);
 static void SWR043_moving_does_not_affect_relock(void);
 static void SWR042_speed_is_read_every_step(void);
+static void SWR051_lost_is_told_once_and_cleared(void);
+static void SWR051_start_is_waited_for_1s(void);
+static void SWR051_wait_is_only_before_first_arrival(void);
 
 void setUp(void)
 {
     Current = STATE_INIT;
     ElapsedTicks = 0U;
     Fault = FAULTSTATE_NONE;
+    SpeedLost = FAULTSTATE_NONE;
+    SpeedWaitedCount = 0U;
+    LockCheck_Reset();
     Fake_Reset();
 }
 
@@ -233,6 +241,58 @@ static void SWR042_speed_is_read_every_step(void)
     TEST_ASSERT_EQUAL_UINT32(101U, Fake_SpeedReads());
 }
 
+/* 前は届いていた車速が途切れたら、その周期に1回だけ知らせ、戻ったら1回だけ消す */
+static void SWR051_lost_is_told_once_and_cleared(void)
+{
+    Steps(STEPS_1_S);
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_SpeedLostWrites());
+    Fake_SetSpeed(VEHICLESPEED_UNKNOWN);
+    Steps(STEPS_5_S); /* 「分からない」が届いているのは、届かないのとは違う */
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_SpeedLostWrites());
+    Fake_SetSpeedResult(RTE_E_MAX_AGE_EXCEEDED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_SpeedLost());
+    Steps(STEPS_5_S);
+    TEST_ASSERT_EQUAL_UINT32(1U, Fake_SpeedLostWrites());
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Fake_Denied());
+    Fake_SetSpeedResult(E_OK);
+    Fake_SetSpeed(SPEED_ZERO);
+    Steps(STEPS_5_S);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_SpeedLost());
+    TEST_ASSERT_EQUAL_UINT32(2U, Fake_SpeedLostWrites());
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_FaultWrites()); /* ドアの故障と取り違えない */
+}
+
+/* 2つの ECU の起動の差を、故障と呼ばない。1000 ms は、設定から読まずに書く */
+static void SWR051_start_is_waited_for_1s(void)
+{
+    Fake_SetSpeed(VEHICLESPEED_UNKNOWN);
+    Fake_SetSpeedResult(RTE_E_NEVER_RECEIVED);
+    Steps(STEPS_990_MS);
+    TEST_ASSERT_EQUAL_UINT32(0U, Fake_SpeedLostWrites());
+    RequestUnlock(); /* 1000 ms。待っている間も、断る */
+    TEST_ASSERT_EQUAL_UINT8(UNLOCKDENIED_SPEED_UNKNOWN, Fake_Denied());
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_SpeedLost());
+    Steps(STEPS_5_S);
+    TEST_ASSERT_EQUAL_UINT32(1U, Fake_SpeedLostWrites());
+    Fake_SetSpeedResult(E_OK);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_SpeedLost());
+}
+
+/* 1回でも届いたあとは、起動の猶予を使わない */
+static void SWR051_wait_is_only_before_first_arrival(void)
+{
+    Fake_SetSpeedResult(RTE_E_NEVER_RECEIVED);
+    Steps(STEP_ONE);
+    Fake_SetSpeedResult(E_OK);
+    Steps(STEP_ONE);
+    Fake_SetSpeedResult(RTE_E_MAX_AGE_EXCEEDED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_SpeedLost());
+}
+
 int main(void)
 {
     int failed;
@@ -250,6 +310,9 @@ int main(void)
     RUN_TEST(SWR043_denied_request_does_not_skip_first_lock);
     RUN_TEST(SWR043_moving_does_not_affect_relock);
     RUN_TEST(SWR042_speed_is_read_every_step);
+    RUN_TEST(SWR051_lost_is_told_once_and_cleared);
+    RUN_TEST(SWR051_start_is_waited_for_1s);
+    RUN_TEST(SWR051_wait_is_only_before_first_arrival);
     failed = UNITY_END();
     return failed;
 }

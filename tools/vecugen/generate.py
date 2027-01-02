@@ -11,12 +11,12 @@ from typing import Any
 import jinja2
 
 from vecugen import names
-from vecugen.model import HOLD_LIMIT_MS, nodes
+from vecugen.model import ANSWER_MARGIN_MS, HOLD_LIMIT_MS, nodes
 from vecugen.names import Config
 
 TEMPLATES = Path(__file__).parent / "templates"
 HASH_LENGTH = 16  # 設定の指紋の長さ。違いに気づければよいので、SHA-256 の先頭だけ
-OUTPUTS = ("Rte.h", "Rte.c", "Bsw_Cfg.c")
+OUTPUTS = ("Rte.h", "Rte.c", "Rte_Valid.h", "Rte_Valid.c", "Bsw_Cfg.c")
 
 Items = list[dict[str, Any]]
 
@@ -118,23 +118,33 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
     ports = _ports(config, ecu_name, messages)
     swcs = _swcs(config, ecu_name)
     received = [p for p in ports if p["direction"] == "in" and "signal" in p]
+    types = _types(config, ports)
+    checked = [t for t in types if t["checked"]]
     canonical = json.dumps(config, sort_keys=True, ensure_ascii=False).encode()
     return {
         "ecu_name": ecu_name,
         "config_hash": hashlib.sha256(canonical).hexdigest()[:HASH_LENGTH],
         "tick_ms": config["tick_ms"],
         "hold_limit_ticks": HOLD_LIMIT_MS // config["tick_ms"],
-        "types": _types(config, ports),
+        "answer_limit_ticks": (HOLD_LIMIT_MS - ANSWER_MARGIN_MS) // config["tick_ms"],
+        "types": types,
+        # RTE が値を確かめる型と、その範囲の定数（Rte_Valid.c）
+        "checked": checked,
+        "ranges": [macro for t in checked for macro in t["range_macros"]],
         "messages": messages,
         "ports": ports,
         # Rte.c が取り込むヘッダーを決める。使わないものを取り込むと、検査（tools/c_includes.py）が落ちる
         "forms": {p["form"] for p in ports},
         "uses_clock": any("max_age_ticks" in p for p in ports),
-        # CAN から受ける口、そのうち「分からない」にできる口、io から受ける口
+        # CAN から受ける口、そのうち「分からない」にできる口と、
+        # 届かないことを知らせる口（CAN の口だけと、全部）、io から受ける口
         "received": received,
         "lost": [p for p in received if p["has_unknown"]],
+        "arriving": [p for p in received if "report_lost" in p],
+        "reporting": [p for p in ports if "report_lost" in p],
         "inputs": [p for p in ports if p["direction"] == "in" and "io" in p],
-        "io_names": [p["io"] for p in ports if "io" in p],
+        # 書けなかった値を覚えて出し直すか。書かなければ覚える
+        "ios": [{"name": p["io"], "keeps_last": p.get("keep_last", True)} for p in ports if "io" in p],
         "swcs": swcs,
         "tasks": [
             {"name": r["name"], "period_ticks": r["period_ms"] // config["tick_ms"]}

@@ -1,0 +1,20 @@
+sequenceDiagram
+    actor D as ドライバー
+    participant B as ecu_b（ecu_a を通る）
+    participant L as 錠
+    D->>B: 乗ってドアを閉める（N1）
+    D->>B: 走り出す（5 km/h 以上）
+    Note over L: 解錠のまま走る（D1）
+    opt D3：走行中に触る
+        D->>B: 触る
+        Note over B,L: 断る。錠は動かない
+    end
+    alt ふつうに止まる（D7）
+        D->>B: 止まって、開けて降り、閉める
+        D->>B: 触る
+        B->>L: すぐ施錠【案】
+    else 事故（D6）で、車速が分からない
+        D->>B: 外から触る
+        Note over B,L: 断る。施錠中なら開かない
+        D->>L: 機械の鍵で開ける（対象の外）
+    end

@@ -147,7 +147,7 @@ def audit_copy(name: str, work: Path) -> str:
 
     観点の判定・MISRA C の範囲のテストは、写しにない docs/ や build/ を読むので除く。
     C の決まりのテスト（見本も）は、脆弱性の検査と関係がなく、1回に2分を超えるので除く。
-    元の文があるかのテストは、壊しただけで落ちるので除く。
+    元の文があるかのテスト（それを呼ぶ速い検査のテストも）は、壊しただけで落ちるので除く。
     """
     error = make_copy(work, AUDIT_MUTANTS[name] if name else None)
     return error or run_tests(
@@ -157,6 +157,7 @@ def audit_copy(name: str, work: Path) -> str:
         "--ignore=tests/ci/test_judge.py",
         "--ignore=tests/ci/test_misra_scope.py",
         "--ignore=tests/ci/test_mutation_texts.py",
+        "--ignore=tests/ci/test_quick.py",
     )
 
 
@@ -182,9 +183,9 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
 }
 
 # CI で同時に流す分の名前 → 守りの確かめ（guard）を等しく分けた1つと、一緒に流す区分。時間がそろうように分ける
-GUARD_PARTS: dict[str, list[str]] = {"2/6": ["os", "audit"], "3/6": ["fuzz"], "4/6": [], "5/6": [], "6/6": []}
-# 生成器の分は長いので、守りの確かめと一緒にしない
-PARTS: dict[str, list[str]] = {"1/6": ["gen"], **GUARD_PARTS}
+GUARD_PARTS: dict[str, list[str]] = {"2/6": [], "3/6": [], "4/6": [], "5/6": [], "6/6": []}
+# ほかの区分は、1つにまとめると、守りの確かめの1つ分と同じくらいの長さになる
+PARTS: dict[str, list[str]] = {"1/6": ["gen", "os", "audit", "fuzz"], **GUARD_PARTS}
 
 
 def selected(argument: str) -> dict[str, list[str]]:

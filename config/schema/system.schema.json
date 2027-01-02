@@ -129,7 +129,8 @@
                     "required": ["name", "value"],
                     "properties": {
                       "name": { "$ref": "#/$defs/upper" },
-                      "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+                      "value": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                      "runnable": { "$ref": "#/$defs/ident" }
                     }
                   }
                 },
@@ -162,7 +163,9 @@
                       "signal": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*\\.[A-Za-z][A-Za-z0-9_]*$(?!\\n)" },
                       "mode": { "enum": ["vehicle_motion"] },
                       "initial": { "$ref": "#/$defs/upper" },
-                      "max_age_ms": { "type": "integer", "minimum": 1, "maximum": 60000 }
+                      "max_age_ms": { "type": "integer", "minimum": 1, "maximum": 60000 },
+                      "report_lost": { "const": true },
+                      "keep_last": { "const": false }
                     },
                     "oneOf": [{ "required": ["io"] }, { "required": ["signal"] }, { "required": ["mode"] }]
                   }

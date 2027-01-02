@@ -10,11 +10,15 @@
 /* 周期の長さ。CMakeLists.txt が、設定で許すいちばん長い周期（66 ms）でも作る */
 #ifndef TICK_MS
 #define TICK_MS (10U)
-#define HOLD_TICKS (20U) /* 200 ms */
+#define HOLD_TICKS (20U)   /* 200 ms */
+#define ANSWER_TICKS (17U) /* 170 ms */
 #endif
 
-const Bsw_EcuConfig Bsw_Ecu = {
-    .name = "test", .tickMs = TICK_MS, .holdLimitTicks = HOLD_TICKS, .messageCount = MESSAGES};
+const Bsw_EcuConfig Bsw_Ecu = {.name = "test",
+                               .tickMs = TICK_MS,
+                               .holdLimitTicks = HOLD_TICKS,
+                               .answerLimitTicks = ANSWER_TICKS,
+                               .messageCount = MESSAGES};
 const Bsw_MessageConfig Bsw_Messages[MESSAGES] = {
     {.name = "CMD",
      .canId = CMD_ID,

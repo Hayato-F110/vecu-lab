@@ -2,7 +2,7 @@ flowchart LR
     work["成果物"]:::main --> see["別の Claude が<br/>規格の要求と突き合わせる"]:::main
     see --> sort{"指摘を<br/>仕分ける"}:::warn
     sort -- 直す --> work
-    sort -- 直さない --> why["理由を課題に残す"]:::base --> own["オーナーが見る"]:::warn
+    sort -- 直さない --> why["理由を作業項目に残す"]:::base --> own["オーナーが見る"]:::warn
     sprint["スプリントの終わり"]:::base --> audit["計画と、実際に<br/>したことの違いを見る"]:::main --> own
     own -. 要求は満たさない .-> gap["独立した人の確かめ<br/>いない"]:::ng
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a

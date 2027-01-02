@@ -31,6 +31,21 @@ void Os_AdvanceTick(void)
     }
 }
 
+void Os_SkipTicks(uint32_t count)
+{
+    uint32_t left; /* いちばん大きい番号までの残り */
+
+    left = UINT32_MAX - Tick;
+    if (count <= left)
+    {
+        Tick = Tick + count;
+    }
+    else
+    {
+        Tick = count - left - 1U; /* いちばん大きい番号の次は 0 */
+    }
+}
+
 void Os_RunTick(void)
 {
     uint8_t i;

@@ -1,16 +1,16 @@
 flowchart LR
     y1["SYS-001<br/>キーで解錠"]:::warn --> w1["SWR-001・002<br/>SWR-019・023"]:::main
-    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005<br/>SWR-044"]:::main
+    y2["SYS-002<br/>10秒で施錠"]:::warn --> w2["SWR-003・005<br/>SWR-044・049<br/>SWR-052〜054"]:::main
     y3["SYS-003<br/>開いたら<br/>施錠しない"]:::warn --> w3["SWR-004"]:::main
     y4["SYS-004<br/>不明なら<br/>施錠しない"]:::warn --> w4["SWR-002<br/>SWR-006・007"]:::main
     y5["SYS-005<br/>正規の要求だけ"]:::warn --> w5["SWR-010〜018<br/>SWR-020〜022・024<br/>SWR-045"]:::main
     y6["SYS-006<br/>鍵を替える"]:::warn --> w6["SWR-030〜037<br/>SWR-046〜048"]:::main
-    y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043"]:::main
+    y7["SYS-007<br/>走行中は<br/>解錠しない"]:::warn --> w7["SWR-040〜043<br/>SWR-050・051"]:::main
     w1 & w2 & w3 & w4 --> t1["tests/unit/<br/>test_smart_unlock.c ほか"]:::ok
     w5 --> t2["tests/unit/ と<br/>test_attacks.py<br/>test_challenge.py"]:::ok
     w1 & w2 & w3 & w4 --> t3["tests/integration/"]:::ok
     w6 --> t4["test_keym.c・test_nvm.c<br/>test_keym_init.c<br/>test_key_update.py<br/>test_update_motion.py<br/>test_same_key.py"]:::ok
-    w7 --> t5["test_rte.c<br/>test_speed_sender.c<br/>test_vehicle_speed.py"]:::ok
+    w7 --> t5["test_rte.c<br/>test_speed_sender.c<br/>test_vehicle_speed.py<br/>test_speed_faults.py"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a

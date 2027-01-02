@@ -19,6 +19,7 @@ from broken import (
     second_message,
     speed_port,
     value_type,
+    wait_param,
     without_speed,
 )
 from variants import min_in_type_name
@@ -39,7 +40,7 @@ from vecugen.model import (
 )
 
 SPEED_KEY_ID = 4
-GENERATED_FILES = 6  # 2つの ECU に、Rte.c・Rte.h・Bsw_Cfg.c を1つずつ
+GENERATED_FILES = 10  # 2つの ECU に、Rte.c・Rte.h・Rte_Valid.c・Rte_Valid.h・Bsw_Cfg.c を1つずつ
 
 
 @pytest.fixture
@@ -98,6 +99,14 @@ def test_runnables_up_to_the_limit_are_accepted(config: dict[str, Any], tmp_path
     reload(config, tmp_path)
 
 
+def test_time_is_counted_by_the_chosen_runnable_only(config: dict[str, Any], tmp_path: Path) -> None:
+    """使わない回数の定数を作らない（MISRA C 2.5）。長い周期の倍数でなくてもよい。"""
+    wait_param(config)["value"] = 210
+    header = render(reload(config, tmp_path), "ecu_a")["Rte.h"]
+    assert "SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT ((uint32_t)21U)" in header
+    assert "SPEEDSENDER_STEP_INPUT_START_WAIT_COUNT" not in header
+
+
 def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> None:
     """ほかの時間は周期の倍数でなければ断られるので、設定の時間を全部、周期の倍数にそろえる。"""
     config["tick_ms"] = MAX_TICK_MS
@@ -111,12 +120,20 @@ def test_longest_tick_is_accepted(config: dict[str, Any], tmp_path: Path) -> Non
         for entry in (p for p in swc["ports"] if "max_age_ms" in p):
             entry["max_age_ms"] = 3 * MAX_TICK_MS
     # 鍵の更新は、2周期待つことがある。待つ上限の中に、周期が3つ入らないと、正しい更新を捨てる
-    assert ".holdLimitTicks = 3U," in render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
+    generated = render(reload(config, tmp_path), "ecu_b")["Bsw_Cfg.c"]
+    assert ".holdLimitTicks = 3U," in generated
+    # SWR-051：次の周期（66 ms）に保存が終わったら、問いは間に合う。この ECU のせいにしない
+    assert ".answerLimitTicks = 2U," in generated
 
 
 def test_hold_limit_is_200_ms(config: dict[str, Any]) -> None:
     """SWR-024：200 ms は、10 ms の周期で 20 回。"""
     assert ".holdLimitTicks = 20U," in render(config, "ecu_b")["Bsw_Cfg.c"]
+
+
+def test_answer_limit_is_170_ms(config: dict[str, Any]) -> None:
+    """SWR-051：保存に 170 ms 以上かかると、返した問いは、相手の 200 ms の期限に間に合わないことがある。"""
+    assert ".answerLimitTicks = 17U," in render(config, "ecu_b")["Bsw_Cfg.c"]
 
 
 def test_longest_tick_is_tested_in_c() -> None:
@@ -279,9 +296,59 @@ def test_speed_limits_come_from_yaml(config: dict[str, Any]) -> None:
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_VEHICLESPEED (30U)" in files["Rte.c"]
 
 
+def test_speed_input_limit_comes_from_yaml(config: dict[str, Any], tmp_path: Path) -> None:
+    """SWR-040：200 ms。10 ms と 200 ms の2つの周期で呼ばれる SWC でも、短いほうの倍数なら通る。"""
+    name = "#define MAX_AGE_TICKS_SPEEDSENDER_SPEEDINPUT"
+    assert f"{name} (20U)" in render(config, "ecu_a")["Rte.c"]
+    port(config, "ecu_a", "SpeedInput")["max_age_ms"] = 210
+    assert f"{name} (21U)" in render(reload(config, tmp_path), "ecu_a")["Rte.c"]
+
+
+def test_start_waits_come_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-050・SWR-051：起動のあと、一度も届かないときに待つ時間。"""
+    header = render(config, "ecu_a")["Rte.h"]
+    assert "#define SPEEDSENDER_REPORTMOTION_INPUT_START_WAIT_COUNT ((uint32_t)20U)" in header
+    header = render(config, "ecu_b")["Rte.h"]
+    assert "#define SMARTUNLOCK_STEP_SPEED_START_WAIT_COUNT ((uint32_t)100U)" in header
+
+
+def test_state_without_limit_does_not_expire(config: dict[str, Any], tmp_path: Path) -> None:
+    """期限を書かない口は、時計を見ない。届かなくても、最後の値が残る。"""
+    entry = port(config, "ecu_a", "SpeedInput")
+    del entry["max_age_ms"], entry["report_lost"]
+    assert "Os_GetTick" not in render(reload(config, tmp_path), "ecu_a")["Rte.c"]
+
+
+@pytest.mark.parametrize("ecu", ["ecu_a", "ecu_b"])
+def test_only_chosen_ports_tell_that_nothing_comes(config: dict[str, Any], ecu: str) -> None:
+    """SWR-050・SWR-051：届かないことを戻り値で返すのは、report_lost を書いた口だけ。ドアは今までどおり。"""
+    code = render(config, ecu)["Rte.c"]
+    functions = re.findall(r"^Std_ReturnType (Rte_Read_\w+)\(.*?^}", code, re.MULTILINE | re.DOTALL)
+    bodies = re.findall(r"^Std_ReturnType Rte_Read_\w+\(.*?^}", code, re.MULTILINE | re.DOTALL)
+    telling = {name for name, body in zip(functions, bodies, strict=True) if "CheckArrival_" in body}
+    wanted = {"ecu_a": "Rte_Read_SpeedSender_SpeedInput", "ecu_b": "Rte_Read_SmartUnlock_VehicleSpeed"}
+    assert telling == {wanted[ecu]}
+
+
 def test_door_limit_comes_from_yaml(config: dict[str, Any]) -> None:
     """SWR-007：200 ms（10 ms の周期で 20 回）。値を YAML から読まずに確かめる。"""
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_DOORINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
+
+
+def test_lock_times_come_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-052・SWR-053：期限と待ちは 200 ms、確かめは 300 ms、3回まで、そのあと2回ずつ。"""
+    assert "#define MAX_AGE_TICKS_SMARTUNLOCK_LOCKINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
+    header = render(config, "ecu_b")["Rte.h"]
+    assert "#define SMARTUNLOCK_STEP_LOCK_START_WAIT_COUNT ((uint32_t)20U)" in header
+    assert "#define SMARTUNLOCK_STEP_LOCK_CHECK_COUNT ((uint32_t)30U)" in header
+    assert "#define SMARTUNLOCK_LOCK_TRIES ((uint32_t)3U)" in header
+    assert "#define SMARTUNLOCK_RELOCK_TRIES ((uint32_t)2U)" in header
+
+
+def test_only_lock_command_is_dropped_when_not_written(config: dict[str, Any]) -> None:
+    """SWR-044：書けなければ捨てるのは、錠への指示だけ。ほかの値は、今までどおり覚えて出し直す。"""
+    for ecu, dropped in (("ecu_a", []), ("ecu_b", ["lock_command"])):
+        assert re.findall(r"FALSE, /\* (\w+) \*/", render(config, ecu)["Bsw_Cfg.c"]) == dropped
 
 
 def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
@@ -328,7 +395,7 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
 )
 def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: list[str]) -> None:
     value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
-    code = render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte_Valid.c"]
     assert [text for text in expected if text not in code] == []
 
 
@@ -339,7 +406,7 @@ def test_type_name_does_not_turn_the_range_around(config: dict[str, Any], low: i
     """型の名前に Min_ が入っても、上限は <= のまま。逆になると、範囲の外の値を SWC に渡す。"""
     min_in_type_name(config)
     value_type(config, "Min_Speed")["range"]["min"] = low
-    code = render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte_Valid.c"]
     assert "if " + expected.format("RANGE_MAX_MIN_SPEED", "RANGE_MIN_MIN_SPEED") in code
 
 

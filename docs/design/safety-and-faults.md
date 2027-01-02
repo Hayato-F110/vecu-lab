@@ -30,7 +30,7 @@ if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
 else if (isFirstClosed == TRUE)
 {
     /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
-    (void)Rte_Write_SmartUnlock_LockOutput(LOCKCOMMAND_LOCK); /* 決まった値だけを書くので、断られない */
+    LockCheck_Order(LOCKCOMMAND_LOCK);
 ```
 
 **採らなかったら**：
@@ -111,7 +111,7 @@ if (age >= {{ p.max_age_macro }})
 
 ## SWR-044 出力が読まれなくても、ECU を止めない
 
-**判断**：標準出力の読み手がいない、または読まれずにいっぱいのときは、待たずにその行を捨てる。施錠と CAN の処理を優先する。錠への指示など、出力の値だけは、最後の値を覚えて、書けるようになったら出し直す。
+**判断**：標準出力の読み手がいない、または読まれずにいっぱいのときは、待たずにその行を捨てる。施錠と CAN の処理を優先する。出力の値だけは、最後の値を覚えて、書けるようになったら出し直す。**錠への指示は覚えずに捨て、SWC が、錠の状態と今のドア・車速で決め直す**（SWR-053）。
 
 コードは [EcuM_Output.c](../../bsw/platform/EcuM_Output.c) と [EcuM.c](../../bsw/platform/EcuM.c)。
 
@@ -136,11 +136,24 @@ if (advanced == NO_LETTERS)
 - 読み手がいなくなったとき：Linux は、読み手のいないパイプに書いたプログラムを終わらせる。ログを読む側が落ちただけで ECU も終わり、解錠したドアが施錠されない
 - 読まれずにたまったとき：書き出しの関数が、空きができるまで戻らない。認証に通らないフレームを大量に流すと、断った記録の行でパイプがいっぱいになる。攻撃者は、鍵を持たずに10秒の施錠を遅らせられる
 
-出し直しを採らなかったら：いっぱいの間に来た施錠の指示が失われる。ECU の中は施錠、錠の模擬は解錠のまま、次の操作まで食い違う
+出し直しを採らなかったら：いっぱいの間に来た施錠の指示が失われる。ECU の中は施錠、錠の模擬は解錠のまま、次の操作まで食い違う。
 
-**代わりに受け入れたこと**：記録の行は失われる。出力の値は、途中の値と、読まれないまま終わったときの値が届かない（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。待たない設定にするのはパイプだけで、端末の表示が止まると、書き出しで待たされる。
+錠への指示も BSW が覚えて出し直すと（前の作り）：詰まっている間にドアが開いても、古い「施錠」がそのまま出る。BSW はドアも車速も知らないので、出してよいかを判断できない。判断は、両方を知る SWC がする。
 
-**落ちるテスト**：`test_relocks_while_output_has_no_reader`、`test_relocks_while_output_is_not_read`、`test_requests_are_judged_while_output_is_not_read`。出し直しは `test_lost_lock_command_is_sent_again`、`test_lock_command_goes_before_records`。
+```c
+else if (Tries < limit)
+{
+    Try();
+}
+```
+
+`limit` は3回。3回で施錠できなかったあとは、10秒ごとに2回。1回だけにすると、出力がいっぱいの間は、その1回が毎回捨てられ、いつまでも施錠できない。捨てたあとの 500 ms は場所を空けておくので、300 ms あとの2回目は書ける。
+
+この前に、待つ間にドアが1周期でも「閉」でなければ、出し直さずにやめる（[LockCheck.c](../../ecu_b/swc/LockCheck.c) の `RetryLock`）。
+
+**代わりに受け入れたこと**：記録の行は失われる。出力の値は、途中の値と、読まれないまま終わったときの値が届かない。解錠の指示は 900 ms 届かなければやめ、施錠は最長で約10秒遅れる（[06-safety-and-security.md](../standard/06-safety-and-security.md) の「残るリスク」）。待たない設定にするのはパイプだけで、端末の表示が止まると、書き出しで待たされる。
+
+**落ちるテスト**：`test_relocks_while_output_has_no_reader`、`test_relocks_while_output_is_not_read`、`test_requests_are_judged_while_output_is_not_read`。錠への指示は `test_door_opened_while_blocked_is_not_locked`、`test_moving_while_blocked_drops_unlock`、`test_lost_lock_command_is_sent_again`。
 
 **車載でいうと**：診断やトレースの送信バッファがいっぱいでも、本来の機能のタスクを待たせない設計と同じ。
 
