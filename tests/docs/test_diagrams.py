@@ -5,7 +5,10 @@
 
 import re
 from collections import Counter
+from collections.abc import Callable, Mapping, MutableMapping
+from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -36,13 +39,17 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def documents() -> dict[str, str]:
+# 文書と図は、1回の実行で1度だけ読む（1件ごとに読み直すと、共有フォルダごしで数分かかる）。
+# ほかのテストに影響しないように、書き換えられない形で返す
+@cache
+def documents() -> Mapping[str, str]:
     paths = [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
-    return {p.relative_to(ROOT).as_posix(): read(p) for p in paths}
+    return MappingProxyType({p.relative_to(ROOT).as_posix(): read(p) for p in paths})
 
 
-def copies() -> dict[str, str]:
-    return {p.name: read(p) for p in DIAGRAMS.glob("*.mmd")}
+@cache
+def copies() -> Mapping[str, str]:
+    return MappingProxyType({p.name: read(p) for p in DIAGRAMS.glob("*.mmd")})
 
 
 def blocks(text: str) -> list[str]:
@@ -61,7 +68,7 @@ def listed(index: str) -> list[tuple[str, str]]:
     return [(name, (DIAGRAMS / link).resolve().relative_to(ROOT).as_posix()) for name, link in rows]
 
 
-def copy_problems(docs: dict[str, str], files: dict[str, str], index: str) -> list[str]:
+def copy_problems(docs: Mapping[str, str], files: Mapping[str, str], index: str) -> list[str]:
     """文書の図・写し・一覧の食い違い。"""
     rows = listed(index)
     problems = [f"{name}：一覧に {n} 回ある" for name, n in Counter(r[0] for r in rows).items() if n > 1]
@@ -245,9 +252,18 @@ def test_finds_wrong_arrow_and_stale_omission() -> None:
     assert state_problems(table, diagram, {k: v for k, v in OMITTED.items() if k != first})
 
 
+@pytest.mark.parametrize("load", [documents, copies])
+def test_reads_files_once_and_keeps_them_unchanged(load: Callable[[], Mapping[str, str]]) -> None:
+    """1件ごとに読み直す形に戻ったとき（遅くなる）と、使い回す値を書き換えられる形のときに落ちる。"""
+    files = load()
+    assert files
+    assert load() is files
+    assert not isinstance(files, MutableMapping)
+
+
 @pytest.mark.parametrize("name", sorted(copies()))
 def test_finds_one_changed_character(name: str) -> None:
-    files = copies()
+    files = dict(copies())
     files[name] = files[name][:-2] + "!" + files[name][-1:]
     assert copy_problems(documents(), files, read(INDEX))
 
