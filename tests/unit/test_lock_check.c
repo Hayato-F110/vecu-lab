@@ -18,6 +18,7 @@
 #define STOPPED (0U)
 #define UNSAFE_DOORS (2U)
 #define AFTER_TWO_TRIES (2U)
+#define STEPS_SINCE_REQUEST (2U) /* 要求から、錠が動き終わるまで */
 #define LOCK_AND_THREE_UNLOCKS (4U)
 
 static void Settle(void);
@@ -25,6 +26,7 @@ static void StartLocked(void);
 static void StartStuckLock(void);
 static void StartStuckUnlock(void);
 static void ExpectGivenUpLock(void);
+static void ExpectRelocksAfterLateMoves(void);
 static void ExpectUnsafeDoorStopsLock(uint32_t steps);
 static void ExpectSpeedStopsUnlock(VehicleSpeed_t speed, uint32_t steps, UnlockDenied_t reason);
 static void LockCheck_retries_at_300ms(void);
@@ -50,6 +52,10 @@ static void LockCheck_moved_by_hand_before_first_lock(void);
 static void LockCheck_moved_by_hand_when_locking(void);
 static void LockCheck_request_while_checking_starts_again(void);
 static void LockCheck_request_while_checking_denied(void);
+static void LockCheck_request_before_lock_moves(void);
+static void LockCheck_two_requests_before_lock_moves(void);
+static void LockCheck_unlock_is_sent_again_when_old_lock_wins(void);
+static void LockCheck_moved_by_hand_after_interrupted_lock(void);
 static void LockCheck_read_failure_is_unknown(void);
 
 void setUp(void)
@@ -456,6 +462,72 @@ static void LockCheck_request_while_checking_denied(void)
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
 }
 
+/* 前の施錠と、そのあとの解錠の指示のとおりに、錠が遅れて動く。手で動かしたとみなさず、10秒で施錠する */
+static void ExpectRelocksAfterLateMoves(void)
+{
+    uint32_t writes;
+
+    writes = Fake_LockWrites();
+    Fake_SetLockState(LOCKSTATE_LOCKED);
+    Steps(STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(BEFORE_10S_AT_PERIOD - STEPS_SINCE_REQUEST);
+    TEST_ASSERT_EQUAL_INT(STATE_WAITING, Current);
+    TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_LockFault());
+    Fake_RepairLock();
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+}
+
+/* 施錠を指示し、錠が動く前に解錠を頼む。錠の状態は、まだ「解錠」のまま */
+static void LockCheck_request_before_lock_moves(void)
+{
+    StartStuckLock();
+    RequestUnlock();
+    Steps(STEP_ONE);
+    ExpectRelocksAfterLateMoves();
+}
+
+static void LockCheck_two_requests_before_lock_moves(void)
+{
+    StartStuckLock();
+    RequestUnlock();
+    Steps(STEP_ONE);
+    RequestUnlock();
+    Steps(STEP_ONE);
+    ExpectRelocksAfterLateMoves();
+}
+
+/* 解錠の指示が届かず、前の施錠だけが効いた。動く前の「解錠」を、動いた証拠にしない */
+static void LockCheck_unlock_is_sent_again_when_old_lock_wins(void)
+{
+    StartStuckLock();
+    RequestUnlock();
+    Steps(STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_LOCKED);
+    Steps(BEFORE_CHECK - STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES + 1U, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_INT(STATE_WAITING, Current);
+}
+
+/* 300 ms のあとは、いつもどおり。手で閉めたら「施錠」にする */
+static void LockCheck_moved_by_hand_after_interrupted_lock(void)
+{
+    StartStuckLock();
+    RequestUnlock();
+    Steps(BEFORE_CHECK + STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
+    Fake_SetLockState(LOCKSTATE_LOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
+}
+
 static void LockCheck_read_failure_is_unknown(void)
 {
     Fake_SetLockResult(E_NOT_OK);
@@ -494,6 +566,10 @@ int main(void)
     RUN_TEST(LockCheck_moved_by_hand_when_locking);
     RUN_TEST(LockCheck_request_while_checking_starts_again);
     RUN_TEST(LockCheck_request_while_checking_denied);
+    RUN_TEST(LockCheck_request_before_lock_moves);
+    RUN_TEST(LockCheck_two_requests_before_lock_moves);
+    RUN_TEST(LockCheck_unlock_is_sent_again_when_old_lock_wins);
+    RUN_TEST(LockCheck_moved_by_hand_after_interrupted_lock);
     RUN_TEST(LockCheck_read_failure_is_unknown);
     failed = UNITY_END();
     return failed;
