@@ -1,0 +1,9 @@
+flowchart LR
+    src["/doctor などの結果<br/>止めた回数"]:::base --> tbl["この表<br/>案と理由"]:::base --> own{"オーナーが<br/>1行ずつ決める"}:::warn
+    own -- 直す・外す --> fix["決まり・Hook・スキル・<br/>メモリーを直す"]:::main
+    own -- 残す --> keep["そのまま"]:::ok
+    own -- あとで決める --> retro["スプリント6の<br/>ふりかえりで数を見る"]:::warn
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
