@@ -64,7 +64,7 @@ Hook（Claude Code が操作の前に自動で流す検査）が、書き方に�
 
 ### 長い関数
 
-課題にある13個を、役割で分ける。秘密を守る `readShell`・`copySources` は、先に今の動きをテストで固定してから分ける。分けないものは、理由を `docs/refactoring-2026-12-23.md` の表に書く。
+課題にある13個を、役割で分ける。秘密を守る `readShell`・`copySources` は、先に今の動きをテストで固定してから分ける。分けないものは、理由を `docs/quality/refactoring.md` の表に書く。
 
 ### 採らなかった案
 

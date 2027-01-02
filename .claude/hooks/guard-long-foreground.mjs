@@ -90,9 +90,9 @@ const PIPEFAIL = new RegExp(AT_COMMAND + String.raw`set\s+((?:[^\n;&|])*?)\bpipe
 // 限界：bash -c "npm run check | tail" のように引用の中で別のシェルに渡すものは見ない（引用の中は文章と区別できないため）
 
 /** 検査をパイプにつないでいれば止める理由（文字列）、なければ null。裏で動かすかどうかによらない */
-export const findCheckPipe = (command) => {
+export const findCheckPipe = (command, tool = "Bash") => {
   if (typeof command !== "string") return null;
-  const code = normalize(command);
+  const code = hideSearchText(normalize(command), tool);
   const at = Math.min(...CHECK_PIPES.map((p) => code.search(p)).filter((i) => i >= 0));
   if (!Number.isFinite(at)) return null;
   for (const m of code.matchAll(PIPEFAIL)) {
@@ -110,6 +110,38 @@ const STRINGS = {
   Bash: /\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<![^\s;])#[^\n]*/g,
   PowerShell: /@'[\s\S]*?\n'@|@"[\s\S]*?\n"@|<#[\s\S]*?#>|"(?:`[\s\S]|""|[^"`])*"|'(?:''|[^'])*'|(?<![^\s;])#[^\n]*/g,
 };
+
+// 引用の直前までの文が、grep・rg の引数の途中か
+const IN_SEARCH = new RegExp(String.raw`^\s*${PREFIX}(?:git\s+grep|[ef]?grep|rg)\s`);
+// 引用の終わりを決められないもの：二重引用の中の $( )・${ }・` `（中にも引用を書ける）と、$'…'・`"（前の1文字で読み方が変わる）
+const hasInnerCommand = (token) => token[0] === '"' && /\$[({]|`/.test(token);
+// 引用の外にあると、そこから後ろの引用符の読み方を決められないもの。
+// Bash：normalize が本文を残した heredoc（本文の don't の ' を、引用の始まりと数える）。1行で渡す <<< は除く。
+// PowerShell：曲がった引用符（引用として働くが、STRINGS は数えない）
+const UNREADABLE = { Bash: /(?<!<)<<(?!<|heredoc)/, PowerShell: /[\u2018-\u201e]/ };
+/**
+ * grep・rg の引数の引用の中を、TEXT に置きかえた文。中の | や検査の名前は、命令ではない。
+ * 引用の開き閉じは、文の先頭から追う（途中から読むと、閉じる引用符を始まりと取り違え、後ろの命令まで消す）。
+ * 終わりを決められない引用があれば、そこから後ろは何も外さない（止める側に倒す）
+ */
+const hideSearchText = (code, tool) => {
+  let out = "";
+  let outside = ""; // 引用の中を除いた文
+  let from = 0;
+  for (const m of code.matchAll(STRINGS[tool])) {
+    const between = code.slice(from, m.index);
+    if (UNREADABLE[tool].test(between)) break;
+    const isQuote = /^["']/.test(m[0]);
+    if (isQuote && (/[$`]$/.test(between) || hasInnerCommand(m[0]))) break;
+    outside += between;
+    const isSearch = isQuote && IN_SEARCH.test(outside.match(/[^\n;&|(){}`]*$/)[0]);
+    out += between + (isSearch ? "TEXT" : m[0]);
+    outside += "''";
+    from = m.index + m[0].length;
+  }
+  return out + code.slice(from);
+};
+
 // 命令の前に付くもの（PREFIX）は飛ばす
 const BASH_TOKENS = new RegExp(
   String.raw`(?<=^|[;&|(){\n]|\b(?:do|then|else|if|while|until)\s)\s*` +
@@ -318,7 +350,7 @@ const findBlockReason = (command, reason, tool) => {
 export const findLongForeground = (command, background, tool = "Bash") => {
   if (background === true || typeof command !== "string") return null;
   if (sleepLoops(command, tool).length > 0) return SLEEP_LOOP;
-  const code = normalize(command);
+  const code = hideSearchText(normalize(command), tool);
   for (const [pattern, label] of LONG_COMMANDS) {
     if (pattern.test(code)) return label;
   }
@@ -334,7 +366,7 @@ const NEXT =
  * パイプ・上限のない待ち・& で始めて待たないものは、結果を読み違えるか、終わりの通知が役に立たない
  */
 const findAlwaysBlocked = ({ command, run_in_background: background }, tool) => {
-  const pipe = findCheckPipe(command);
+  const pipe = findCheckPipe(command, tool);
   if (pipe !== null)
     return (
       `${pipe}。終了コードがパイプの最後の命令（tail など）のものになり、検査が落ちても 0（緑）に見えます。` +
