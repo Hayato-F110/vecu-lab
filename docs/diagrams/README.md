@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図89個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図108個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -98,6 +98,8 @@
 | [unfinished-update.mmd](unfinished-update.mmd) | 更新の道具が覚える状態 | 状態遷移図 | [test-plans/DTE-91.md](../test-plans/DTE-91.md) |
 | [speed-faults.mmd](speed-faults.mmd) | 車速が届かないときの、2つの ECU の故障の知らせ | 流れ図 | [test-plans/DTE-85.md](../test-plans/DTE-85.md) |
 | [stopped-ecu.mmd](stopped-ecu.mmd) | ECU が止まったあと、遅れた周期を動かさずに番号だけを進める分かれ道 | 流れ図 | [test-plans/DTE-96.md](../test-plans/DTE-96.md) |
+| [lost-while-stopped.mmd](lost-while-stopped.mmd) | ECU が止まったあとに、正しい相手を疑う理由 | シーケンス図 | [test-plans/DTE-102.md](../test-plans/DTE-102.md) |
+| [skipped-ticks-use.mmd](skipped-ticks-use.mmd) | 止まった分の番号を、値の古さには数え、届かない時間には数えない分かれ道 | 流れ図 | [test-plans/DTE-102.md](../test-plans/DTE-102.md) |
 | [os-selection.mmd](os-selection.mmd) | OS を選ぶときの質問の順番 | 流れ図 | [os-selection.md](../os-selection.md) |
 | [security-trace.mmd](security-trace.mmd) | 脅威ごとの突き合わせの結果 | 流れ図 | [reviews/security-trace.md](../reviews/security-trace.md) |
 | [verification-review.mmd](verification-review.mmd) | 検証の計画の見直しの結果 | 流れ図 | [reviews/verification-plan.md](../reviews/verification-plan.md) |
@@ -107,3 +109,20 @@
 | [timing-os.mmd](timing-os.mmd) | OS の違いによる、1周期の中央の時間 | 棒グラフ | [timing.md](../timing.md) |
 | [timing-disk.mmd](timing-disk.mmd) | 鍵の置き場所による、書き込みの時間 | 棒グラフ | [timing.md](../timing.md) |
 | [rule-review.mmd](rule-review.mmd) | 決まりの見直しの進め方 | 流れ図 | [rule-review-2027-01-02.md](../retro/rule-review-2027-01-02.md) |
+| [driver-life.mmd](driver-life.mmd) | 製造から廃棄までの、車の一生 | アクティビティ図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-use-cases.mmd](driver-use-cases.mmd) | だれが何をするか | ユースケース図（流れ図で代用） | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-one-touch.mmd](driver-one-touch.mmd) | 1回触ると何が起きるか | アクティビティ図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-states.mmd](driver-states.mmd) | ドライバーから見た車の状態 | 状態遷移図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-factory.mmd](driver-factory.mmd) | 製造・出荷・納車 | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-board.mmd](driver-board.mmd) | 乗る、乗らずに離れる | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-exit.mmd](driver-exit.mmd) | 降りて施錠する、忘れ物に気づく | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-second-touch.mmd](driver-second-touch.mmd) | 10秒の間にもう一度触る、2つの意味 | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-rescue.mmd](driver-rescue.mmd) | 解錠されている車に、開けるつもりで触る | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-drive.mmd](driver-drive.mmd) | 運転の開始から終了まで | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-key-update.mmd](driver-key-update.mmd) | 鍵の交換と、片方だけ替わったとき | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-fault-view.mmd](driver-fault-view.mmd) | 触ったあとに、ドライバーから見えること | アクティビティ図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-stuck-sensor.mmd](driver-stuck-sensor.mmd) | 錠の入力が「解錠」に固まったとき | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-restart.mmd](driver-restart.mmd) | 10秒を待つ間に ecu_b が再起動したとき | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-attack-one-pass.mmd](driver-attack-one-pass.mmd) | 1回だけ通して、開いていた車を閉じさせる攻撃 | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-attack.mmd](driver-attack.mmd) | 録った要求を流す攻撃 | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [driver-disposal.mmd](driver-disposal.mmd) | 車か ECU を手放すとき | アクティビティ図 | [driver-scenarios.md](../driver-scenarios.md) |

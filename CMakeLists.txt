@@ -275,7 +275,7 @@ target_link_libraries(test_ecum_late PRIVATE crypto os)
 target_link_options(test_ecum_late PRIVATE
   -Wl,--wrap=clock_gettime,--wrap=ppoll,--wrap=EcuMPrepare_All,--wrap=EcuMInput_Read,--wrap=Os_Start,--wrap=Os_RunTick
   -Wl,--wrap=SecPdu_MainFunction,--wrap=CanIf_MainFunction,--wrap=Challenge_MainFunction,--wrap=EcuMOutput_MainFunction
-  -Wl,--wrap=EcuMOutput_Ready,--wrap=Dem_Report,--wrap=NvM_Stop,--wrap=NvM_Unlock)
+  -Wl,--wrap=EcuMOutput_Ready,--wrap=Dem_Report,--wrap=NvM_Stop,--wrap=NvM_Unlock,--wrap=Rte_OnCyclesSkipped)
 
 # 名前の終わりの _66ms は、設定で許すいちばん長い周期で作ったもの
 foreach(name test_secpdu test_held test_held_tick test_held_tick_66ms test_held_update test_held_sender test_held_arrived test_challenge test_challenge_sender test_keym test_keym_init test_message_limit)
@@ -340,11 +340,13 @@ add_executable(test_bswm tests/unit/test_bswm.c bsw/bswm/BswM.c)
 target_include_directories(test_bswm PRIVATE bsw/include)
 
 # 生成した RTE（ecu_b と ecu_a）
-foreach(name test_rte test_rte_output)
+foreach(name test_rte test_rte_skip test_rte_output)
   add_executable(${name} tests/unit/${name}.c tests/unit/count.c ${GENERATED}/ecu_b/Rte.c)
   add_dependencies(${name} generate)
   target_include_directories(${name} PRIVATE ${GENERATED}/ecu_b bsw/include)
 endforeach()
+target_sources(test_rte PRIVATE tests/unit/rte_bench.c)
+target_sources(test_rte_skip PRIVATE tests/unit/rte_bench.c)
 add_executable(test_rte_a tests/unit/test_rte_a.c tests/unit/count.c ${GENERATED}/ecu_a/Rte.c)
 add_dependencies(test_rte_a generate)
 target_include_directories(test_rte_a PRIVATE ${GENERATED}/ecu_a bsw/include)
@@ -374,7 +376,7 @@ endif()
 
 foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_ecum_late test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender test_held_arrived
-        test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_output test_rte_a test_parse test_parse_rust)
+        test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_skip test_rte_output test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
   add_test(NAME ${name} COMMAND ${name})
 endforeach()

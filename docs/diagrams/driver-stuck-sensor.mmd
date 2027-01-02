@@ -1,0 +1,13 @@
+sequenceDiagram
+    actor D as ドライバー
+    participant B as ecu_b（ecu_a を通る）
+    participant L as 錠
+    Note over B,L: 施錠を確かめたあと、入力だけが「解錠」になった
+    Note over B: 手で開けたとみなす
+    D->>B: 触る（開けたい）
+    B->>L: 施錠【案】。錠はもう閉まっている
+    Note over B: 入力が変わらないので、3回まで試す
+    Note over D: 開かない
+    D->>B: もう一度触る
+    B->>L: 解錠（試している途中でも、3回のあとでも）【案】
+    D->>B: ドアを開ける

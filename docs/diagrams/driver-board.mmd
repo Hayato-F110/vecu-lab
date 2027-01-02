@@ -1,0 +1,18 @@
+sequenceDiagram
+    actor D as ドライバー
+    participant A as ecu_a
+    participant B as ecu_b
+    participant L as 錠
+    D->>A: ノブに触る（施錠中）
+    A->>B: 要求
+    B->>L: 解錠
+    Note over B: 10秒を数え始める
+    alt N1：10秒以内にドアを開ける
+        D->>B: ドアを開ける（ドアの入力）
+        Note over B: 数えるのをやめる
+        D->>B: 乗って、ドアを閉める
+        Note over L: 閉めても施錠しない
+    else N2：開けずに離れる
+        Note over B: 10秒たつ。ドアは閉
+        B->>L: 施錠
+    end

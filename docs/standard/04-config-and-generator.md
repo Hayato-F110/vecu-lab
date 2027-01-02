@@ -50,7 +50,7 @@ flowchart LR
 | `ecus.*.swcs.ports` | 口。`io`（模擬の入出力）・`signal`（CAN）・`mode`（BSW への知らせ）のどれか1つにつなぐ。`io` の口は、1つの ECU に1つ以上、受ける口は9つまで。受ける・送るを合わせて255まで。大文字にすると定数の名前が重なる io・信号・型の値・期限のある口は断る | `Rte_Receive_*` などの関数 |
 | `ecus.*.swcs.ports.initial` | `state` を受ける口の、はじめの値。まだ何も届いていないときに読むと、これが返る。必ず書く | RTE の変数のはじめの値 |
 | `ecus.*.swcs.ports.max_age_ms` | CAN か模擬の入力（`io`）から受け取る `state` の口だけに書ける。最後に受け取ってからこの時間がたったら、値を `UNKNOWN` に替える。型に `UNKNOWN` が要る。SWC の Runnable のうち、**いちばん短い周期**の倍数で、それより長くする（同じ長さだと、模擬の入力の値は、最初に読むときにもう古い）。長いほうの周期で読む Runnable では、読むたびに期限が切れていることがある（安全な側の「分からない」）。**口は毎周期読む**（読んだときに時間を見て替えるため。読まない間に時計が一周すると、古い値が使われる） | `Rte_Read_*` の中の時間の確かめ |
-| `ecus.*.swcs.ports.report_lost` | `max_age_ms` を書いた口だけに書ける（値は `true` だけ）。届かないことを、値と別に、読む関数の戻り値で返す：期限まで届かない＝`RTE_E_MAX_AGE_EXCEEDED`、起動してから一度も届いていない＝`RTE_E_NEVER_RECEIVED`（名前と番号は AUTOSAR の RTE と同じ）。相手が「分からない」と送ってきたときと見分け、故障を知らせるために使う | `Rte_Read_*` の戻り値、`Rte_OnMessageArrived` |
+| `ecus.*.swcs.ports.report_lost` | `max_age_ms` を書いた口だけに書ける（値は `true` だけ）。届かないことを、値と別に、読む関数の戻り値で返す：期限まで届かない＝`RTE_E_MAX_AGE_EXCEEDED`、起動してから一度も届いていない＝`RTE_E_NEVER_RECEIVED`（名前と番号は AUTOSAR の RTE と同じ）。ECU が止まって飛ばした周期は、この期限には数えない（値の期限 `max_age_ms` には数える）。相手が「分からない」と送ってきたときと見分け、故障を知らせるために使う | `Rte_Read_*` の戻り値、`Rte_OnMessageArrived` |
 | `ecus.*.swcs.ports.mode` | `vehicle_motion` だけ。SWC が車の状態を BSW に知らせる口（SWR-036）。`state` の出力の口に書く。型の値は `UNKNOWN: 0`・`MOVING: 1`・`STOPPED: 2` だけ（BSW の `BSWM_MOTION_*` と同じ）。鍵の更新を受ける ECU に、ちょうど1つ要る | `BswM_SetVehicleMotion` を呼ぶ `Rte_Write_*` |
 
 名前（型・Runnable・口・io・信号など）は、C の名前になる。次の名前は、理由を付けて断る。

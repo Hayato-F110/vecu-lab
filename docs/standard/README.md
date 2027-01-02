@@ -26,7 +26,7 @@ flowchart LR
 | [01-architecture.md](01-architecture.md) | 2つの ECU の役割、層の境界、OS・言語の位置づけ |
 | [02-requirements.md](02-requirements.md) | 何を作るか（要求）と、どのテストで確かめるか |
 | [03-coding.md](03-coding.md) | C と Python の書き方、MISRA C・CERT C の扱い |
-| [03-c-rules.md](03-c-rules.md) | C の書き方の決まり60件（理由・NG の例・OK の例） |
+| [03-c-rules.md](03-c-rules.md) | C の書き方の決まり64件（理由・NG の例・OK の例） |
 | [04-config-and-generator.md](04-config-and-generator.md) | 設定の正本（YAML）の書き方と、C のコードが生成される流れ |
 | [05-process.md](05-process.md) | 作業項目の進め方、ID、チェックリスト、不具合と変更の扱い |
 | [06-safety-and-security.md](06-safety-and-security.md) | 危険と脅威の分析、安全とセキュリティがぶつかるときの決め方 |
