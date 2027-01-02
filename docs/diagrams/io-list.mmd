@@ -1,0 +1,28 @@
+flowchart LR
+    subgraph man["人の操作"]
+        btn["施錠・解錠ボタン<br/>ドアハンドル"]:::part
+        mode["パワーモード<br/>OFF・アクセサリー・ON"]:::add
+        knob["ノブ・スイッチ・内蔵キー"]:::other
+    end
+    subgraph car["車の状態"]
+        door["ドアの開閉"]:::have
+        lockst["錠の状態"]:::have
+        speed["車速"]:::have
+        hit["衝撃"]:::add
+        rest["シフトポジション・<br/>キーの場所"]:::other
+    end
+    sys["ドアの錠とキーの<br/>システム"]:::base
+    subgraph act["出力"]
+        cmd["錠を動かす指示"]:::have
+        fault["断った理由・故障"]:::have
+        ans["アンサーバック<br/>音とランプ"]:::add
+        show["室内灯・ミラー・<br/>警告表示・警報"]:::other
+    end
+    btn & mode & knob --> sys
+    door & lockst & speed & hit & rest --> sys
+    sys --> cmd & fault & ans & show
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef have fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef part fill:#fff6cc,stroke:#1a1a1a,color:#1a1a1a
+    classDef add fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef other fill:#ffffff,stroke:#1a1a1a,color:#1a1a1a,stroke-dasharray:4 3
