@@ -191,8 +191,8 @@ def tick_now(ecu: Ecu) -> int:
     return tick_of(ecu.wait_for("event COMMAND_INVALID stdin"))
 
 
-def without_other_stops(ecu: Ecu, expected: int, attempt: Callable[[], None]) -> None:
-    """attempt を流す。起こした停止（expected 回）のほかに止まったら、やり直す。毎回混ざれば落とす。"""
+def without_other_stops(ecu: Ecu, attempt: Callable[[], None]) -> None:
+    """attempt を流す。attempt が起こす1回の停止のほかに止まったら、やり直す。毎回混ざれば落とす。"""
     for _ in range(ATTEMPTS):
         ecu.history()
         before = ecu.events.count("CYCLES_SKIPPED")
@@ -200,11 +200,11 @@ def without_other_stops(ecu: Ecu, expected: int, attempt: Callable[[], None]) ->
             attempt()
         except (AssertionError, TimeoutError):
             ecu.history()
-            if ecu.events.count("CYCLES_SKIPPED") - before == expected:
+            if ecu.events.count("CYCLES_SKIPPED") - before == 1:
                 raise
             continue
         ecu.history()
-        if ecu.events.count("CYCLES_SKIPPED") - before == expected:
+        if ecu.events.count("CYCLES_SKIPPED") - before == 1:
             return
     pytest.fail("起こしていない停止が、毎回混ざった")
 
@@ -223,7 +223,7 @@ def test_stop_is_not_lost_speed(bench: Bench, closed: Ecu) -> None:
         time.sleep(0.1)
         assert lost(closed)[before:] == []
 
-    without_other_stops(closed, 1, attempt)
+    without_other_stops(closed, attempt)
 
 
 def test_lost_speed_is_reported_after_stop(bench: Bench, closed: Ecu) -> None:
@@ -244,7 +244,7 @@ def test_lost_speed_is_reported_after_stop(bench: Bench, closed: Ecu) -> None:
         send_speed(bench)
         closed.wait_for("io speed_lost_fault 0")
 
-    without_other_stops(closed, 1, attempt)
+    without_other_stops(closed, attempt)
 
 
 def test_unlock_is_denied_until_new_speed_after_stop(bench: Bench, closed: Ecu) -> None:
@@ -279,12 +279,14 @@ def test_stop_is_not_a_sensor_fault(bench: Bench) -> None:
     ecu_a.send("set vehicle_speed 0")
     time.sleep(SETTLE_S)
 
-    def attempt() -> None:
+    def sensor_sends() -> None:
         before = len(lost(ecu_a))
         with stopped(ecu_a, 0.6):
             pass
         time.sleep(SETTLE_S)
         assert lost(ecu_a)[before:] == []
+
+    def sensor_stops() -> None:
         ecu_a.stop_sensor("vehicle_speed")
         ecu_a.send("set vehicle_speed 0")
         received = tick_now(ecu_a)
@@ -296,7 +298,9 @@ def test_stop_is_not_a_sensor_fault(bench: Bench) -> None:
         ecu_a.wait_for("io speed_input_fault 0")
         assert INPUT_LOST_TICKS + 50 <= reported - received <= INPUT_LOST_TICKS + 70
 
-    without_other_stops(ecu_a, 2, attempt)
+    # 1回の停止ごとに分ける。2回まとめると、前半で落ちたとき、回数が合わず、混雑とみなしてやり直す
+    without_other_stops(ecu_a, sensor_sends)
+    without_other_stops(ecu_a, sensor_stops)
 
 
 def test_start_held_during_stop_is_not_lost_speed(bench: Bench, closed: Ecu) -> None:
@@ -313,7 +317,7 @@ def test_start_held_during_stop_is_not_lost_speed(bench: Bench, closed: Ecu) -> 
         time.sleep(0.1)
         assert lost(closed)[before:] == []
 
-    without_other_stops(closed, 1, attempt)
+    without_other_stops(closed, attempt)
 
 
 @pytest.mark.parametrize("shift", range(10))
@@ -330,4 +334,4 @@ def test_real_pair_survives_one_stop(bench: Bench, closed: Ecu, shift: int) -> N
         time.sleep(SETTLE_S)
         assert lost(closed)[before:] == []
 
-    without_other_stops(closed, 1, attempt)
+    without_other_stops(closed, attempt)

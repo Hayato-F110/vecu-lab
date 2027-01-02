@@ -1085,6 +1085,15 @@ MUTANTS: dict[str, Change] = {
             "    Arrival_{{ p.id }} = E_OK;\n"
         ),
     ),
+    "SWR-007 止まっていた時間を、ドアの値の古さに数えない": (
+        RTE,
+        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n{% endfor %}\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n{% endfor %}\n"
+            '{% for p in ports %}\n{% if "max_age_ticks" in p and "report_lost" not in p %}\n'
+            "    ReceivedTick_{{ p.id }} += count;\n{% endif %}\n{% endfor %}\n"
+        ),
+    ),
     "SWR-051 「届いた」で、値の古さも新しくする": (
         RTE,
         "    ArrivedTick_{{ p.id }} = Os_GetTick();\n",
