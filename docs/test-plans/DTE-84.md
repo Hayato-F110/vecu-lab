@@ -188,6 +188,7 @@ Simulink のモデルとの比較は、C の側に「指示から 300 ms より�
 | 空けておく 500 ms の期限を外す | `SWR044_space_is_kept_for_refused_output` |
 | 錠の状態の期限を外す | `test_bad_lock_state_*`（途切れ） |
 | 指示の前からの状態を、すぐ動いた証拠にする （アンロックの指示だけ） | `LockCheck_request_just_after_locked_by_hand`・`LockCheck_late_unlock_after_locked_by_hand` |
+| 前の指示を替えたあとも、すぐに動いたとみなす | `LockCheck_request_before_first_lock_state`（起動の直後で、錠の状態がまだ分からないとき。ほかの場面は、上の行の守りでも止まる） |
 | 新しい要求で、前の確かめを捨てない | `LockCheck_request_while_checking_*` |
 | 場所を空けずに、記録の行を書く | `SWR044_space_is_kept_for_refused_output`・`test_flood_does_not_starve_lock_command` |
 

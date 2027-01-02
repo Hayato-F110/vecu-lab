@@ -183,9 +183,9 @@ GROUPS: dict[str, tuple[str, str, Callable[[str, Path], str], dict[str, str]]] =
 }
 
 # CI で同時に流す分の名前 → 守りの確かめ（guard）を等しく分けた1つと、一緒に流す区分。時間がそろうように分ける
-GUARD_PARTS: dict[str, list[str]] = {"2/6": ["os", "audit"], "3/6": ["fuzz"], "4/6": [], "5/6": [], "6/6": []}
-# 生成器の分は長いので、守りの確かめと一緒にしない
-PARTS: dict[str, list[str]] = {"1/6": ["gen"], **GUARD_PARTS}
+GUARD_PARTS: dict[str, list[str]] = {"2/6": [], "3/6": [], "4/6": [], "5/6": [], "6/6": []}
+# ほかの区分は、1つにまとめると、守りの確かめの1つ分と同じくらいの長さになる
+PARTS: dict[str, list[str]] = {"1/6": ["gen", "os", "audit", "fuzz"], **GUARD_PARTS}
 
 
 def selected(argument: str) -> dict[str, list[str]]:

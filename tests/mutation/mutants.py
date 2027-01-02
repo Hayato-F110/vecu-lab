@@ -1309,7 +1309,7 @@ MUTANTS: dict[str, Change] = {
     "SWR-054 施錠を指示した周期に手で開けると、解錠のままにする": (
         SWC,
         "(result == LOCKRESULT_HAND_UNLOCKED) && (before == STATE_LOCKED)",
-        "(result == LOCKRESULT_HAND_UNLOCKED) && ((before, Current) == STATE_LOCKED)",
+        ("(result == LOCKRESULT_HAND_UNLOCKED) && ((before == STATE_LOCKED) || (Current == STATE_LOCKED))"),
     ),
     "SWR-052 分からない錠を「施錠」とみなす": (
         LOCK,

@@ -51,11 +51,12 @@ def test_every_part_first_runs_the_unbroken_version() -> None:
         assert names[0] == "", part
 
 
-def test_one_part_runs_only_the_generator() -> None:
+def test_generator_part_has_no_guards() -> None:
     # 生成器の確かめは長い。守りの確かめと同じ組に入れると、その組だけが20分に近づく
     parts = [[*mutate.selected(part)] for part in job()["strategy"]["matrix"]["part"]]
     assert len(parts) == PART_COUNT
-    assert parts.count(["gen"]) == 1
+    # 短い区分は、生成器の組に集める。守りの組に足すと、20分を超えて打ち切られた
+    assert parts.count(["gen", "os", "audit", "fuzz"]) == 1
     assert sum("guard" in groups for groups in parts) == GUARD_PART_COUNT
 
 

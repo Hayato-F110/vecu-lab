@@ -22,6 +22,7 @@
 static void StartStuckLock(void);
 static void ExpectRelocksAfterLateMoves(void);
 static void LockCheck_request_before_lock_moves(void);
+static void LockCheck_request_before_first_lock_state(void);
 static void LockCheck_two_requests_before_lock_moves(void);
 static void LockCheck_unlock_is_sent_again_when_old_lock_wins(void);
 static void LockCheck_moved_by_hand_after_interrupted_lock(void);
@@ -85,6 +86,17 @@ static void LockCheck_request_before_lock_moves(void)
 {
     StartStuckLock();
     RequestUnlock();
+    Steps(STEP_ONE);
+    ExpectRelocksAfterLateMoves();
+}
+
+/* 起動の直後で、錠の状態がまだ分からない。施錠を指示し、解錠を頼んだあとに、動く前の「解錠」が届く */
+static void LockCheck_request_before_first_lock_state(void)
+{
+    Fake_SetLockState(LOCKSTATE_UNKNOWN);
+    StartStuckLock();
+    RequestUnlock();
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
     Steps(STEP_ONE);
     ExpectRelocksAfterLateMoves();
 }
@@ -305,6 +317,7 @@ int main(void)
 
     UNITY_BEGIN();
     RUN_TEST(LockCheck_request_before_lock_moves);
+    RUN_TEST(LockCheck_request_before_first_lock_state);
     RUN_TEST(LockCheck_two_requests_before_lock_moves);
     RUN_TEST(LockCheck_unlock_is_sent_again_when_old_lock_wins);
     RUN_TEST(LockCheck_moved_by_hand_after_interrupted_lock);
