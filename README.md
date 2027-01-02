@@ -10,10 +10,11 @@ PC の上のデジタルツインで、2つの仮想 ECU を仮想 CAN につな
 flowchart LR
     key["キーの模擬"] -->|解錠の操作| a["ecu_a<br/>キー受付"]:::main
     speed["車速の模擬"] -->|0〜250 km/h| a
-    a ==>|暗号化した 32 バイト| bus{{"CAN FD<br/>信頼しない"}}:::warn
-    bus ==> b["ecu_b<br/>ドア制御"]:::main
+    a <==>|暗号化した CAN FD| bus{{"CAN FD<br/>信頼しない"}}:::warn
+    bus <==> b["ecu_b<br/>ドア制御"]:::main
     b -->|解錠・施錠| lock["錠の模擬"]
     door["ドアの模擬"] -->|閉・開・不明| b
+    pos["錠の位置の模擬"] -->|施錠・解錠・不明| b
     attacker["攻撃者<br/>（試験の道具）"]:::ng <-.->|盗み見・再送・改ざん| bus
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
@@ -155,6 +156,8 @@ flowchart LR
 | 環境 | Docker、docker compose、uv |
 | CI | GitHub Actions、CodeQL、Dependabot、Trivy・OSV・uv audit（部品の脆弱性） |
 | 進め方 | Jira（スクラム、2〜7日で1スプリント）、Claude Code |
+
+つながりの図：[2つの ECU と周りのネットワーク構成図](docs/network.md)（CAN のメッセージ、PC の中での動かし方）
 
 使い方の流れ：[製造から廃棄まで、人が何をすると錠がどう動くか](docs/driver-scenarios.md)（正常系・故障・攻撃）
 

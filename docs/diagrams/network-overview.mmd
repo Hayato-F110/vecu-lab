@@ -1,0 +1,39 @@
+flowchart LR
+    subgraph in["入力（標準入力）"]
+        i1["キーの操作<br/>key_input"]:::base
+        i2["車速のセンサー<br/>vehicle_speed"]:::base
+        i3["ドアのセンサー<br/>door_state"]:::base
+        i4["錠の位置のセンサー<br/>lock_state"]:::base
+    end
+    ecu_a["ecu_a<br/>キー受付"]:::main
+    ecu_b["ecu_b<br/>ドア制御"]:::main
+    bus{{"CAN FD のバス<br/>信頼の境界"}}:::warn
+    tool["鍵を更新する道具<br/>key_tool"]:::base
+    atk["攻撃者<br/>読む・止める・流す"]:::ng
+    subgraph out["出力（標準出力）"]
+        o1["車速の入力の故障<br/>speed_input_fault"]:::ok
+        o2["錠への指示<br/>lock_command"]:::ok
+        o3["断った・やめた理由<br/>unlock_denied"]:::ok
+        o4["故障の知らせ<br/>door_fault<br/>lock_fault<br/>speed_lost_fault"]:::ok
+        o5["ecu_a の出来事の記録<br/>event"]:::ok
+        o6["ecu_b の出来事の記録<br/>event"]:::ok
+    end
+    i1 --> ecu_a
+    i2 --> ecu_a
+    i3 --> ecu_b
+    i4 --> ecu_b
+    ecu_a <==> bus
+    bus <==> ecu_b
+    tool <==> bus
+    atk <-.-> bus
+    ecu_a --> o1
+    ecu_b --> o2
+    ecu_b --> o3
+    ecu_b --> o4
+    ecu_a --> o5
+    ecu_b --> o6
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#fbdada,stroke:#c81414,color:#1a1a1a
