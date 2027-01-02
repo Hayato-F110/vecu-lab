@@ -6,7 +6,7 @@ flowchart TB
     safe -- いいえ --> drop["出し直さない<br/>施錠：状態は<br/>「解錠のまま」<br/>解錠は、10秒後に<br/>施錠する"]:::ok
     safe -- はい --> count{"3回出したか"}:::warn
     count -- いいえ --> again["もう一度出す"]:::main --> wait
-    count -- はい --> fault["故障を知らせる<br/>施錠は、10秒ごと<br/>に1回だけ出す<br/>解錠は、10秒後に<br/>施錠する"]:::ng
+    count -- はい --> fault["故障を知らせる<br/>施錠は、10秒ごと<br/>に2回だけ出す<br/>解錠は、10秒後に<br/>施錠する"]:::ng
     classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a

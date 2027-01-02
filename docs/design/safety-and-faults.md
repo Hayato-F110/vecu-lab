@@ -141,11 +141,13 @@ if (advanced == NO_LETTERS)
 錠への指示も BSW が覚えて出し直すと（前の作り）：詰まっている間にドアが開いても、古い「施錠」がそのまま出る。BSW はドアも車速も知らないので、出してよいかを判断できない。判断は、両方を知る SWC がする。
 
 ```c
-else if ((Tries < SMARTUNLOCK_LOCK_TRIES) && (IsOneTry == FALSE))
+else if (Tries < limit)
 {
     Try();
 }
 ```
+
+`limit` は3回。3回で施錠できなかったあとは、10秒ごとに2回。1回だけにすると、出力がいっぱいの間は、その1回が毎回捨てられ、いつまでも施錠できない。捨てたあとの 500 ms は場所を空けておくので、300 ms あとの2回目は書ける。
 
 この前に、待つ間にドアが1周期でも「閉」でなければ、出し直さずにやめる（[LockCheck.c](../../ecu_b/swc/LockCheck.c) の `RetryLock`）。
 

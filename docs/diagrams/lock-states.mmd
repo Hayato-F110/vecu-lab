@@ -14,7 +14,6 @@ stateDiagram-v2
     Locked --> Hold: 手で解錠
     Locked --> Hold: 確かめの間にドアが開・不明
     Locked --> Wait: 出し直しても動かない
-    Locked --> Wait: やめた解錠の指示が、あとで読まれて解錠
     Wait --> Locked: 手で施錠
     Hold --> Locked: 手で施錠
     Hold --> Wait: 解錠の要求

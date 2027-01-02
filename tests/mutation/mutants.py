@@ -1257,8 +1257,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-053 施錠の回数の上限を外す": (
         LOCK,
-        "    else if ((Tries < SMARTUNLOCK_LOCK_TRIES) && (IsOneTry == FALSE))\n",
-        "    else if (IsOneTry == FALSE)\n",
+        "    else if (Tries < limit)\n",
+        "    else if ((Tries < limit) || (IsRelock == FALSE))\n",
     ),
     "SWR-053 解錠の回数の上限を外す": (
         LOCK,
@@ -1267,29 +1267,24 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-053 10秒ごとの施錠も、3回ずつ出す": (
         LOCK,
-        "            IsOneTry = TRUE;\n",
-        "            IsOneTry = FALSE;\n",
+        "            IsRelock = TRUE;\n",
+        "            IsRelock = FALSE;\n",
+    ),
+    "SWR-053 10秒ごとの施錠を、1回だけにする": (
+        LOCK,
+        "        limit = SMARTUNLOCK_RELOCK_TRIES;\n",
+        "        limit = 1U;\n",
     ),
     "SWR-053 最後の周期だけ分からなくても、動いたとみなす": (
         LOCK,
         (
             "        if (HasNotMoved == TRUE)\n"
-            "        {\n            IsStuck = TRUE;\n            IsOneTry = TRUE;\n"
+            "        {\n            IsStuck = TRUE;\n            IsRelock = TRUE;\n"
         ),
         (
             "        if ((HasNotMoved == TRUE) && (IsUnknown == FALSE))\n"
-            "        {\n            IsStuck = TRUE;\n            IsOneTry = TRUE;\n"
+            "        {\n            IsStuck = TRUE;\n            IsRelock = TRUE;\n"
         ),
-    ),
-    "SWR-053 あとで読まれた解錠を、手で開けたとみなす": (
-        LOCK,
-        "        if (MayUnlockLate == TRUE)\n",
-        "        if (MayUnlockLate > TRUE)\n",
-    ),
-    "SWR-053 錠が動いたあとも、やめた解錠が残っているとみなす": (
-        LOCK,
-        "        MayUnlockLate = FALSE; /* 錠は指示を順に読む。前の指示は、もう残っていない */\n",
-        "",
     ),
     "SWR-054 手で開けた錠に、施錠の指示を出す": (
         SWC,

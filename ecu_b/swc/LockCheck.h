@@ -12,7 +12,6 @@ typedef enum
     LOCKRESULT_UNSAFE_TO_LOCK,  /* 施錠を確かめる間に、ドアが「閉」でなくなった。出し直さない */
     LOCKRESULT_NOT_LOCKED,      /* 決めた回数だけ出しても、施錠されなかった */
     LOCKRESULT_UNLOCK_REPEATED, /* 解錠の指示を、もう一度出した */
-    LOCKRESULT_LATE_UNLOCKED,   /* 前にやめた解錠の指示が、あとで読まれて解錠になった */
     LOCKRESULT_HAND_LOCKED,     /* 指示していないのに、施錠になった */
     LOCKRESULT_HAND_UNLOCKED    /* 指示していないのに、解錠になった */
 } LockCheck_Result;

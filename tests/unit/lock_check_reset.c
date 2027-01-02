@@ -18,7 +18,6 @@ void LockCheck_Reset(void)
     IsStuck = FALSE;
     LockFault = FAULTSTATE_NONE;
     IsChecking = FALSE;
-    IsOneTry = FALSE;
+    IsRelock = FALSE;
     MustSettle = FALSE;
-    MayUnlockLate = FALSE;
 }

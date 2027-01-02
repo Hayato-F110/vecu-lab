@@ -155,24 +155,6 @@ def test_unread_unlock_is_locked_again(bench: Bench, start: Start) -> None:
     assert_unlocks_and_relocks(bench, door)
 
 
-def test_unread_unlock_is_locked_again_when_relock_is_lost(bench: Bench, start: Start) -> None:
-    """書けた解錠は読まれずに残り、10秒の施錠だけが詰まりで捨てられた。あとで読まれて開いても、また施錠する。"""
-    door = closed_door(start)
-    door.quiet = True
-    bench.unlock(door, counter=1000)  # type: ignore[arg-type]
-    first = door.now
-    keep_stopped(bench, door, first + LIMIT_TICKS)
-    door.block()
-    door.advance(first + 2 * CHECK_TICKS + RELOCK_TICKS + ROUND - door.now)
-    unlocks = [f"io lock_command 1 {first + CHECK_TICKS * i}" for i in range(TRIES)]
-    assert lock_lines(door.unblock()) == unlocks
-    assert door.lock == f"set lock_state {UNLOCKED}"
-    lines = door.watch(RELOCK_TICKS + LIMIT_TICKS)
-    assert [line.split()[2] for line in lock_lines(lines)] == ["0"]
-    assert door.lock == f"set lock_state {LOCKED}"
-    assert_unlocks_and_relocks(bench, door)
-
-
 def test_flood_does_not_starve_lock_command(bench: Bench, start: Start) -> None:
     """記録の行を書かせ続けても、空いた場所は錠への指示のために残り、3回のうちに施錠の指示が出る。"""
     door, lost = lost_lock(bench, start)
@@ -186,12 +168,26 @@ def test_flood_does_not_starve_lock_command(bench: Bench, start: Start) -> None:
     assert_unlocks_and_relocks(bench, door)
 
 
+def test_flood_does_not_starve_relock_after_three_tries(bench: Bench, start: Start) -> None:
+    """3回とも捨てられ、10秒後の1回目も捨てられた。記録の行が流れ続けても、空けた場所に2回目が出る。"""
+    door, lost = lost_lock(bench, start)
+    relock = lost + 2 * CHECK_TICKS + RELOCK_TICKS
+    door.advance(relock + ROUND - lost)
+    assert lock_lines(door.drain()) == []
+    while door.now < relock + LIMIT_TICKS:
+        for _ in range(10):
+            door.send("unknown")
+        door.advance(1)
+    assert lock_lines(door.drain())[:1] == [f"io lock_command 0 {relock + CHECK_TICKS}"]
+    assert_unlocks_and_relocks(bench, door)
+
+
 def lock_writes(door: Ecu) -> list[int]:
     return [value for name, value in door.io_log if name == "lock_command"]
 
 
 def test_stuck_lock_is_retried_and_reported(bench: Bench, door: Ecu) -> None:
-    """指示は届くが、錠が動かない。3回でやめて故障を知らせ、10秒ごとに1回だけ試す。直れば、故障が消える。"""
+    """指示は届くが、錠が動かない。3回でやめて故障を知らせ、10秒ごとに2回だけ試す。直れば、故障が消える。"""
     press_and_unlock(bench.start("ecu_a"), door)
     door.tick(CHECK_TICKS)
     door.lock_moves = False
@@ -202,10 +198,10 @@ def test_stuck_lock_is_retried_and_reported(bench: Bench, door: Ecu) -> None:
     door.tick()
     assert door.io["lock_fault"] == 1
     door.tick(RELOCK_TICKS)
-    assert lock_writes(door)[before:] == [LOCKED] * (TRIES + 1)
-    door.lock_moves = True
-    door.tick(RELOCK_TICKS)
     assert lock_writes(door)[before:] == [LOCKED] * (TRIES + 2)
+    door.lock_moves = True
+    door.tick(RELOCK_TICKS + CHECK_TICKS)
+    assert lock_writes(door)[before:] == [LOCKED] * (TRIES + 3)
     assert door.io["lock_fault"] == 0
 
 

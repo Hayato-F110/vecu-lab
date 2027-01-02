@@ -192,6 +192,8 @@ ecus:
           - { name: LOCK_CHECK_MS, value: 300 }
           # 要求 SWR-053：1つの判断で、指示を出す回数の上限
           - { name: LOCK_TRIES, value: 3 }
+          # 要求 SWR-053：3回で施錠できなかったあと、10秒ごとに指示を出す回数。1回目が捨てられても、空けた場所に2回目が出る
+          - { name: RELOCK_TRIES, value: 2 }
         runnables:
           - { name: SmartUnlock_Step, period_ms: 10 }
         ports:

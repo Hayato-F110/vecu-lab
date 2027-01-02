@@ -336,12 +336,13 @@ def test_door_limit_comes_from_yaml(config: dict[str, Any]) -> None:
 
 
 def test_lock_times_come_from_yaml(config: dict[str, Any]) -> None:
-    """SWR-052・SWR-053：期限と故障の待ちは 200 ms、確かめは 300 ms、3回まで。YAML から読まずに見る。"""
+    """SWR-052・SWR-053：期限と待ちは 200 ms、確かめは 300 ms、3回まで、そのあと2回ずつ。"""
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_LOCKINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
     header = render(config, "ecu_b")["Rte.h"]
     assert "#define SMARTUNLOCK_STEP_LOCK_START_WAIT_COUNT ((uint32_t)20U)" in header
     assert "#define SMARTUNLOCK_STEP_LOCK_CHECK_COUNT ((uint32_t)30U)" in header
     assert "#define SMARTUNLOCK_LOCK_TRIES ((uint32_t)3U)" in header
+    assert "#define SMARTUNLOCK_RELOCK_TRIES ((uint32_t)2U)" in header
 
 
 def test_only_lock_command_is_dropped_when_not_written(config: dict[str, Any]) -> None:

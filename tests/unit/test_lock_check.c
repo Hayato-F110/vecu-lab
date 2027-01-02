@@ -36,7 +36,6 @@ static void LockCheck_unlock_is_judged_again_at_300ms(void);
 static void LockCheck_unlock_retry_keeps_hold(void);
 static void LockCheck_moved_back_while_checking_lock(void);
 static void LockCheck_moved_back_while_checking_unlock(void);
-static void LockCheck_stops_after_three_locks(void);
 static void LockCheck_stops_after_three_unlocks(void);
 static void LockCheck_10s_starts_at_last_unlock(void);
 static void LockCheck_unknown_lock_is_sent_three_times(void);
@@ -236,33 +235,6 @@ static void LockCheck_moved_back_while_checking_unlock(void)
     TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
     TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
     TEST_ASSERT_EQUAL_UINT32(0U, Fake_DeniedCount());
-}
-
-/* 3回のあとは、最後に出した周期から10秒ごとに1回だけ */
-static void LockCheck_stops_after_three_locks(void)
-{
-    uint32_t i;
-    uint32_t writes;
-
-    StartStuckLock();
-    Steps(TWO_CHECKS);
-    TEST_ASSERT_EQUAL_UINT32(TRIES, Fake_LockWrites());
-    Steps(BEFORE_CHECK);
-    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_NONE, Fake_LockFault());
-    Steps(STEP_ONE);
-    TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
-    Steps(CHECK_TO_BEFORE_RELOCK);
-    for (i = 0U; i < TRIES; i++)
-    {
-        writes = TRIES + i;
-        TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
-        Steps(STEP_ONE);
-        writes = writes + 1U;
-        TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
-        TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
-        Steps(BEFORE_10S_AT_PERIOD);
-    }
-    TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockFaultWrites());
 }
 
 static void LockCheck_stops_after_three_unlocks(void)
@@ -480,7 +452,6 @@ int main(void)
     RUN_TEST(LockCheck_unlock_retry_keeps_hold);
     RUN_TEST(LockCheck_moved_back_while_checking_lock);
     RUN_TEST(LockCheck_moved_back_while_checking_unlock);
-    RUN_TEST(LockCheck_stops_after_three_locks);
     RUN_TEST(LockCheck_stops_after_three_unlocks);
     RUN_TEST(LockCheck_10s_starts_at_last_unlock);
     RUN_TEST(LockCheck_unknown_lock_is_sent_three_times);
