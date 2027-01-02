@@ -13,6 +13,7 @@ static void Try(void);
 static void Watch(DoorState_t door, VehicleMotion_t motion);
 static LockCheck_Result JudgeHand(LockState_t before, LockState_t lock);
 static LockCheck_Result Advance(LockState_t lock);
+static uint8_t HasMoved(LockState_t lock);
 static void FinishCheck(void);
 static LockCheck_Result RetryLock(LockState_t lock);
 static LockCheck_Result RetryUnlock(LockState_t lock);
@@ -27,12 +28,13 @@ static FaultState_t LockFault; /* 最後に知らせた故障。0 の FAULTSTATE
 
 /* 今の指示と、その確かめ */
 static uint8_t IsChecking;
-static LockState_t Target;        /* 指示のとおりに動いたときの、錠の状態 */
-static uint8_t HasToMove;         /* 指示の前は Target でなかった。動いたことの証拠になる */
-static uint32_t CheckTicks;       /* 最後に出してからの周期 */
-static uint32_t Tries;            /* 出した回数 */
-static uint8_t IsOneTry;          /* 施錠できなかったあと。10秒ごとに1回だけ出す */
-static uint8_t IsDoorSafe;        /* 待つ間、ドアがずっと「閉」だった */
+static LockState_t Target;  /* 指示のとおりに動いたときの、錠の状態 */
+static uint8_t HasToMove;   /* 指示の前は Target でなかった。動いたことの証拠になる */
+static uint32_t CheckTicks; /* 最後に出してからの周期 */
+static uint8_t MustSettle;  /* 前の指示の確かめの途中で替えた。前の指示で、錠があとから動くかもしれない */
+static uint32_t Tries;      /* 出した回数 */
+static uint8_t IsOneTry;    /* 施錠できなかったあと。10秒ごとに1回だけ出す */
+static uint8_t IsDoorSafe;  /* 待つ間、ドアがずっと「閉」だった */
 static UnlockDenied_t DropReason; /* 待つ間に、走行中か車速が不明になった。その最初の理由 */
 
 static LockState_t ReadLock(void)
@@ -184,6 +186,7 @@ void LockCheck_Order(LockCommand_t command)
 
 void LockCheck_Cancel(void)
 {
+    MustSettle = IsChecking;
     IsChecking = FALSE;
 }
 
@@ -315,19 +318,52 @@ static LockCheck_Result Advance(LockState_t lock)
     }
     else if (Target == LOCKSTATE_LOCKED)
     {
+        MustSettle = FALSE; /* 前の指示で動く時間は過ぎた */
         result = RetryLock(lock);
     }
     else
     {
+        MustSettle = FALSE; /* 上と同じ */
         result = RetryUnlock(lock);
     }
     return result;
+}
+
+/* 指示のとおりに動いたとみなせるか。前の指示を替えたときは、300 ms の終わりの状態で決める。
+ * 動く前の状態が、たまたま今の指示と同じなことがあるため */
+static uint8_t HasMoved(LockState_t lock)
+{
+    uint8_t moved;
+    uint8_t settled;
+    uint32_t elapsed; /* この周期まで */
+
+    moved = FALSE;
+    elapsed = CheckTicks + 1U;
+    settled = TRUE;
+    if ((MustSettle == TRUE) && (elapsed < SMARTUNLOCK_STEP_LOCK_CHECK_COUNT))
+    {
+        settled = FALSE;
+    }
+    else
+    {
+        /* 前の指示では、もう動かない */
+    }
+    if ((lock == Target) && (settled == TRUE))
+    {
+        moved = TRUE;
+    }
+    else
+    {
+        /* まだ動いていないか、前の指示で動くかもしれない */
+    }
+    return moved;
 }
 
 /* 1回でも指示のとおりになれば終わり。このあとの変化は、手で動かしたもの */
 static void FinishCheck(void)
 {
     IsChecking = FALSE;
+    MustSettle = FALSE;
     if (HasToMove == TRUE)
     {
         IsStuck = FALSE;
@@ -343,16 +379,18 @@ LockCheck_Result LockCheck_Judge(DoorState_t door, VehicleMotion_t motion)
     LockCheck_Result result;
     LockState_t lock;
     LockState_t before;
+    uint8_t moved;
 
     result = LOCKRESULT_NONE;
     lock = ReadLock();
     before = KeepKnown(lock);
     JudgeUnknown(lock);
+    moved = HasMoved(lock);
     if (IsChecking == FALSE)
     {
         result = JudgeHand(before, lock);
     }
-    else if (lock == Target)
+    else if (moved == TRUE)
     {
         FinishCheck();
     }

@@ -1202,8 +1202,8 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-053 錠の状態を見ず、いつも動いたとみなす": (
         LOCK,
-        "    else if (lock == Target)\n",
-        "    else if ((lock == Target) || (lock != LOCKSTATE_UNKNOWN))\n",
+        "    else if (moved == TRUE)\n",
+        "    else if ((moved == TRUE) || (lock != LOCKSTATE_UNKNOWN))\n",
     ),
     "SWR-053 施錠の回数の上限を外す": (
         LOCK,
@@ -1250,13 +1250,18 @@ MUTANTS: dict[str, Change] = {
     ),
     "SWR-053 錠が分からないとき、出し直さない": (
         LOCK,
-        "    else if (lock == Target)\n",
-        "    else if ((lock == Target) || (lock == LOCKSTATE_UNKNOWN))\n",
+        "    else if (moved == TRUE)\n",
+        "    else if ((moved == TRUE) || (lock == LOCKSTATE_UNKNOWN))\n",
     ),
     "SWR-053 300 ms 後の値だけを見る": (
         LOCK,
-        "    else if (lock == Target)\n",
-        "    else if ((lock == Target) && ((CheckTicks + 1U) >= SMARTUNLOCK_STEP_LOCK_CHECK_COUNT))\n",
+        "    else if (moved == TRUE)\n",
+        "    else if ((moved == TRUE) && ((CheckTicks + 1U) >= SMARTUNLOCK_STEP_LOCK_CHECK_COUNT))\n",
+    ),
+    "SWR-053 前の指示を替えたあとも、すぐに動いたとみなす": (
+        LOCK,
+        "    MustSettle = IsChecking;\n",
+        "    MustSettle = FALSE;\n",
     ),
     "SWR-053 解錠を出し直すときに、状態も決め直す": (
         SWC,

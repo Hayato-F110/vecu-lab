@@ -211,7 +211,7 @@ add_library(unity STATIC /opt/unity/unity.c)
 target_include_directories(unity PUBLIC /opt/unity)
 
 # 名前の終わりの _20ms は、同じテストを、Runnable の周期が 20 ms の場合で作ったもの（10秒が周期に左右されないことの確かめ）
-foreach(name test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_lock_check test_lock_check_20ms)
+foreach(name test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_lock_check test_lock_check_20ms test_lock_change test_lock_change_20ms)
   string(REPLACE "_20ms" "" source ${name})
   add_executable(${name} tests/unit/${source}.c tests/unit/lock_check_reset.c tests/unit/unlock_rte.c tests/unit/count.c)
   add_dependencies(${name} generate)
@@ -219,6 +219,7 @@ foreach(name test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed te
 endforeach()
 target_compile_definitions(test_smart_unlock_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 target_compile_definitions(test_lock_check_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
+target_compile_definitions(test_lock_change_20ms PRIVATE TEST_STEP_PERIOD_MS=20U)
 
 # SmartUnlock の C に入力の CSV を入れ、Simulink のモデルの出力と比べる（tests/model/）
 add_executable(smart_unlock_csv tests/model/smart_unlock_csv.c tests/model/csv_row.c ecu_b/swc/LockCheck.c)
@@ -374,7 +375,7 @@ if(VECU_OS STREQUAL freertos)
   add_test(NAME test_os_clock COMMAND test_os_clock)
 endif()
 
-foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_ecum_late test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_lock_check test_lock_check_20ms test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
+foreach(name test_constants test_call_task test_os test_os_limit test_ecum_output test_ecum_tick test_ecum_late test_bswm test_crypto test_csm test_ecum_standard test_smart_unlock test_smart_unlock_20ms test_smart_unlock_speed test_lock_check test_lock_check_20ms test_lock_change test_lock_change_20ms test_speed_sender test_key_receiver test_nvm test_nvm_key test_nvm_reply test_nvm_worker test_nvm_message test_secpdu test_held test_held_tick test_held_tick_66ms
         test_held_update test_held_sender test_held_arrived
         test_challenge test_challenge_sender test_keym test_keym_init test_message_limit test_rte test_rte_output test_rte_a test_parse test_parse_rust)
   target_link_libraries(${name} PRIVATE vecu_options unity)
