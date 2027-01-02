@@ -1,0 +1,17 @@
+flowchart TB
+    start(["車か ECU を手放す"]):::base --> which{"手放すのは"}:::warn
+    which -- "ECU を1つ" --> swap["残る ECU と<br/>代わりの ECU の鍵を、<br/>先に替える（S3）"]:::main
+    which -- "車ごと" --> open["ドアを開けておく<br/>（手順にない。足す候補）"]:::ng
+    swap --> erase["手放す ECU の<br/>鍵と番号を消す"]:::main
+    open --> erase
+    erase --> check{"起動しないか"}:::warn
+    check -- いいえ --> erase
+    check -- はい --> next{"次に使う人が<br/>いるか"}:::warn
+    next -- "いる（S2）" --> write["道具の鍵も消し、<br/>渡した先が全部の鍵を<br/>書く（L2）"]:::ok
+    next -- "いない（S1）" --> tool["道具の鍵も消し、<br/>記憶装置を壊す"]:::ok
+    next -- "ECU だけ（S3）" --> keep["車は使い続ける"]:::ok
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#f8d7da,stroke:#1a1a1a,color:#1a1a1a

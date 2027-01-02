@@ -1,0 +1,20 @@
+sequenceDiagram
+    actor W as 工場の人
+    participant B as 2つの ECU
+    participant L as 錠
+    actor D as ドライバー
+    W->>B: 最初の鍵を書く（L1・L2）
+    W->>B: 起動し、施錠の状態から、停車中に触る
+    alt 鍵が合っている
+        B->>L: 解錠。開けなければ10秒で施錠
+        Note over W: 合格。鍵の値を、書いた場所に残さない
+    else 鍵を書き間違えた（L3）
+        Note over B,L: 起動しないか、触っても動かない
+        W->>B: 鍵を書き直す
+    end
+    Note over B: 電源を切って運ぶ（L4）
+    Note over L: 最後の位置のまま
+    W->>B: 納車の前に、電源をつなぐ
+    Note over B,L: 錠は動かさない
+    D->>B: 初めて触る（L5）
+    B->>L: 施錠なら解錠、解錠なら施錠【案】

@@ -1,0 +1,23 @@
+sequenceDiagram
+    actor S as 整備する人
+    participant T as 更新の道具
+    participant A as ecu_a
+    participant B as ecu_b
+    actor D as ドライバー
+    S->>T: 鍵の交換を始める（停車中）
+    T->>A: 新しい鍵
+    A->>T: 替えた
+    T->>B: 新しい鍵
+    alt K1：両方替わった
+        B->>T: 替えた
+        D->>A: 触る
+        A->>B: 要求（新しい鍵）。受け入れる
+    else K3：ecu_b が替わらない（走り出した・通信が切れた）
+        T->>S: 終わっていないと知らせる
+        D->>A: 触る
+        A->>B: 要求（新しい鍵）
+        Note over B: 前の鍵なので断る。錠は動かない
+        S->>T: 停車して、やり直す
+        T->>A: 新しい鍵（もう一度）
+        T->>B: 新しい鍵（もう一度）
+    end

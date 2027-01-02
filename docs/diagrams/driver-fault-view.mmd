@@ -1,0 +1,16 @@
+flowchart TB
+    t(["触った"]):::base --> m{"錠は動いたか"}:::warn
+    m -- "思ったとおり" --> later{"そのあと、<br/>施錠されたか"}:::warn
+    later -- "はい・乗った" --> okend(["使い続ける"]):::ok
+    later -- "いいえ。気づけない" --> theft["解錠のまま残る<br/>F1・F9・M11・A5"]:::ng
+    m -- 逆に動いた --> again["もう一度触る<br/>M1・M7・M8・F5a"]:::main
+    m -- 動かない --> once["もう一度触る<br/>F3・F10・K2・D7"]:::main
+    again --> okend
+    once --> m2{"今度は動いたか"}:::warn
+    m2 -- はい --> okend
+    m2 -- いいえ --> hand["手で動かす・整備<br/>F2・F4・F7・F11・K3"]:::ng
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#f8d7da,stroke:#1a1a1a,color:#1a1a1a
