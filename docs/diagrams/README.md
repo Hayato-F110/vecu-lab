@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図112個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図113個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -130,3 +130,4 @@
 | [manual-key-conditions.mmd](manual-key-conditions.mmd) | エンジンスイッチと車速で、キーを受け付けるかの分かれ道（案） | 流れ図 | [manual-comparison.md](../manual-comparison.md) |
 | [vehicle-functions.mmd](vehicle-functions.mmd) | 市販車にある入出力のうち、今あるもの・足す案があるもの | 構成図 | [vehicle-functions.md](../vehicle-functions.md) |
 | [io-list.mmd](io-list.mmd) | ドアの錠とキーの入出力の全体 | 構成図 | [io-list.md](../io-list.md) |
+| [behavior-table.mmd](behavior-table.mmd) | 足す案を入れたときの、錠の状態の移り変わり（案） | 状態遷移図 | [behavior-table.md](../behavior-table.md) |

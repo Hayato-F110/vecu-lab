@@ -1,0 +1,13 @@
+stateDiagram-v2
+    state "アンロックのまま<br/>自動ではロックしない" as Hold
+    state "ロック" as Locked
+    state "待ち<br/>30秒を数える" as Wait
+    [*] --> Hold: 起動（錠は動かさない）
+    Hold --> Wait: アンロックの操作
+    Locked --> Wait: アンロックの操作
+    Wait --> Locked: 30秒、ロックの操作
+    Hold --> Locked: ロックの操作、走り出し
+    Wait --> Locked: 走り出し
+    Wait --> Hold: ドアが開く、スイッチが ACC・ON
+    Locked --> Hold: スイッチを OFF にした、衝突
+    Wait --> Hold: 衝突
