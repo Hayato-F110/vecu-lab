@@ -1,0 +1,28 @@
+flowchart LR
+    factory(["工場の人"]):::base
+    driver(["ドライバー"]):::base
+    inside(["車内の人"]):::base
+    service(["整備する人"]):::base
+    subgraph car["スマートアンロック"]
+        u0(["最初の鍵を書く"]):::warn
+        u1(["乗るために解錠する"]):::main
+        u2(["降りて施錠する"]):::main
+        u3(["乗るのをやめる"]):::main
+        u5(["手で錠を動かす"]):::main
+        u6(["鍵を替える"]):::warn
+        u7(["鍵を消す"]):::warn
+        u4(["開けないままなら<br/>10秒で施錠する"]):::ok
+    end
+    factory --- u0
+    driver --- u1
+    driver --- u2
+    driver --- u3
+    driver --- u5
+    inside --- u5
+    service --- u6
+    service --- u7
+    u1 -. "開けずに10秒" .-> u4
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a

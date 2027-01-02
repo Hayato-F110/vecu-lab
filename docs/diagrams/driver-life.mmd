@@ -1,0 +1,14 @@
+flowchart LR
+    make["製造<br/>鍵を書く<br/>L1〜L3"]:::base --> ship["出荷・納車<br/>L4・L5"]:::base
+    ship --> board["乗る<br/>N1・N2"]:::main
+    board --> drive["運転する<br/>D1〜D7"]:::main
+    drive --> exit["降りる<br/>N3〜N7"]:::main
+    exit --> board
+    exit --> keys["鍵の交換・整備<br/>K1〜K6"]:::warn
+    keys --> board
+    exit --> last["譲る・捨てる<br/>S1〜S4"]:::ng
+    last -- "次の持ち主が<br/>鍵を書く" --> make
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#f8d7da,stroke:#1a1a1a,color:#1a1a1a
