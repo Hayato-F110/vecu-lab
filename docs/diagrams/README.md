@@ -1,6 +1,6 @@
 # 図の元（Mermaid）
 
-文書に載せている図109個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
+文書に載せている図110個の元です。ほかの資料に使えるように、1つずつのファイルにしました。ライセンスはこのリポジトリと同じ [MIT](../../LICENSE) なので、著作権の表示を残せば、変えて使えます。
 
 ## 使い方
 
@@ -127,3 +127,4 @@
 | [driver-attack-one-pass.mmd](driver-attack-one-pass.mmd) | 1回だけ通して、開いていた車を閉じさせる攻撃 | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
 | [driver-attack.mmd](driver-attack.mmd) | 録った要求を流す攻撃 | シーケンス図 | [driver-scenarios.md](../driver-scenarios.md) |
 | [driver-disposal.mmd](driver-disposal.mmd) | 車か ECU を手放すとき | アクティビティ図 | [driver-scenarios.md](../driver-scenarios.md) |
+| [manual-key-conditions.mmd](manual-key-conditions.mmd) | エンジンスイッチと車速で、キーを受け付けるかの分かれ道（案） | 流れ図 | [manual-comparison.md](../manual-comparison.md) |
