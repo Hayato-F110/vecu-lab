@@ -30,6 +30,7 @@ LOCK_REASON = "保存先の錠を取れない"
 START_REASON = "保存の処理を始められない"
 STOP_REASON = "保存の処理が終わらない"
 FAIL_START = Path(__file__).with_name("fail_start.c")
+SETUP_LIMIT_S = 20  # 準備が終わるまで待つ上限。Ecu.wait_for と同じ。正しければ、すぐ終わる
 BIGGEST = 64 * 1024 * 1024  # これより大きい領域は、メモリーの検査が取る影の領域
 
 
@@ -181,22 +182,46 @@ def test_save_process_has_no_keys(bench: Bench, name: str) -> None:
             assert secret not in content
 
 
+def open_files(pid: int) -> dict[int, str]:
+    """pid が持つ口の、番号と中身。見ている間に閉じた口は、入れない。"""
+    found = {}
+    for file in Path(f"/proc/{pid}/fd").iterdir():
+        try:
+            found[int(file.name)] = str(file.readlink())
+        except FileNotFoundError:
+            continue
+    return found
+
+
+def kinds(files: dict[int, str]) -> tuple[list[str], list[str]]:
+    """標準の口（0〜2番）と、ほかの口の種類。パイプなどの後ろに付く番号は除く。"""
+    names = {number: name.partition(":[")[0] for number, name in files.items()}
+    return [names.pop(number, "") for number in range(3)], sorted(names.values())
+
+
+def files_after_setup(pids: list[int], expected: tuple[list[str], list[str]]) -> list[dict[int, str]]:
+    """持つ口が expected になるまで待つ。ECU は、保存のプロセスの準備を待たずに ready を出すため。
+
+    上限まで待っても違えば、余分な口を持ち続けているとみなして、落とす。
+    """
+    end = time.monotonic() + SETUP_LIMIT_S
+    files = [open_files(pid) for pid in pids]
+    while any(kinds(f) != expected for f in files) and time.monotonic() < end:
+        time.sleep(0.01)
+        files = [open_files(pid) for pid in pids]
+    assert [kinds(f) for f in files] == [expected] * len(pids)
+    return files
+
+
 @pytest.mark.parametrize("name", ["ecu_a", "ecu_b"])
 def test_save_process_holds_only_its_files(bench: Bench, name: str) -> None:
     """SWR-024：余分な口を持つと、ECU が止まっても、ほかの保存のプロセスに終わりが届かない。"""
     ecu = bench.start(name)
     pids = savers(bench, name)
     assert len(pids) == count_messages(name)
-    sockets = []
-    for pid in pids:
-        files = {int(f.name): str(f.readlink()) for f in Path(f"/proc/{pid}/fd").iterdir()}
-        assert files.pop(0) == files.pop(1) == "/dev/null"
-        assert files.pop(2).startswith("pipe:")
-        assert sorted(f.partition(":")[0] for f in files.values()) == [
-            str(bench.nvm[name] / f"lock_{name}"),
-            "socket",
-        ]
-        sockets += [f for f in files.values() if f.startswith("socket:")]
+    expected = ["/dev/null", "/dev/null", "pipe"], [str(bench.nvm[name] / f"lock_{name}"), "socket"]
+    files = files_after_setup(pids, expected)
+    sockets = [file for f in files for file in f.values() if file.startswith("socket:")]
     assert len(set(sockets)) == len(pids)
     ecu.tick()
 
