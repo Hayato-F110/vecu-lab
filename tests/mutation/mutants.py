@@ -1286,6 +1286,11 @@ MUTANTS: dict[str, Change] = {
             "        {\n            IsStuck = TRUE;\n            IsRelock = TRUE;\n"
         ),
     ),
+    "SWR-054 施錠の指示の前からの「施錠」でも、300 ms の終わりまで待つ": (
+        LOCK,
+        "    else if (Target == LOCKSTATE_UNLOCKED)\n    {\n        /* もう「解錠」",
+        "    else if (LastKnown == Target)\n    {\n        /* もう「解錠」",
+    ),
     "SWR-053 指示の前からの状態を、すぐ動いた証拠にする": (
         LOCK,
         "        MustSettle = TRUE;\n",

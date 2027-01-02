@@ -25,10 +25,12 @@ static void LockCheck_request_before_lock_moves(void);
 static void LockCheck_two_requests_before_lock_moves(void);
 static void LockCheck_unlock_is_sent_again_when_old_lock_wins(void);
 static void LockCheck_moved_by_hand_after_interrupted_lock(void);
+static void StartRelockOfLocked(void);
 static void StartLostRelock(void);
 static void LockCheck_one_unknown_lock_state_is_not_moved(void);
 static void LockCheck_one_unknown_unlock_state_is_not_moved(void);
 static void LockCheck_moved_by_hand_after_given_up_unlock(void);
+static void LockCheck_moved_by_hand_just_after_relock(void);
 static void LockCheck_second_relock_is_judged_again(void);
 static void LockCheck_stops_after_three_locks(void);
 static void StartRequestAfterHandLock(void);
@@ -156,8 +158,8 @@ static void LockCheck_one_unknown_unlock_state_is_not_moved(void)
     TEST_ASSERT_EQUAL_UINT8(FAULTSTATE_ACTIVE, Fake_LockFault());
 }
 
-/* 解錠の指示が3回とも読まれず、10秒の施錠の指示も錠に届かなかった所。錠は、ずっと「施錠」 */
-static void StartLostRelock(void)
+/* 解錠の指示が3回とも読まれず、10秒の施錠を指示した所。錠は、ずっと「施錠」 */
+static void StartRelockOfLocked(void)
 {
     Steps(CHECK_AT_PERIOD);
     Fake_StopLock();
@@ -168,6 +170,12 @@ static void StartLostRelock(void)
     Steps(STEP_ONE);
     TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
     TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+}
+
+/* 上の施錠の指示も、錠に届かなかった所 */
+static void StartLostRelock(void)
+{
+    StartRelockOfLocked();
     Steps(CHECK_AT_PERIOD);
 }
 
@@ -177,6 +185,20 @@ static void LockCheck_moved_by_hand_after_given_up_unlock(void)
     uint32_t writes;
 
     StartLostRelock();
+    writes = Fake_LockWrites();
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(LONG_WHILE);
+    TEST_ASSERT_EQUAL_INT(STATE_HOLD, Current);
+    TEST_ASSERT_EQUAL_UINT32(writes, Fake_LockWrites());
+}
+
+/* 「施錠」の錠に施錠を指示したすぐあとに、中の人が手で開けた。300 ms の間でも、施錠し直さない（SWR-054） */
+static void LockCheck_moved_by_hand_just_after_relock(void)
+{
+    uint32_t writes;
+
+    StartRelockOfLocked();
+    Steps(STEP_ONE);
     writes = Fake_LockWrites();
     Fake_SetLockState(LOCKSTATE_UNLOCKED);
     Steps(LONG_WHILE);
@@ -289,6 +311,7 @@ int main(void)
     RUN_TEST(LockCheck_one_unknown_lock_state_is_not_moved);
     RUN_TEST(LockCheck_one_unknown_unlock_state_is_not_moved);
     RUN_TEST(LockCheck_moved_by_hand_after_given_up_unlock);
+    RUN_TEST(LockCheck_moved_by_hand_just_after_relock);
     RUN_TEST(LockCheck_second_relock_is_judged_again);
     RUN_TEST(LockCheck_stops_after_three_locks);
     RUN_TEST(LockCheck_request_just_after_locked_by_hand);

@@ -31,7 +31,7 @@ static uint8_t IsChecking;
 static LockState_t Target;  /* 指示のとおりに動いたときの、錠の状態 */
 static uint8_t HasToMove;   /* 指示の前は Target でなかった。動いたことの証拠になる */
 static uint32_t CheckTicks; /* 最後に出してからの周期 */
-/* 300 ms の終わりの状態で決める。前の指示の確かめの途中で替えたか、指示の前から、指示のとおりの状態だった */
+/* 300 ms の終わりの状態で決める。前の指示の確かめの途中で替えたか、解錠の指示の前から「解錠」だった */
 static uint8_t MustSettle;
 static uint32_t Tries;            /* 出した回数 */
 static uint8_t IsRelock;          /* 施錠できなかったあと。10秒ごとに2回だけ出す */
@@ -176,11 +176,15 @@ void LockCheck_Order(LockCommand_t command)
     {
         HasToMove = TRUE;
     }
+    else if (Target == LOCKSTATE_UNLOCKED)
+    {
+        /* もう「解錠」になっている。手で閉めた直後で、閉める前の古い値なのかもしれない */
+        MustSettle = TRUE;
+    }
     else
     {
-        /* もう指示のとおりになっている。そのままでも、直った証拠にはならない。
-         * 手で動かした直後で、動かす前の古い値なのかもしれない */
-        MustSettle = TRUE;
+        /* もう「施錠」になっている。そのままでも、直った証拠にはならない。
+         * すぐに確かめを終え、このあとの「解錠」を、手で開けたとみなす */
     }
     IsChecking = TRUE;
     IsDoorSafe = TRUE;

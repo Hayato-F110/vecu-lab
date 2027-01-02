@@ -13,6 +13,7 @@ flowchart LR
     g8 --> b11["ECU が止まる・<br/>周期が遅れる<br/>SA-027・SA-035<br/>SA-047・SA-051<br/>DF-002・DF-014"]:::warn
     g8 --> b12["大量のフレームで<br/>遅れる<br/>SA-008・SA-044"]:::warn
     g3 --> b14["値・指示・<br/>錠の状態が誤る<br/>SA-010・SA-046<br/>DF-001・DF-009<br/>DF-011"]:::warn
+    g3 --> b16["書けた施錠の指示が、<br/>あとで読まれる<br/>SA-057・DF-013"]:::warn
     g3 --> b15["余分に施錠する・<br/>別の口の値や<br/>古い値で決める<br/>SA-012・SA-014<br/>SA-050・DF-008"]:::ok
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
     classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
