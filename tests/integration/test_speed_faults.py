@@ -11,7 +11,6 @@ import time
 
 import pytest
 from conftest import (
-    LOCKED,
     MESSAGES,
     SPEED_PERIOD_TICKS,
     UNLOCKED,
@@ -69,7 +68,7 @@ def test_stopped_speed_input_denies_unlock(bench: Bench, door: Ecu, key: Ecu) ->
     together(key, door, 2 * SPEED_PERIOD_TICKS + 3)  # 期限 200 ms、次の送信まで最大 200 ms、往復
     key.send("set key_input 1")
     together(key, door, 3)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.denials == [SPEED_UNKNOWN]
     assert_unlocks_with_sensor(key, door)
 
@@ -235,7 +234,7 @@ def test_save_failure_is_not_lost_but_denies(bench: Bench, door: Ecu, key: Ecu, 
     assert faults(door) == []
     key.send("set key_input 1")
     together(key, door, 3)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.denials == [SPEED_UNKNOWN]
     door.stop()
     door = door_closed(bench)

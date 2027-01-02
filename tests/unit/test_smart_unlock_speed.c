@@ -15,7 +15,7 @@
 #define SPEEDS (6U)
 #define STATES (3U)
 #define BAD_SPEEDS (2U) /* 断る車速の数 */
-#define STEP_ONE (1U) /* 1周期（10 ms） */
+#define STEP_ONE (1U)   /* 1周期（10 ms） */
 #define STEPS_980_MS (98U)
 #define STEPS_990_MS (99U)
 #define STEPS_1_S (100U)

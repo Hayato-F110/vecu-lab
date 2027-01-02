@@ -118,15 +118,15 @@ def test_second_press_locks_after_door_was_opened(bench: Bench, door: Ecu, key: 
     assert door.locks[-1] == LOCKED
 
 
-@pytest.mark.parametrize("state", [0, 1, 2])
-def test_start_never_moves_lock(bench: Bench, key: Ecu, state: int) -> None:
+@pytest.mark.parametrize(("state", "fault"), [(0, 0), (1, 0), (2, 1)])
+def test_start_never_moves_lock(bench: Bench, key: Ecu, state: int, fault: int) -> None:
     """SYS-004・SWR-002：起動のとき、ドアが閉・開・分からないのどれでも、あとで閉まっても、錠を動かさない。"""
     ecu = bench.start("ecu_b")
     ecu.tick(5)
     assert ecu.io["door_fault"] == 1
     ecu.send(f"set door_state {state}")
     ecu.tick(RELOCK_TICKS + 1)
-    assert ecu.io["door_fault"] == int(state == 2)
+    assert ecu.io["door_fault"] == fault
     ecu.send("set door_state 0")
     ecu.tick(RELOCK_TICKS + 1)
     assert ecu.locks == []

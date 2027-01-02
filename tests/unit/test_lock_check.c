@@ -10,7 +10,6 @@
 #include "SmartUnlock.c" /* NOLINT */
 
 #define DOORS (3U)
-#define BEFORE_RELOCK ((10000U / TEST_STEP_PERIOD_MS) - 1U) /* 10秒の1周期前 */
 #define NO_STEPS (0U)
 #define STEP_ONE (1U)
 #define FEW_STEPS (5U)
@@ -56,7 +55,7 @@ static void LockCheck_read_failure_is_unknown(void);
 void setUp(void)
 {
     Current = STATE_WAITING; /* アンロックして、10秒の自動ロックの直前。次の周期に、ロックの1回目を出す */
-    ElapsedTicks = BEFORE_RELOCK;
+    ElapsedTicks = BEFORE_10S_AT_PERIOD;
     Fault = FAULTSTATE_NONE;
     SpeedLost = FAULTSTATE_NONE;
     SpeedWaitedCount = 0U;

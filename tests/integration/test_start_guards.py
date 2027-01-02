@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from conftest import BUILD, LOCKED, MESSAGES, SUFFIX, UNLOCKED, Bench, Ecu, press_and_unlock
+from conftest import BUILD, MESSAGES, SUFFIX, UNLOCKED, Bench, Ecu, press_and_unlock
 
 TICK_LIMIT = 10000
 
@@ -38,7 +38,7 @@ def test_can_frame_is_not_read_as_input(bench: Bench, door: Ecu) -> None:
         process.kill()
         process.wait()
     door.tick()
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     press_and_unlock(bench.start("ecu_a"), door)
     assert door.io["lock_command"] == UNLOCKED
 

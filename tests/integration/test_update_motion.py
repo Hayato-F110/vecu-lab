@@ -309,7 +309,7 @@ def test_unlock_key_cannot_make_speed(bench: Bench, tool: KeyTool, door: Ecu) ->
     assert door.speed_events == ["AUTH_FAILED", "AUTH_FAILED"]
     assert_denied(bench, door, new_frame(tool, "ecu_b"), SPEED_UNKNOWN)
     bench.unlock(door, 1, speed=None)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.denials == [UNLOCK_SPEED_UNKNOWN]
     assert_door_works(bench, tool, door)
 
@@ -341,7 +341,7 @@ def test_speed_flows_between_updates(bench: Bench, tool: KeyTool, ecus: dict[str
     assert update(bench, tool, ecus[first], new_key)
     run(ecus, 100)
     press_and_unlock(ecus["ecu_a"], ecus["ecu_b"])
-    assert ecus["ecu_b"].io["lock_command"] == LOCKED
+    assert ecus["ecu_b"].locks == []
     assert [ecu.speed_events for ecu in ecus.values()] == [[], []]
     assert update(bench, tool, ecus[other], new_key)
     press_and_unlock(ecus["ecu_a"], ecus["ecu_b"])
@@ -373,7 +373,7 @@ def test_speed_before_update_is_still_used(
     bench.key = new_key
     door.tick(waited)
     bench.unlock(door, 1, speed=None)  # 1 + waited + 2 = 49 か 50 周期目に決める
-    assert door.io["lock_command"] == (UNLOCKED if in_time else LOCKED)
+    assert door.locks == ([UNLOCKED] if in_time else [])
     assert door.denials == ([] if in_time else [UNLOCK_SPEED_UNKNOWN])
 
 
@@ -461,7 +461,7 @@ def test_old_frames_fail_after_maintenance(bench: Bench, ecus: dict[str, Ecu]) -
         bench.inject(old[name], name)
     door.tick()
     assert [event for event, _ in door.event_log[before:]] == ["AUTH_FAILED"] * 4
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     bench.unlock(door, 1001)
     assert door.io["lock_command"] == UNLOCKED
 
@@ -504,7 +504,7 @@ def test_interrupted_maintenance_is_safe(bench: Bench, tool: KeyTool, ecus: dict
             bench.inject(frame, name)
         key.tick()
         door.tick(2)
-        assert door.io["lock_command"] == LOCKED, written
+        assert door.locks == [], written
         sent = {name for name, _ in bench.frames(speed=None)}
         assert not sent & {"UnlockCmd", "VehicleSpeed"}, written
         stop_all({"ecu_a": key, "ecu_b": door})

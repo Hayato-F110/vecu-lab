@@ -112,7 +112,7 @@ def test_challenge_before_update_is_dead(bench: Bench, tool: KeyTool, door: Ecu)
     bench.inject(protect(new_key, 1, challenge=challenge))
     door.tick()
     assert door.events == ["KEY_UPDATED", "CHALLENGE_MISSING"]
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     bench.unlock(door)
     assert door.io["lock_command"] == UNLOCKED
 
@@ -124,7 +124,7 @@ def test_one_side_updated_then_recovers(bench: Bench, tool: KeyTool, key: Ecu, d
     one, other = (key, door) if first == "ecu_a" else (door, key)
     assert update(bench, tool, one, new_key)
     press_and_unlock(key, door)
-    assert door.io["lock_command"] == LOCKED
+    assert door.locks == []
     assert door.events[-1] == "AUTH_FAILED"
     assert update(bench, tool, other, new_key)
     press_and_unlock(key, door)

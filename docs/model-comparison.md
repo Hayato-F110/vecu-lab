@@ -1,6 +1,6 @@
 # 状態遷移：Simulink のモデルと C の比較
 
-スマートアンロックの状態遷移（施錠・待ち・解錠のまま）を、Simulink と Stateflow（状態遷移の図を描いて動かす道具）でも作り、手書きの C と比べた記録（2026-12-24、自動生成した C は 2026-12-26）。後半は、SWC を手書きで作るか、モデルから作るかを選ぶための表。
+スマートアンロックの状態遷移（施錠・待ち・解錠のまま）を、Simulink と Stateflow（状態遷移の図を描いて動かす道具）でも作り、手書きの C と比べた記録（2026-12-24、自動生成した C は 2026-12-26。起動のとき錠を動かさない要求に変えて、2027-01-02 に両方を作り直した）。後半は、SWC を手書きで作るか、モデルから作るかを選ぶための表。
 
 ## 結論
 
@@ -9,7 +9,7 @@
 
 **確かめたこと**
 
-1. 同じ入力なら、モデルと C の動きは同じ。41個の入力、のべ133,585周期（約22分ぶん）で、違いは0件。入力ごとの結果は[比較結果](#比較結果)
+1. 同じ入力なら、モデルと C の動きは同じ。41個の入力、のべ153,583周期（約26分ぶん）で、違いは0件。入力ごとの結果は[比較結果](#比較結果)
 2. C をわざと17通りに壊すと、16通りで違いが出た。残り1通りは、いまの周期の設定では動きが変わらない壊し方。すべての誤りを見つける保証ではない
 
 3. モデルから自動生成した C も、同じ41個の入力で違いは0件。結果は[自動生成した C との比較](#モデルから自動生成した-c-との比較)
@@ -102,16 +102,16 @@
 | 順 | したこと | 結果 |
 | --- | --- | --- |
 | 1 | モデルだけを動かし、要求から手で書いた期待と比べる | 21個の入力が、すべて一致 |
-| 2 | 通った状態と矢印を測る（Simulink Coverage） | 状態と矢印の分岐は38個中38個。条件は46個中42個 |
+| 2 | 通った状態と矢印を測る（Simulink Coverage） | 状態と矢印の分岐は31個中31個。条件は38個中35個 |
 | 3 | 同じ入力を C にも入れ、周期ごとに、錠・故障・断った理由・車の状態・中の状態を比べる | 手で書いた21個と、でたらめな20個（各6,000周期）で、違いは0件 |
 
-条件の残り4個は、入力の不足ではなく、**起こりえない組み合わせ**。「要求があり、ドアが開でない」を先に調べるので、次の「要求があり、ドアが開」まで来たときに要求があれば、ドアは必ず開いている。
+条件の残り3個は、入力の不足ではなく、**起こりえない組み合わせ**。「要求があり、ドアが開でない」を先に調べるので、次の「要求があり、ドアが開」まで来たときに要求があれば、ドアは必ず開いている。
 
 C を壊した17通りは、測った日（2026-12-24）の[守りを外す確かめの一覧](../tests/mutation/mutants.py)のうち、`SmartUnlock.c` を変えるもの。一覧はそのあとも変わるので、今の数とは合わない。落ちなかった1通りは「周期でなく、OS の刻みで割る」。いまは周期も刻みも 10 ms で、同じ値になる。この誤りは、周期を 20 ms にした単体テストが見つける。
 
 ## 比較結果
 
-**41個の入力、のべ133,585周期で、モデルと C の違いは0件**（2026-12-24 に、C を動かして数え直した）。
+**41個の入力、のべ153,583周期で、モデルと C の違いは0件**（2027-01-02 に、モデルを作り直し、C を動かして比べた）。
 
 ### どこを見ればよいか
 
@@ -128,10 +128,11 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 
 | 周期 | 解錠の要求 | モデルの出力 | C の出力 |
 | --- | --- | --- | --- |
-| 1 | なし | 施錠 | 施錠 |
-| 2 | あり | 解錠 | 解錠 |
-| 3〜1001 | なし | 解錠のまま | 解錠のまま |
-| 1002〜1003 | なし | 施錠（2周期目から1000周期＝10.00秒） | 施錠（同じ） |
+| 1 | あり | 解錠 | 解錠 |
+| 2〜1000 | なし | 解錠のまま | 解錠のまま |
+| 1001 | なし | 施錠（1周期目から1000周期＝10.00秒） | 施錠（同じ） |
+| 1002 | あり | 解錠 | 解錠 |
+| 2002〜2003 | なし | 施錠（1002周期目から10.00秒） | 施錠（同じ） |
 
 故障・断った理由・車の状態・中の状態も、全部の周期で同じ。
 
@@ -141,27 +142,27 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 
 | 入力（モデルの出力の記録） | 周期の数 | モデルと C で違った周期 |
 | --- | --- | --- |
-| [SWR002_start_closed_never_locks](../tests/model/recorded/SWR002_start_closed_never_locks.csv) | @@ | 0 |
-| [SWR002_start_never_locks_after_closing](../tests/model/recorded/SWR002_start_never_locks_after_closing.csv) | @@ | 0 |
-| [SWR002_locked_stays_when_door_changes](../tests/model/recorded/SWR002_locked_stays_when_door_changes.csv) | 7 | 0 |
+| [SWR002_start_closed_never_locks](../tests/model/recorded/SWR002_start_closed_never_locks.csv) | 1,001 | 0 |
+| [SWR002_start_never_locks_after_closing](../tests/model/recorded/SWR002_start_never_locks_after_closing.csv) | 3,006 | 0 |
+| [SWR002_locked_stays_when_door_changes](../tests/model/recorded/SWR002_locked_stays_when_door_changes.csv) | 1,007 | 0 |
 | [SWR002_request_at_start_closed](../tests/model/recorded/SWR002_request_at_start_closed.csv) | 2 | 0 |
 | [SWR002_request_at_start_unknown](../tests/model/recorded/SWR002_request_at_start_unknown.csv) | 1 | 0 |
 | [SWR002_request_at_start_open](../tests/model/recorded/SWR002_request_at_start_open.csv) | 1,002 | 0 |
-| [SWR002_request_when_locked_open](../tests/model/recorded/SWR002_request_when_locked_open.csv) | 4 | 0 |
-| [SWR003_relocks_at_10s](../tests/model/recorded/SWR003_relocks_at_10s.csv) | 1,003 | 0 |
-| [SWR003_unknown_in_between_does_not_stop_timer](../tests/model/recorded/SWR003_unknown_in_between_does_not_stop_timer.csv) | 1,002 | 0 |
-| [SWR004_open_cancels](../tests/model/recorded/SWR004_open_cancels.csv) | 1,014 | 0 |
-| [SWR004_open_at_exactly_10s](../tests/model/recorded/SWR004_open_at_exactly_10s.csv) | 1,004 | 0 |
-| [SWR005_request_restarts_10s](../tests/model/recorded/SWR005_request_restarts_10s.csv) | 1,503 | 0 |
-| [SWR005_request_at_exactly_10s](../tests/model/recorded/SWR005_request_at_exactly_10s.csv) | 2,002 | 0 |
-| [SWR005_request_while_waiting_open](../tests/model/recorded/SWR005_request_while_waiting_open.csv) | 1,004 | 0 |
-| [SWR005_request_from_hold](../tests/model/recorded/SWR005_request_from_hold.csv) | 1,005 | 0 |
-| [SWR006_unknown_at_10s](../tests/model/recorded/SWR006_unknown_at_10s.csv) | 1,004 | 0 |
-| [SWR043_speed_boundary](../tests/model/recorded/SWR043_speed_boundary.csv) | 8 | 0 |
-| [SWR043_denied_at_start_moves_nothing](../tests/model/recorded/SWR043_denied_at_start_moves_nothing.csv) | @@ | 0 |
-| [SWR043_denied_does_not_restart_10s](../tests/model/recorded/SWR043_denied_does_not_restart_10s.csv) | 1,002 | 0 |
-| [SWR043_denied_and_open](../tests/model/recorded/SWR043_denied_and_open.csv) | 4 | 0 |
-| [SWR043_moving_does_not_stop_relock](../tests/model/recorded/SWR043_moving_does_not_stop_relock.csv) | 1,002 | 0 |
+| [SWR002_request_when_locked_open](../tests/model/recorded/SWR002_request_when_locked_open.csv) | 1,004 | 0 |
+| [SWR003_relocks_at_10s](../tests/model/recorded/SWR003_relocks_at_10s.csv) | 2,003 | 0 |
+| [SWR003_unknown_in_between_does_not_stop_timer](../tests/model/recorded/SWR003_unknown_in_between_does_not_stop_timer.csv) | 2,002 | 0 |
+| [SWR004_open_cancels](../tests/model/recorded/SWR004_open_cancels.csv) | 2,014 | 0 |
+| [SWR004_open_at_exactly_10s](../tests/model/recorded/SWR004_open_at_exactly_10s.csv) | 2,004 | 0 |
+| [SWR005_request_restarts_10s](../tests/model/recorded/SWR005_request_restarts_10s.csv) | 2,503 | 0 |
+| [SWR005_request_at_exactly_10s](../tests/model/recorded/SWR005_request_at_exactly_10s.csv) | 3,002 | 0 |
+| [SWR005_request_while_waiting_open](../tests/model/recorded/SWR005_request_while_waiting_open.csv) | 2,004 | 0 |
+| [SWR005_request_from_hold](../tests/model/recorded/SWR005_request_from_hold.csv) | 2,005 | 0 |
+| [SWR006_unknown_at_10s](../tests/model/recorded/SWR006_unknown_at_10s.csv) | 2,004 | 0 |
+| [SWR043_speed_boundary](../tests/model/recorded/SWR043_speed_boundary.csv) | 1,008 | 0 |
+| [SWR043_denied_at_start_moves_nothing](../tests/model/recorded/SWR043_denied_at_start_moves_nothing.csv) | 1,003 | 0 |
+| [SWR043_denied_does_not_restart_10s](../tests/model/recorded/SWR043_denied_does_not_restart_10s.csv) | 2,002 | 0 |
+| [SWR043_denied_and_open](../tests/model/recorded/SWR043_denied_and_open.csv) | 1,004 | 0 |
+| [SWR043_moving_does_not_stop_relock](../tests/model/recorded/SWR043_moving_does_not_stop_relock.csv) | 2,002 | 0 |
 
 ### でたらめな入力（20個）
 
@@ -214,7 +215,7 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 
 ### 分かったこと
 
-1. **動きは3つとも同じ。** 41個の入力（のべ133,585周期）で、モデルのシミュレーション・生成した C・手書きの C の違いは0件
+1. **動きは3つとも同じ。** 41個の入力（のべ153,583周期）で、モデルのシミュレーション・生成した C・手書きの C の違いは0件
 2. **要求を1つ変えたときも、直した2つの C は同じ動きをした。** 直した所の数は、どちらも3か所
 3. **生成した C は、人が読んで直すものではない。** 正本はモデルで、直したら作り直す
 4. **同じモデルから2回生成したら、同じ C になった。** 違いは、冒頭の生成日時の1行だけ（[下の記録](#同じモデルなら毎回同じ-c-になるか)）
@@ -228,6 +229,7 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 | コンパイラーの警告 | 0 | 0 |
 | cppcheck（MISRA C の一部を含む）の指摘 | 2 | 18 |
 
+- この表は 2026-12-26 に測った版の数。2027-01-02 に作り直した C（起動の状態がなくなり、短くなった）では、測り直していない
 - 警告は、ECU のビルドと同じ指定（`CMakeLists.txt` の `-Wconversion` など）を付けて数えた
 - 指摘の数は、**逸脱を認める設定を外して**、同じコマンドで数えた。手書きの2つ（8.7・8.9）は、理由を書いて認めている逸脱
 - 生成した C の18件の内訳：15.7（`else` のない `else if`）4、2.3・2.5（使わない型とマクロ）6、8.7（1つのファイルでしか使わないものを外に見せる）3、21.1（決まった名前の定義）2、10.3・10.5・14.4（真偽と数の型の混ざり）3。動きの誤りは見つかっていない

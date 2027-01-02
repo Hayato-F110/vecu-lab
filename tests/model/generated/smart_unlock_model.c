@@ -8,7 +8,7 @@
  *
  * Model version              : 1.1
  * Simulink Coder version : 26.2 (R2026b) 22-May-2026
- * C source code generated on : Sat Dec 26 15:35:19 2026
+ * C source code generated on : Sat Jan  2 17:34:18 2027
  *
  * Target selection: grt.tlc
  * Note: GRT includes extra infrastructure and instrumentation for prototyping
@@ -24,9 +24,8 @@
 /* Named constants for Chart: '<Root>/SmartUnlock' */
 #define smart_unlock_model_CLOSED      ((uint8_T)1U)
 #define smart_unlock_model_IN_Hold     ((uint8_T)1U)
-#define smart_unlock_model_IN_Init     ((uint8_T)2U)
-#define smart_unlock_model_IN_Locked   ((uint8_T)3U)
-#define smart_unlock_model_IN_Wait     ((uint8_T)4U)
+#define smart_unlock_model_IN_Locked   ((uint8_T)2U)
+#define smart_unlock_model_IN_Wait     ((uint8_T)3U)
 #define smart_unlock_model_LOCK        ((uint8_T)1U)
 #define smart_unlock_model_OPEN        ((uint8_T)2U)
 #define smart_unlock_model_UNLOCK      ((uint8_T)2U)
@@ -99,67 +98,27 @@ void smart_unlock_model_step(void)
     /* Outport: '<Root>/state' */
     smart_unlock_model_Y.state = 3U;
 
-    /* During 'Hold': '<S3>:13' */
+    /* During 'Hold': '<S3>:12' */
     if (Accept && (smart_unlock_model_U.door != smart_unlock_model_OPEN)) {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:25' */
+      /* Transition: '<S3>:21' */
       smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
       smart_unlock_model_DW.temporalCounter_i1 = 0U;
       smart_unlock_model_DW.is_c3_smart_unlock_model =
         smart_unlock_model_IN_Wait;
 
       /* Outport: '<Root>/state' */
-      /* Entry 'Wait': '<S3>:12' */
+      /* Entry 'Wait': '<S3>:11' */
       smart_unlock_model_Y.state = 2U;
     } else if (Accept && (smart_unlock_model_U.door == smart_unlock_model_OPEN))
     {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:26' */
+      /* Transition: '<S3>:22' */
       smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
       smart_unlock_model_DW.is_c3_smart_unlock_model =
         smart_unlock_model_IN_Hold;
 
-      /* Entry 'Hold': '<S3>:13' */
-    }
-    break;
-
-   case smart_unlock_model_IN_Init:
-    /* Outport: '<Root>/state' */
-    smart_unlock_model_Y.state = 0U;
-
-    /* During 'Init': '<S3>:10' */
-    if (Accept && (smart_unlock_model_U.door != smart_unlock_model_OPEN)) {
-      /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:15' */
-      smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
-      smart_unlock_model_DW.temporalCounter_i1 = 0U;
-      smart_unlock_model_DW.is_c3_smart_unlock_model =
-        smart_unlock_model_IN_Wait;
-
-      /* Outport: '<Root>/state' */
-      /* Entry 'Wait': '<S3>:12' */
-      smart_unlock_model_Y.state = 2U;
-    } else if (Accept && (smart_unlock_model_U.door == smart_unlock_model_OPEN))
-    {
-      /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:16' */
-      smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
-      smart_unlock_model_DW.is_c3_smart_unlock_model =
-        smart_unlock_model_IN_Hold;
-
-      /* Outport: '<Root>/state' */
-      /* Entry 'Hold': '<S3>:13' */
-      smart_unlock_model_Y.state = 3U;
-    } else if (smart_unlock_model_U.door == smart_unlock_model_CLOSED) {
-      /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:17' */
-      smart_unlock_model_Y.lock = smart_unlock_model_LOCK;
-      smart_unlock_model_DW.is_c3_smart_unlock_model =
-        smart_unlock_model_IN_Locked;
-
-      /* Outport: '<Root>/state' */
-      /* Entry 'Locked': '<S3>:11' */
-      smart_unlock_model_Y.state = 1U;
+      /* Entry 'Hold': '<S3>:12' */
     }
     break;
 
@@ -167,28 +126,28 @@ void smart_unlock_model_step(void)
     /* Outport: '<Root>/state' */
     smart_unlock_model_Y.state = 1U;
 
-    /* During 'Locked': '<S3>:11' */
+    /* During 'Locked': '<S3>:10' */
     if (Accept && (smart_unlock_model_U.door != smart_unlock_model_OPEN)) {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:18' */
+      /* Transition: '<S3>:14' */
       smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
       smart_unlock_model_DW.temporalCounter_i1 = 0U;
       smart_unlock_model_DW.is_c3_smart_unlock_model =
         smart_unlock_model_IN_Wait;
 
       /* Outport: '<Root>/state' */
-      /* Entry 'Wait': '<S3>:12' */
+      /* Entry 'Wait': '<S3>:11' */
       smart_unlock_model_Y.state = 2U;
     } else if (Accept && (smart_unlock_model_U.door == smart_unlock_model_OPEN))
     {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:19' */
+      /* Transition: '<S3>:15' */
       smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
       smart_unlock_model_DW.is_c3_smart_unlock_model =
         smart_unlock_model_IN_Hold;
 
       /* Outport: '<Root>/state' */
-      /* Entry 'Hold': '<S3>:13' */
+      /* Entry 'Hold': '<S3>:12' */
       smart_unlock_model_Y.state = 3U;
     }
     break;
@@ -197,40 +156,40 @@ void smart_unlock_model_step(void)
     /* Outport: '<Root>/state' */
     smart_unlock_model_Y.state = 2U;
 
-    /* During 'Wait': '<S3>:12' */
+    /* During 'Wait': '<S3>:11' */
     if (Accept && (smart_unlock_model_U.door != smart_unlock_model_OPEN)) {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:20' */
+      /* Transition: '<S3>:16' */
       smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
       smart_unlock_model_DW.temporalCounter_i1 = 0U;
       smart_unlock_model_DW.is_c3_smart_unlock_model =
         smart_unlock_model_IN_Wait;
 
-      /* Entry 'Wait': '<S3>:12' */
+      /* Entry 'Wait': '<S3>:11' */
     } else if (Accept && (smart_unlock_model_U.door == smart_unlock_model_OPEN))
     {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:21' */
+      /* Transition: '<S3>:17' */
       smart_unlock_model_Y.lock = smart_unlock_model_UNLOCK;
       guard1 = true;
     } else if (smart_unlock_model_U.door == smart_unlock_model_OPEN) {
-      /* Transition: '<S3>:22' */
+      /* Transition: '<S3>:18' */
       guard1 = true;
     } else if ((smart_unlock_model_DW.temporalCounter_i1 >=
                 smart_unlock_model_P.TimeoutCycles_Value) &&
                (smart_unlock_model_U.door == smart_unlock_model_CLOSED)) {
       /* Outport: '<Root>/lock' */
-      /* Transition: '<S3>:23' */
+      /* Transition: '<S3>:19' */
       smart_unlock_model_Y.lock = smart_unlock_model_LOCK;
       smart_unlock_model_DW.is_c3_smart_unlock_model =
         smart_unlock_model_IN_Locked;
 
       /* Outport: '<Root>/state' */
-      /* Entry 'Locked': '<S3>:11' */
+      /* Entry 'Locked': '<S3>:10' */
       smart_unlock_model_Y.state = 1U;
     } else if (smart_unlock_model_DW.temporalCounter_i1 >=
                smart_unlock_model_P.TimeoutCycles_Value) {
-      /* Transition: '<S3>:24' */
+      /* Transition: '<S3>:20' */
       guard1 = true;
     }
     break;
@@ -240,7 +199,7 @@ void smart_unlock_model_step(void)
     smart_unlock_model_DW.is_c3_smart_unlock_model = smart_unlock_model_IN_Hold;
 
     /* Outport: '<Root>/state' */
-    /* Entry 'Hold': '<S3>:13' */
+    /* Entry 'Hold': '<S3>:12' */
     smart_unlock_model_Y.state = 3U;
   }
 
@@ -326,14 +285,14 @@ void smart_unlock_model_initialize(void)
   /* Chart: '<Root>/SmartUnlock' */
   /* Entry: SmartUnlock */
   /* Entry Internal: SmartUnlock */
-  /* Transition: '<S3>:14' */
-  smart_unlock_model_DW.is_c3_smart_unlock_model = smart_unlock_model_IN_Init;
+  /* Transition: '<S3>:13' */
+  smart_unlock_model_DW.is_c3_smart_unlock_model = smart_unlock_model_IN_Hold;
 
   /* Outport: '<Root>/state' incorporates:
    *  Chart: '<Root>/SmartUnlock'
    * */
-  /* Entry 'Init': '<S3>:10' */
-  smart_unlock_model_Y.state = 0U;
+  /* Entry 'Hold': '<S3>:12' */
+  smart_unlock_model_Y.state = 3U;
 }
 
 /* Model terminate function */
