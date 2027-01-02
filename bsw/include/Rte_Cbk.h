@@ -13,5 +13,8 @@ void Rte_OnMessageLost(uint8_t messageIndex);
  * 「届かない」の知らせだけを止める。値の古さは変えない */
 void Rte_OnMessageArrived(uint8_t messageIndex);
 Std_ReturnType Rte_OnIo(uint8_t ioIndex, uint8_t value);
+/* ECU が止まっていて、周期の番号だけを count 進めた（SWR-049）。進めた直後、入力を読む前に呼ぶ。
+ * 「届かない」までの時間に、止まっていた分を入れない（SWR-050・SWR-051）。値の古さには入れる */
+void Rte_OnCyclesSkipped(uint32_t count);
 
 #endif

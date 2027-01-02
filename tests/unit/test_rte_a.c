@@ -25,6 +25,10 @@
 #define SOME_TICK (3000U)
 #define TICK_190_MS (3019U)
 #define TICK_200_MS (3020U)
+#define SKIPPED (100U) /* 1秒分 */
+#define RUN_10 (10U)   /* 動いた周期の数 */
+#define RUN_9 (9U)
+#define ONE_TICK (1U)
 #define OUT_OF_RANGE (2U)
 #define VALUE_ON (1U)
 #define NUMBERS (256U) /* 1バイトで表せる番号の数 */
@@ -39,6 +43,7 @@ static void SWR015_ecu_a_takes_nothing_from_can(void);
 static Std_ReturnType ReadSpeed(VehicleSpeed_t expected);
 static void SWR040_old_input_is_unknown(void);
 static void SWR050_undefined_input_is_not_arrival(void);
+static void SWR050_stopped_time_is_not_silence(void);
 static void SWR036_motion_reaches_bsw(void);
 static void SWR050_fault_goes_to_its_own_place(void);
 
@@ -231,6 +236,21 @@ static void SWR050_undefined_input_is_not_arrival(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(VEHICLESPEED_UNKNOWN));
 }
 
+/* 止まっていた時間で、正しいセンサーを疑わない。値は「分からない」になる（SWR-040） */
+static void SWR050_stopped_time_is_not_silence(void)
+{
+    Tick = SOME_TICK;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Rte_OnIo(SPEED_INPUT, SOME_SPEED));
+    Count_Advance(&Tick, RUN_10);
+    Count_Advance(&Tick, SKIPPED);
+    Rte_OnCyclesSkipped(SKIPPED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    Count_Advance(&Tick, RUN_9);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, ReadSpeed(VEHICLESPEED_UNKNOWN));
+    Count_Advance(&Tick, ONE_TICK);
+    TEST_ASSERT_EQUAL_UINT8(RTE_E_MAX_AGE_EXCEEDED, ReadSpeed(VEHICLESPEED_UNKNOWN));
+}
+
 /* 決まりにない値も BSW へ渡す。ここで捨てると、BSW に前の「停車中」が残る */
 static void SWR036_motion_reaches_bsw(void)
 {
@@ -270,6 +290,7 @@ int main(void)
     RUN_TEST(SWR015_ecu_a_takes_nothing_from_can);
     RUN_TEST(SWR040_old_input_is_unknown);
     RUN_TEST(SWR050_undefined_input_is_not_arrival);
+    RUN_TEST(SWR050_stopped_time_is_not_silence);
     RUN_TEST(SWR036_motion_reaches_bsw);
     RUN_TEST(SWR050_fault_goes_to_its_own_place);
     failed = UNITY_END();
