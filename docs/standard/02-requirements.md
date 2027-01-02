@@ -47,6 +47,22 @@ flowchart LR
 | ECU の入口 | `ecu_a/main.c`・`ecu_b/main.c` | なし（`EcuM_Run` を呼ぶだけ） | なし | `test_smart_unlock_e2e.py` |
 | 更新の道具（ECU の外） | `tests/integration/key_tool.py` | SWR-035 | なし | `test_key_update.py`・`test_unfinished_update.py` |
 
+### 要求の分析
+
+要求のまとまりごとに、優先度・実現できる根拠・まわりへの影響を書く。**優先度は決まった式で付ける**：まとまりの中に、安全の目標（SG）かサイバーセキュリティの目標（CG）につながる要求が1つでもあれば「高」、なければ「中」。同じ「高」の中の順番は、Jira の優先度で決める。要求を足したら、どれか1つのまとまりに入れる（抜け・重なり・優先度の食い違いは [test_verification_plan.py](../../tests/docs/test_verification_plan.py) が見つける）。
+
+| まとまり | 要求 | 優先度 | 実現できる根拠 | まわりへの影響 |
+| --- | --- | --- | --- | --- |
+| 解錠と再施錠の判断 | SWR-002〜004・SWR-006・SWR-007 | 高 | 2つの ECU をつないだテストで動いた（`test_key_press_unlocks_door_and_relocks_after_10s`） | 錠：指示が届かないと、判断と実際がずれる。ドアのセンサー：50 ms ごとに送り続けることを求める |
+| 操作の受け付けと記録 | SWR-001・SWR-005・SWR-018・SWR-047 | 中 | 同じ。記録は標準エラーに出すだけ | キー：押すたびに1回。記録を読む人：鍵の値は出ない |
+| 出力・起動・遅れ | SWR-044・SWR-045・SWR-049 | 高 | 本当の時計のテストで動いた（`test_keeps_time_while_output_is_not_read_for_15s`） | 出力を読むプログラム：読まないと、古い記録を失う。OS：100 ms 以上止めると、その分の周期を飛ばす |
+| 暗号・認証・再送の検知 | SWR-010〜015 | 高 | 暗号の計算は1回 約 0.006 ms（[測った結果](../timing.md#測った結果)） | CAN：カウンターと認証の印の分だけフレームが長くなり、CAN FD が要る。整備：鍵を両方の ECU にそろえて書く |
+| CAN の口と量 | SWR-016・SWR-019 | 高 | 攻撃のテストで動いた（`test_attacks.py`） | CAN：1周期に64個を超えた分は、次の周期に回る。相手の ECU：送りすぎないことを求める（DTE-88 で変える） |
+| 問いのやり取りと保存の待ち | SWR-020〜024 | 高 | 保存の返事は、ふつう1周期、最大6周期（[測った結果](../timing.md#測った結果)） | CAN：1回の解錠に3フレーム要る。相手の ECU：200 ms の間に答えることを求める |
+| 車速 | SWR-040〜043・SWR-050・SWR-051 | 高 | 2つの ECU をつないだテストで動いた（`test_two_ecus_moving_then_stopped`） | 車速のセンサー：止まっていても送り続けることを求める。乗る人：車速が届かないと、キーで解錠できない |
+| 鍵の更新 | SWR-030〜037 | 高 | 鍵の書き込みは中央 約 4 ms、測った中の最大は 1周期を超えた（[測った結果](../timing.md#測った結果)） | 整備の道具：停車中に使い、返事を待つことを求める。乗る人：片方だけ替わった間は、解錠できない |
+| ファイルの守り | SWR-046・SWR-048 | 高 | 保存の途中で止めるテストで動いた（`test_save_process.py`） | 保存の場所：ふつうのファイルと、1つの ECU だけが使うフォルダを求める。起動：前の保存が残ると、最長5秒待つ |
+
 ## システムの要求（SYS）
 
 | ID | 要求 | テスト |
@@ -147,6 +163,87 @@ flowchart TB
 | SWR-022 | `ecu_a` は、自分のキー操作・車速の送信から 200 ms の間に届いた、認証に通った問いにだけ、1回だけ答える（200 ms ちょうどは答えない）。それ以外の問いには答えず、記録する。断った問いでは、待っている操作を取り消さない | SYS-005 | `SWR022_*`、`test_held_start_does_not_make_ecu_a_answer`、`test_challenge_attacks`、`test_challenge_replay` | SG-003・SG-004 | B |
 | SWR-023 | `ecu_a` は、200 ms の間に問いが届かなければ、その操作（車速は、その回の送信）をあきらめて1回だけ記録する。待つ間にもう一度操作されたら、開始の合図を送り直し、200 ms を数え直す | SYS-001 | `SWR023_*`、`test_no_challenge_gives_up_and_recovers` | SG-003・SG-004 | B |
 | SWR-024 | カウンターの保存を待つ間も、周期を止めない。保存は、別のプロセス（メモリーを分けた、別のプログラム）に頼み、返事が来たかを毎周期、待たずに見る。返事の長さ・番号・値・書けた数が頼んだものと違えば、保存できなかったとみなし、電源を入れ直すまでそのプロセスを使わない。保存のプロセスを作れなければ起動しない。終わるときは、頼んだ保存の返事と、保存のプロセスの終わりを、合わせて約2秒まで待つ。終わらなければ、その保存を失敗とし、理由と、異常を示す終了コードを出して終わる。認証に通ったフレームは保存できるまで渡さずに持ち、**届いた順に**渡す。持つのはメッセージごとに1つで、待つ間に届いた次のフレームは捨て、1回だけ `NVM_BUSY` を記録する。捨てたフレームのカウンターも覚えて保存し、あとで流されても断る（カウンターを保存する前に電源が切れた場合を除く。`06-safety-and-security.md` の「残るリスク」）。届いてから 200 ms たっても保存が終わらなければ、その周期に捨てて `NVM_LATE` を記録し、カウンターだけを覚えて保存する（あとで保存が終わっても渡さない。時計の値が一周しても、有効に戻らない）。車速を、遅れて捨てたとき・待つ間に次の車速を捨てたときは、新しい値があったと分かっているので、SWC の車速を「分からない」にする | SYS-001・SYS-002・SYS-005 | `SWR024_*`、`SWR013_broken_reply_is_refused`、`test_slow_save.py` の全部、`test_stopped_save_process_refuses_but_relocks`、`test_does_not_start_without_save_process`、`test_quit_finishes_saves`、`test_quit_gives_up_on_stuck_save` | SG-003・SG-004 | B |
+
+### 状態の図と表（Challenge・NvM・BswM）
+
+SmartUnlock のほかに、前の値を覚えて動きを変える BSW の部品3つ。表の「コードの値」は、[test_verification_plan.py](../../tests/docs/test_verification_plan.py) がコードにあることを確かめる。
+
+```mermaid
+stateDiagram-v2
+    state "Challenge 受け手（ecu_b）" as R {
+        state "問いなし" as R0
+        state "問いを出した" as R1
+        [*] --> R0
+        R0 --> R1: 開始の合図
+        R1 --> R1: 開始の合図（新しい問い）
+        R1 --> R0: 使った・200 ms・鍵の更新
+    }
+    state "Challenge 送り手（ecu_a）" as S {
+        state "待っていない" as S0
+        state "問いを待つ" as S1
+        state "問いの保存を待つ" as S2
+        [*] --> S0
+        S0 --> S1: 操作
+        S1 --> S2: 問いが届いた
+        S1 --> S0: 200 ms
+        S2 --> S0: 保存できて答えた
+        S2 --> S1: 保存できない
+    }
+```
+
+```mermaid
+stateDiagram-v2
+    state "NvM の保存（番号ごと）" as N {
+        state "終わった" as N1
+        state "保存中" as N2
+        state "失敗" as N0
+        state "使えない" as N3
+        [*] --> N0
+        N0 --> N2: 頼む
+        N1 --> N2: 頼む
+        N2 --> N1: 全部書けた
+        N2 --> N0: 書けない
+        N2 --> N3: 返事が壊れた・相手が終わった
+    }
+    state "BswM の車の状態" as B {
+        state "分からない" as B0
+        state "停車中" as B1
+        state "走行中" as B2
+        [*] --> B0
+        B0 --> B1: 停車中の知らせ
+        B1 --> B2: 走行中の知らせ
+        B2 --> B1: 停車中の知らせ
+        B1 --> B0: 決まりにない値
+        B2 --> B0: 決まりにない値
+    }
+```
+
+図は大事な矢印だけなので、食い違うときは、下の表を正とする。
+
+| 部品 | 今の状態 | コードの値 | 起きたこと | 次の状態 | テスト |
+| --- | --- | --- | --- | --- | --- |
+| Challenge 受け手 | 問いなし・問いを出した | `valid` | 正しい開始の合図が届き、問いを作って送れた | 問いを出した（新しい問いだけが有効） | `SWR020_new_start_replaces_challenge` |
+| Challenge 受け手 | 問いなし・問いを出した | `valid` | 問いを作れない・送れない | 問いなし | `SWR020_random_failure`・`SWR020_transmit_failure` |
+| Challenge 受け手 | 問いを出した | `valid` | 中身が決まりと違う開始の合図 | 変わらない | `SWR020_undefined_start_keeps_challenge` |
+| Challenge 受け手 | 問いを出した | `valid` | 認証に通った答えが届いた | 問いなし（保存の結果を待たない） | `SWR021_challenge_is_used_when_command_arrives` |
+| Challenge 受け手 | 問いを出した | `valid` | 200 ms たった | 問いなし（時計が一周しても戻らない） | `SWR021_expires_exactly_at_timeout`・`SWR021_expired_never_revives` |
+| Challenge 送り手 | どの状態でも | `pending`・`arrived` | 操作があり、開始の合図を送れた | 問いを待つ（前の操作は置き換える） | `SWR023_second_press_restarts` |
+| Challenge 送り手 | どの状態でも | `pending`・`arrived` | 操作があったが、開始の合図を送れない | 待っていない | `SWR023_failed_start_does_not_wait` |
+| Challenge 送り手 | 問いを待つ | `arrived` | 200 ms の間に問いが届いた | 問いの保存を待つ | `SWR022_judges_time_at_arrival` |
+| Challenge 送り手 | 問いを待つ | `pending` | 200 ms たった | 待っていない（1回だけ記録） | `SWR023_gives_up_once_at_timeout` |
+| Challenge 送り手 | 問いの保存を待つ | `pending`・`arrived` | 保存できた | 待っていない（1回だけ答える） | `SWR022_answers_once` |
+| Challenge 送り手 | 問いの保存を待つ | `arrived` | 番号を保存できない・保存が 200 ms を過ぎた | 問いを待つ（もう 200 ms たっていれば、その周期に待つのをやめる） | `SWR023_lost_challenge_times_out`・`SWR023_late_challenge_times_out` |
+| Challenge 送り手 | 待っていない | `pending` | 問いが届いた | 変わらない（答えず、記録する） | `SWR022_does_not_answer_without_press` |
+| NvM | 終わった・失敗 | `NVM_DONE`・`NVM_FAILED` | 保存を頼んだ | 保存中 | `SWR024_saves_in_background_independently` |
+| NvM | 保存中 | `NVM_BUSY` | 返事がまだ来ない | 変わらない（周期を止めない） | `SWR024_waits_for_reply_without_blocking` |
+| NvM | 保存中 | `NVM_BUSY` | 頼んだ欄の全部に書けた返事 | 終わった | `SWR024_waits_for_reply_without_blocking` |
+| NvM | 保存中 | `NVM_BUSY` | 一部しか書けなかった返事 | 失敗（次は、書けなかった欄から） | `SWR013_partial_save_picks_next_slot` |
+| NvM | 保存中 | `isLost` | 返事が壊れていた・相手が終わった | 使えない（電源を入れ直すまで、頼んでも失敗） | `SWR013_broken_reply_is_refused`・`SWR013_stopped_worker_is_refused` |
+| BswM | 起動 | `BSWM_MOTION_UNKNOWN` | 初めの知らせが来る前 | 分からない | `SWR036_unknown_until_first_report` |
+| BswM | どの状態でも | `BSWM_MOTION_MOVING`・`BSWM_MOTION_STOPPED` | 走行中・停車中の知らせ | 知らせのとおり。次の知らせまで変わらない | `SWR036_keeps_last_report` |
+| BswM | どの状態でも | `BSWM_MOTION_UNKNOWN` | 決まりにない値の知らせ | 分からない | `SWR036_undefined_value_is_unknown` |
+
+鍵の更新（SWR-033）は、受け手の「問いを出した」と送り手の待ちを、どちらも取り消す（`SWR033_*`）。
 
 ## ソフトウェアの要求：車速（SWR-040〜）
 

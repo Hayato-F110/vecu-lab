@@ -1,0 +1,20 @@
+stateDiagram-v2
+    state "Challenge 受け手（ecu_b）" as R {
+        state "問いなし" as R0
+        state "問いを出した" as R1
+        [*] --> R0
+        R0 --> R1: 開始の合図
+        R1 --> R1: 開始の合図（新しい問い）
+        R1 --> R0: 使った・200 ms・鍵の更新
+    }
+    state "Challenge 送り手（ecu_a）" as S {
+        state "待っていない" as S0
+        state "問いを待つ" as S1
+        state "問いの保存を待つ" as S2
+        [*] --> S0
+        S0 --> S1: 操作
+        S1 --> S2: 問いが届いた
+        S1 --> S0: 200 ms
+        S2 --> S0: 保存できて答えた
+        S2 --> S1: 保存できない
+    }

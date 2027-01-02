@@ -1,0 +1,13 @@
+flowchart TB
+    s0["V0 ビルド"]:::base --> s1["V1 道具・設定・<br/>文書"]:::base
+    s1 --> s2["V2 コードを読む<br/>静的解析"]:::main
+    s2 --> s3["V3 部品1つ<br/>単体テスト"]:::main
+    s3 --> s4["V4 ECU 1つ<br/>部品を組み合わせる"]:::main
+    s4 --> s5["V5 ECU 2つ<br/>CAN でつなぐ"]:::main
+    s5 --> s6["V6 攻撃と<br/>でたらめな入力"]:::warn
+    s6 --> s7["V7 時間"]:::warn
+    s7 --> s8["V8 テスト自体の<br/>確かめ"]:::ok
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
