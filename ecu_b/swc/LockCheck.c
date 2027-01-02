@@ -31,11 +31,12 @@ static uint8_t IsChecking;
 static LockState_t Target;  /* 指示のとおりに動いたときの、錠の状態 */
 static uint8_t HasToMove;   /* 指示の前は Target でなかった。動いたことの証拠になる */
 static uint32_t CheckTicks; /* 最後に出してからの周期 */
-static uint8_t MustSettle;  /* 前の指示の確かめの途中で替えた。前の指示で、錠があとから動くかもしれない */
-static uint32_t Tries;      /* 出した回数 */
-static uint8_t IsRelock;    /* 施錠できなかったあと。10秒ごとに2回だけ出す */
-static uint8_t HasNotMoved; /* 最後に出してから、指示と違う状態を見た。動いていない証拠になる */
-static uint8_t IsDoorSafe;  /* 待つ間、ドアがずっと「閉」だった */
+/* 300 ms の終わりの状態で決める。前の指示の確かめの途中で替えたか、指示の前から、指示のとおりの状態だった */
+static uint8_t MustSettle;
+static uint32_t Tries;            /* 出した回数 */
+static uint8_t IsRelock;          /* 施錠できなかったあと。10秒ごとに2回だけ出す */
+static uint8_t HasNotMoved;       /* 最後に出してから、指示と違う状態を見た。動いていない証拠になる */
+static uint8_t IsDoorSafe;        /* 待つ間、ドアがずっと「閉」だった */
 static UnlockDenied_t DropReason; /* 待つ間に、走行中か車速が不明になった。その最初の理由 */
 
 static LockState_t ReadLock(void)
@@ -177,7 +178,9 @@ void LockCheck_Order(LockCommand_t command)
     }
     else
     {
-        /* もう指示のとおりになっている。そのままでも、直った証拠にはならない */
+        /* もう指示のとおりになっている。そのままでも、直った証拠にはならない。
+         * 手で動かした直後で、動かす前の古い値なのかもしれない */
+        MustSettle = TRUE;
     }
     IsChecking = TRUE;
     IsDoorSafe = TRUE;
@@ -349,7 +352,7 @@ static LockCheck_Result Advance(LockState_t lock)
     return result;
 }
 
-/* 指示のとおりに動いたとみなせるか。前の指示を替えたときは、300 ms の終わりの状態で決める。
+/* 指示のとおりに動いたとみなせるか。MustSettle のときは、300 ms の終わりの状態で決める。
  * 動く前の状態が、たまたま今の指示と同じなことがあるため */
 static uint8_t HasMoved(LockState_t lock)
 {

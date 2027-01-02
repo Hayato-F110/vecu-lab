@@ -31,6 +31,9 @@ static void LockCheck_one_unknown_unlock_state_is_not_moved(void);
 static void LockCheck_moved_by_hand_after_given_up_unlock(void);
 static void LockCheck_second_relock_is_judged_again(void);
 static void LockCheck_stops_after_three_locks(void);
+static void StartRequestAfterHandLock(void);
+static void LockCheck_request_just_after_locked_by_hand(void);
+static void LockCheck_late_unlock_after_locked_by_hand(void);
 
 void setUp(void)
 {
@@ -229,6 +232,51 @@ static void LockCheck_stops_after_three_locks(void)
     TEST_ASSERT_EQUAL_UINT32(1U, Fake_LockFaultWrites());
 }
 
+/* 「解錠のまま」の錠を手で閉めた直後に、要求が通った所。錠の状態は、まだ閉める前の「解錠」が届いている */
+static void StartRequestAfterHandLock(void)
+{
+    Steps(CHECK_AT_PERIOD);
+    Fake_StopLock();
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_INT(STATE_HOLD, Current);
+    RequestUnlock();
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
+    Steps(STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_LOCKED); /* 手で閉めた結果が、あとから届いた */
+}
+
+/* 解錠の指示が届いていなければ、出し直す。古い「解錠」を、動いた証拠にしない */
+static void LockCheck_request_just_after_locked_by_hand(void)
+{
+    StartRequestAfterHandLock();
+    Steps(ONE_STEP_TO_BEFORE_CHECK);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_THREE_TRIES, Fake_LockWrites());
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_UNLOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_INT(STATE_WAITING, Current);
+}
+
+/* 解錠の指示で、遅れて動いた。手で動かしたとみなさず、10秒で施錠する */
+static void LockCheck_late_unlock_after_locked_by_hand(void)
+{
+    uint32_t rest;
+
+    rest = TO_STEP_BEFORE_RELOCK - STEP_ONE;
+    StartRequestAfterHandLock();
+    Steps(STEP_ONE);
+    Fake_SetLockState(LOCKSTATE_UNLOCKED);
+    Steps(rest);
+    TEST_ASSERT_EQUAL_INT(STATE_WAITING, Current);
+    TEST_ASSERT_EQUAL_UINT32(AFTER_TWO_TRIES, Fake_LockWrites());
+    Fake_RepairLock();
+    Steps(STEP_ONE);
+    Steps(STEP_ONE);
+    TEST_ASSERT_EQUAL_UINT8(LOCKCOMMAND_LOCK, Fake_Lock());
+    TEST_ASSERT_EQUAL_INT(STATE_LOCKED, Current);
+}
+
 int main(void)
 {
     int failed;
@@ -243,6 +291,8 @@ int main(void)
     RUN_TEST(LockCheck_moved_by_hand_after_given_up_unlock);
     RUN_TEST(LockCheck_second_relock_is_judged_again);
     RUN_TEST(LockCheck_stops_after_three_locks);
+    RUN_TEST(LockCheck_request_just_after_locked_by_hand);
+    RUN_TEST(LockCheck_late_unlock_after_locked_by_hand);
     failed = UNITY_END();
     return failed;
 }

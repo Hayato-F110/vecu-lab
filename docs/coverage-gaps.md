@@ -210,7 +210,10 @@
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `switch (index)` | 分岐 1/2 | 通らなくてよい | 知らない番号のとき。番号は OS の層が、同じ設定から作った数までで数えるので、起きない。何も動かさないことは、ecu_a の同じ形の関数を使う `test_call_task.c` で確かめている |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `default:` | 行 | 通らなくてよい | 同上 |
 | build/coverage/generated/ecu_b/Bsw_Cfg.c | Os_CallTask | `break;` | 行 | 通らなくてよい | 同上 |
+| build/coverage/generated/ecu_b/Rte.c | Rte_Read_SmartUnlock_LockInput | `if (value != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | build/coverage/generated/ecu_b/Rte.c | Rte_Read_SmartUnlock_DoorInput | `if (value != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | ecu_a/main.c | main | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
 | ecu_b/main.c | main | `if (argv != NULL)` | 分岐 1/2 | 通らなくてよい | NULL の確かめ（C の決まり18）。呼ぶ側は、いつも値を渡す。二重の守り |
+| ecu_b/swc/LockCheck.c | Try | `if (Tries < SMARTUNLOCK_LOCK_TRIES)` | 分岐 1/2 | 通らなくてよい | 呼ぶ側が、上限より小さいことを確かめてから呼ぶ。足し算の上限の確かめ（C の決まり31） |
+| ecu_b/swc/LockCheck.c | Advance | `if (CheckTicks < SMARTUNLOCK_STEP_LOCK_CHECK_COUNT)` | 分岐 1/2 | 通らなくてよい | 300 ms の周期で 0 に戻すか、確かめを終えるので、上限を超えて数えることはない。足し算の上限の確かめ（C の決まり31） |
 | ecu_b/swc/SmartUnlock.c | Wait | `if (ElapsedTicks < SMARTUNLOCK_STEP_RELOCK_TIMEOUT_COUNT)` | 分岐 1/2 | 通らなくてよい | 10秒たった周期で待つのをやめるので、上限を超えて数えることはない。足し算の上限の確かめ（C の決まり31） |

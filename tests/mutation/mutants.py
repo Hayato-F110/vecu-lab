@@ -1286,6 +1286,11 @@ MUTANTS: dict[str, Change] = {
             "        {\n            IsStuck = TRUE;\n            IsRelock = TRUE;\n"
         ),
     ),
+    "SWR-053 指示の前からの状態を、すぐ動いた証拠にする": (
+        LOCK,
+        "        MustSettle = TRUE;\n",
+        "",
+    ),
     "SWR-054 手で開けた錠に、施錠の指示を出す": (
         SWC,
         "        Current = STATE_HOLD; /* 中の人が開けた錠を、自動で閉め直さない */\n",
