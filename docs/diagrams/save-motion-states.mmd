@@ -1,0 +1,24 @@
+stateDiagram-v2
+    state "NvM の保存（番号ごと）" as N {
+        state "終わった" as N1
+        state "保存中" as N2
+        state "失敗" as N0
+        state "使えない" as N3
+        [*] --> N0
+        N0 --> N2: 頼む
+        N1 --> N2: 頼む
+        N2 --> N1: 全部書けた
+        N2 --> N0: 書けない
+        N2 --> N3: 返事が壊れた・相手が終わった
+    }
+    state "BswM の車の状態" as B {
+        state "分からない" as B0
+        state "停車中" as B1
+        state "走行中" as B2
+        [*] --> B0
+        B0 --> B1: 停車中の知らせ
+        B1 --> B2: 走行中の知らせ
+        B2 --> B1: 停車中の知らせ
+        B1 --> B0: 決まりにない値
+        B2 --> B0: 決まりにない値
+    }
