@@ -1,0 +1,24 @@
+flowchart LR
+    subgraph in["入力"]
+        key["キーの操作"]:::have
+        door["ドアの開閉"]:::have
+        speed["車速"]:::have
+        ign["エンジンスイッチ"]:::add
+        crash["衝突"]:::add
+        lockop["すぐロックする操作"]:::add
+        shift["シフトの位置"]:::other
+        pos["キーの位置<br/>車内か・離れたか"]:::other
+    end
+    ecu["ドアの錠とキーの<br/>システム"]:::base
+    subgraph out["出力"]
+        lock["錠"]:::have
+        sign["動いた・断った合図<br/>ブザーとランプ"]:::add
+        lamp["室内灯・ミラー・<br/>半ドアの表示"]:::other
+        alarm["盗難の警報"]:::other
+    end
+    key & door & speed & ign & crash & lockop & shift & pos --> ecu
+    ecu --> lock & sign & lamp & alarm
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef have fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef add fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef other fill:#ffffff,stroke:#1a1a1a,color:#1a1a1a,stroke-dasharray:4 3
