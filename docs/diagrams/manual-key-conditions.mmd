@@ -1,0 +1,13 @@
+flowchart TB
+    key(["外からキーで操作した"]):::base --> sw{"エンジンスイッチは"}:::warn
+    sw -- "ACC・ON・分からない" --> no["断って、理由を残す"]:::ng
+    sw -- OFF --> speed{"車速は"}:::warn
+    speed -- "5 km/h 以上と分かる" --> no
+    speed -- "5 km/h 未満・分からない" --> yes["受け付ける"]:::ok
+    crash(["衝突を感じた"]):::base --> csw{"そのときの<br/>エンジンスイッチは"}:::warn
+    csw -- OFF --> stay["自動では開けない"]:::ng
+    csw -- "ACC・ON・分からない" --> open["約10秒待ち、5 km/h 以上なら止まるまで待って、<br/>キーの操作がなくてもアンロックする"]:::ok
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#f8d7da,stroke:#1a1a1a,color:#1a1a1a
