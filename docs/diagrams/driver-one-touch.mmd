@@ -1,0 +1,18 @@
+flowchart TB
+    touch(["キーを持って、ノブに触る"]):::base --> valid{"正規の要求として<br/>ecu_b に届いたか"}:::warn
+    valid -- いいえ --> none["錠は動かない"]:::ng
+    valid -- はい --> speed{"停車中か<br/>（5 km/h 未満）"}:::warn
+    speed -- "いいえ・分からない" --> none
+    speed -- はい --> door{"ドアは"}:::warn
+    door -- 開いている --> open["解錠を指示する<br/>自動では施錠しない"]:::main
+    door -- 分からない --> unlock["解錠する<br/>10秒を数える"]:::main
+    door -- 閉まっている --> lock{"錠の入力は"}:::warn
+    lock -- "施錠・分からない" --> unlock
+    lock -- 解錠 --> trying{"施錠を試している途中か、<br/>3回とも動かなかったか"}:::warn
+    trying -- "はい【案】" --> unlock
+    trying -- "いいえ【案】" --> now["すぐ施錠する"]:::ok
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#f8d7da,stroke:#1a1a1a,color:#1a1a1a

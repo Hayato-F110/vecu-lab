@@ -1,0 +1,14 @@
+sequenceDiagram
+    actor H as 助ける人
+    participant A as ecu_a
+    actor X as 攻撃者
+    participant B as ecu_b
+    participant L as 錠
+    Note over L: 解錠のまま、ドアは閉。中に人がいる
+    H->>A: 触る（開けたい）
+    A->>B: 要求。攻撃者は通す
+    B->>L: 施錠してしまう【案】
+    H->>A: もう一度触る
+    A-xX: 要求。攻撃者が止める
+    Note over B: 何も届かない
+    Note over H,L: 開かない。機械の鍵で開ける（対象の外）

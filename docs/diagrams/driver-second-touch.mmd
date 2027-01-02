@@ -1,0 +1,17 @@
+sequenceDiagram
+    actor D as ドライバー
+    participant B as ecu_b（ecu_a を通る）
+    participant L as 錠
+    D->>B: 触る（施錠中）
+    B->>L: 解錠
+    Note over B,L: 錠の入力が「解錠」になる
+    D->>B: 10秒以内に、もう一度触る
+    B->>L: すぐ施錠【案】
+    alt N4：乗るのをやめた
+        Note over D,L: 思ったとおり。施錠を見届けて離れる
+    else M1：開けようとして握った
+        Note over D,L: 思ったのと逆。ドアが開かない
+        D->>B: もう一度触る
+        B->>L: 解錠
+        D->>B: ドアを開ける
+    end
