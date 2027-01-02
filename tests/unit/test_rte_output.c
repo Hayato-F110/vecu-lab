@@ -14,7 +14,7 @@
 #define NOT_A_LOCK (2U) /* 決まりにない値（下も同じ） */
 #define NOT_A_FAULT (2U)
 #define DENIED_NOTHING (0U) /* 断っていない、を表す値 */
-#define NOT_A_DENIAL (3U)
+#define NOT_A_DENIAL (4U)
 
 static void SWR015_undefined_output_is_not_written(void);
 static void SWR015_output_goes_to_its_own_place(void);

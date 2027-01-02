@@ -13,6 +13,11 @@ static Std_ReturnType SpeedResult;
 static uint32_t SpeedReads;
 static LockCommand_t Lock;
 static uint32_t LockWrites;
+static LockState_t FakeLockState;
+static Std_ReturnType LockResult;
+static uint8_t LockMoves; /* 指示のとおりに動くか */
+static FaultState_t LockFault;
+static uint32_t LockFaultWrites;
 static FaultState_t Fault;
 static uint32_t FaultWrites;
 static FaultState_t SpeedLostFault;
@@ -33,6 +38,11 @@ void Fake_Reset(void)
     SpeedReads = 0U;
     Lock = NOT_WRITTEN;
     LockWrites = 0U;
+    FakeLockState = LOCKSTATE_UNLOCKED;
+    LockResult = E_OK;
+    LockMoves = TRUE;
+    LockFault = FAULTSTATE_NONE;
+    LockFaultWrites = 0U;
     Fault = FAULTSTATE_NONE;
     FaultWrites = 0U;
     SpeedLostFault = FAULTSTATE_NONE;
@@ -63,6 +73,26 @@ void Fake_SetSpeedResult(Std_ReturnType result)
     SpeedResult = result;
 }
 
+void Fake_StopLock(void)
+{
+    LockMoves = FALSE;
+}
+
+void Fake_RepairLock(void)
+{
+    LockMoves = TRUE;
+}
+
+void Fake_SetLockState(LockState_t state)
+{
+    FakeLockState = state;
+}
+
+void Fake_SetLockResult(Std_ReturnType result)
+{
+    LockResult = result;
+}
+
 LockCommand_t Fake_Lock(void)
 {
     return Lock;
@@ -91,6 +121,16 @@ FaultState_t Fake_SpeedLost(void)
 uint32_t Fake_SpeedLostWrites(void)
 {
     return SpeedLostWrites;
+}
+
+FaultState_t Fake_LockFault(void)
+{
+    return LockFault;
+}
+
+uint32_t Fake_LockFaultWrites(void)
+{
+    return LockFaultWrites;
 }
 
 UnlockDenied_t Fake_Denied(void)
@@ -154,10 +194,29 @@ Std_ReturnType Rte_Read_SmartUnlock_VehicleSpeed(VehicleSpeed_t *value)
     return SpeedResult;
 }
 
+Std_ReturnType Rte_Read_SmartUnlock_LockInput(LockState_t *value)
+{
+    TEST_ASSERT_NOT_NULL(value);
+    *value = FakeLockState;
+    return LockResult;
+}
+
 Std_ReturnType Rte_Write_SmartUnlock_LockOutput(LockCommand_t value)
 {
     Std_ReturnType result;
 
+    if (LockMoves == FALSE)
+    {
+        /* 動かない錠。指示だけを数える */
+    }
+    else if (value == LOCKCOMMAND_LOCK)
+    {
+        FakeLockState = LOCKSTATE_LOCKED;
+    }
+    else
+    {
+        FakeLockState = LOCKSTATE_UNLOCKED;
+    }
     Lock = value;
     Count_Up(&LockWrites);
     result = E_OK;
@@ -180,6 +239,16 @@ Std_ReturnType Rte_Write_SmartUnlock_SpeedLostFault(FaultState_t value)
 
     SpeedLostFault = value;
     Count_Up(&SpeedLostWrites);
+    result = E_OK;
+    return result;
+}
+
+Std_ReturnType Rte_Write_SmartUnlock_LockFault(FaultState_t value)
+{
+    Std_ReturnType result;
+
+    LockFault = value;
+    Count_Up(&LockFaultWrites);
     result = E_OK;
     return result;
 }

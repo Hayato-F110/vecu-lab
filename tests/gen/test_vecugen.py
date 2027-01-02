@@ -40,7 +40,7 @@ from vecugen.model import (
 )
 
 SPEED_KEY_ID = 4
-GENERATED_FILES = 6  # 2つの ECU に、Rte.c・Rte.h・Bsw_Cfg.c を1つずつ
+GENERATED_FILES = 10  # 2つの ECU に、Rte.c・Rte.h・Rte_Valid.c・Rte_Valid.h・Bsw_Cfg.c を1つずつ
 
 
 @pytest.fixture
@@ -335,6 +335,22 @@ def test_door_limit_comes_from_yaml(config: dict[str, Any]) -> None:
     assert "#define MAX_AGE_TICKS_SMARTUNLOCK_DOORINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
 
 
+def test_lock_times_come_from_yaml(config: dict[str, Any]) -> None:
+    """SWR-052・SWR-053：期限と待ちは 200 ms、確かめは 300 ms、3回まで、そのあと2回ずつ。"""
+    assert "#define MAX_AGE_TICKS_SMARTUNLOCK_LOCKINPUT (20U)" in render(config, "ecu_b")["Rte.c"]
+    header = render(config, "ecu_b")["Rte.h"]
+    assert "#define SMARTUNLOCK_STEP_LOCK_START_WAIT_COUNT ((uint32_t)20U)" in header
+    assert "#define SMARTUNLOCK_STEP_LOCK_CHECK_COUNT ((uint32_t)30U)" in header
+    assert "#define SMARTUNLOCK_LOCK_TRIES ((uint32_t)3U)" in header
+    assert "#define SMARTUNLOCK_RELOCK_TRIES ((uint32_t)2U)" in header
+
+
+def test_only_lock_command_is_dropped_when_not_written(config: dict[str, Any]) -> None:
+    """SWR-044：書けなければ捨てるのは、錠への指示だけ。ほかの値は、今までどおり覚えて出し直す。"""
+    for ecu, dropped in (("ecu_a", []), ("ecu_b", ["lock_command"])):
+        assert re.findall(r"FALSE, /\* (\w+) \*/", render(config, ecu)["Bsw_Cfg.c"]) == dropped
+
+
 def test_both_ecus_use_same_moving_speed(config: dict[str, Any]) -> None:
     """SWR-036：2つの ECU の「走行中」は、どちらも 5 km/h から。値を YAML から読まずに確かめる。"""
     for ecu, swc in [("ecu_a", "SPEEDSENDER"), ("ecu_b", "SMARTUNLOCK")]:
@@ -379,7 +395,7 @@ def test_motion_goes_to_bsw_without_key_words(config: dict[str, Any]) -> None:
 )
 def test_range_reaches_c_code(config: dict[str, Any], low: int, high: int, expected: list[str]) -> None:
     value_type(config, "VehicleSpeed")["range"] = {"min": low, "max": high}
-    code = render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte_Valid.c"]
     assert [text for text in expected if text not in code] == []
 
 
@@ -390,7 +406,7 @@ def test_type_name_does_not_turn_the_range_around(config: dict[str, Any], low: i
     """型の名前に Min_ が入っても、上限は <= のまま。逆になると、範囲の外の値を SWC に渡す。"""
     min_in_type_name(config)
     value_type(config, "Min_Speed")["range"]["min"] = low
-    code = render(config, "ecu_b")["Rte.c"]
+    code = render(config, "ecu_b")["Rte_Valid.c"]
     assert "if " + expected.format("RANGE_MAX_MIN_SPEED", "RANGE_MIN_MIN_SPEED") in code
 
 

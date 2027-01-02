@@ -298,7 +298,7 @@ def wrong_includes(name: str, text: str) -> Found:
         header = re.match(r'#include\s+[<"]([^>"]+)', line)
         if not header:
             continue
-        if "/swc/" in name and header[1] != "Rte.h":
+        if "/swc/" in name and header[1] not in ("Rte.h", "LockCheck.h"):
             yield number, f"SWC が {header[1]} を読む"
         if header[1].startswith("wolfssl/") and name.startswith("bsw/") and "bsw/crypto/" not in name:
             yield number, "wolfSSL を bsw/crypto の外で読む"

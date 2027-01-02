@@ -1,0 +1,13 @@
+{# Rte_Valid.h のひな形。型の決まりにある値かを確かめる関数の宣言。形を直すのはここ。値は generate.py が渡す #}
+/* 生成したファイル。手で直さない。正本：設定の YAML（中身の指紋 {{ config_hash }}）、ECU：{{ ecu_name }} */
+/* 型の決まりにある値か。使うのは Rte.c だけ。SWC には見せない */
+#ifndef RTE_VALID_H
+#define RTE_VALID_H
+
+#include "Std_Types.h"
+
+{% for t in checked %}
+uint8_t Rte_IsValid_{{ t.name }}(uint8_t value);
+{% endfor %}
+
+#endif

@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 if TYPE_CHECKING:
     from key_tool import KeyTool
+    from piped_ecu import Start
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = Path(os.environ.get("VECU_BUILD_DIR", ROOT / "build/cmake"))
@@ -47,8 +48,9 @@ SENSOR_PERIOD_TICKS = 5
 RELOCK_TICKS = 1000  # SWR-003 の10秒
 SENSOR_PERIOD_S = 0.05
 # 送り直す入力の名前 → 送り直してよい値。読めない値は送り直さない。直前の値で「分からない」を上書きしないため
-SENSORS = {"door_state": range(3), "vehicle_speed": [*range(251), 254]}
-LOCKED, UNLOCKED = 0, 1  # 錠の状態（lock_command の値）
+SENSORS = {"door_state": range(3), "lock_state": range(3), "vehicle_speed": [*range(251), 254]}
+LOCKED, UNLOCKED = 0, 1  # 錠の状態（lock_command と lock_state の値）
+LOCK_LINE = re.compile(rb"io lock_command ([01]) \d+\n")
 CAN_FD_LENGTHS = [0, 8, 24, 48, 64]  # 長さの誤りを試すときに使う、CAN FD で送れる長さの一部
 
 SLOW_FSYNC = Path(__file__).with_name("slow_fsync.c")
@@ -104,6 +106,10 @@ class Ecu:
         self._stderr = bytearray()
         self._repeated: dict[str, str] = {}  # 入力の名前 → センサーが送り直す行
         self._broken: set[str] = set()  # 壊れたセンサーの、入力の名前
+        # 錠の模擬。指示を読んだら動き、位置のセンサーが値を送り直す（SWR-052）。初めは解錠
+        self.lock_moves = True
+        if name == "ecu_b":
+            self._repeated["lock_state"] = f"set lock_state {UNLOCKED}"
         self._writing = threading.Lock()
         self._ending = threading.Event()
         self.end_codes = (0, -signal.SIGKILL)  # 試験台を閉じるときに、許す終了コード
@@ -151,8 +157,16 @@ class Ecu:
         assert self.process.stdout is not None
         for line in self.process.stdout:
             self._stdout += line
+            self._move_lock(line)
             self._lines.put(line.decode("utf-8", "backslashreplace").strip())
         self._lines.put(None)
+
+    def _move_lock(self, line: bytes) -> None:
+        """錠への指示なら、錠を動かす。壊れた錠・壊れたセンサーなら、送り直す値を変えない。"""
+        found = LOCK_LINE.fullmatch(line)
+        with self._writing:
+            if found and self.lock_moves and "lock_state" in self._repeated:
+                self._repeated["lock_state"] = f"set lock_state {int(found[1])}"
 
     def _read_errors(self) -> None:
         assert self.process.stderr is not None
@@ -484,6 +498,26 @@ def door_closed(bench: Bench) -> Ecu:
 @pytest.fixture
 def door(bench: Bench) -> Ecu:
     return door_closed(bench)
+
+
+@pytest.fixture
+def start(bench: Bench, tmp_path: Path) -> Iterator["Start"]:
+    """標準出力をパイプにした ECU を始める関数。"""
+    from piped_ecu import PipedEcu  # piped_ecu もこのファイルを読むので、先頭では読めない
+
+    ecus: list[PipedEcu] = []
+
+    def make(name: str, *, reader: bool = True, manual: bool = True) -> PipedEcu:
+        path = tmp_path / f"output_{len(ecus)}"
+        ecus.append(PipedEcu(bench, name, path, reader=reader, manual=manual))
+        return ecus[-1]
+
+    yield make
+    for ecu in ecus:
+        ecu.stop_sensor()
+        ecu.process.kill()
+        ecu.process.communicate()
+        ecu.close()
 
 
 @pytest.fixture

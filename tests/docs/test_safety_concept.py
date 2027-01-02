@@ -248,7 +248,12 @@ def test_times_match_goals_and_configuration() -> None:
     text = (ROOT / "config/system.yaml").read_text(encoding="utf-8")
     assert yaml.safe_load(text)["tick_ms"] == milliseconds(technical()["TSR-001"][3])
     ages = {name: int(age) for name, age in re.findall(r"name: (\w+), .*max_age_ms: (\d+)", text)}
-    written = {"DoorInput": "TSR-002", "VehicleSpeed": "TSR-007", "SpeedInput": "TSR-029"}
+    written = {
+        "DoorInput": "TSR-002",
+        "LockInput": "TSR-036",
+        "VehicleSpeed": "TSR-007",
+        "SpeedInput": "TSR-029",
+    }
     assert ages == {name: milliseconds(technical()[number][3]) for name, number in written.items()}
     waits = {int(wait) for wait in re.findall(r"timeout_ms: (\d+)", text)}
     assert waits == {milliseconds(technical()[number][3]) for number in ("TSR-005", "TSR-025")}
@@ -270,8 +275,8 @@ def test_residual_risks_leave_no_open_decision() -> None:
 @pytest.mark.parametrize(
     ("goal", "issues"),
     [
-        ("SG-001", {"DTE-84", "DTE-88"}),
-        ("SG-004", {"DTE-84", "DTE-88"}),
+        ("SG-001", {"DTE-88"}),
+        ("SG-004", {"DTE-88"}),
     ],
 )
 def test_criteria_say_when_the_goal_is_not_met(goal: str, issues: set[str]) -> None:
@@ -301,9 +306,9 @@ def test_old_key_requirement_is_safety_related() -> None:
 
 
 def test_second_request_is_described_as_the_code_does() -> None:
-    """待っている間の2回目の要求でも、解錠の指示を出す。「状態が変わるときだけ」と書くと、コードと違う。"""
+    """待っている間の2回目の要求でも、解錠を決める。「状態が変わるときだけ」と書くと、コードと違う。"""
     for text in (functional()["FSR-017"][4], technical()["TSR-027"][2]):
-        assert "解錠の指示を1回" in text
+        assert "解錠を1つ決める" in text
         assert "状態が変わるときだけ" not in text
 
 

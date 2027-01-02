@@ -7,6 +7,7 @@
 
 #include "../../bsw/platform/EcuM_Output.h"
 #include "Bsw_Cfg.h"
+#include "Dem.h"
 #include "IoHwAb.h"
 #include "Os.h"
 #include "Std_Types.h"
@@ -20,13 +21,19 @@
 #define ONE_PART_AND_FAILURE (2U) /* 1回書けて、次に失敗するときの回数 */
 #define DOOR (0U)
 #define LOCK (1U)
-#define IO_COUNT (2U)
+#define ONCE (2U) /* 書けなければ捨てる出力（錠への指示） */
+#define IO_COUNT (3U)
+#define TICK_MS (10U)
 #define SHORT_LINE (8U) /* done の行は入り、io の行は入らない長さ */
 #define FIRST_TICK (10U)
 #define SECOND_TICK (20U)
 #define LATE_TICK (30U)
+#define BEFORE_500_MS (59U) /* FIRST_TICK から 490 ms */
+#define AT_500_MS (60U)
 #define VALUE_OFF (0U)
 #define VALUE_ON (1U)
+#define EVENT_NAME ("EVENT")
+#define SOURCE_NAME ("source")
 
 ssize_t __wrap_write(int file, const void *data, size_t length);
 static void Keep(const char *data, size_t size);
@@ -41,6 +48,10 @@ static void SWR044_sends_a_cut_value_again(void);
 static void SWR044_does_not_repeat_a_sent_value(void);
 static void SWR044_stops_at_the_first_failure(void);
 static void SWR044_keeps_each_output(void);
+static void SWR044_refused_output_is_not_kept(void);
+static void SWR044_untried_output_is_not_kept(void);
+static void SWR044_space_is_kept_for_refused_output(void);
+static void SWR044_space_is_given_back_when_written(void);
 static void Decide(uint8_t ioIndex, uint8_t value, uint32_t tick);
 
 static char Written[WRITTEN_LENGTH]; /* 書けた文字 */
@@ -52,8 +63,9 @@ static size_t PartLength; /* 1回に書ける長さ */
 static size_t Room;       /* これより長い行は、1文字も書けない */
 static uint32_t CurrentTick;
 
-const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .ioCount = IO_COUNT};
-const char *const Bsw_IoNames[IO_COUNT] = {"door", "lock"};
+const Bsw_EcuConfig Bsw_Ecu = {.name = "ecu_x", .tickMs = TICK_MS, .ioCount = IO_COUNT};
+const char *const Bsw_IoNames[IO_COUNT] = {"door", "lock", "once"};
+const uint8_t Bsw_IoKeepsLast[IO_COUNT] = {TRUE, TRUE, FALSE};
 
 uint32_t Os_GetTick(void)
 {
@@ -252,6 +264,59 @@ static void SWR044_keeps_each_output(void)
     TEST_ASSERT_EQUAL_STRING("io door 1 20\nio lock 0 10\n", Written);
 }
 
+/* 古い施錠の指示をあとで出すと、そのあいだに開いたドアを施錠する */
+static void SWR044_refused_output_is_not_kept(void)
+{
+    Room = 0U;
+    Decide(ONCE, VALUE_OFF, FIRST_TICK);
+    Room = WRITTEN_LENGTH;
+    CurrentTick = AT_500_MS;
+    EcuMOutput_MainFunction();
+    EcuMOutput_Done(AT_500_MS);
+    TEST_ASSERT_EQUAL_STRING("done 60\n", Written);
+}
+
+/* 前の番号の値が書けないと、あとの番号の値は試されない。それでも残さない */
+static void SWR044_untried_output_is_not_kept(void)
+{
+    Room = 0U;
+    Decide(DOOR, VALUE_ON, FIRST_TICK);
+    Decide(ONCE, VALUE_OFF, FIRST_TICK);
+    Room = WRITTEN_LENGTH;
+    CurrentTick = AT_500_MS;
+    EcuMOutput_MainFunction();
+    EcuMOutput_Done(AT_500_MS);
+    TEST_ASSERT_EQUAL_STRING("io door 1 10\ndone 60\n", Written);
+}
+
+/* 空いた場所をほかの行が先に取ると、次の指示も書けない。500 ms を過ぎたら、ほかの行も書く */
+static void SWR044_space_is_kept_for_refused_output(void)
+{
+    Room = 0U;
+    Decide(ONCE, VALUE_OFF, FIRST_TICK);
+    Room = WRITTEN_LENGTH;
+    Decide(DOOR, VALUE_ON, SECOND_TICK);
+    CurrentTick = BEFORE_500_MS;
+    EcuMOutput_MainFunction();
+    EcuMOutput_Done(BEFORE_500_MS);
+    Dem_Report(EVENT_NAME, SOURCE_NAME);
+    TEST_ASSERT_EQUAL_STRING("", Written);
+    CurrentTick = AT_500_MS;
+    EcuMOutput_Done(AT_500_MS);
+    TEST_ASSERT_EQUAL_STRING("io door 1 20\ndone 60\n", Written);
+}
+
+static void SWR044_space_is_given_back_when_written(void)
+{
+    Room = 0U;
+    Decide(ONCE, VALUE_OFF, FIRST_TICK);
+    Decide(DOOR, VALUE_ON, FIRST_TICK);
+    Room = WRITTEN_LENGTH;
+    Decide(ONCE, VALUE_ON, SECOND_TICK);
+    EcuMOutput_Done(SECOND_TICK);
+    TEST_ASSERT_EQUAL_STRING("io once 1 20\nio door 1 10\ndone 20\n", Written);
+}
+
 int main(void)
 {
     int failed;
@@ -267,6 +332,10 @@ int main(void)
     RUN_TEST(SWR044_does_not_repeat_a_sent_value);
     RUN_TEST(SWR044_stops_at_the_first_failure);
     RUN_TEST(SWR044_keeps_each_output);
+    RUN_TEST(SWR044_refused_output_is_not_kept);
+    RUN_TEST(SWR044_untried_output_is_not_kept);
+    RUN_TEST(SWR044_space_is_kept_for_refused_output);
+    RUN_TEST(SWR044_space_is_given_back_when_written);
     failed = UNITY_END();
     return failed;
 }

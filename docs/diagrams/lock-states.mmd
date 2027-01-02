@@ -11,4 +11,9 @@ stateDiagram-v2
     Wait --> Locked: 10秒、ドアが閉
     Wait --> Hold: ドアが開
     Wait --> Hold: 10秒、ドアが不明
+    Locked --> Hold: 手で解錠
+    Locked --> Hold: 確かめの間にドアが開・不明
+    Locked --> Wait: 出し直しても動かない
+    Wait --> Locked: 手で施錠
+    Hold --> Locked: 手で施錠
     Hold --> Wait: 解錠の要求

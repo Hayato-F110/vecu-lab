@@ -1,0 +1,14 @@
+flowchart TB
+    judge["今のドアと車速で<br/>1回目を出す"]:::main --> wait["最長 300 ms 待つ<br/>ドア・車速・錠を<br/>毎周期見る"]:::base
+    wait --> state{"1回でも指示の<br/>とおりになったか"}:::warn
+    state -- はい --> done["終わり"]:::ok
+    state -- "いいえ<br/>分からない" --> safe{"待つ間ずっと<br/>出してよかったか"}:::warn
+    safe -- いいえ --> drop["出し直さない<br/>施錠：状態は<br/>「解錠のまま」<br/>解錠は、10秒後に<br/>施錠する"]:::ok
+    safe -- はい --> count{"3回出したか"}:::warn
+    count -- いいえ --> again["もう一度出す"]:::main --> wait
+    count -- はい --> fault["故障を知らせる<br/>施錠は、10秒ごと<br/>に2回だけ出す<br/>解錠は、10秒後に<br/>施錠する"]:::ng
+    classDef base fill:#efefed,stroke:#1a1a1a,color:#1a1a1a
+    classDef warn fill:#fde8d7,stroke:#1a1a1a,color:#1a1a1a
+    classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
+    classDef ok fill:#dcefe0,stroke:#1a1a1a,color:#1a1a1a
+    classDef ng fill:#f6d5d5,stroke:#1a1a1a,color:#1a1a1a

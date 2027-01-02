@@ -313,7 +313,13 @@ def test_nothing_to_read_is_not_a_pass(tmp_path: Path) -> None:
 
 
 def test_swc_may_use_only_the_rte() -> None:
-    """守りの決まり1：SWC は Rte.h だけを使い、暗号・鍵・CAN を知らない"""
+    """守りの決まり1：SWC は Rte.h だけを使い、暗号・鍵・CAN を知らない。
+
+    LockCheck.h は、同じ SWC を2つのファイルに分けた、その間の口。SWC の外のヘッダーは、Rte.h だけ
+    """
     table = yaml.safe_load((c_includes.ROOT / "config/c_includes.yaml").read_text(encoding="utf-8"))
     (swc,) = [module for module in table["modules"] if module["name"] == "SWC"]
-    assert (swc["may_use"], swc["base"], swc["standard"], swc.get("outside")) == (["Rte.h"], [], False, None)
+    inside = {path.name for path in c_includes.ROOT.glob("ecu_*/swc/*.h")}
+    assert inside == {"LockCheck.h"}
+    assert set(swc["may_use"]) - inside == {"Rte.h"}
+    assert (swc["base"], swc["standard"], swc.get("outside")) == ([], False, None)

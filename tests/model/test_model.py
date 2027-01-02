@@ -101,19 +101,22 @@ DOOR_FAULT = "(door == DOORSTATE_UNKNOWN)\n    {\n        now = FAULTSTATE_ACTIV
     ("old", "new"),
     [
         pytest.param("", "", id="変えない"),
-        pytest.param("LockOutput(LOCKCOMMAND_UNLOCK)", "LockOutput((LockCommand_t)9)", id="錠"),
+        pytest.param("command = LOCKCOMMAND_UNLOCK;", "command = (LockCommand_t)9;", id="錠"),
         pytest.param(DOOR_FAULT, DOOR_FAULT.replace("FAULTSTATE_ACTIVE", "(FaultState_t)9"), id="故障"),
         pytest.param("(UNLOCKDENIED_MOVING)", "((UnlockDenied_t)9)", id="断った理由"),
         pytest.param("VehicleMotion(motion)", "VehicleMotion((VehicleMotion_t)9)", id="車の状態"),
-        pytest.param("{\n        Current = STATE_HOLD;", "{\n        Current = (State)9;", id="中の状態"),
+        pytest.param("{\n        Current = STATE_HOLD;\n", "{\n        Current = (State)9;\n", id="中の状態"),
     ],
 )
 def test_undefined_value_is_not_compared(tmp_path: Path, old: str, new: str) -> None:
     """C が決まりにない値を出したら、近い値に読み替えて比べずに止める。"""
-    source = (ROOT / "ecu_b/swc/SmartUnlock.c").read_text(encoding="utf-8")
+    sources = {
+        n: (ROOT / "ecu_b/swc" / n).read_text(encoding="utf-8") for n in ("SmartUnlock.c", "LockCheck.c")
+    }
     if old:
-        assert source.count(old) == 1
-    (tmp_path / "SmartUnlock.c").write_text(source.replace(old, new) if old else source, encoding="utf-8")
+        assert sum(source.count(old) for source in sources.values()) == 1
+    for name, source in sources.items():
+        (tmp_path / name).write_text(source.replace(old, new) if old else source, encoding="utf-8")
     includes = [tmp_path, PROGRAM.parent / "generated/ecu_b", ROOT / "bsw/include", ROOT / "ecu_b/swc"]
     program = tmp_path / "smart_unlock_csv"
     subprocess.run(
@@ -126,6 +129,7 @@ def test_undefined_value_is_not_compared(tmp_path: Path, old: str, new: str) -> 
             program,
             HERE / "smart_unlock_csv.c",
             HERE / "csv_row.c",
+            tmp_path / "LockCheck.c",
         ],
         check=True,
     )

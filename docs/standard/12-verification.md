@@ -53,7 +53,7 @@ flowchart TB
 | V4 | `test_bad_input.py`・`test_bench.py`・`test_os_version.py`・`test_output.py`・`test_same_key.py`・`test_save_process.py`・`test_start_guards.py` |
 | V5 | `test_smart_unlock_e2e.py`・`test_slow_save.py` |
 | V6 | `test_attacks.py` |
-| 混ざる | `test_challenge.py`・`test_key_update.py`・`test_speed_faults.py`・`test_stopped_ecu.py`・`test_unfinished_update.py`・`test_update_motion.py`・`test_vehicle_speed.py` |
+| 混ざる | `test_challenge.py`・`test_key_update.py`・`test_lock_retry.py`・`test_speed_faults.py`・`test_stopped_ecu.py`・`test_unfinished_update.py`・`test_update_motion.py`・`test_vehicle_speed.py` |
 
 ### 脆弱性の検査の合否
 

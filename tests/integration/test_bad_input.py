@@ -15,6 +15,7 @@ from conftest import LOCKED, SPEED_PERIOD_TICKS, UNLOCKED, Bench, Ecu, press_and
     ("line", "event"),
     [
         ("set lock_command 1", "IO_INVALID"),  # 出力の名前。外から書かせない
+        ("set lock_fault 1", "IO_INVALID"),
         ("set no_such_io 1", "IO_UNKNOWN"),
         ("set " + "d" * 32 + " 1", "IO_UNKNOWN"),
         ("unlock", "COMMAND_INVALID"),

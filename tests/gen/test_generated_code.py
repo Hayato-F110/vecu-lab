@@ -24,13 +24,13 @@ from vecugen.model import MAX_INPUTS, ConfigError, load
 from vecugen.names import WRITE_IO, declared, macros, port_id
 
 ECUS = 2
-# 1つの ECU につき、Rte.c・Bsw_Cfg.c と、Rte.h を作る
-C_SOURCES = 2 * ECUS
-GENERATED_FILES = 3 * ECUS
+# 1つの ECU につき、Rte.c・Rte_Valid.c・Bsw_Cfg.c と、Rte.h・Rte_Valid.h を作る
+C_SOURCES = 3 * ECUS
+GENERATED_FILES = 5 * ECUS
 # 長い名前にする所：メッセージ・信号・SWC・Runnable・口・io
 LONG_NAMES = 6
-# Rte.c の中だけで使う名前の頭。後ろに、型か受ける口の名前が付く
-RTE_HEADS = {"IsValid", "Store", "Buffer", "Fresh", "ReceivedTick"} | {
+# Rte.c の中だけで使う名前の頭。後ろに、受ける口の名前が付く
+RTE_HEADS = {"Store", "Buffer", "Fresh", "ReceivedTick"} | {
     "MarkArrived",
     "CheckArrival",
     "ArrivedTick",
@@ -142,7 +142,7 @@ def test_every_template_branch_is_used(tmp_path: Path, monkeypatch: pytest.Monke
 def test_values_are_written_with_names(config: dict[str, Any]) -> None:
     """型の値を確かめる所に、番号をそのまま書かない。範囲には、設定のどの欄かを添える。"""
     for ecu in config["ecus"]:
-        code = render(config, ecu)["Rte.c"]
+        code = render(config, ecu)["Rte_Valid.c"]
         assert not re.findall(r"case \d+", code)
         for line in re.findall(r".*\n.*if \(\(?value [<>]= .*", code):
             assert "設定の range" in line
@@ -191,7 +191,7 @@ def test_declared_names_cover_the_generated_header(config: dict[str, Any]) -> No
 
 
 def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> None:
-    """Rte.c の中だけの名前は、決まった頭に、型か受ける口の名前を付けたもの。それも一覧にある。"""
+    """Rte.c の中だけの名前は、決まった頭に、受ける口の名前を付けたもの。それも一覧にある。"""
     for ecu in config["ecus"]:
         source = render(config, ecu)["Rte.c"]
         names = set(re.findall(r"^static [\w ]+ (\w+)[;(]", source, re.MULTILINE))
@@ -202,7 +202,7 @@ def test_declared_names_cover_the_generated_source(config: dict[str, Any]) -> No
                 continue
             head, _, rest = name.partition("_")
             assert head in RTE_HEADS, name
-            assert (f"{rest}_t" if head == "IsValid" else f"Buffer_{rest}") in listed, name
+            assert f"Buffer_{rest}" in listed, name
 
 
 def only_ports(c: dict[str, Any], key: str) -> None:

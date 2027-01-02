@@ -16,7 +16,7 @@ from vecugen.names import Config
 
 TEMPLATES = Path(__file__).parent / "templates"
 HASH_LENGTH = 16  # 設定の指紋の長さ。違いに気づければよいので、SHA-256 の先頭だけ
-OUTPUTS = ("Rte.h", "Rte.c", "Bsw_Cfg.c")
+OUTPUTS = ("Rte.h", "Rte.c", "Rte_Valid.h", "Rte_Valid.c", "Bsw_Cfg.c")
 
 Items = list[dict[str, Any]]
 
@@ -118,6 +118,8 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
     ports = _ports(config, ecu_name, messages)
     swcs = _swcs(config, ecu_name)
     received = [p for p in ports if p["direction"] == "in" and "signal" in p]
+    types = _types(config, ports)
+    checked = [t for t in types if t["checked"]]
     canonical = json.dumps(config, sort_keys=True, ensure_ascii=False).encode()
     return {
         "ecu_name": ecu_name,
@@ -125,7 +127,10 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         "tick_ms": config["tick_ms"],
         "hold_limit_ticks": HOLD_LIMIT_MS // config["tick_ms"],
         "answer_limit_ticks": (HOLD_LIMIT_MS - ANSWER_MARGIN_MS) // config["tick_ms"],
-        "types": _types(config, ports),
+        "types": types,
+        # RTE が値を確かめる型と、その範囲の定数（Rte_Valid.c）
+        "checked": checked,
+        "ranges": [macro for t in checked for macro in t["range_macros"]],
         "messages": messages,
         "ports": ports,
         # Rte.c が取り込むヘッダーを決める。使わないものを取り込むと、検査（tools/c_includes.py）が落ちる
@@ -138,7 +143,8 @@ def build_context(config: Config, ecu_name: str) -> dict[str, Any]:
         "arriving": [p for p in received if "report_lost" in p],
         "reporting": [p for p in ports if "report_lost" in p],
         "inputs": [p for p in ports if p["direction"] == "in" and "io" in p],
-        "io_names": [p["io"] for p in ports if "io" in p],
+        # 書けなかった値を覚えて出し直すか。書かなければ覚える
+        "ios": [{"name": p["io"], "keeps_last": p.get("keep_last", True)} for p in ports if "io" in p],
         "swcs": swcs,
         "tasks": [
             {"name": r["name"], "period_ticks": r["period_ms"] // config["tick_ms"]}

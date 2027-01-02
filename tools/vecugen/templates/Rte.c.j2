@@ -22,6 +22,9 @@
 #include "Os.h"
 {% endif %}
 #include "Rte_Cbk.h"
+{% if checked %}
+#include "Rte_Valid.h"
+{% endif %}
 {% if "send_can" in forms %}
 #include "SecPdu.h"
 {% endif %}
@@ -37,15 +40,7 @@
 {% for p in ports if p.max_age_macro is defined %}
 #define {{ p.max_age_macro }} ({{ p.max_age_ticks }}U)
 {% endfor %}
-{% for t in types if t.checked %}
-{% for name, value, _ in t.range_macros %}
-#define {{ name }} ({{ value }}U)
-{% endfor %}
-{% endfor %}
 
-{% for t in types if t.checked %}
-static uint8_t IsValid_{{ t.name }}(uint8_t value);
-{% endfor %}
 {% if "write_io" in forms %}
 static Std_ReturnType WriteIo(uint8_t ioIndex, uint8_t value, uint8_t valid);
 {% endif %}
@@ -78,38 +73,6 @@ static Std_ReturnType Arrival_{{ p.id }};
 {% if loop.last %}
 
 {% endif %}
-{% endfor %}
-{% for t in types if t.checked %}
-static uint8_t IsValid_{{ t.name }}(uint8_t value)
-{
-    uint8_t valid;
-
-    switch (value)
-    {
-{% for value_name in t["values"] %}
-        case {{ t.name | upper }}_{{ value_name }}:
-{% endfor %}
-            valid = TRUE;
-            break;
-        default:
-{% if t.range is defined %}
-            /* 設定の range。範囲の外は断る */
-            if ({% for name, _, sign in t.range_macros %}{% if t.range_macros | length > 1 %}({% endif %}value {{ sign }} {{ name }}{% if t.range_macros | length > 1 %}){% endif %}{% if not loop.last %} && {% endif %}{% endfor %})
-            {
-                valid = TRUE;
-            }
-            else
-            {
-                valid = FALSE;
-            }
-{% else %}
-            valid = FALSE;
-{% endif %}
-            break;
-    }
-    return valid;
-}
-
 {% endfor %}
 {% if "write_io" in forms %}
 /* 出力の口に共通の書き方。valid は、型の決まりにある値か */
@@ -232,7 +195,7 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
     Std_ReturnType result;
     uint8_t valid;
 
-    valid = IsValid_{{ p.type }}(value);
+    valid = Rte_IsValid_{{ p.type }}(value);
     result = WriteIo({{ p.io_macro }}, value, valid);
     return result;
 }
@@ -246,7 +209,7 @@ Std_ReturnType {{ p.function }}({{ p.type }}_t value)
     uint32_t i;
 
     result = E_NOT_OK;
-    valid = IsValid_{{ p.type }}(value);
+    valid = Rte_IsValid_{{ p.type }}(value);
     if (valid == TRUE)
     {
         payload[{{ p.byte_macro }}] = value;
@@ -274,7 +237,7 @@ static Std_ReturnType Store_{{ p.id }}(uint8_t value)
     uint8_t valid;
 
     result = E_NOT_OK;
-    valid = IsValid_{{ p.type }}(value);
+    valid = Rte_IsValid_{{ p.type }}(value);
     if (valid == TRUE)
     {
 {% if p.has_none %}
