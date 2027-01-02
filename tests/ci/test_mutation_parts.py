@@ -1,5 +1,6 @@
 """守りを外す確かめ（tests/mutation/mutate.py）を CI で分けて流しても、1つも抜けないことを確かめる。"""
 
+import subprocess
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -111,3 +112,26 @@ def test_main_warns_and_keeps_the_result(
     monkeypatch.setattr("sys.argv", ["mutate.py", next(iter(mutate.GUARD_PARTS))])
     assert mutate.main() == code
     assert "\n::warning title=" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failing", ["cmake", "ctest", "python"])
+@pytest.mark.parametrize("name", ["", next(iter(mutate.MUTANTS))])
+def test_reason_is_kept_only_when_nothing_is_broken(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    failing: str,
+    name: str,
+) -> None:
+    """何も外さない版は落ちないはずなので、落ちたら理由が要る。壊した版の出力は、多すぎるので出さない。"""
+
+    def run(command: tuple[str, ...], **_: object) -> subprocess.CompletedProcess[bytes]:
+        code = 1 if command[0] == failing else 0
+        return subprocess.CompletedProcess(command, code, "落ちた理由".encode(), b"stderr too")
+
+    monkeypatch.setattr(mutate, "make_copy", lambda *_: "")
+    monkeypatch.setattr(mutate.subprocess, "run", run)
+    assert mutate.test_copy(name, tmp_path) in ("ビルドできない", "落ちた")
+    out = capsys.readouterr().out
+    assert ("落ちた理由" in out) == (name == "")
+    assert ("stderr too" in out) == (name == "")

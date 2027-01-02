@@ -88,7 +88,11 @@ def test_copy(name: str, work: Path) -> str:
     }
 
     def run(*command: str) -> bool:
-        return subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300).returncode == 0
+        done = subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=300)
+        if done.returncode and not name:
+            # 何も外さない版は落ちないはずなので、落ちたら理由を全部残す
+            print((done.stdout + done.stderr).decode(errors="replace"), flush=True)
+        return done.returncode == 0
 
     python = "-DPython3_EXECUTABLE=/opt/venv/bin/python"
     if not (
@@ -98,7 +102,7 @@ def test_copy(name: str, work: Path) -> str:
         return "ビルドできない"
     # 単体で落ちたら、もう見つかっているので、時間のかかる結合は流さない
     # 壊した版が固まることもある。固まったら、落ちたと数える
-    if not run("ctest", "--test-dir", str(build), "--timeout", "60"):
+    if not run("ctest", "--test-dir", str(build), "--timeout", "60", "--output-on-failure"):
         return "落ちた"
     # 本当の時計で10秒待つテストは、ここでは要らない
     integration = run("python", "-m", "pytest", "tests/integration", "-x", "-q", "-m", "not realtime")
