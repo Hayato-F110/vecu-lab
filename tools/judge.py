@@ -3,7 +3,7 @@
 使い方：python tools/judge.py            58個の残りの数
         python tools/judge.py ① 4       その組み合わせで残っている所（ファイルと行）
 
-何を数えるかは、docs/refactoring-2026-12-23.md の「3. 観点と達成の線」。
+何を数えるかは、docs/quality/refactoring.md の「3. 観点と達成の線」。
 「読む」は、数だけでは決められないので、0 でも、直した本人ではない人か Claude が読む。
 「検査」は、ここの数のほかに、文書に書いた検査で決まる。
 """
@@ -102,7 +102,7 @@ TRACE = re.compile(rf"\b[A-Z][A-Z\d]+-\d+\b|PR ?#\d+|指摘 ?#?\d+|{DATE.pattern
 # 残すもの：標準でたどれる番号（docs/standard/05-process.md）、外の規格・脆弱性の番号、記録の文書の名前
 KEPT = re.compile(
     r"\b(?:SWR|SYS|SG|HE|SA|DF|DD|AS|DS|TS|AP|CG|DEV|RK|CVE|OSV|PYSEC|AES|UTF|GPL|ISO|SHA|[RC]\d\d|C)-\d+"
-    r"|docs/(?:test-plans/[A-Z]+-\d+|refactoring-[\d-]+)\.md",
+    r"|docs/test-plans/[A-Z]+-\d+\.md",
     re.ASCII,
 )
 # Hook のテストの中の、言葉の部分：コメントと、テストの名前。ほかは Hook に渡す値で、課題番号や日付が要る
