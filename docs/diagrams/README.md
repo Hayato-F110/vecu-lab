@@ -134,3 +134,6 @@
 | [network-overview.mmd](network-overview.mmd) | 2つの ECU と、周りにつながるもの | 流れ図 | [network.md](../network.md) |
 | [network-messages.mmd](network-messages.mmd) | CAN のメッセージの送り手・受け手・鍵 | 流れ図 | [network.md](../network.md) |
 | [network-docker.mmd](network-docker.mmd) | PC とコンテナの中での動かし方 | 流れ図 | [network.md](../network.md) |
+| [secoc-before-after.mmd](secoc-before-after.mmd) | CAN 通信の守りを直す前と、直したあとの流れ | 流れ図 | [test-plans/DTE-129.md](../test-plans/DTE-129.md) |
+| [secoc-freshness-value.mmd](secoc-freshness-value.mmd) | 番号（新しさの値）の4つの部分 | 構成図 | [test-plans/DTE-129.md](../test-plans/DTE-129.md) |
+| [secoc-modules.mmd](secoc-modules.mmd) | 通信の守りを直す部品 | 構成図 | [test-plans/DTE-129.md](../test-plans/DTE-129.md) |
