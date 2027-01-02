@@ -12,6 +12,7 @@ RTOS_DIR=build/cmake-freertos
 # 名前の間違いを、飛ばして合格にしない
 NAMES=$(sed -n 's/^run \([a-z_-]*\) .*/\1/p' tools/check.sh)
 ONLY=" $* "
+NO_RESULT=none
 for name in "$@"; do
   echo "$NAMES" | grep -qxF -e "$name" || { echo "NG 知らない検査：$name"; exit 2; }
 done
@@ -38,12 +39,15 @@ echo "OK build"
 run() { # run 名前 コマンド…。名前を渡されたときは、ほかの検査を飛ばす
   name=$1; shift
   case "$ONLY" in "  " | *" $name "*) ;; *) return ;; esac
+  # 先に「結果なし」と書く。途中で止められた検査（メモリー不足など）は、上書きできないので、下の判定で NG になる
+  echo "$NO_RESULT" > "$OUT/$name.code" || { echo "NG $name：結果を書く場所がない"; exit 1; }
   ( "$@" > "$OUT/$name.txt" 2>&1; echo $? > "$OUT/$name.code" ) &
 }
-run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure
+# --no-tests=error：テストが1件も見つからないときも、落とす
+run unit ctest --test-dir "$CMAKE_DIR" --output-on-failure --no-tests=error
 # 最適化を付けたビルドの警告
 run warnings sh tools/warnings.sh
-run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure
+run unit-freertos ctest --test-dir "$RTOS_DIR" --output-on-failure --no-tests=error
 # 生成した C の書き方・警告・整形を、設定の組ごとに見る。1つで約2分かかるので、ほかの生成器のテストと同時に流す
 run generated-code python -m pytest tests/gen/test_generated_code.py -p no:cacheprovider
 run generator python -m pytest tests/gen -p no:cacheprovider --ignore=tests/gen/test_generated_code.py
@@ -109,12 +113,17 @@ wait
 
 failed=0
 for code in "$OUT"/*.code; do
+  [ -e "$code" ] || { echo "NG 検査が1つも流れなかった"; exit 1; }
   name=$(basename "$code" .code)
-  if [ "$(cat "$code")" = 0 ]; then
+  result=$(cat "$code")
+  if [ "$result" = 0 ]; then
     echo "OK $name：$(tail -n 1 "$OUT/$name.txt")"
   else
     failed=1
-    echo "NG $name"
+    case "$result" in
+      "$NO_RESULT") echo "NG $name：結果を残さずに止まった" ;;
+      *) echo "NG $name" ;;
+    esac
     cat "$OUT/$name.txt"
   fi
 done
