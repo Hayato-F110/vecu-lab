@@ -3,6 +3,7 @@
 ほかのテストが通らない場面を見る（docs/test-plans/DTE-36.md）。
 """
 
+import secrets
 import signal
 import subprocess
 from pathlib import Path
@@ -56,7 +57,9 @@ CAN_NAME_LIMIT = 15  # Linux の口の名前の上限（文字の終わりの印
 
 def test_too_long_can_name_does_not_open_another_bus(bench: Bench) -> None:
     """長すぎる名前を途中で切ると、本当にある別の口の名前になるとき、その口を開かず、起動しない。"""
-    channel, other = bench.channel, "c" * CAN_NAME_LIMIT
+    # 同時に流すほかのテストと、口の名前が重ならないようにする
+    channel, other = bench.channel, "c" + secrets.token_hex(CAN_NAME_LIMIT // 2)
+    assert len(other) == CAN_NAME_LIMIT
     bench.link("add", other, "type", "vcan")
     try:
         bench.link("set", other, "up")
