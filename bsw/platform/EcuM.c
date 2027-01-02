@@ -21,6 +21,7 @@
 #include "EcuM_Prepare.h"
 #include "NvM.h"
 #include "Os.h"
+#include "Rte_Cbk.h"
 #include "SecPdu.h"
 
 #define NS_PER_MS (1000000U)
@@ -158,6 +159,7 @@ static void SkipMissedCycles(void)
         delay = now - Deadline; /* 線を超えているので、now は締め切りより後 */
         missed = CountDeadlines(delay);
         Os_SkipTicks(missed);
+        Rte_OnCyclesSkipped(missed);
         Deadline = now;
         AdvanceDeadline();
         Dem_Report(DEM_CYCLES_SKIPPED, CLOCK_NAME);

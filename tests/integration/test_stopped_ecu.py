@@ -175,7 +175,7 @@ def test_stop_does_not_shorten_relock(bench: Bench, closed: Ecu) -> None:
     assert time.monotonic() - begin == pytest.approx((relocked - unlocked) * TICK_S, abs=0.2)
 
 
-# ---- 止まっていた時間で、正しい相手を疑わない（SWR-050・SWR-051、DTE-102） ----
+# ---- 止まっていた時間で、正しい相手を疑わない（SWR-050・SWR-051） ----
 
 
 def lost(ecu: Ecu) -> list[int]:

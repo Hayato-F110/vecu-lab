@@ -81,9 +81,9 @@ static uint32_t Base;      /* 始めたときの周期の番号。番号は、�
 static char Marks[MARKS_LENGTH];
 static uint32_t MarkTicks[MARKS_LENGTH]; /* Marks と同じ順の、そのときの周期の番号（Base からの差） */
 static uint32_t MarkCount;
-static uint32_t ToldTimes;  /* 飛ばした数を、RTE に知らせた回数 */
-static uint32_t ToldCount;  /* 最後に知らせた数 */
-static uint32_t ToldTick;   /* そのときの周期の番号（Base からの差） */
+static uint32_t ToldTimes;   /* 飛ばした数を、RTE に知らせた回数 */
+static uint32_t ToldCount;   /* 最後に知らせた数 */
+static uint32_t ToldTick;    /* そのときの周期の番号（Base からの差） */
 static uint32_t MarksAtTold; /* そのときまでに記録した印の数。入力を読む前かを見る */
 static Step LateSteps[LATE_LENGTH];
 
