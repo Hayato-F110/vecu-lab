@@ -50,10 +50,9 @@ def faults(ecu: Ecu) -> int:
 
 @pytest.fixture
 def closed(bench: Bench) -> Ecu:
-    """ドアが閉まり、施錠した ecu_b。センサーは 50 ms ごとに「閉」を送り続ける。"""
+    """ドアが閉まっている ecu_b。錠への指示は、まだない。センサーは 50 ms ごとに「閉」を送り続ける。"""
     ecu = bench.start("ecu_b", manual=False)
-    ecu.send("set door_state 0")
-    ecu.wait_for(f"io lock_command {LOCKED}")
+    ecu.close_door()
     return ecu
 
 

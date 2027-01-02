@@ -38,7 +38,7 @@ static const NameList Faults = {{FAULTSTATE_NONE, FAULTSTATE_ACTIVE}, 2U, 0U};
 static const NameList Denials = {{UNLOCKDENIED_MOVING, UNLOCKDENIED_SPEED_UNKNOWN}, 2U, 1U};
 static const NameList Motions = {
     {VEHICLEMOTION_UNKNOWN, VEHICLEMOTION_STOPPED, VEHICLEMOTION_MOVING}, 3U, 0U};
-static const NameList States = {{STATE_INIT, STATE_LOCKED, STATE_WAITING, STATE_HOLD}, 4U, 0U};
+static const NameList States = {{STATE_LOCKED, STATE_WAITING, STATE_HOLD}, 3U, 1U};
 
 static uint8_t RequestPending;
 static DoorState_t CurrentDoor;

@@ -149,15 +149,39 @@ MUTANTS: dict[str, Change] = {
         "    if (door",
     ),
     "SWR-006 不明でも施錠する": (SWC, "if (door == DOORSTATE_CLOSED)", "if (door != DOORSTATE_OPEN)"),
-    "SWR-002 起動時に、分からないドアを施錠する": (
+    "SWR-002 起動のとき、閉まったドアを施錠する": (
         SWC,
-        "(Current == STATE_INIT) && (door == DOORSTATE_CLOSED)",
-        "(Current == STATE_INIT) && (door != DOORSTATE_OPEN)",
+        "    else if (Current == STATE_WAITING)\n",
+        (
+            "    else if ((Current == STATE_HOLD) && (ElapsedTicks == 0U) && (door == DOORSTATE_CLOSED))\n"
+            "    {\n"
+            "        LockCheck_Order(LOCKCOMMAND_LOCK);\n"
+            "        Current = STATE_LOCKED;\n"
+            "    }\n"
+            "    else if (Current == STATE_WAITING)\n"
+        ),
     ),
-    "SWR-002 起動時に、開いたドアを施錠する": (
+    "SWR-002 起動のとき、ドアによらず施錠する": (
         SWC,
-        "(Current == STATE_INIT) && (door == DOORSTATE_CLOSED)",
-        "(Current == STATE_INIT) && (door != DOORSTATE_UNKNOWN)",
+        "    else if (Current == STATE_WAITING)\n",
+        (
+            "    else if ((Current == STATE_HOLD) && (ElapsedTicks == 0U))\n"
+            "    {\n"
+            "        LockCheck_Order(LOCKCOMMAND_LOCK);\n"
+            "        Current = STATE_LOCKED;\n"
+            "    }\n"
+            "    else if (Current == STATE_WAITING)\n"
+        ),
+    ),
+    "SWR-002 初めの状態を「待ち」にする": (
+        SWC,
+        "    STATE_HOLD = 0,\n    STATE_LOCKED, /* 施錠 */\n    STATE_WAITING /*",
+        "    STATE_HOLD = 1,\n    STATE_LOCKED = 2, /* 施錠 */\n    STATE_WAITING = 0 /*",
+    ),
+    "SWR-002 初めの状態を「施錠」にする": (
+        SWC,
+        "    STATE_HOLD = 0,\n    STATE_LOCKED, /* 施錠 */\n    STATE_WAITING /*",
+        "    STATE_HOLD = 1,\n    STATE_LOCKED = 0, /* 施錠 */\n    STATE_WAITING = 2 /*",
     ),
     "SWR-002 要求なしで、待っている要求を消す": (RTE, "{% if p.has_none %}", "{% if false %}"),
     "SWR-006 値の後ろの余分を見ない": (
@@ -1348,11 +1372,6 @@ MUTANTS: dict[str, Change] = {
         SWC,
         ("            ElapsedTicks = 0U;\n            break;\n"),
         "            break;\n",
-    ),
-    "SWR-054 起動の直後も、手で動かしたとみなす": (
-        SWC,
-        "(result == LOCKRESULT_HAND_LOCKED) && (Current != STATE_INIT)",
-        "result == LOCKRESULT_HAND_LOCKED",
     ),
     "SWR-052 錠の故障の原因を1つにまとめる": (
         LOCK,

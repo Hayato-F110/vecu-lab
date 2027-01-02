@@ -10,12 +10,14 @@ import can
 import pytest
 from conftest import (
     LOCKED,
+    RELOCK_TICKS,
     START_PAYLOAD,
     SYSTEM,
     UNLOCK_PAYLOAD,
     UNLOCKED,
     Bench,
     Ecu,
+    door_closed,
     press_and_unlock,
     share_speed,
     unprotect,
@@ -48,16 +50,11 @@ def test_opening_door_cancels_relock(bench: Bench, door: Ecu) -> None:
     assert door.io["lock_command"] == UNLOCKED
 
 
-def lock_commands(door: Ecu) -> list[int]:
-    """起動してから出した、錠への指示の全部。"""
-    return [value for name, value in door.io_log if name == "lock_command"]
-
-
 def test_one_request_moves_lock_once_each_way(key: Ecu, door: Ecu) -> None:
-    """SG-003：1回の操作で、解錠と施錠は1回ずつ。20秒待っても、くり返さない（最初の施錠は、起動のもの）。"""
+    """SG-003：1回の操作で、解錠と施錠は1回ずつ。20秒待っても、くり返さない。"""
     press_and_unlock(key, door)
     door.tick(2000)
-    assert lock_commands(door) == [LOCKED, UNLOCKED, LOCKED]
+    assert door.locks == [UNLOCKED, LOCKED]
 
 
 def open_and_close(door: Ecu) -> None:
@@ -66,19 +63,45 @@ def open_and_close(door: Ecu) -> None:
     door.tick(100)
     door.send("set door_state 0")
     door.tick(2000)
-    assert lock_commands(door)[-1] == UNLOCKED
+    assert door.locks[-1] == UNLOCKED
+
+
+def assert_unlocks_and_relocks(key: Ecu, door: Ecu) -> None:
+    """正規の操作で解錠し、ちょうど10秒で施錠する。起動してから、ほかの指示は出していない。"""
+    press_and_unlock(key, door)
+    assert door.locks == [UNLOCKED]
+    door.tick(RELOCK_TICKS - 1)
+    assert door.locks == [UNLOCKED]
+    door.tick()
+    assert door.locks == [UNLOCKED, LOCKED]
 
 
 @pytest.mark.parametrize("end", [Ecu.stop, Ecu.kill])
-def test_restart_locks_after_door_was_opened(bench: Bench, door: Ecu, end: Callable[[Ecu], None]) -> None:
-    """今の動きの記録（SG-002 は守られていない）：降りたあとでも、再起動すると施錠する。DTE-99 で直す。"""
-    press_and_unlock(bench.start("ecu_a"), door)
+def test_restart_after_exit_does_not_lock(
+    bench: Bench, door: Ecu, key: Ecu, end: Callable[[Ecu], None]
+) -> None:
+    """SG-002・SWR-002：降りたあとの「解錠のまま」で再起動しても、施錠しない。最後に、正規の操作が通る。"""
+    press_and_unlock(key, door)
     open_and_close(door)
     end(door)
-    again = bench.start("ecu_b")
-    again.send("set door_state 0")
-    again.tick()
-    assert lock_commands(again) == [LOCKED]
+    again = door_closed(bench)
+    again.tick(RELOCK_TICKS + 1)
+    assert again.locks == []
+    assert_unlocks_and_relocks(key, again)
+
+
+@pytest.mark.parametrize("end", [Ecu.stop, Ecu.kill])
+def test_restart_while_waiting_stays_unlocked(
+    bench: Bench, door: Ecu, key: Ecu, end: Callable[[Ecu], None]
+) -> None:
+    """解錠してから10秒の間の再起動では、解錠のまま残る（受け入れた残るリスク）。次の正規の操作で施錠に戻る。"""
+    press_and_unlock(key, door)
+    door.tick(500)
+    end(door)
+    again = door_closed(bench)
+    again.tick(RELOCK_TICKS + 1)
+    assert again.locks == []
+    assert_unlocks_and_relocks(key, again)
 
 
 def test_second_press_locks_after_door_was_opened(bench: Bench, door: Ecu, key: Ecu) -> None:
@@ -90,23 +113,24 @@ def test_second_press_locks_after_door_was_opened(bench: Bench, door: Ecu, key: 
     open_and_close(door)
     press_and_unlock(key, door)
     door.tick(999)
-    assert lock_commands(door) == [LOCKED, UNLOCKED, UNLOCKED]
+    assert door.locks == [UNLOCKED, UNLOCKED]
     door.tick(1)
-    assert lock_commands(door)[-1] == LOCKED
+    assert door.locks[-1] == LOCKED
 
 
-def test_does_not_lock_at_start_until_door_is_closed(bench: Bench) -> None:
-    """SYS-004：起動のとき、開閉が分からない・開いているドアを施錠しない。"""
+@pytest.mark.parametrize("state", [0, 1, 2])
+def test_start_never_moves_lock(bench: Bench, key: Ecu, state: int) -> None:
+    """SYS-004・SWR-002：起動のとき、ドアが閉・開・分からないのどれでも、あとで閉まっても、錠を動かさない。"""
     ecu = bench.start("ecu_b")
     ecu.tick(5)
-    assert "lock_command" not in ecu.io
     assert ecu.io["door_fault"] == 1
-    ecu.send("set door_state 1")
-    ecu.tick(5)
-    assert "lock_command" not in ecu.io
+    ecu.send(f"set door_state {state}")
+    ecu.tick(RELOCK_TICKS + 1)
+    assert ecu.io["door_fault"] == int(state == 2)
     ecu.send("set door_state 0")
-    ecu.tick()
-    assert ecu.io["lock_command"] == LOCKED
+    ecu.tick(RELOCK_TICKS + 1)
+    assert ecu.locks == []
+    assert_unlocks_and_relocks(key, ecu)
 
 
 @pytest.mark.parametrize(
@@ -183,11 +207,14 @@ def test_door_input_recovers(bench: Bench, door: Ecu) -> None:
 
 def test_locked_door_stays_locked_when_input_stops(bench: Bench, door: Ecu) -> None:
     """SWR-007：施錠中に止まっても錠は動かず、故障だけが出る。正規の要求では解錠する。"""
+    key = bench.start("ecu_a")
+    press_and_unlock(key, door)
+    door.tick(RELOCK_TICKS)
     door.stop_sensor("door_state")
     door.tick(100)
     assert door.io["door_fault"] == 1
-    assert [value for name, value in door.io_log if name == "lock_command"] == [LOCKED]
-    press_and_unlock(bench.start("ecu_a"), door)
+    assert door.locks == [UNLOCKED, LOCKED]
+    press_and_unlock(key, door)
     assert door.io["lock_command"] == UNLOCKED
 
 
@@ -323,8 +350,7 @@ def test_relocks_after_10s_in_real_time(bench: Bench, flooded: bool) -> None:
     """
     ecu_b = bench.start("ecu_b", manual=False)
     ecu_a = bench.start("ecu_a", manual=False)
-    ecu_b.send("set door_state 0")
-    first = int(ecu_b.wait_for("io lock_command 0").split()[3])
+    first = ecu_b.close_door()
     start = time.monotonic()  # まだ何も受け取っていないので、ECU に遅れはない
     ecu_a.send("set vehicle_speed 0")
     time.sleep(0.5)  # 200 ms ごとに送る車速が届くまで
@@ -337,8 +363,8 @@ def test_relocks_after_10s_in_real_time(bench: Bench, flooded: bool) -> None:
     tick = SYSTEM["tick_ms"] / 1000
     ecu_b.assert_relocked_on_time(unlocked, relocked, skips)
     assert -0.2 <= elapsed - (relocked - first) * tick <= 0.5
-    # 送り直しが続く間は、途中でも「分からない」にならない。最初の施錠の前の故障は、起動の直後のもの
-    after_start = ecu_b.io_log[ecu_b.io_log.index(("lock_command", LOCKED)) :]
+    # 送り直しが続く間は、途中でも「分からない」にならない。解錠の前の故障は、起動の直後のもの
+    after_start = ecu_b.io_log[ecu_b.io_log.index(("lock_command", UNLOCKED)) :]
     assert ("door_fault", 1) not in after_start
 
 
@@ -347,8 +373,7 @@ def test_does_not_lock_after_door_input_stops_in_real_time(bench: Bench) -> None
     """SWR-007：本当の時計でも、ドアの入力が止まったら、10秒たっても施錠しない。"""
     ecu_b = bench.start("ecu_b", manual=False)
     ecu_a = bench.start("ecu_a", manual=False)
-    ecu_b.send("set door_state 0")
-    ecu_b.wait_for("io lock_command 0")
+    ecu_b.close_door()
     ecu_a.send("set vehicle_speed 0")
     time.sleep(0.5)  # 200 ms ごとに送る車速が届くまで
     ecu_a.send("set key_input 1")

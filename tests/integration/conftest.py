@@ -149,6 +149,11 @@ class Ecu:
         return [event for event, source in self.event_log if source in SPEED_MESSAGES]
 
     @property
+    def locks(self) -> list[int]:
+        """錠への指示の全部。起動のときは動かさないので（SWR-002）、初めは空。"""
+        return [value for name, value in self.io_log if name == "lock_command"]
+
+    @property
     def denials(self) -> list[int]:
         """解錠の要求を断った理由。1回断るごとに1つ。"""
         return [value for name, value in self.io_log if name == "unlock_denied"]
@@ -229,6 +234,12 @@ class Ecu:
                 if re.fullmatch(r"set \w+ \d{1,3}", line) and int(words[2]) in SENSORS[name]:
                     self._repeated[name] = line
             self._write(line)
+
+    def close_door(self) -> int:
+        """ドアを閉め、後ろに送った読めない行の記録から、ecu_b が読んだ周期を返す（時刻の基準）。"""
+        self.send("set door_state 0")
+        self.send("unknown")
+        return int(self.wait_for("event COMMAND_INVALID").split()[-1])
 
     def _write(self, line: str) -> None:
         assert self.process.stdin is not None
@@ -487,11 +498,11 @@ def bench(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Bench]:
 
 
 def door_closed(bench: Bench) -> Ecu:
-    """ドアが閉まり、施錠されている ecu_b を始める。"""
+    """ドアが閉まっている ecu_b を始める。錠への指示は、まだ1つも出ていない（SWR-002）。"""
     ecu = bench.start("ecu_b")
     ecu.send("set door_state 0")
     ecu.tick()
-    assert ecu.io["lock_command"] == LOCKED
+    assert ecu.locks == []
     return ecu
 
 

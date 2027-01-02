@@ -15,32 +15,31 @@ flowchart LR
     classDef main fill:#d9e8f7,stroke:#1a1a1a,color:#1a1a1a
 ```
 
-**判断**：起動のときも、10秒たったときも、ドアが「閉」と分かったときだけ自動で施錠する。「開」と「分からない」では錠を動かさない。
+**判断**：自動で施錠するのは、解錠から10秒たち、ドアが「閉」と分かったときだけ。「開」と「分からない」では錠を動かさない。起動しただけでは、「閉」でも動かさない（DTE-99 で変えた。前は、起動して「閉」と分かると施錠していた）。
 
 コードは [SmartUnlock.c](../../ecu_b/swc/SmartUnlock.c)。
 
 ```c
-if ((Current == STATE_INIT) && (door == DOORSTATE_CLOSED))
-{
-    isFirstClosed = TRUE;
-}
+STATE_HOLD = 0,
+STATE_LOCKED, /* 施錠 */
 ```
 
 ```c
-else if (isFirstClosed == TRUE)
+if (door == DOORSTATE_CLOSED)
 {
-    /* 開いている・分からないドアは、起動のときも施錠しない（SWR-002） */
     LockCheck_Order(LOCKCOMMAND_LOCK);
+    Current = STATE_LOCKED;
 ```
 
 **採らなかったら**：
 
-- 起動ですぐ施錠すると：ドアが開いている間に ECU が再起動しただけで、錠が閉まった状態で動く。そのままドアを閉めると、錠の金具がぶつかる・鍵を車内に残したまま閉め出される、といったことが起きうる
+- 起動で施錠すると：降りたあとに ECU が再起動しただけで、車内に残った子どもや、事故のあとの人を、外から助けられなくなりうる（SG-002）。ドアが開いている間なら、錠が閉まった状態で動き、鍵を車内に残したまま閉め出されることもある
+- 10秒を数えている途中だったかを保存して、起動のあとに数え直すと：盗難は減るが、ドアが開いた印を保存する前に電源が切れると、閉じ込める。保存の故障も増える
 - 「開でなければ施錠」と書くと：ドアのセンサーの線が切れて「分からない」になったとき、開いているドアを施錠する。条件を「閉と分かった」にすると、知らない値が増えても安全な側に倒れる
 
-**代わりに受け入れたこと**：センサーが故障している間は、自動の再ロックが働かず、解錠のまま残る。だから黙って止まらず、`DoorFault` で故障を出す。
+**代わりに受け入れたこと**：センサーが故障している間は、自動の再ロックが働かず、解錠のまま残る。10秒の間に再起動したときも、解錠のまま残る。だから、故障のときは黙って止まらず、`DoorFault` で故障を出す。
 
-**落ちるテスト**：`test_does_not_lock_at_start_until_door_is_closed`（起動のとき）、`test_invalid_door_value_becomes_unknown`（読めない値を「分からない」として扱う）。10秒たったときの「分からない」は、単体テスト [test_smart_unlock.c](../../tests/unit/test_smart_unlock.c) の `SWR006_unknown_door_is_not_relocked_and_is_reported` が見る。
+**落ちるテスト**：`test_start_never_moves_lock`・`test_restart_after_exit_does_not_lock`（起動のとき）、`test_invalid_door_value_becomes_unknown`（読めない値を「分からない」として扱う）。10秒たったときの「分からない」は、単体テスト [test_smart_unlock.c](../../tests/unit/test_smart_unlock.c) の `SWR006_unknown_door_is_not_relocked_and_is_reported` が見る。
 
 **車載でいうと**：センサーの値に「無効」を持たせ、無効のときは安全な側の動きに切り替えるのと同じ。
 

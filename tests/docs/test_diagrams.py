@@ -18,18 +18,16 @@ SAFETY_PLAN = ROOT / "docs/standard/09-safety-plan.md"
 # 状態の表にあるが、図ではわざと省くもの。（今の状態、起きたこと、次の状態）→ 省く理由
 DOOR_OPEN = "解錠の要求（ドアが開）"
 OMITTED = {
-    ("起動", "ドアが開・不明", "起動"): "状態が変わらない（待ち続けるだけ）",
-    ("起動", DOOR_OPEN, "解錠のまま"): "図のすぐ上の文で「開のときは解錠のままになる」と説明している",
-    ("施錠", DOOR_OPEN, "解錠のまま"): "同上",
+    ("施錠", DOOR_OPEN, "解錠のまま"): "図のすぐ上の文で「開のときは解錠のままになる」と説明している",
     ("待ち", DOOR_OPEN, "解錠のまま"): "同上",
     ("解錠のまま", DOOR_OPEN, "解錠のまま"): "同上（状態も変わらない）",
 }
 
 Move = tuple[str, str, str]
-# 図の始まり。電源を入れたら「起動」の状態になる（SWR-002）
-START: Move = ("[*]", "", "起動")
+# 図の始まり。電源を入れたら「解錠のまま」になり、錠を動かさない（SWR-002）
+START: Move = ("[*]", "", "解錠のまま")
 # 図の状態の名前（かっこの補足まで）。10秒は SWR-003
-STATE_NAMES = ["起動（待つ）", "施錠", "待ち（10秒を数える）", "解錠のまま"]
+STATE_NAMES = ["施錠", "待ち（10秒を数える）", "解錠のまま"]
 
 
 def read(path: Path) -> str:
@@ -137,7 +135,7 @@ def same(row: Move, arrow: Move) -> bool:
 def state_problems(table: list[Move], diagram: list[Move], omitted: dict[Move, str]) -> list[str]:
     """状態の表と図の食い違い。"""
     arrows = [m for m in diagram if m != START]
-    problems = [] if diagram.count(START) == 1 else ["図の始まりの矢印が、「起動」への1本でない"]
+    problems = [] if diagram.count(START) == 1 else ["図の始まりの矢印が、「解錠のまま」への1本でない"]
     problems += [f"図にない：{r}" for r in table if r not in omitted and not any(same(r, a) for a in arrows)]
     problems += [f"表にない矢印が図にある：{a}" for a in arrows if not any(same(r, a) for r in table)]
     problems += [f"省くと書いたのに、表にない：{r}" for r in omitted if r not in table]
@@ -239,7 +237,7 @@ def test_finds_wrong_arrow_and_stale_omission() -> None:
     table, diagram = table_moves(read(REQUIREMENTS)), diagram_moves(lock_states())
     assert state_problems(table, [*diagram, ("施錠", "10秒、ドアが不明", "待ち")], OMITTED)
     assert state_problems(table, diagram, {**OMITTED, ("施錠", "ない出来事", "待ち"): "理由"})
-    assert state_problems(table, diagram, {**OMITTED, ("起動", "ドアが閉", "施錠"): "理由"})
+    assert state_problems(table, diagram, {**OMITTED, ("解錠のまま", "手で施錠", "施錠"): "理由"})
     first = next(iter(OMITTED))
     assert state_problems(table, diagram, {**OMITTED, first: ""})
     assert state_problems(table, diagram, {k: v for k, v in OMITTED.items() if k != first})
@@ -268,9 +266,9 @@ def test_finds_unlisted_diagrams_and_wrong_count() -> None:
     ("old", "new"),
     [
         ("Locked --> Wait: 解錠の要求", "Locked --> Wait: 解錠の要求（ドアが開）"),
-        ("[*] --> Init", "[*] --> Locked"),
+        ("[*] --> Hold", "[*] --> Locked"),
         ("待ち（10秒を数える）", "待ち（5秒を数える）"),
-        ("[*] --> Init\n", ""),
+        ("[*] --> Hold\n", ""),
         ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold --> Locked"),
         ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold --> [*]"),
         ("Hold --> Wait: 解錠の要求", "Hold --> Wait: 解錠の要求\n    Hold-->Locked: ドアが閉"),

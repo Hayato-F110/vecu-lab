@@ -11,6 +11,7 @@
 /* 中の状態を見るため、SWC のソースを直に取り込む */
 #include "SmartUnlock.c" /* NOLINT */
 
+#define BEFORE_RELOCK ((10000U / TEST_STEP_PERIOD_MS) - 1U) /* 10秒の1周期前 */
 #define STEP_ONE (1U)
 #define LONG_WHILE (5000U)
 #define TRIES (3U)        /* 設定から読まずに書く */
@@ -40,8 +41,8 @@ static void LockCheck_late_unlock_after_locked_by_hand(void);
 
 void setUp(void)
 {
-    Current = STATE_INIT;
-    ElapsedTicks = 0U;
+    Current = STATE_WAITING; /* アンロックして、10秒の自動ロックの直前。次の周期に、ロックの1回目を出す */
+    ElapsedTicks = BEFORE_RELOCK;
     Fault = FAULTSTATE_NONE;
     SpeedLost = FAULTSTATE_NONE;
     SpeedWaitedCount = 0U;
@@ -53,7 +54,7 @@ void tearDown(void)
 {
 }
 
-/* 起動の施錠の1回目を出した所。錠は「解錠」で止まっている */
+/* 10秒の施錠の1回目を出した所。錠は「解錠」で止まっている */
 static void StartStuckLock(void)
 {
     Fake_StopLock();

@@ -143,7 +143,9 @@ def test_keeps_time_while_output_is_not_read_for_15s(bench: Bench, start: Start)
     door = start("ecu_b", manual=False)
     door.wait_for("ready")
     door.door = "set door_state 0"
-    door.wait_for("io lock_command 0")
+    door.send(door.door)
+    door.send("unknown")
+    door.wait_for("event COMMAND_INVALID")  # ドアの値を読んだ
     bench.unlock(door)  # type: ignore[arg-type]
     unlocked = int(door.wait_for("io lock_command 1").split()[-1])
     begin = time.monotonic()
@@ -238,7 +240,9 @@ def test_lost_lock_command_is_sent_again_in_real_time(bench: Bench, start: Start
     door = start("ecu_b", manual=False)
     door.wait_for("ready")
     door.door = "set door_state 0"
-    door.wait_for("io lock_command 0")
+    door.send(door.door)
+    door.send("unknown")
+    door.wait_for("event COMMAND_INVALID")  # ドアの値を読んだ
     bench.unlock(door)  # type: ignore[arg-type]
     unlocked = int(door.wait_for("io lock_command 1").split()[-1])
     begin = time.monotonic()

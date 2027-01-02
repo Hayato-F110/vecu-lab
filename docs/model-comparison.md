@@ -1,6 +1,6 @@
 # 状態遷移：Simulink のモデルと C の比較
 
-スマートアンロックの状態遷移（起動・施錠・待ち・解錠のまま）を、Simulink と Stateflow（状態遷移の図を描いて動かす道具）でも作り、手書きの C と比べた記録（2026-12-24、自動生成した C は 2026-12-26）。後半は、SWC を手書きで作るか、モデルから作るかを選ぶための表。
+スマートアンロックの状態遷移（施錠・待ち・解錠のまま）を、Simulink と Stateflow（状態遷移の図を描いて動かす道具）でも作り、手書きの C と比べた記録（2026-12-24、自動生成した C は 2026-12-26）。後半は、SWC を手書きで作るか、モデルから作るかを選ぶための表。
 
 ## 結論
 
@@ -141,8 +141,8 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 
 | 入力（モデルの出力の記録） | 周期の数 | モデルと C で違った周期 |
 | --- | --- | --- |
-| [SWR002_start_closed](../tests/model/recorded/SWR002_start_closed.csv) | 3 | 0 |
-| [SWR002_start_waits_until_closed](../tests/model/recorded/SWR002_start_waits_until_closed.csv) | 7 | 0 |
+| [SWR002_start_closed_never_locks](../tests/model/recorded/SWR002_start_closed_never_locks.csv) | @@ | 0 |
+| [SWR002_start_never_locks_after_closing](../tests/model/recorded/SWR002_start_never_locks_after_closing.csv) | @@ | 0 |
 | [SWR002_locked_stays_when_door_changes](../tests/model/recorded/SWR002_locked_stays_when_door_changes.csv) | 7 | 0 |
 | [SWR002_request_at_start_closed](../tests/model/recorded/SWR002_request_at_start_closed.csv) | 2 | 0 |
 | [SWR002_request_at_start_unknown](../tests/model/recorded/SWR002_request_at_start_unknown.csv) | 1 | 0 |
@@ -158,7 +158,7 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 | [SWR005_request_from_hold](../tests/model/recorded/SWR005_request_from_hold.csv) | 1,005 | 0 |
 | [SWR006_unknown_at_10s](../tests/model/recorded/SWR006_unknown_at_10s.csv) | 1,004 | 0 |
 | [SWR043_speed_boundary](../tests/model/recorded/SWR043_speed_boundary.csv) | 8 | 0 |
-| [SWR043_denied_at_start_still_locks](../tests/model/recorded/SWR043_denied_at_start_still_locks.csv) | 2 | 0 |
+| [SWR043_denied_at_start_moves_nothing](../tests/model/recorded/SWR043_denied_at_start_moves_nothing.csv) | @@ | 0 |
 | [SWR043_denied_does_not_restart_10s](../tests/model/recorded/SWR043_denied_does_not_restart_10s.csv) | 1,002 | 0 |
 | [SWR043_denied_and_open](../tests/model/recorded/SWR043_denied_and_open.csv) | 4 | 0 |
 | [SWR043_moving_does_not_stop_relock](../tests/model/recorded/SWR043_moving_does_not_stop_relock.csv) | 1,002 | 0 |
@@ -202,7 +202,7 @@ C を壊した17通りは、測った日（2026-12-24）の[守りを外す確�
 | `fault` | 出力：ドアの故障 | 0 = なし、1 = あり |
 | `deny` | 出力：断った理由 | 0 = 断っていない、1 = 走行中、2 = 車速が分からない |
 | `motion` | 出力：車の状態 | 0 = 分からない、1 = 停車中、2 = 走行中 |
-| `state` | 中の状態 | 0 = 起動、1 = 施錠、2 = 待ち、3 = 解錠のまま |
+| `state` | 中の状態 | 1 = 施錠、2 = 待ち、3 = 解錠のまま（起動の直後も） |
 
 ## モデルから自動生成した C との比較
 

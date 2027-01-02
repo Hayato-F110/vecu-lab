@@ -10,8 +10,8 @@ from typing import NamedTuple
 # 入力。ドア：0 = 分からない、1 = 閉、2 = 開。車速：254 = 分からない
 UNKNOWN, CLOSED, OPEN = 0, 1, 2
 NO_SPEED = 254
-# 出力。状態：0 = 起動、1 = 施錠、2 = 待ち、3 = 解錠のまま
-INIT, LOCKED, WAIT, HOLD = 0, 1, 2, 3
+# 出力。状態：1 = 施錠、2 = 待ち、3 = 解錠のまま（起動の直後も）。錠：0 = まだ指示していない
+LOCKED, WAIT, HOLD = 1, 2, 3
 NONE, LOCK, UNLOCK = 0, 1, 2
 # 車の状態。C の番号（BswM.h の BSWM_MOTION_*：1 = 走行中、2 = 停車中）とは違う。smart_unlock_csv.c が直す
 MOTION_UNKNOWN, MOTION_STOPPED, MOTION_MOVING = 0, 1, 2
@@ -52,19 +52,21 @@ def step(count: int, door: int, lock: int, state: int, *, request: int = 0, spee
     return Step(count, In(request, door, speed), Out(lock, fault, deny, motion, state))
 
 
-START = step(1, CLOSED, LOCK, LOCKED)
 REQUEST = step(1, CLOSED, UNLOCK, WAIT, request=1)
+# 起動では施錠しないので、解錠の要求と10秒で「施錠」にする
+START = [REQUEST, step(TEN_SECONDS - 1, CLOSED, UNLOCK, WAIT), step(1, CLOSED, LOCK, LOCKED)]
 
 CASES: dict[str, list[Step]] = {
-    "SWR002_start_closed": [step(3, CLOSED, LOCK, LOCKED)],
-    "SWR002_start_waits_until_closed": [
-        step(2, UNKNOWN, NONE, INIT),
-        step(2, OPEN, NONE, INIT),
-        step(1, UNKNOWN, NONE, INIT),
-        step(2, CLOSED, LOCK, LOCKED),
+    "SWR002_start_closed_never_locks": [step(TEN_SECONDS + 1, CLOSED, NONE, HOLD)],
+    "SWR002_start_never_locks_after_closing": [
+        step(TEN_SECONDS + 1, UNKNOWN, NONE, HOLD),
+        step(2, CLOSED, NONE, HOLD),
+        step(TEN_SECONDS + 1, OPEN, NONE, HOLD),
+        step(1, UNKNOWN, NONE, HOLD),
+        step(TEN_SECONDS + 1, CLOSED, NONE, HOLD),
     ],
     "SWR002_locked_stays_when_door_changes": [
-        START,
+        *START,
         step(2, OPEN, LOCK, LOCKED),
         step(2, UNKNOWN, LOCK, LOCKED),
         step(2, CLOSED, LOCK, LOCKED),
@@ -76,38 +78,38 @@ CASES: dict[str, list[Step]] = {
         step(TEN_SECONDS + 1, CLOSED, UNLOCK, HOLD),
     ],
     "SWR002_request_when_locked_open": [
-        START,
+        *START,
         step(1, OPEN, UNLOCK, HOLD, request=1),
         step(2, CLOSED, UNLOCK, HOLD),
     ],
     "SWR003_relocks_at_10s": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 1, CLOSED, UNLOCK, WAIT),
         step(2, CLOSED, LOCK, LOCKED),
     ],
     "SWR003_unknown_in_between_does_not_stop_timer": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 1, UNKNOWN, UNLOCK, WAIT),
         step(1, CLOSED, LOCK, LOCKED),
     ],
     "SWR004_open_cancels": [
-        START,
+        *START,
         REQUEST,
         step(10, CLOSED, UNLOCK, WAIT),
         step(1, OPEN, UNLOCK, HOLD),
         step(TEN_SECONDS + 1, CLOSED, UNLOCK, HOLD),
     ],
     "SWR004_open_at_exactly_10s": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 1, CLOSED, UNLOCK, WAIT),
         step(1, OPEN, UNLOCK, HOLD),
         step(2, CLOSED, UNLOCK, HOLD),
     ],
     "SWR005_request_restarts_10s": [
-        START,
+        *START,
         REQUEST,
         step(500, CLOSED, UNLOCK, WAIT),
         REQUEST,
@@ -115,7 +117,7 @@ CASES: dict[str, list[Step]] = {
         step(1, CLOSED, LOCK, LOCKED),
     ],
     "SWR005_request_at_exactly_10s": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 1, CLOSED, UNLOCK, WAIT),
         REQUEST,
@@ -123,13 +125,13 @@ CASES: dict[str, list[Step]] = {
         step(1, CLOSED, LOCK, LOCKED),
     ],
     "SWR005_request_while_waiting_open": [
-        START,
+        *START,
         REQUEST,
         step(1, OPEN, UNLOCK, HOLD, request=1),
         step(TEN_SECONDS + 1, CLOSED, UNLOCK, HOLD),
     ],
     "SWR005_request_from_hold": [
-        START,
+        *START,
         REQUEST,
         step(1, OPEN, UNLOCK, HOLD),
         step(1, OPEN, UNLOCK, HOLD, request=1),
@@ -138,39 +140,40 @@ CASES: dict[str, list[Step]] = {
         step(1, CLOSED, LOCK, LOCKED),
     ],
     "SWR006_unknown_at_10s": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 1, CLOSED, UNLOCK, WAIT),
         step(1, UNKNOWN, UNLOCK, HOLD),
         step(2, CLOSED, UNLOCK, HOLD),
     ],
     "SWR043_speed_boundary": [
-        START,
+        *START,
         step(1, CLOSED, LOCK, LOCKED, request=1, speed=5),
         step(1, CLOSED, LOCK, LOCKED, request=1, speed=250),
         step(1, CLOSED, LOCK, LOCKED, request=1, speed=NO_SPEED),
         step(3, CLOSED, LOCK, LOCKED),
         step(1, CLOSED, UNLOCK, WAIT, request=1, speed=4),
     ],
-    "SWR043_denied_at_start_still_locks": [
-        step(1, UNKNOWN, NONE, INIT, request=1, speed=5),
-        step(1, CLOSED, LOCK, LOCKED, request=1, speed=5),
+    "SWR043_denied_at_start_moves_nothing": [
+        step(1, UNKNOWN, NONE, HOLD, request=1, speed=5),
+        step(1, CLOSED, NONE, HOLD, request=1, speed=NO_SPEED),
+        step(TEN_SECONDS + 1, CLOSED, NONE, HOLD),
     ],
     "SWR043_denied_does_not_restart_10s": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 2, CLOSED, UNLOCK, WAIT),
         step(1, CLOSED, UNLOCK, WAIT, request=1, speed=5),
         step(1, CLOSED, LOCK, LOCKED, request=1, speed=NO_SPEED),
     ],
     "SWR043_denied_and_open": [
-        START,
+        *START,
         REQUEST,
         step(1, OPEN, UNLOCK, HOLD, request=1, speed=5),
         step(1, CLOSED, UNLOCK, HOLD, request=1, speed=NO_SPEED),
     ],
     "SWR043_moving_does_not_stop_relock": [
-        START,
+        *START,
         REQUEST,
         step(TEN_SECONDS - 1, CLOSED, UNLOCK, WAIT, speed=250),
         step(1, CLOSED, LOCK, LOCKED, speed=250),
