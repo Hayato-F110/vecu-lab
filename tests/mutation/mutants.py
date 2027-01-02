@@ -1072,12 +1072,18 @@ MUTANTS: dict[str, Change] = {
     "SWR-042 止まっていた時間を、車速の値の古さに数えない": (
         RTE,
         "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
-        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n    ReceivedTick_{{ p.id }} += count;\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n"
+            "    ReceivedTick_{{ p.id }} += count;\n"
+        ),
     ),
     "SWR-051 止まると、届かない印を消す": (
         RTE,
         "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n",
-        "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n    Arrival_{{ p.id }} = E_OK;\n",
+        (
+            "    ArrivedTick_{{ p.id }} = now - (now - count - ArrivedTick_{{ p.id }});\n"
+            "    Arrival_{{ p.id }} = E_OK;\n"
+        ),
     ),
     "SWR-051 「届いた」で、値の古さも新しくする": (
         RTE,
