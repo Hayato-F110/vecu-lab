@@ -14,7 +14,7 @@ disable-model-invocation: true
 - CI の監視（バックグラウンド）。緑になった PR のうち、CLAUDE.md「だれがマージを決めるか」で Claude が決める PR のマージ（オーナーが決める PR は残しておく）と、マージ済みのブランチの削除（`git branch -d`・`git push origin --delete`）
 - Jira の状態の更新（CLAUDE.md「1ストーリーの進め方」と「作業項目を完了にする前に」のとおり）
 - 落ちた CI のログを全部読んで直す
-- AI のレビュー（`security-reviewer`・`/code-review`）の指摘を、理由をつけて「直す／直さない」に仕分けて直す
+- AI のレビュー（`security-reviewer`・`/code-review`・文書のレビュー）の指摘を、理由をつけて「直す／直さない」に仕分けて直す
 - ローカル（Docker）での動作の確認
 - 引き継ぎ（`docs/handoff.md`）の更新
 
