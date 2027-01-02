@@ -1,0 +1,17 @@
+sequenceDiagram
+    actor D as ドライバー
+    participant A as ecu_a
+    actor X as 攻撃者
+    participant B as ecu_b
+    participant L as 錠
+    D->>A: 触る
+    A->>B: 正規の要求
+    X-->>X: 要求を録る
+    B->>L: 解錠
+    Note over B,L: 10秒後に施錠。ドライバーは離れた
+    X->>B: 録った要求を流す（A1）
+    Note over B: 番号が古い・問いが合わないので断る。理由を記録
+    Note over L: 施錠のまま
+    D->>A: 戻って触る
+    A->>B: 新しい正規の要求
+    B->>L: 解錠

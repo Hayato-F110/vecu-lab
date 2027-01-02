@@ -1,0 +1,14 @@
+sequenceDiagram
+    actor D as 助ける人・戻ったドライバー
+    participant B as ecu_b（ecu_a を通る）
+    participant L as 錠
+    Note over L: 解錠のまま、ドアは閉
+    alt 触る操作にならずに、取っ手だけを引けた
+        D->>B: ドアを開ける
+    else 触る操作になった
+        D->>B: 触る（開けたい）
+        B->>L: 施錠してしまう【案】
+        D->>B: もう一度触る
+        B->>L: 解錠
+        D->>B: ドアを開ける
+    end
