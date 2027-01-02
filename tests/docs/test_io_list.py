@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,11 +18,12 @@ Signal = tuple[str, str, dict[str, int], tuple[int, int] | None]
 
 
 def written(text: str) -> dict[str, Signal]:
-    """文書の2章。信号の名前 →（向き、ECU、値、数の範囲）。"""
+    """文書の2章。信号の名前 →（向き、ECU、値、数の範囲）。同じ名前の行が2つあれば落ちる。"""
     chapter = text.split("\n## 2. ")[1].split("\n## 3. ")[0]
     found: dict[str, Signal] = {}
     for direction, part in zip(("in", "out"), chapter.split("\n### ")[1:], strict=True):
         for name, ecu, cell in SIGNAL.findall(part):
+            assert name not in found, f"{name} の行が2つある"
             limits = RANGE.search(cell)
             values = {key: int(number) for key, number in VALUE.findall(cell)}
             found[name] = (direction, ecu, values, (int(limits[1]), int(limits[2])) if limits else None)
@@ -66,3 +68,17 @@ def test_finds_every_kind_of_difference() -> None:
     for old, new in changes:
         assert text.count(old) == 1
         assert written(text.replace(old, new)) != read_config()
+
+
+def test_finds_a_repeated_row() -> None:
+    text = read_list()
+    row = next(line for line in text.splitlines() if line.startswith("| `lock_state`"))
+    with pytest.raises(AssertionError, match="lock_state の行が2つある"):
+        written(text.replace(row, row.replace("`LOCKED`=0", "`LOCKED`=7") + "\n" + row))
+
+
+def test_bad_number_becomes_unknown_where_config_has_unknown() -> None:
+    """表にない数字を「分からない」にすると書いた入力は、設定に「分からない」の値がある入力と同じ。"""
+    sentence = read_list().split("`key_input` は捨てる。")[1].split("は、**前の値を使い続けず")[0]
+    unknown = {n for n, (way, _, values, _) in read_config().items() if way == "in" and "UNKNOWN" in values}
+    assert set(re.findall(r"`(\w+)`", sentence)) == unknown

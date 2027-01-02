@@ -8,6 +8,6 @@ stateDiagram-v2
     Wait --> Locked: 30秒、ロックの操作
     Hold --> Locked: ロックの操作、走り出し
     Wait --> Locked: 走り出し
-    Wait --> Hold: ドアが開く、スイッチが ACC・ON
+    Wait --> Hold: ドアが開く・分からないまま30秒、<br/>スイッチが ACC・ON
     Locked --> Hold: スイッチを OFF にした、衝突
     Wait --> Hold: 衝突

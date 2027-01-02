@@ -48,7 +48,7 @@ flowchart LR
 
 ## 2. 今のシステムの入出力
 
-正本は [config/system.yaml](../config/system.yaml)。番号は、プログラムの中で使う数字。表にない数字は、受け取らずに捨てる。
+正本は [config/system.yaml](../config/system.yaml)。番号は、プログラムの中で使う数字。表にない数字が届いたとき、`key_input` は捨てる。`vehicle_speed`・`door_state`・`lock_state` は、**前の値を使い続けず、「分からない」にする**（要求 SWR-007・SWR-040・SWR-052）。
 
 ### 入力
 
